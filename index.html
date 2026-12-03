@@ -3,337 +3,232 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>YourLab — Sistemas e aplicações à medida do seu negócio</title>
-    <meta name="description" content="Construímos o sistema ou a aplicação que o seu negócio precisa. Orçamento fechado antes de começar, acompanhamento do projeto numa plataforma própria. Portugal e Europa.">
+    <title>YourLab — Engenharia de software e consultoria digital</title>
+    <meta name="description" content="A IA constrói em minutos. O valor, só você conhece. Damos estrutura e direção ao que a sua empresa precisa de construir. Primeira conversa gratuita.">
+    <meta name="theme-color" content="#0A0A0B">
     <link rel="alternate" hreflang="pt" href="?lang=pt">
     <link rel="alternate" hreflang="en" href="?lang=en">
     <link rel="alternate" hreflang="x-default" href="?lang=en">
     <link rel="icon" type="image/png" href="favicon.png?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=3">
+    <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-    <div class="global-landscape-bg" aria-hidden="true">
-        <canvas id="globalLandscapeCanvas" class="global-landscape-canvas"></canvas>
-    </div>
+<main class="deck" id="deck" data-theme="dark">
+    <header class="bar">
+        <button type="button" class="logo" id="deckHome" data-i18n-label="homeLabel" aria-label="YourLab, voltar ao início"></button>
+        <div class="bar-right">
+            <span class="counter" id="deckCounter" aria-hidden="true">01 / 10</span>
+            <button type="button" class="lang-toggle" id="langToggle" data-i18n-label="langLabel" aria-label="Mudar para inglês"><span class="lang-option" data-lang="en">EN</span> / <span class="lang-option active" data-lang="pt">PT</span></button>
+            <button type="button" class="bar-cta" data-go-contact data-i18n="bookCall">Marcar conversa</button>
+        </div>
+    </header>
 
-    <!-- Language Toggle -->
-    <button class="lang-toggle" id="langToggle" aria-label="Switch language">
-        <span class="lang-option" data-lang="en">EN</span>
-        <span class="lang-divider">/</span>
-        <span class="lang-option active" data-lang="pt">PT</span>
+    <nav class="dots" id="deckDots" data-i18n-label="pagesLabel" aria-label="Páginas"></nav>
+
+    <section class="slide" data-theme="dark" tabindex="-1">
+        <div class="slide-scroll"><div class="slide-inner slide-inner--low">
+            <p class="eyebrow" data-i18n="heroEyebrow">YourLab · Engenharia de software</p>
+            <h1 class="big"><span data-i18n="heroA">A IA constrói em minutos.</span><br><em data-i18n="heroB">O valor, só você conhece.</em></h1>
+            <div class="hero-foot">
+                <p class="lead" data-i18n="heroSub">Damos estrutura e direção ao que a sua empresa precisa de construir.</p>
+                <button type="button" class="pill" data-go-contact><span data-i18n="bookCall">Marcar conversa</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+            </div>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="light" tabindex="-1">
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="startEyebrow">O ponto de partida</p>
+            <h2><span data-i18n="startA">Começou com tudo.</span><br><em data-i18n="startB">Agora está preso.</em></h2>
+            <ol class="rows rows--wide">
+                <li><strong data-i18n="start1">A app está quase pronta, mas não funciona.</strong></li>
+                <li><strong data-i18n="start2">O código virou um emaranhado.</strong></li>
+                <li><strong data-i18n="start3">Horas perdidas em tarefas repetidas.</strong></li>
+                <li><strong data-i18n="start4">Não sabe por onde começar.</strong></li>
+            </ol>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="accent" tabindex="-1">
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="truthEyebrow">A verdade sobre a IA</p>
+            <h2 class="big"><span data-i18n="truthA">A IA escreve código.</span><br><em data-i18n="truthB">Não sabe porquê.</em></h2>
+            <p class="lead" data-i18n="truthBody">Não conhece os seus clientes, as suas margens nem o que gera valor. Por isso começamos sempre pelo seu negócio.</p>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="dark" tabindex="-1">
+        <span class="ghost" aria-hidden="true">01</span>
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="s1Eyebrow">Serviço 01 · Destravar</p>
+            <h2><span data-i18n="s1A">Começou no Claude Code?</span><br><em data-i18n="s1B">Nós terminamos.</em></h2>
+            <p class="lead" data-i18n="s1Body">Aproveitamos o que já fez e pomos tudo a funcionar.</p>
+            <button type="button" class="pill" data-chat="stuck"><span data-i18n="talkAbout">Falar sobre isto</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+            <details>
+                <summary><span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="techDetails">Detalhes técnicos</span></summary>
+                <ol>
+                    <li data-i18n="s1D1">Revisão do código existente</li>
+                    <li data-i18n="s1D2">Reorganização em módulos claros</li>
+                    <li data-i18n="s1D3">Testes, erros e segurança</li>
+                    <li data-i18n="s1D4">Publicação e monitorização</li>
+                </ol>
+            </details>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="light" tabindex="-1">
+        <span class="ghost" aria-hidden="true">02</span>
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="s2Eyebrow">Serviço 02 · Construir</p>
+            <h2><span data-i18n="s2A">Software feito</span><br><em data-i18n="s2B">à sua medida.</em></h2>
+            <p class="lead" data-i18n="s2Body">Apps, portais e sistemas internos desenhados à volta do seu negócio.</p>
+            <button type="button" class="pill" data-chat="idea"><span data-i18n="talkAbout">Falar sobre isto</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+            <details>
+                <summary><span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="techDetails">Detalhes técnicos</span></summary>
+                <ol>
+                    <li data-i18n="s2D1">Arquitetura pensada para crescer</li>
+                    <li data-i18n="s2D2">Design de interface e experiência</li>
+                    <li data-i18n="s2D3">Integrações: faturação, CRM, pagamentos</li>
+                    <li data-i18n="s2D4">Código documentado e modular</li>
+                </ol>
+            </details>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="dark" tabindex="-1">
+        <span class="ghost" aria-hidden="true">03</span>
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="s3Eyebrow">Serviço 03 · Automatizar</p>
+            <h2><span data-i18n="s3A">Menos repetição.</span><br><em data-i18n="s3B">Mais tempo.</em></h2>
+            <p class="lead" data-i18n="s3Body">Chatbots, redes sociais e processos a trabalhar sozinhos.</p>
+            <button type="button" class="pill" data-chat="ops"><span data-i18n="talkAbout">Falar sobre isto</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+            <details>
+                <summary><span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="techDetails">Detalhes técnicos</span></summary>
+                <ol>
+                    <li data-i18n="s3D1">Chatbots para WhatsApp, Instagram e site</li>
+                    <li data-i18n="s3D2">Integrações por API e webhooks</li>
+                    <li data-i18n="s3D3">Conteúdo e agendamento nas redes</li>
+                    <li data-i18n="s3D4">Alertas e registos de tudo o que acontece</li>
+                </ol>
+            </details>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="light" tabindex="-1">
+        <span class="ghost" aria-hidden="true">04</span>
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="s4Eyebrow">Serviço 04 · Orientar</p>
+            <h2><span data-i18n="s4A">Não sabe por onde começar?</span><br><em data-i18n="s4B">Começamos juntos.</em></h2>
+            <p class="lead" data-i18n="s4Body">Um olhar honesto sobre onde o digital compensa e onde não.</p>
+            <button type="button" class="pill" data-chat=""><span data-i18n="talkAbout">Falar sobre isto</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+            <details>
+                <summary><span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="techDetails">Detalhes técnicos</span></summary>
+                <ol>
+                    <li data-i18n="s4D1">Diagnóstico de processos e ferramentas</li>
+                    <li data-i18n="s4D2">Prioridades por impacto e esforço</li>
+                    <li data-i18n="s4D3">Tecnologia sem dependências inúteis</li>
+                    <li data-i18n="s4D4">Plano de execução por fases</li>
+                </ol>
+            </details>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="dark" tabindex="-1">
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="howEyebrow">Como trabalhamos</p>
+            <h2><span data-i18n="howA">Primeiro entender.</span><br><em data-i18n="howB">Depois construir.</em></h2>
+            <ol class="rows rows--lime">
+                <li><div><strong data-i18n="how1">Conversa</strong><span data-i18n="how1Body">Ouvimos onde está preso.</span></div></li>
+                <li><div><strong data-i18n="how2">Diagnóstico</strong><span data-i18n="how2Body">Entramos no seu dia a dia.</span></div></li>
+                <li><div><strong data-i18n="how3">Plano</strong><span data-i18n="how3Body">Claro, por fases, com prioridades.</span></div></li>
+                <li><div><strong data-i18n="how4">Execução</strong><span data-i18n="how4Body">Construímos e acompanhamos.</span></div></li>
+            </ol>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="light" tabindex="-1">
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="whyEyebrow">Porquê a YourLab</p>
+            <h2><span data-i18n="whyA">A IA dá velocidade.</span><br><em data-i18n="whyB">Nós damos direção.</em></h2>
+            <ol class="rows">
+                <li><div><strong data-i18n="why1">Arquitetura sólida</strong><span data-i18n="why1Body">Estrutura antes do código.</span></div></li>
+                <li><div><strong data-i18n="why2">Feito para crescer</strong><span data-i18n="why2Body">Modular, sem recomeçar do zero.</span></div></li>
+                <li><div><strong data-i18n="why3">Negócio primeiro</strong><span data-i18n="why3Body">Cada decisão serve o seu valor.</span></div></li>
+            </ol>
+            <details>
+                <summary><span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="whyDetails">Como garantimos a qualidade</span></summary>
+                <ol>
+                    <li data-i18n="whyD1">Revisão humana de todo o código, incluindo o gerado por IA</li>
+                    <li data-i18n="whyD2">Dados, lógica e interface separados</li>
+                    <li data-i18n="whyD3">Segurança e cópias de segurança</li>
+                    <li data-i18n="whyD4">Documentação para quem vier a seguir</li>
+                </ol>
+            </details>
+        </div></div>
+    </section>
+
+    <section class="slide" data-theme="dark" tabindex="-1" id="contacto">
+        <div class="slide-scroll"><div class="slide-inner">
+            <p class="eyebrow" data-i18n="contactEyebrow">Próximo passo</p>
+            <h2 class="big" data-i18n="contactH2" data-i18n-html="true">Vamos <em>destravar</em><br>o seu negócio?</h2>
+            <p class="lead" data-i18n="contactBody">Uma conversa gratuita, depois um plano completo.</p>
+            <div class="contact-row">
+                <button type="button" class="pill pill--lime" data-chat=""><span data-i18n="bookCall">Marcar conversa</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+                <a class="pill pill--line" id="whatsappLink" href="https://wa.me/351927319412" target="_blank" rel="noopener noreferrer"><span data-i18n="directWhatsapp">Falar por WhatsApp</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
+            </div>
+            <div class="contact-direct">
+                <a href="mailto:yourlabpt@gmail.com" id="copyEmailFeedback">yourlabpt@gmail.com</a>
+                <button type="button" id="copyEmailBtn" data-email="yourlabpt@gmail.com" data-i18n="directCopyEmail">Copiar endereço</button>
+            </div>
+            <footer>
+                <span>&copy; 2026 YourLab</span>
+                <span data-i18n="footerText">Engenharia de software e consultoria digital</span>
+                <a href="business-card/" target="_blank" rel="noopener noreferrer" data-i18n="footerContactShortcut">Cartão de contacto</a>
+            </footer>
+        </div></div>
+    </section>
+
+    <button type="button" class="next" id="deckNext">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        <span>Seguinte</span>
     </button>
+</main>
 
-    <div class="container">
-        <!-- Header with Logo -->
-        <header class="header">
-            <div class="logo-container">
-                <img src="logo.png" alt="YourLab Logo" class="logo">
+<dialog class="chat" id="chatDialog" aria-labelledby="chatHeading">
+    <div class="chat-panel">
+        <div class="chat-head">
+            <div>
+                <h2 id="chatHeading" data-i18n="chatHeading">Marcar conversa</h2>
+                <p class="chat-status"><span class="chat-status-dot" id="chatStatusDot"></span><span id="chatStatusLabel"></span></p>
             </div>
-            <a class="header-cta" href="#convite" data-i18n="headerCta">Falar connosco</a>
-        </header>
-
-        <!-- 1. Hero -->
-        <section class="yl-section yl-section--hero" id="hero">
-            <div class="yl-section-inner">
-                <h1 class="reveal-up" data-i18n="heroH1">Um sistema feito para o seu negócio. Sem compromisso para começar.</h1>
-                <p class="yl-lead reveal-up" data-i18n="heroSub">Diga-nos o que atrapalha o dia a dia. Nós dizemos o que faz sentido construir, quanto custa e quando fica pronto — antes de qualquer decisão.</p>
-                <div class="yl-cta-row reveal-up">
-                    <a class="yl-btn-primary" href="#convite" data-i18n="heroCtaPrimary">Quero falar sobre o meu caso</a>
-                    <a class="yl-btn-secondary" href="#gorjetas" data-i18n="heroCtaSecondary">Ver o que já construímos</a>
-                </div>
-                <p class="yl-microcopy reveal-up" data-i18n="heroMicrocopy">Primeira conversa gratuita. Se não fizer sentido construir, dizemos-lhe isso.</p>
-            </div>
-        </section>
-
-        <!-- 2. Três casos -->
-        <section class="yl-section yl-section--panel" id="situacoes">
-            <div class="yl-section-inner">
-                <h2 class="reveal-up" data-i18n="situationsH2">Qual destes é o seu caso?</h2>
-            </div>
-            <div class="yl-cards-grid reveal-up">
-                <a class="yl-card yl-card--link" href="#convite">
-                    <h3 data-i18n="situation1Title">Tem uma ideia e não sabe por onde começar</h3>
-                    <p data-i18n="situation1Body">Sabe o problema que quer resolver, mas não sabe o que construir primeiro, quanto custa nem quanto demora. Definimos a primeira versão e testamo-la com pessoas reais.</p>
-                    <span class="yl-card-cta" data-i18n="situationCta">Falar sobre isto →</span>
-                </a>
-                <a class="yl-card yl-card--link" href="#convite">
-                    <h3 data-i18n="situation2Title">Começou a construir com IA e ficou preso</h3>
-                    <p data-i18n="situation2Body">A primeira versão saiu depressa. Agora há erros que voltam, nada funciona fora do seu computador e ninguém explica o que está lá dentro. Arrumamos o que existe e deixamos a funcionar.</p>
-                    <span class="yl-card-cta" data-i18n="situationCta">Falar sobre isto →</span>
-                </a>
-                <a class="yl-card yl-card--link" href="#convite">
-                    <h3 data-i18n="situation3Title">A empresa cresceu e o trabalho ficou espalhado</h3>
-                    <p data-i18n="situation3Body">Excel, WhatsApp e e-mail. A equipa copia os mesmos dados, os relatórios são feitos à mão e ninguém vê a operação toda. Juntamos isso num sistema só.</p>
-                    <span class="yl-card-cta" data-i18n="situationCta">Falar sobre isto →</span>
-                </a>
-            </div>
-        </section>
-
-        <!-- 3. Produto: app financeira interna para restaurantes -->
-        <section class="yl-section yl-product" id="gorjetas">
-            <div class="yl-product-copy reveal-up">
-                <p class="yl-eyebrow" data-i18n="prodAEyebrow">CASO REAL · RESTAURAÇÃO</p>
-                <h2 data-i18n="prodAH2">Gorjetas divididas ao cêntimo. Dinheiro de todas as fontes num só fecho.</h2>
-                <p data-i18n="prodABody1">Uma app interna para restaurantes que junta dinheiro, TPA, MB Way e apps de entrega, calcula a parte de cada função e fecha o dia sem folhas de cálculo.</p>
-                <ul class="yl-bullets">
-                    <li data-i18n="prodAPoint1">Fecho diário por restaurante, em dois minutos</li>
-                    <li data-i18n="prodAPoint2">Regras de divisão por função e por casa</li>
-                    <li data-i18n="prodAPoint3">Fonte de cálculo separada da fonte de pagamento</li>
-                    <li data-i18n="prodAPoint4">Acerto por período e relatórios para o dono</li>
-                </ul>
-                <p class="yl-note" data-i18n="prodANote">Em uso todos os dias numa rede de restaurantes em Lisboa.</p>
-                <a class="yl-btn-primary" href="#convite" data-i18n="prodACta">Tenho um restaurante. Quero isto.</a>
-            </div>
-            <div class="yl-product-visual reveal-up" aria-hidden="true">
-                <div class="mk-phone">
-                    <div class="mk-phone-notch"></div>
-                    <div class="mk-screen">
-                        <div class="mk-topbar">
-                            <span data-i18n="mkACloseTitle">Fecho do dia</span>
-                            <span class="mk-muted">Sex · 20 Set</span>
-                        </div>
-                        <div class="mk-sources">
-                            <div class="mk-row"><span data-i18n="mkACash">Dinheiro</span><b>1 240 €</b></div>
-                            <div class="mk-row"><span data-i18n="mkACard">Multibanco / TPA</span><b>3 860 €</b></div>
-                            <div class="mk-row"><span>MB Way</span><b>410 €</b></div>
-                            <div class="mk-row"><span data-i18n="mkADelivery">Glovo · Uber Eats</span><b>920 €</b></div>
-                        </div>
-                        <div class="mk-total">
-                            <span data-i18n="mkATips">Gorjetas do dia</span>
-                            <b>386 €</b>
-                        </div>
-                        <div class="mk-split">
-                            <div class="mk-bar" style="--w: .45; --d: .1s"><span data-i18n="mkARoom">Sala · 45%</span><i></i><b>174 €</b></div>
-                            <div class="mk-bar" style="--w: .35; --d: .25s"><span data-i18n="mkAKitchen">Cozinha · 35%</span><i></i><b>135 €</b></div>
-                            <div class="mk-bar" style="--w: .20; --d: .4s"><span data-i18n="mkABar">Bar · 20%</span><i></i><b>77 €</b></div>
-                        </div>
-                        <div class="mk-button" data-i18n="mkAClose">Fechar o dia</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- 4. Produto: plataforma de acompanhamento (incluída em todos os projetos) -->
-        <section class="yl-section yl-section--panel yl-product yl-product--flip" id="plataforma">
-            <div class="yl-product-copy reveal-up">
-                <p class="yl-eyebrow" data-i18n="prodBEyebrow">INCLUÍDO EM TODOS OS PROJETOS</p>
-                <h2 data-i18n="prodBH2">Vê o seu projeto a avançar. Aprova cada passo antes de avançarmos.</h2>
-                <p data-i18n="prodBBody1">Qualquer serviço que contrate connosco vem com acesso à nossa plataforma. Sabe sempre em que fase estamos, o que falta e o que já está pronto para aprovar.</p>
-                <ul class="yl-bullets">
-                    <li data-i18n="prodBPoint1">Maquetes para aprovar antes de construirmos</li>
-                    <li data-i18n="prodBPoint2">Requisitos escritos, não conversas perdidas</li>
-                    <li data-i18n="prodBPoint3">Entregas por fase, com a sua aprovação em cada uma</li>
-                    <li data-i18n="prodBPoint4">Decisões registadas — nunca mais "quem disse isto?"</li>
-                </ul>
-                <p class="yl-note" data-i18n="prodBNote">É aqui que controlamos totalmente o que a IA faz: cada passo que ela dá fica registado, e nada avança sem uma pessoa ver e aprovar.</p>
-                <a class="yl-btn-primary" href="#convite" data-i18n="prodBCta">Quero ver isto com o meu projeto</a>
-            </div>
-            <div class="yl-product-visual reveal-up" aria-hidden="true">
-                <div class="mk-browser">
-                    <div class="mk-browser-bar"><i></i><i></i><i></i><span>yourlabpt.com/projects</span></div>
-                    <div class="mk-screen mk-screen--wide">
-                        <div class="mk-topbar">
-                            <span data-i18n="mkBProject">Reservas online — Café Central</span>
-                            <span class="mk-chip" data-i18n="mkBPhase">Fase 3 de 5</span>
-                        </div>
-                        <div class="mk-progress"><i style="--p: .52"></i></div>
-                        <ol class="mk-steps">
-                            <li class="is-done" style="--d: .1s"><b>✓</b><span data-i18n="processStep1Title">Entendemos</span></li>
-                            <li class="is-done" style="--d: .25s"><b>✓</b><span data-i18n="processStep2Title">Organizamos</span></li>
-                            <li class="is-now" style="--d: .4s"><b>●</b><span data-i18n="processStep3Title">Construímos</span></li>
-                            <li style="--d: .55s"><b></b><span data-i18n="processStep4Title">Testamos</span></li>
-                            <li style="--d: .7s"><b></b><span data-i18n="processStep5Title">Melhoramos</span></li>
-                        </ol>
-                        <div class="mk-next">
-                            <span class="mk-muted" data-i18n="mkBNextLabel">Próxima ação — sua</span>
-                            <p data-i18n="mkBNext">Aprovar a maquete do ecrã de reservas</p>
-                            <div class="mk-actions">
-                                <div class="mk-button" data-i18n="mkBApprove">Aprovar</div>
-                                <div class="mk-button mk-button--ghost" data-i18n="mkBChange">Pedir alteração</div>
-                            </div>
-                        </div>
-                        <div class="mk-list">
-                            <div class="mk-row"><span data-i18n="mkBItem1">Maquete — ecrã de reservas</span><em data-i18n="mkBPending">para aprovar</em></div>
-                            <div class="mk-row"><span data-i18n="mkBItem2">Requisitos v1</span><em class="is-ok" data-i18n="mkBApproved">aprovado</em></div>
-                            <div class="mk-row"><span data-i18n="mkBItem3">Levantamento inicial</span><em class="is-ok" data-i18n="mkBApproved">aprovado</em></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- 5. Como trabalhamos -->
-        <section class="yl-section" id="como-trabalhamos">
-            <div class="yl-section-inner">
-                <p class="yl-eyebrow reveal-up" data-i18n="processEyebrow">COMO TRABALHAMOS</p>
-                <h2 class="reveal-up" data-i18n="processH2">Cinco passos. Vê o resultado em cada um.</h2>
-            </div>
-            <div class="yl-process-diagram reveal-up" role="list">
-                <div class="yl-process-step" role="listitem">
-                    <span class="yl-process-index">1</span>
-                    <h3 data-i18n="processStep1Title">Entendemos</h3>
-                    <p data-i18n="processStep1Desc">falamos com quem faz o trabalho todos os dias</p>
-                </div>
-                <div class="yl-process-arrow" aria-hidden="true"></div>
-                <div class="yl-process-step" role="listitem">
-                    <span class="yl-process-index">2</span>
-                    <h3 data-i18n="processStep2Title">Organizamos</h3>
-                    <p data-i18n="processStep2Desc">o que precisa de ser feito, e por que ordem</p>
-                </div>
-                <div class="yl-process-arrow" aria-hidden="true"></div>
-                <div class="yl-process-step" role="listitem">
-                    <span class="yl-process-index">3</span>
-                    <h3 data-i18n="processStep3Title">Construímos</h3>
-                    <p data-i18n="processStep3Desc">só o essencial para já poder ser usado</p>
-                </div>
-                <div class="yl-process-arrow" aria-hidden="true"></div>
-                <div class="yl-process-step" role="listitem">
-                    <span class="yl-process-index">4</span>
-                    <h3 data-i18n="processStep4Title">Testamos</h3>
-                    <p data-i18n="processStep4Desc">a sua equipa usa, comenta e aprova</p>
-                </div>
-                <div class="yl-process-arrow" aria-hidden="true"></div>
-                <div class="yl-process-step" role="listitem">
-                    <span class="yl-process-index">5</span>
-                    <h3 data-i18n="processStep5Title">Melhoramos</h3>
-                    <p data-i18n="processStep5Desc">por etapas, com base no uso real</p>
-                </div>
-            </div>
-            <div class="yl-section-inner">
-                <p class="yl-anchor reveal-up" data-i18n="processAnchor">Em cada passo há algo concreto para ver, testar e aprovar. O sistema e o código ficam seus — sem dependência de nós.</p>
-            </div>
-        </section>
-
-        <!-- 7. Orçamento -->
-        <section class="yl-section yl-section--panel" id="investimento">
-            <div class="yl-section-inner">
-                <p class="yl-eyebrow reveal-up" data-i18n="priceEyebrow">ORÇAMENTO</p>
-                <h2 class="reveal-up" data-i18n="priceH2">Diga-nos o que precisa. Nós dizemos quanto custa.</h2>
-                <p class="reveal-up" data-i18n="priceBody1">Não há tabela de preços, porque não há dois negócios iguais. Percebemos primeiro o que precisa e só depois damos um valor.</p>
-                <p class="reveal-up" data-i18n="priceBody2">Esse valor é fechado e é pago por etapas, à medida que as coisas ficam prontas.</p>
-            </div>
-            <div class="yl-chip-row yl-chip-row--wrap reveal-up">
-                <span class="yl-chip" data-i18n="priceItem1">Orçamento fechado antes de começar</span>
-                <span class="yl-chip" data-i18n="priceItem2">Pagamento por etapas</span>
-                <span class="yl-chip" data-i18n="priceItem3">Sem custos escondidos</span>
-                <span class="yl-chip" data-i18n="priceItem4">Primeira chamada gratuita</span>
-            </div>
-            <div class="yl-section-inner">
-                <p class="yl-anchor reveal-up" data-i18n="priceAnchor">Conte-nos o que quer resolver. Dizemos-lhe, com honestidade, o que faz sentido construir e quanto custa.</p>
-                <p class="yl-note reveal-up" data-i18n="priceNote">Sem compromisso e sem surpresas a meio do trabalho.</p>
-            </div>
-        </section>
-
-        <!-- 8. Perguntas frequentes -->
-        <section class="yl-section" id="perguntas">
-            <div class="yl-section-inner">
-                <h2 class="reveal-up" data-i18n="faqH2">Perguntas que nos fazem sempre.</h2>
-            </div>
-            <div class="yl-cards-grid yl-cards-grid--two reveal-up">
-                <article class="yl-card">
-                    <h3 data-i18n="faq1Q">Quanto tempo leva?</h3>
-                    <p data-i18n="faq1A">A primeira versão costuma ficar pronta em 4 a 6 semanas. Damos-lhe um prazo concreto no orçamento.</p>
-                </article>
-                <article class="yl-card">
-                    <h3 data-i18n="faq2Q">Fico dependente de vocês?</h3>
-                    <p data-i18n="faq2A">Não. O sistema e o código são seus, e fica tudo escrito para que outra pessoa consiga continuar o trabalho.</p>
-                </article>
-                <article class="yl-card">
-                    <h3 data-i18n="faq3Q">Não sei explicar bem o que preciso. É problema?</h3>
-                    <p data-i18n="faq3A">Não, essa parte é o nosso trabalho. Conte o que acontece no dia a dia e nós traduzimos isso em algo que pode ser construído.</p>
-                </article>
-                <article class="yl-card">
-                    <h3 data-i18n="faq4Q">Já construí algo com IA. Conseguem pegar nisso?</h3>
-                    <p data-i18n="faq4A">Sim. Começamos por entender o que já existe, corrigimos o essencial e deixamos aquilo estável para poder crescer.</p>
-                </article>
-                <article class="yl-card">
-                    <h3 data-i18n="faq5Q">E se a minha ideia não fizer sentido?</h3>
-                    <p data-i18n="faq5A">Dizemos-lhe. É muito mais barato descobrir isso numa conversa do que depois de investir.</p>
-                </article>
-                <article class="yl-card">
-                    <h3 data-i18n="faq6Q">Trabalham com empresas pequenas?</h3>
-                    <p data-i18n="faq6A">Sim, é com quem trabalhamos a maior parte do tempo — empresas e equipas pequenas, em Portugal e no resto da Europa.</p>
-                </article>
-            </div>
-        </section>
-
-        <!-- 9. Convite final — Chat -->
-        <section class="chat-section" id="convite">
-            <h2 data-i18n="chatHeading">Diga-nos o seu caso. Sem compromisso.</h2>
-            <p class="chat-description" data-i18n="inviteBody">A primeira conversa serve para entender o problema. Se fizer sentido construir, explicamos o caminho e o custo. Se não fizer, dizemos isso também.</p>
-
-            <a class="yl-btn-primary" href="#chatForm" data-i18n="inviteCta">Começar a conversa</a>
-
-            <div class="chat-container">
-                <p class="chat-description" data-i18n="chatDescription">Descreva a situação da sua empresa e deixe o seu contacto. Alguém da equipa responde-lhe diretamente.</p>
-                <div class="chat-status-bar">
-                    <span class="chat-status-dot" id="chatStatusDot"></span>
-                    <span class="chat-status-label" id="chatStatusLabel">a ligar…</span>
-                </div>
-                <div class="chat-messages" id="chatMessages">
-                    <div class="message bot-message">
-                        <p data-i18n="chatGreeting">Conte-nos, em poucas palavras, o que está a acontecer na sua empresa.</p>
-                    </div>
-                </div>
-
-                <div class="chat-quick-replies" id="chatQuickReplies"></div>
-
-                <form class="chat-form" id="chatForm">
-                    <input
-                        type="text"
-                        id="userInput"
-                        placeholder="Escreva a sua mensagem aqui..."
-                        data-i18n-placeholder="inputPlaceholder"
-                        required
-                    >
-                    <button type="submit" class="send-btn" data-i18n="sendBtn">Enviar</button>
-                </form>
-            </div>
-
-            <div class="yl-direct-contact reveal-up">
-                <p data-i18n="directContactLabel">Prefere falar diretamente?</p>
-                <div class="yl-direct-contact-links">
-                    <a href="https://wa.me/351927319412" target="_blank" rel="noopener noreferrer" data-i18n="directWhatsapp">WhatsApp</a>
-                    <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=yourlabpt@gmail.com" target="_blank" rel="noopener noreferrer" data-i18n="directGmail">Escrever email</a>
-                    <button type="button" class="yl-copy-email" id="copyEmailBtn" data-email="yourlabpt@gmail.com" data-i18n="directCopyEmail">Copiar endereço</button>
-                </div>
-                <p class="yl-email-address" id="copyEmailFeedback">yourlabpt@gmail.com</p>
-            </div>
-        </section>
-
-        <!-- Footer -->
-        <footer class="footer">
-            <p data-i18n="footerText">&copy; 2026 YourLab. Todos os direitos reservados.</p>
-            <div class="footer-contact-shortcut">
-                <a class="footer-contact-link" href="business-card/" target="_blank" rel="noopener noreferrer">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/>
-                        <path d="M8 9.2a2.2 2.2 0 1 1 4.4 0a2.2 2.2 0 0 1-4.4 0M14 16H8.1c.2-1.6 1.6-2.8 3.3-2.8h.4c1.7 0 3.1 1.2 3.3 2.8M15.5 9h2.8M15.5 12h2.8"/>
-                    </svg>
-                    <span data-i18n="footerContactShortcut">Cartão de contacto</span>
-                </a>
-            </div>
-        </footer>
+            <button type="button" class="chat-close" id="chatClose" data-i18n-label="chatClose" aria-label="Fechar conversa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <p class="chat-description" data-i18n="chatDescription">Conte-nos o seu caso e deixe o seu contacto. Uma pessoa da equipa responde-lhe diretamente.</p>
+        <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
+        <div class="chat-quick-replies" id="chatQuickReplies"></div>
+        <form class="chat-form" id="chatForm">
+            <input type="text" id="userInput" placeholder="Escreva a sua mensagem aqui..." data-i18n-placeholder="inputPlaceholder" data-i18n-label="inputPlaceholder" aria-label="Escreva a sua mensagem aqui..." autocomplete="off" required>
+            <button type="submit" data-i18n="sendBtn">Enviar</button>
+        </form>
     </div>
+</dialog>
 
-    <script>
-      // Auto-detect API URL:
-      //   - Same machine (localhost): point to the local Node server on port 3000
-      //   - Served by the Node server itself (same origin, port 3000): use relative path
-      //   - Any other host: use relative path (server serves both frontend + API)
-      window.YOURLAB_API_URL = (function () {
-          var h = window.location.hostname;
-          var p = window.location.port;
-          if (h === 'localhost' || h === '127.0.0.1') {
-              // When opened via a live-server (e.g. VS Code port 5500) point to actual backend
-              return (p === '3000' || p === '') ? '' : 'http://localhost:3000';
-          }
-          return ''; // Production: API and frontend share the same origin
-      })();
-    </script>
-    <script src="script.js"></script>
+<script>
+  // Local pages opened outside the Node server still reach it on port 3000;
+  // in production the page and the API share the same origin.
+  window.YOURLAB_API_URL = (function () {
+      var h = window.location.hostname;
+      var p = window.location.port;
+      if (h === 'localhost' || h === '127.0.0.1') {
+          return (p === '3000' || p === '') ? '' : 'http://localhost:3000';
+      }
+      return '';
+  })();
+</script>
+<script src="script.js?v=3"></script>
 </body>
 </html>

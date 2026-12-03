@@ -17,295 +17,227 @@ function resolveInitialLang() {
 let currentLang = resolveInitialLang();
 
 const translations = {
-    en: {
-        // Document
-        pageTitle: 'YourLab — Systems and apps built around your business',
-        metaDescription: 'We build the system or app your business needs. Fixed quote before we start, and you follow the project on our own platform. Portugal and Europe.',
-
-        // Header
-        headerCta: 'Talk to us',
-
-        // 1. Hero
-        heroH1: 'A system built for your business. No commitment to start.',
-        heroSub: "Tell us what gets in the way day to day. We tell you what's worth building, what it costs and when it's ready — before any decision.",
-        heroCtaPrimary: 'I want to talk about my case',
-        heroCtaSecondary: "See what we've built",
-        heroMicrocopy: 'First conversation is free. If building makes no sense, we tell you.',
-
-        // 2. Situations
-        situationsH2: 'Which one is your case?',
-        situation1Title: "You have an idea and don't know where to start",
-        situation1Body: 'You know the problem you want to solve, but not what to build first, what it costs, or how long it takes. We define the first version and test it with real people.',
-        situation2Title: 'You started building with AI and got stuck',
-        situation2Body: "The first version came out fast. Now the same errors keep coming back, nothing works outside your own computer, and nobody can explain what's inside. We sort out what's there and get it running.",
-        situation3Title: 'The company grew and the work is scattered',
-        situation3Body: 'Excel, WhatsApp and email. The team copies the same data twice, reports are built by hand, and nobody sees the whole operation. We bring it into one system.',
-        situationsClose: 'In all three cases the first step is the same: properly understanding what needs to happen.',
-        situationCta: 'Talk about this →',
-        prodAEyebrow: 'REAL CASE · RESTAURANTS',
-        prodAH2: 'Tips split to the cent. Money from every source in one daily close.',
-        prodABody1: "An internal app for restaurants that brings together cash, card terminal, MB Way and delivery apps, works out each role's share and closes the day without spreadsheets.",
-        prodAPoint1: 'Daily close per restaurant, in two minutes',
-        prodAPoint2: 'Split rules per role and per venue',
-        prodAPoint3: 'Calculation source kept separate from payment source',
-        prodAPoint4: 'Period settlement and reports for the owner',
-        prodANote: 'In daily use across a restaurant group in Lisbon.',
-        prodACta: 'I run a restaurant. I want this.',
-        mkACloseTitle: 'Daily close',
-        mkACash: 'Cash',
-        mkACard: 'Card / terminal',
-        mkADelivery: 'Glovo · Uber Eats',
-        mkATips: "Today's tips",
-        mkARoom: 'Floor · 45%',
-        mkAKitchen: 'Kitchen · 35%',
-        mkABar: 'Bar · 20%',
-        mkAClose: 'Close the day',
-        prodBEyebrow: 'INCLUDED WITH EVERY PROJECT',
-        prodBH2: 'Watch your project move. Approve each step before we go on.',
-        prodBBody1: "Any service you contract with us comes with access to our platform. You always know which phase we're in, what's left, and what's ready for your approval.",
-        prodBPoint1: 'Mockups to approve before we build',
-        prodBPoint2: 'Written requirements, not lost conversations',
-        prodBPoint3: 'Deliveries per phase, each with your sign-off',
-        prodBPoint4: 'Decisions on record — never again "who said that?"',
-        prodBNote: 'This is where we fully control what AI does: every step it takes is on record, and nothing moves forward without a person seeing and approving it.',
-        prodBCta: 'I want this for my project',
-        mkBProject: 'Online bookings — Café Central',
-        mkBPhase: 'Phase 3 of 5',
-        mkBNextLabel: 'Next action — yours',
-        mkBNext: 'Approve the booking screen mockup',
-        mkBApprove: 'Approve',
-        mkBChange: 'Request a change',
-        mkBItem1: 'Mockup — booking screen',
-        mkBItem2: 'Requirements v1',
-        mkBItem3: 'Initial survey',
-        mkBPending: 'to approve',
-        mkBApproved: 'approved',
-        // 5. How we work
-        processEyebrow: 'HOW WE WORK',
-        processH2: 'Five steps. You see the result at each one.',
-        processStep1Title: 'Understand',
-        processStep1Desc: 'we talk to the people doing the work every day',
-        processStep2Title: 'Organise',
-        processStep2Desc: 'what needs doing, and in what order',
-        processStep3Title: 'Build',
-        processStep3Desc: "only what's needed to start using it",
-        processStep4Title: 'Test',
-        processStep4Desc: 'your team uses it, comments and signs off',
-        processStep5Title: 'Improve',
-        processStep5Desc: 'in stages, based on real use',
-        processAnchor: 'Every step produces something concrete to see, test and approve. The system and the code are yours — no dependency on us.',
-
-        // 6. Projects (Showcase)
-        projectShowcaseKicker: 'PROJECTS',
-        projectShowcaseHeading: 'Systems already in use every day.',
-        projectShowcaseDescription: 'The problem that existed, what changed, and what the team can do now.',
-        projectCaseLabel: 'Case',
-        projectBuiltForLabel: 'Built for',
-        projectSectorLabel: 'Sector',
-        projectTimelineLabel: 'Timeline',
-        projectStoryLabel: 'The story',
-        projectSystemLabel: 'From problem to system',
-        projectFinalResultLabel: 'Result in operation',
-        projectRequestLabel: 'Client request',
-        projectPainLabel: 'Starting situation',
-        projectBusinessImpactLabel: 'Business impact',
-        projectProcessLabel: 'How we built it',
-        projectResultLabel: 'System delivered',
-        projectOutcomesLabel: 'Final result',
-        projectDailyUseLabel: 'How it runs today',
-        projectCtaText: "Does this sound like your company? Tell us what's happening and we'll work out the best first step together.",
-        projectCtaButton: 'Talk to the team',
-        projectPrevAria: 'Previous project',
-        projectNextAria: 'Next project',
-        projectDotAriaPrefix: 'Project',
-        // 8. Investment
-        priceEyebrow: 'YOUR QUOTE',
-        priceH2: 'Tell us what you need. We tell you what it costs.',
-        priceBody1: "There's no price list, because no two businesses are the same. We understand what you need first, and quote after.",
-        priceBody2: 'That quote is fixed, and you pay it in stages as things get finished.',
-        priceItem1: 'Fixed quote before we start',
-        priceItem2: 'Payment in stages',
-        priceItem3: 'No hidden costs',
-        priceItem4: 'First call is free',
-        priceAnchor: "Tell us what you want to solve. We'll tell you honestly what's worth building, and what it costs.",
-        priceNote: 'No obligation, and no surprises halfway through.',
-
-        // 9. FAQ
-        faqH2: 'Questions we always get.',
-        faq1Q: 'How long does it take?',
-        faq1A: 'The first version is usually ready in 4 to 6 weeks. You get a concrete deadline in the quote.',
-        faq2Q: 'Will I be dependent on you?',
-        faq2A: 'No. The system and the source code are yours, and everything is written down so someone else can pick the work up.',
-        faq3Q: "I can't explain exactly what I need. Is that a problem?",
-        faq3A: 'No, that part is our job. Tell us what happens day to day and we translate it into something that can be built.',
-        faq4Q: 'I already built something with AI. Can you take it over?',
-        faq4A: 'Yes. We start by understanding what already exists, fix the essentials, and leave it stable enough to grow.',
-        faq5Q: "What if my idea doesn't make sense?",
-        faq5A: "We tell you. It's far cheaper to find that out in a conversation than after spending the money.",
-        faq6Q: 'Do you work with small companies?',
-        faq6A: "Yes, that's who we work with most of the time — small companies and teams, in Portugal and across Europe.",
-
-        // 10. Invitation
-        chatHeading: 'Tell us your case. No commitment.',
-        inviteBody: "The first conversation is for understanding the problem. If building makes sense, we explain the path and the cost. If it doesn't, we say that too.",
-        inviteCta: 'Start the conversation',
-        chatDescription: 'Describe your situation and leave your contact. Someone from the team replies to you directly.',
-        chatGreeting: 'Tell us, in a few words, what is happening in your company.',
-        inputPlaceholder: 'Type your message here...',
-        sendBtn: 'Send',
-        directContactLabel: 'Prefer to talk directly?',
-        directWhatsapp: 'WhatsApp',
-        directGmail: 'Write an email',
-        directCopyEmail: 'Copy address',
-
-        // Footer
-        footerText: '\u00A9 2026 YourLab. All rights reserved.',
-        footerContactShortcut: 'Contact card'
-    },
     pt: {
-        // Documento
-        pageTitle: 'YourLab — Sistemas e aplicações à medida do seu negócio',
-        metaDescription: 'Construímos o sistema ou a aplicação que o seu negócio precisa. Orçamento fechado antes de começar, acompanhamento do projeto numa plataforma própria. Portugal e Europa.',
+        pageTitle: 'YourLab — Engenharia de software e consultoria digital',
+        metaDescription: 'A IA constrói em minutos. O valor, só você conhece. Damos estrutura e direção ao que a sua empresa precisa de construir. Primeira conversa gratuita.',
 
-        // Header
-        headerCta: 'Falar connosco',
+        homeLabel: 'YourLab, voltar ao início',
+        pagesLabel: 'Páginas',
+        goToPage: 'Ir para a página',
+        langLabel: 'Mudar para inglês',
+        next: 'Seguinte',
+        backToStart: 'Voltar ao início',
+        bookCall: 'Marcar conversa',
+        techDetails: 'Detalhes técnicos',
+        talkAbout: 'Falar sobre isto',
 
-        // 1. Hero
-        heroH1: 'Um sistema feito para o seu negócio. Sem compromisso para começar.',
-        heroSub: 'Diga-nos o que atrapalha o dia a dia. Nós dizemos o que faz sentido construir, quanto custa e quando fica pronto — antes de qualquer decisão.',
-        heroCtaPrimary: 'Quero falar sobre o meu caso',
-        heroCtaSecondary: 'Ver o que já construímos',
-        heroMicrocopy: 'Primeira conversa gratuita. Se não fizer sentido construir, dizemos-lhe isso.',
+        heroEyebrow: 'YourLab · Engenharia de software',
+        heroA: 'A IA constrói em minutos.',
+        heroB: 'O valor, só você conhece.',
+        heroSub: 'Damos estrutura e direção ao que a sua empresa precisa de construir.',
 
-        // 2. Situações reconhecíveis
-        situationsH2: 'Qual destes é o seu caso?',
-        situation1Title: 'Tem uma ideia e não sabe por onde começar',
-        situation1Body: 'Sabe o problema que quer resolver, mas não sabe o que construir primeiro, quanto custa nem quanto demora. Definimos a primeira versão e testamo-la com pessoas reais.',
-        situation2Title: 'Começou a construir com IA e ficou preso',
-        situation2Body: 'A primeira versão saiu depressa. Agora há erros que voltam, nada funciona fora do seu computador e ninguém explica o que está lá dentro. Arrumamos o que existe e deixamos a funcionar.',
-        situation3Title: 'A empresa cresceu e o trabalho ficou espalhado',
-        situation3Body: 'Excel, WhatsApp e e-mail. A equipa copia os mesmos dados, os relatórios são feitos à mão e ninguém vê a operação toda. Juntamos isso num sistema só.',
-        situationsClose: 'Em qualquer destes casos, o primeiro passo é o mesmo: entender bem o que precisa de acontecer.',
-        situationCta: 'Falar sobre isto →',
-        prodAEyebrow: 'CASO REAL · RESTAURAÇÃO',
-        prodAH2: 'Gorjetas divididas ao cêntimo. Dinheiro de todas as fontes num só fecho.',
-        prodABody1: 'Uma app interna para restaurantes que junta dinheiro, TPA, MB Way e apps de entrega, calcula a parte de cada função e fecha o dia sem folhas de cálculo.',
-        prodAPoint1: 'Fecho diário por restaurante, em dois minutos',
-        prodAPoint2: 'Regras de divisão por função e por casa',
-        prodAPoint3: 'Fonte de cálculo separada da fonte de pagamento',
-        prodAPoint4: 'Acerto por período e relatórios para o dono',
-        prodANote: 'Em uso todos os dias numa rede de restaurantes em Lisboa.',
-        prodACta: 'Tenho um restaurante. Quero isto.',
-        mkACloseTitle: 'Fecho do dia',
-        mkACash: 'Dinheiro',
-        mkACard: 'Multibanco / TPA',
-        mkADelivery: 'Glovo · Uber Eats',
-        mkATips: 'Gorjetas do dia',
-        mkARoom: 'Sala · 45%',
-        mkAKitchen: 'Cozinha · 35%',
-        mkABar: 'Bar · 20%',
-        mkAClose: 'Fechar o dia',
-        prodBEyebrow: 'INCLUÍDO EM TODOS OS PROJETOS',
-        prodBH2: 'Vê o seu projeto a avançar. Aprova cada passo antes de avançarmos.',
-        prodBBody1: 'Qualquer serviço que contrate connosco vem com acesso à nossa plataforma. Sabe sempre em que fase estamos, o que falta e o que já está pronto para aprovar.',
-        prodBPoint1: 'Maquetes para aprovar antes de construirmos',
-        prodBPoint2: 'Requisitos escritos, não conversas perdidas',
-        prodBPoint3: 'Entregas por fase, com a sua aprovação em cada uma',
-        prodBPoint4: 'Decisões registadas — nunca mais "quem disse isto?"',
-        prodBNote: 'É aqui que controlamos totalmente o que a IA faz: cada passo que ela dá fica registado, e nada avança sem uma pessoa ver e aprovar.',
-        prodBCta: 'Quero ver isto com o meu projeto',
-        mkBProject: 'Reservas online — Café Central',
-        mkBPhase: 'Fase 3 de 5',
-        mkBNextLabel: 'Próxima ação — sua',
-        mkBNext: 'Aprovar a maquete do ecrã de reservas',
-        mkBApprove: 'Aprovar',
-        mkBChange: 'Pedir alteração',
-        mkBItem1: 'Maquete — ecrã de reservas',
-        mkBItem2: 'Requisitos v1',
-        mkBItem3: 'Levantamento inicial',
-        mkBPending: 'para aprovar',
-        mkBApproved: 'aprovado',
-        // 5. Como trabalhamos
-        processEyebrow: 'COMO TRABALHAMOS',
-        processH2: 'Cinco passos. Vê o resultado em cada um.',
-        processStep1Title: 'Entendemos',
-        processStep1Desc: 'falamos com quem faz o trabalho todos os dias',
-        processStep2Title: 'Organizamos',
-        processStep2Desc: 'o que precisa de ser feito, e por que ordem',
-        processStep3Title: 'Construímos',
-        processStep3Desc: 'só o essencial para já poder ser usado',
-        processStep4Title: 'Testamos',
-        processStep4Desc: 'a sua equipa usa, comenta e aprova',
-        processStep5Title: 'Melhoramos',
-        processStep5Desc: 'por etapas, com base no uso real',
-        processAnchor: 'Em cada passo há algo concreto para ver, testar e aprovar. O sistema e o código ficam seus — sem dependência de nós.',
+        startEyebrow: 'O ponto de partida',
+        startA: 'Começou com tudo.',
+        startB: 'Agora está preso.',
+        start1: 'A app está quase pronta, mas não funciona.',
+        start2: 'O código virou um emaranhado.',
+        start3: 'Horas perdidas em tarefas repetidas.',
+        start4: 'Não sabe por onde começar.',
 
-        // 6. Casos (Project Showcase)
-        projectShowcaseKicker: 'PROJETOS',
-        projectShowcaseHeading: 'Sistemas que já estão a ser usados todos os dias.',
-        projectShowcaseDescription: 'O problema que existia, o que mudou, e o que a equipa consegue fazer agora.',
-        projectCaseLabel: 'Caso',
-        projectBuiltForLabel: 'Construído para',
-        projectSectorLabel: 'Setor',
-        projectTimelineLabel: 'Prazo',
-        projectStoryLabel: 'A história',
-        projectSystemLabel: 'Da dor ao sistema',
-        projectFinalResultLabel: 'Resultado em operação',
-        projectRequestLabel: 'Pedido do cliente',
-        projectPainLabel: 'Situação inicial',
-        projectBusinessImpactLabel: 'Impacto no negócio',
-        projectProcessLabel: 'Como construímos',
-        projectResultLabel: 'Sistema entregue',
-        projectOutcomesLabel: 'Resultado final',
-        projectDailyUseLabel: 'Como funciona no dia a dia',
-        projectCtaText: 'Reconhece esta situação na sua empresa? Conte-nos o que está a acontecer e vemos juntos qual é o melhor caminho.',
-        projectCtaButton: 'Falar com a equipa',
-        projectPrevAria: 'Projeto anterior',
-        projectNextAria: 'Próximo projeto',
-        projectDotAriaPrefix: 'Projeto',
-        // 8. Investimento
-        priceEyebrow: 'ORÇAMENTO',
-        priceH2: 'Diga-nos o que precisa. Nós dizemos quanto custa.',
-        priceBody1: 'Não há tabela de preços, porque não há dois negócios iguais. Percebemos primeiro o que precisa e só depois damos um valor.',
-        priceBody2: 'Esse valor é fechado e é pago por etapas, à medida que as coisas ficam prontas.',
-        priceItem1: 'Orçamento fechado antes de começar',
-        priceItem2: 'Pagamento por etapas',
-        priceItem3: 'Sem custos escondidos',
-        priceItem4: 'Primeira chamada gratuita',
-        priceAnchor: 'Conte-nos o que quer resolver. Dizemos-lhe, com honestidade, o que faz sentido construir e quanto custa.',
-        priceNote: 'Sem compromisso e sem surpresas a meio do trabalho.',
+        truthEyebrow: 'A verdade sobre a IA',
+        truthA: 'A IA escreve código.',
+        truthB: 'Não sabe porquê.',
+        truthBody: 'Não conhece os seus clientes, as suas margens nem o que gera valor. Por isso começamos sempre pelo seu negócio.',
 
-        // 9. Perguntas frequentes
-        faqH2: 'Perguntas que nos fazem sempre.',
-        faq1Q: 'Quanto tempo leva?',
-        faq1A: 'A primeira versão costuma ficar pronta em 4 a 6 semanas. Damos-lhe um prazo concreto no orçamento.',
-        faq2Q: 'Fico dependente de vocês?',
-        faq2A: 'Não. O sistema e o código são seus, e fica tudo escrito para que outra pessoa consiga continuar o trabalho.',
-        faq3Q: 'Não sei explicar bem o que preciso. É problema?',
-        faq3A: 'Não, essa parte é o nosso trabalho. Conte o que acontece no dia a dia e nós traduzimos isso em algo que pode ser construído.',
-        faq4Q: 'Já construí algo com IA. Conseguem pegar nisso?',
-        faq4A: 'Sim. Começamos por entender o que já existe, corrigimos o essencial e deixamos aquilo estável para poder crescer.',
-        faq5Q: 'E se a minha ideia não fizer sentido?',
-        faq5A: 'Dizemos-lhe. É muito mais barato descobrir isso numa conversa do que depois de investir.',
-        faq6Q: 'Trabalham com empresas pequenas?',
-        faq6A: 'Sim, é com quem trabalhamos a maior parte do tempo — empresas e equipas pequenas, em Portugal e no resto da Europa.',
+        s1Eyebrow: 'Serviço 01 · Destravar',
+        s1A: 'Começou no Claude Code?',
+        s1B: 'Nós terminamos.',
+        s1Body: 'Aproveitamos o que já fez e pomos tudo a funcionar.',
+        s1D1: 'Revisão do código existente',
+        s1D2: 'Reorganização em módulos claros',
+        s1D3: 'Testes, erros e segurança',
+        s1D4: 'Publicação e monitorização',
 
-        // 10. Convite final
-        chatHeading: 'Diga-nos o seu caso. Sem compromisso.',
-        inviteBody: 'A primeira conversa serve para entender o problema. Se fizer sentido construir, explicamos o caminho e o custo. Se não fizer, dizemos isso também.',
-        inviteCta: 'Começar a conversa',
-        chatDescription: 'Descreva a situação da sua empresa e deixe o seu contacto. Alguém da equipa responde-lhe diretamente.',
+        s2Eyebrow: 'Serviço 02 · Construir',
+        s2A: 'Software feito',
+        s2B: 'à sua medida.',
+        s2Body: 'Apps, portais e sistemas internos desenhados à volta do seu negócio.',
+        s2D1: 'Arquitetura pensada para crescer',
+        s2D2: 'Design de interface e experiência',
+        s2D3: 'Integrações: faturação, CRM, pagamentos',
+        s2D4: 'Código documentado e modular',
+
+        s3Eyebrow: 'Serviço 03 · Automatizar',
+        s3A: 'Menos repetição.',
+        s3B: 'Mais tempo.',
+        s3Body: 'Chatbots, redes sociais e processos a trabalhar sozinhos.',
+        s3D1: 'Chatbots para WhatsApp, Instagram e site',
+        s3D2: 'Integrações por API e webhooks',
+        s3D3: 'Conteúdo e agendamento nas redes',
+        s3D4: 'Alertas e registos de tudo o que acontece',
+
+        s4Eyebrow: 'Serviço 04 · Orientar',
+        s4A: 'Não sabe por onde começar?',
+        s4B: 'Começamos juntos.',
+        s4Body: 'Um olhar honesto sobre onde o digital compensa e onde não.',
+        s4D1: 'Diagnóstico de processos e ferramentas',
+        s4D2: 'Prioridades por impacto e esforço',
+        s4D3: 'Tecnologia sem dependências inúteis',
+        s4D4: 'Plano de execução por fases',
+
+        howEyebrow: 'Como trabalhamos',
+        howA: 'Primeiro entender.',
+        howB: 'Depois construir.',
+        how1: 'Conversa',
+        how1Body: 'Ouvimos onde está preso.',
+        how2: 'Diagnóstico',
+        how2Body: 'Entramos no seu dia a dia.',
+        how3: 'Plano',
+        how3Body: 'Claro, por fases, com prioridades.',
+        how4: 'Execução',
+        how4Body: 'Construímos e acompanhamos.',
+
+        whyEyebrow: 'Porquê a YourLab',
+        whyA: 'A IA dá velocidade.',
+        whyB: 'Nós damos direção.',
+        why1: 'Arquitetura sólida',
+        why1Body: 'Estrutura antes do código.',
+        why2: 'Feito para crescer',
+        why2Body: 'Modular, sem recomeçar do zero.',
+        why3: 'Negócio primeiro',
+        why3Body: 'Cada decisão serve o seu valor.',
+        whyDetails: 'Como garantimos a qualidade',
+        whyD1: 'Revisão humana de todo o código, incluindo o gerado por IA',
+        whyD2: 'Dados, lógica e interface separados',
+        whyD3: 'Segurança e cópias de segurança',
+        whyD4: 'Documentação para quem vier a seguir',
+
+        contactEyebrow: 'Próximo passo',
+        contactH2: 'Vamos <em>destravar</em><br>o seu negócio?',
+        contactBody: 'Uma conversa gratuita, depois um plano completo.',
+        directWhatsapp: 'Falar por WhatsApp',
+        whatsappText: 'Olá, vi o site da YourLab e gostava de marcar uma conversa.',
+        directCopyEmail: 'Copiar endereço',
+        footerText: 'Engenharia de software e consultoria digital',
+        footerContactShortcut: 'Cartão de contacto',
+
+        chatHeading: 'Marcar conversa',
+        chatClose: 'Fechar conversa',
+        chatDescription: 'Conte-nos o seu caso e deixe o seu contacto. Uma pessoa da equipa responde-lhe diretamente.',
         chatGreeting: 'Conte-nos, em poucas palavras, o que está a acontecer na sua empresa.',
         inputPlaceholder: 'Escreva a sua mensagem aqui...',
-        sendBtn: 'Enviar',
-        directContactLabel: 'Prefere falar diretamente?',
-        directWhatsapp: 'WhatsApp',
-        directGmail: 'Escrever email',
-        directCopyEmail: 'Copiar endereço',
+        sendBtn: 'Enviar'
+    },
+    en: {
+        pageTitle: 'YourLab — Software engineering and digital consulting',
+        metaDescription: 'AI builds in minutes. Only you know the value. We bring structure and direction to what your company needs to build. First conversation free.',
 
-        // Footer
-        footerText: '© 2026 YourLab. Todos os direitos reservados.',
-        footerContactShortcut: 'Cartão de contacto'
+        homeLabel: 'YourLab, back to start',
+        pagesLabel: 'Pages',
+        goToPage: 'Go to page',
+        langLabel: 'Switch to Portuguese',
+        next: 'Next',
+        backToStart: 'Back to start',
+        bookCall: 'Book a call',
+        techDetails: 'Technical details',
+        talkAbout: 'Talk about this',
+
+        heroEyebrow: 'YourLab · Software engineering',
+        heroA: 'AI builds in minutes.',
+        heroB: 'Only you know the value.',
+        heroSub: 'We bring structure and direction to what your company needs to build.',
+
+        startEyebrow: 'The starting point',
+        startA: 'You started strong.',
+        startB: 'Now you are stuck.',
+        start1: "The app is almost ready, but it doesn't work.",
+        start2: 'The code became a tangle.',
+        start3: 'Hours lost on repeated tasks.',
+        start4: "You don't know where to start.",
+
+        truthEyebrow: 'The truth about AI',
+        truthA: 'AI writes code.',
+        truthB: "It doesn't know why.",
+        truthBody: "It doesn't know your customers, your margins or what creates value. That's why we always start with your business.",
+
+        s1Eyebrow: 'Service 01 · Unblock',
+        s1A: 'Started in Claude Code?',
+        s1B: 'We finish it.',
+        s1Body: 'We build on what you already have and get everything running.',
+        s1D1: 'Review of the existing code',
+        s1D2: 'Reorganisation into clear modules',
+        s1D3: 'Tests, errors and security',
+        s1D4: 'Deployment and monitoring',
+
+        s2Eyebrow: 'Service 02 · Build',
+        s2A: 'Software made',
+        s2B: 'to measure.',
+        s2Body: 'Apps, portals and internal systems designed around your business.',
+        s2D1: 'Architecture designed to grow',
+        s2D2: 'Interface and experience design',
+        s2D3: 'Integrations: invoicing, CRM, payments',
+        s2D4: 'Documented, modular code',
+
+        s3Eyebrow: 'Service 03 · Automate',
+        s3A: 'Less repetition.',
+        s3B: 'More time.',
+        s3Body: 'Chatbots, social media and processes that run on their own.',
+        s3D1: 'Chatbots for WhatsApp, Instagram and your site',
+        s3D2: 'API and webhook integrations',
+        s3D3: 'Social content and scheduling',
+        s3D4: 'Alerts and logs of everything that happens',
+
+        s4Eyebrow: 'Service 04 · Guide',
+        s4A: "Don't know where to start?",
+        s4B: 'We start together.',
+        s4Body: 'An honest look at where digital pays off and where it does not.',
+        s4D1: 'Diagnosis of processes and tools',
+        s4D2: 'Priorities by impact and effort',
+        s4D3: 'Technology without needless dependencies',
+        s4D4: 'Phased execution plan',
+
+        howEyebrow: 'How we work',
+        howA: 'Understand first.',
+        howB: 'Then build.',
+        how1: 'Conversation',
+        how1Body: 'We listen to where you are stuck.',
+        how2: 'Diagnosis',
+        how2Body: 'We step into your day to day.',
+        how3: 'Plan',
+        how3Body: 'Clear, phased, prioritised.',
+        how4: 'Execution',
+        how4Body: 'We build it and stay with you.',
+
+        whyEyebrow: 'Why YourLab',
+        whyA: 'AI gives speed.',
+        whyB: 'We give direction.',
+        why1: 'Solid architecture',
+        why1Body: 'Structure before code.',
+        why2: 'Made to grow',
+        why2Body: 'Modular, no starting over.',
+        why3: 'Business first',
+        why3Body: 'Every decision serves your value.',
+        whyDetails: 'How we guarantee quality',
+        whyD1: 'Human review of all code, including AI-generated code',
+        whyD2: 'Data, logic and interface kept separate',
+        whyD3: 'Security and backups',
+        whyD4: 'Documentation for whoever comes next',
+
+        contactEyebrow: 'Next step',
+        contactH2: "Let's <em>unblock</em><br>your business.",
+        contactBody: 'A free conversation, then a complete plan.',
+        directWhatsapp: 'Talk on WhatsApp',
+        whatsappText: 'Hello, I saw the YourLab website and would like to book a call.',
+        directCopyEmail: 'Copy address',
+        footerText: 'Software engineering and digital consulting',
+        footerContactShortcut: 'Contact card',
+
+        chatHeading: 'Book a call',
+        chatClose: 'Close conversation',
+        chatDescription: 'Tell us your case and leave your contact. Someone from the team will reply to you directly.',
+        chatGreeting: 'Tell us, in a few words, what is happening in your company.',
+        inputPlaceholder: 'Type your message here...',
+        sendBtn: 'Send'
     }
 };
 
@@ -345,6 +277,11 @@ function setLanguage(lang) {
         }
     });
 
+    // Translate accessible names
+    document.querySelectorAll('[data-i18n-label]').forEach(el => {
+        el.setAttribute('aria-label', translations[lang][el.dataset.i18nLabel]);
+    });
+
     // Translate placeholders
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
         const key = el.getAttribute('data-i18n-placeholder');
@@ -365,388 +302,6 @@ document.getElementById('langToggle').addEventListener('click', () => {
 // Apply saved language on load
 setLanguage(currentLang);
 
-// ===== Projects Showcase =====
-// Source of truth is the Admin Dashboard + backend API.
-// This local array is only a fallback used if the API is unavailable.
-const projectShowcaseData = [];
-
-function normalizeProjectShowcaseCollection(input) {
-    const asArray = Array.isArray(input) ? input : [input];
-
-    function cleanText(value, max = 600) {
-        if (typeof value !== 'string') return '';
-        return value.trim().replace(/\s+/g, ' ').slice(0, max);
-    }
-
-    function firstAvailable(source, keys, fallback = '') {
-        for (const key of keys) {
-            const value = source[key];
-            if (value == null) continue;
-            if (typeof value === 'string' && value.trim()) return value;
-            if (typeof value === 'object') return value;
-            if (Array.isArray(value) && value.length) return value;
-        }
-        return fallback;
-    }
-
-    function pickLangValue(value, fallback = '') {
-        if (typeof value === 'string') {
-            const text = cleanText(value, 600);
-            return { pt: text, en: text };
-        }
-        if (!value || typeof value !== 'object') {
-            return { pt: fallback, en: fallback };
-        }
-
-        const pt = typeof value.pt === 'string'
-            ? cleanText(value.pt, 600)
-            : typeof value.en === 'string'
-                ? cleanText(value.en, 600)
-                : fallback;
-        const en = typeof value.en === 'string'
-            ? cleanText(value.en, 600)
-            : typeof value.pt === 'string'
-                ? cleanText(value.pt, 600)
-                : fallback;
-
-        return { pt, en };
-    }
-
-    function normalizeListItems(items = []) {
-        return items
-            .map((item) => cleanText(String(item || ''), 320))
-            .filter(Boolean);
-    }
-
-    function pickLangList(value, fallback = []) {
-        if (Array.isArray(value)) {
-            const list = normalizeListItems(value);
-            return { pt: [...list], en: [...list] };
-        }
-        if (typeof value === 'string') {
-            const item = cleanText(value, 320);
-            const list = item ? [item] : [];
-            return { pt: [...list], en: [...list] };
-        }
-        if (!value || typeof value !== 'object') {
-            const fallbackList = normalizeListItems(fallback);
-            return { pt: [...fallbackList], en: [...fallbackList] };
-        }
-
-        const sourcePt = Array.isArray(value.pt)
-            ? value.pt
-            : typeof value.pt === 'string'
-                ? [value.pt]
-                : [];
-        const sourceEn = Array.isArray(value.en)
-            ? value.en
-            : typeof value.en === 'string'
-                ? [value.en]
-                : [];
-        const shared = normalizeListItems(fallback);
-        const pt = sourcePt.length ? sourcePt : (sourceEn.length ? sourceEn : shared);
-        const en = sourceEn.length ? sourceEn : (sourcePt.length ? sourcePt : shared);
-
-        return {
-            pt: normalizeListItems(pt),
-            en: normalizeListItems(en)
-        };
-    }
-
-    return asArray
-        .map((entry, index) => {
-            if (!entry || typeof entry !== 'object') return null;
-
-            // Supports both:
-            // 1) direct project object
-            // 2) wrapped agent output { operation, target_id, project: { ... } }
-            const source = (entry.project && typeof entry.project === 'object')
-                ? entry.project
-                : entry;
-
-            const title = pickLangValue(firstAvailable(source, ['title', 'name', 'projectTitle', 'caseTitle', 'headline'], ''));
-            const hasRenderableTitle = Boolean((title.pt || '').trim() || (title.en || '').trim());
-            if (!hasRenderableTitle) return null;
-
-            const solutionDeliveredRaw = firstAvailable(
-                source,
-                ['solutionDelivered', 'finalResult', 'solution', 'deliverables', 'delivery'],
-                []
-            );
-            const solutionDelivered = Array.isArray(solutionDeliveredRaw) || (
-                solutionDeliveredRaw && typeof solutionDeliveredRaw === 'object' && (
-                    Array.isArray(solutionDeliveredRaw.pt) || Array.isArray(solutionDeliveredRaw.en)
-                )
-            )
-                ? pickLangList(solutionDeliveredRaw)
-                : pickLangList([]);
-
-            const finalResultAsText = pickLangValue(firstAvailable(source, ['finalResult'], ''));
-            if (!solutionDelivered.pt.length && (finalResultAsText.pt || '').trim()) {
-                solutionDelivered.pt = [finalResultAsText.pt];
-            }
-            if (!solutionDelivered.en.length && (finalResultAsText.en || '').trim()) {
-                solutionDelivered.en = [finalResultAsText.en];
-            }
-
-            const rawId = typeof source.id === 'string' && source.id.trim()
-                ? source.id.trim().toLowerCase()
-                : `project-${index + 1}`;
-            const normalizedId = rawId
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-+|-+$/g, '') || `project-${index + 1}`;
-
-            return {
-                id: normalizedId,
-                title,
-                clientProfile: pickLangValue(firstAvailable(source, ['clientProfile', 'client', 'audience', 'targetClient', 'customerProfile'], '')),
-                sector: pickLangValue(firstAvailable(source, ['sector', 'industry', 'market', 'vertical'], '')),
-                timeline: pickLangValue(firstAvailable(source, ['timeline', 'duration', 'deliveryWindow'], '')),
-                strategicRequest: pickLangValue(firstAvailable(source, ['strategicRequest', 'request', 'objective', 'goal', 'challenge'], '')),
-                painSnapshot: pickLangValue(firstAvailable(source, ['painSnapshot', 'requestPain', 'pain', 'problem', 'initialPain'], '')),
-                businessImpact: pickLangValue(firstAvailable(source, ['businessImpact', 'impact', 'painImpact', 'risk'], '')),
-                approach: pickLangList(firstAvailable(source, ['approach', 'processProposal', 'process', 'execution', 'steps'], [])),
-                solutionDelivered,
-                results: pickLangList(firstAvailable(source, ['results', 'outcomes', 'result', 'kpis'], [])),
-                dailyUse: pickLangList(firstAvailable(source, ['dailyUse', 'operations', 'dayToDay', 'adoption'], [])),
-                ctaText: pickLangValue(firstAvailable(source, ['ctaText', 'cta', 'callToAction'], ''))
-            };
-        })
-        .filter(Boolean);
-}
-
-(function initProjectShowcase() {
-    const wrapper = document.querySelector('[data-project-showcase]');
-    if (!wrapper) return;
-
-    const slidesEl = wrapper.querySelector('[data-project-slides]');
-    const dotsEl = wrapper.querySelector('[data-project-dots]');
-    const prevBtn = wrapper.querySelector('[data-project-prev]');
-    const nextBtn = wrapper.querySelector('[data-project-next]');
-    if (!slidesEl || !dotsEl) return;
-
-    let normalizedProjects = normalizeProjectShowcaseCollection(projectShowcaseData);
-    const apiBase = (window.YOURLAB_API_URL || '').replace(/\/$/, '');
-
-    let current = 0;
-    let touchStartX = 0;
-
-    function clamp(value, min, max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    function t(key) {
-        return (translations[currentLang] && translations[currentLang][key]) || key;
-    }
-
-    function textFor(valueByLang) {
-        if (!valueByLang || typeof valueByLang !== 'object') return '';
-        return valueByLang[currentLang] || valueByLang.pt || valueByLang.en || '';
-    }
-
-    function listFor(valueByLang) {
-        const selected = textFor(valueByLang);
-        return Array.isArray(selected) ? selected : [];
-    }
-
-    function escapeHtml(value) {
-        return String(value || '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function twoDigits(value) {
-        return String(value).padStart(2, '0');
-    }
-
-    function totalProjects() {
-        return normalizedProjects.length;
-    }
-
-    function setEmptyState() {
-        slidesEl.innerHTML = '';
-        dotsEl.innerHTML = '';
-        if (prevBtn) {
-            prevBtn.disabled = true;
-            prevBtn.classList.add('is-disabled');
-        }
-        if (nextBtn) {
-            nextBtn.disabled = true;
-            nextBtn.classList.add('is-disabled');
-        }
-    }
-
-    function render() {
-        const total = totalProjects();
-        if (!total) {
-            setEmptyState();
-            return;
-        }
-
-        slidesEl.innerHTML = normalizedProjects.map((project, index) => {
-            const approachSteps = listFor(project.approach);
-            const deliveredItems = listFor(project.solutionDelivered);
-            const resultPoints = listFor(project.results);
-            const dailyUsePoints = listFor(project.dailyUse);
-            const isActive = index === current;
-            const ctaLine = textFor(project.ctaText) || t('projectCtaText');
-            const requestText = textFor(project.strategicRequest);
-            const painText = textFor(project.painSnapshot);
-            const impactText = textFor(project.businessImpact);
-
-            const renderList = (items) => items
-                .map((item) => `<li>${escapeHtml(item)}</li>`)
-                .join('');
-
-            const storySections = [
-                requestText ? `<p><strong>${t('projectRequestLabel')}:</strong> ${escapeHtml(requestText)}</p>` : '',
-                painText ? `<p><strong>${t('projectPainLabel')}:</strong> ${escapeHtml(painText)}</p>` : '',
-                impactText ? `<p><strong>${t('projectBusinessImpactLabel')}:</strong> ${escapeHtml(impactText)}</p>` : ''
-            ].join('');
-
-            const systemSections = [
-                approachSteps.length
-                    ? `<h5>${t('projectProcessLabel')}</h5><ul>${renderList(approachSteps)}</ul>`
-                    : '',
-                deliveredItems.length
-                    ? `<h5>${t('projectResultLabel')}</h5><ul>${renderList(deliveredItems)}</ul>`
-                    : ''
-            ].join('');
-
-            const outcomeSections = [
-                resultPoints.length
-                    ? `<h5>${t('projectOutcomesLabel')}</h5><ul>${renderList(resultPoints)}</ul>`
-                    : '',
-                dailyUsePoints.length
-                    ? `<h5>${t('projectDailyUseLabel')}</h5><ul>${renderList(dailyUsePoints)}</ul>`
-                    : ''
-            ].join('');
-
-            return `
-                <article class="project-case-slide ${isActive ? 'active' : ''}" data-project-index="${index}" aria-hidden="${String(!isActive)}">
-                    <header class="project-case-header">
-                        <p class="project-case-index">${twoDigits(index + 1)} / ${twoDigits(total)}</p>
-                        <div>
-                            <p class="project-case-kicker">${t('projectCaseLabel')} ${index + 1}</p>
-                            <h3>${escapeHtml(textFor(project.title))}</h3>
-                            <p class="project-case-subtitle"><strong>${t('projectBuiltForLabel')}:</strong> ${escapeHtml(textFor(project.clientProfile))}</p>
-                        </div>
-                    </header>
-
-                    <div class="project-case-meta">
-                        <span class="project-meta-chip"><strong>${t('projectSectorLabel')}:</strong> ${escapeHtml(textFor(project.sector))}</span>
-                        <span class="project-meta-chip"><strong>${t('projectTimelineLabel')}:</strong> ${escapeHtml(textFor(project.timeline))}</span>
-                    </div>
-
-                    <div class="project-case-grid">
-                        <article class="project-case-block project-case-story">
-                            <h4>${t('projectStoryLabel')}</h4>
-                            ${storySections || `<p>${escapeHtml(ctaLine)}</p>`}
-                        </article>
-
-                        <article class="project-case-block">
-                            <h4>${t('projectSystemLabel')}</h4>
-                            ${systemSections || `<p>${escapeHtml(requestText || ctaLine)}</p>`}
-                        </article>
-
-                        <article class="project-case-block">
-                            <h4>${t('projectFinalResultLabel')}</h4>
-                            ${outcomeSections || `<p>${escapeHtml(ctaLine)}</p>`}
-                        </article>
-                    </div>
-
-                    <div class="project-case-cta">
-                        <p>${escapeHtml(ctaLine)}</p>
-                        <a class="project-case-cta-link" href="#chatForm">${t('projectCtaButton')}</a>
-                    </div>
-                </article>
-            `;
-        }).join('');
-
-        dotsEl.innerHTML = normalizedProjects.map((_, index) => `
-            <button
-                type="button"
-                class="project-showcase-dot ${index === current ? 'active' : ''}"
-                data-project-dot="${index}"
-                aria-label="${t('projectDotAriaPrefix')} ${index + 1}">
-            </button>
-        `).join('');
-
-        dotsEl.querySelectorAll('[data-project-dot]').forEach((dot) => {
-            dot.addEventListener('click', () => {
-                const index = Number.parseInt(dot.dataset.projectDot || '0', 10);
-                goTo(index);
-            });
-        });
-
-        if (prevBtn) {
-            prevBtn.disabled = current === 0;
-            prevBtn.classList.toggle('is-disabled', current === 0);
-            prevBtn.setAttribute('aria-label', t('projectPrevAria'));
-        }
-
-        if (nextBtn) {
-            nextBtn.disabled = current === (total - 1);
-            nextBtn.classList.toggle('is-disabled', current === (total - 1));
-            nextBtn.setAttribute('aria-label', t('projectNextAria'));
-        }
-    }
-
-    function goTo(index) {
-        const total = totalProjects();
-        if (!total) return;
-        current = clamp(index, 0, total - 1);
-        render();
-    }
-
-    async function loadProjectsFromApi() {
-        try {
-            const response = await fetch(`${apiBase}/api/project-showcase`, {
-                method: 'GET'
-            });
-            if (!response.ok) return;
-
-            const payload = await response.json();
-            const fromApi = normalizeProjectShowcaseCollection(payload && payload.projects ? payload.projects : []);
-            normalizedProjects = fromApi;
-            current = fromApi.length ? clamp(current, 0, fromApi.length - 1) : 0;
-            render();
-        } catch (_) {
-            // Keep local fallback data silently if API is unavailable
-        }
-    }
-
-    if (prevBtn) {
-        prevBtn.addEventListener('click', () => goTo(current - 1));
-    }
-    if (nextBtn) {
-        nextBtn.addEventListener('click', () => goTo(current + 1));
-    }
-
-    wrapper.addEventListener('touchstart', (event) => {
-        touchStartX = event.changedTouches[0].screenX;
-    }, { passive: true });
-
-    wrapper.addEventListener('touchend', (event) => {
-        const diff = event.changedTouches[0].screenX - touchStartX;
-        if (Math.abs(diff) < 50) return;
-        if (diff < 0) {
-            goTo(current + 1);
-        } else {
-            goTo(current - 1);
-        }
-    }, { passive: true });
-
-    document.addEventListener('yourlab:language-changed', () => {
-        render();
-    });
-
-    render();
-    loadProjectsFromApi();
-})();
 
 const chatForm = document.getElementById('chatForm');
 const userInput = document.getElementById('userInput');
@@ -1594,395 +1149,282 @@ function showSavedConversations() {
     return conversations;
 }
 
-// ===== Scroll Reveal =====
-(function () {
-    const revealEls = document.querySelectorAll('.reveal-up');
+// ===== Contact chat dialog =====
+const chatDialog = document.getElementById('chatDialog');
 
-    const revealObserver = new IntersectionObserver((entries) => {
-        // Stagger only within the current batch of elements entering the
-        // viewport together — using the global element index here would make
-        // later sections wait many seconds after a fast scroll or anchor jump.
-        entries.forEach((entry, i) => {
-            if (entry.isIntersecting) {
-                const delay = Math.min(i, 5) * 70;
-                setTimeout(() => {
-                    entry.target.classList.add('revealed');
-                }, delay);
-                revealObserver.unobserve(entry.target);
+// A service page opens the chat already on its track, unless a conversation is under way.
+function openChat(track) {
+    chatDialog.showModal();
+    const index = ['idea', 'stuck', 'ops'].indexOf(track);
+    if (index !== -1 && chatState.step === 'route' && !chatState.messages.length) {
+        handleChatInput(chatText().routeChips[index]);
+    }
+    // Touch screens keep the keyboard down so the questions stay visible.
+    if (window.matchMedia('(pointer: fine)').matches) userInput.focus();
+}
+
+document.querySelectorAll('[data-chat]').forEach((button) => {
+    button.addEventListener('click', () => openChat(button.dataset.chat));
+});
+document.getElementById('chatClose').addEventListener('click', () => chatDialog.close());
+chatDialog.addEventListener('click', (e) => {
+    if (e.target === chatDialog) chatDialog.close();
+});
+
+// ===== Slide deck =====
+// One page at a time: the next slides over the previous, driven by a spring that
+// follows wheel, touch and keyboard. x is the (fractional) position, target where it rests.
+(function setupDeck() {
+    const root = document.getElementById('deck');
+    const slides = Array.from(root.querySelectorAll('.slide'));
+    const last = slides.length - 1;
+    const dotsNav = document.getElementById('deckDots');
+    const counter = document.getElementById('deckCounter');
+    const nextBtn = document.getElementById('deckNext');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    let idx = -1;
+    let x = 0;
+    let v = 0;
+    let target = 0;
+    let raf = 0;
+    let lastT = 0;
+    let wheelGesture = null;
+    let lastWheel = 0;
+    let wheelTimer = 0;
+    let touch = null;
+
+    const dots = slides.map((_, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.addEventListener('click', () => go(i));
+        dotsNav.appendChild(dot);
+        return dot;
+    });
+
+    function clampIdx(n) { return Math.max(0, Math.min(last, n)); }
+
+    function rubber(n) {
+        if (n < 0) return n * 0.3;
+        if (n > last) return last + (n - last) * 0.3;
+        return n;
+    }
+
+    function scroller() { return slides[clampIdx(Math.round(x))].querySelector('.slide-scroll'); }
+
+    // A page taller than the screen scrolls to its end before the deck moves on.
+    function canLeave(dir) {
+        const el = scroller();
+        return dir > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 2 : el.scrollTop <= 2;
+    }
+
+    function updateLabels() {
+        const t = translations[currentLang];
+        dots.forEach((dot, i) => dot.setAttribute('aria-label', `${t.goToPage} ${i + 1}`));
+        nextBtn.querySelector('span').textContent = idx === last ? t.backToStart : t.next;
+    }
+
+    function setIdx(n) {
+        if (n === idx) return;
+        const hadFocus = idx >= 0 && slides[idx].contains(document.activeElement);
+        idx = n;
+        root.dataset.theme = slides[n].dataset.theme;
+        counter.textContent = `${String(n + 1).padStart(2, '0')} / ${slides.length}`;
+        slides.forEach((slide, i) => { slide.inert = i !== n; });
+        dots.forEach((dot, i) => {
+            if (i === n) dot.setAttribute('aria-current', 'true');
+            else dot.removeAttribute('aria-current');
+        });
+        if (hadFocus) slides[n].focus({ preventScroll: true });
+        updateLabels();
+    }
+
+    function apply() {
+        slides.forEach((slide, i) => {
+            const st = slide.style;
+            const d = i - x;
+            if (d >= 1) { st.visibility = 'hidden'; st.transform = 'translate3d(0,100%,0)'; st.boxShadow = 'none'; return; }
+            if (d <= -2) { st.visibility = 'hidden'; return; }
+            st.visibility = 'visible';
+            if (d >= 0) {
+                const r = Math.min(1, d * 3) * 32;
+                st.transform = `translate3d(0,${(d * 100).toFixed(3)}%,0)`;
+                st.filter = 'none';
+                st.opacity = '1';
+                st.borderRadius = `${r}px ${r}px 0 0`;
+                st.boxShadow = d > 0.002 ? `0 -30px 80px rgba(0,0,0,${(0.45 * (1 - d)).toFixed(3)})` : 'none';
+            } else {
+                const p = Math.min(1, -d);
+                st.transform = `translate3d(0,${(-4 * p).toFixed(3)}%,0) scale(${(1 - 0.08 * p).toFixed(4)})`;
+                st.filter = `brightness(${(1 - 0.55 * p).toFixed(3)})`;
+                st.borderRadius = `${(32 * p).toFixed(1)}px`;
+                st.boxShadow = 'none';
+                st.opacity = -d > 1 ? String(Math.max(0, 2 + d)) : '1';
             }
         });
-    }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
-
-    revealEls.forEach(el => revealObserver.observe(el));
-})();
-
-// ===== Global Background: Infinite Sinusoidal Dot Field + Cloud Smoke =====
-(function () {
-    const canvas = document.getElementById('globalLandscapeCanvas');
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
-    const state = {
-        width: 0,
-        height: 0,
-        dpr: 1,
-        rows: 0,
-        cols: 0,
-        waveRows: [],
-        clouds: [],
-        ripples: [],
-        pointerTargetX: 0.5,
-        pointerTargetY: 0.5,
-        pointerX: 0.5,
-        pointerY: 0.5,
-        lastRippleX: 0.5,
-        lastRippleY: 0.5,
-        parallaxX: 0,
-        parallaxY: 0,
-        lastDisturbAt: 0,
-        lastTime: performance.now(),
-        rafId: null
-    };
-
-    function clamp(value, min, max) {
-        return Math.max(min, Math.min(max, value));
+        setIdx(clampIdx(Math.round(x)));
     }
 
-    function lerp(a, b, t) {
-        return a + ((b - a) * t);
+    function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+    function animate() {
+        if (reducedMotion.matches) { stop(); x = target; v = 0; apply(); return; }
+        if (!raf) { lastT = 0; raf = requestAnimationFrame(tick); }
     }
 
-    function smoothstep(t) {
-        return t * t * (3 - 2 * t);
-    }
-
-    function hash2d(x, y) {
-        const s = Math.sin((x * 127.1) + (y * 311.7)) * 43758.5453123;
-        return s - Math.floor(s);
-    }
-
-    function valueNoise(x, y) {
-        const ix = Math.floor(x);
-        const iy = Math.floor(y);
-        const fx = x - ix;
-        const fy = y - iy;
-
-        const a = hash2d(ix, iy);
-        const b = hash2d(ix + 1, iy);
-        const c = hash2d(ix, iy + 1);
-        const d = hash2d(ix + 1, iy + 1);
-        const ux = smoothstep(fx);
-        const uy = smoothstep(fy);
-
-        return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
-    }
-
-    function createWaveRows() {
-        state.waveRows.length = 0;
-        if (isCoarsePointer) {
-            state.rows = clamp(Math.floor(state.height / 12) + 30, 48, 74);
-            state.cols = clamp(Math.floor(state.width / 13) + 48, 68, 120);
-        } else {
-            state.rows = clamp(Math.floor(state.height / 10) + 40, 64, 104);
-            state.cols = clamp(Math.floor(state.width / 11) + 64, 96, 180);
+    function tick(t) {
+        const dt = lastT ? Math.min(0.032, (t - lastT) / 1000) : 0.016;
+        lastT = t;
+        for (let n = 0; n < 3; n += 1) {
+            const h = dt / 3;
+            v += (-320 * (x - target) - 34 * v) * h;
+            x += v * h;
         }
-
-        const groupCount = 8;
-        const groups = [];
-        for (let g = 0; g < groupCount; g += 1) {
-            const t = g / Math.max(1, groupCount - 1);
-            groups.push({
-                freq: 4.9 + (t * 2.6),
-                amp: 0.62 + (t * 0.48),
-                speed: 0.22 + (t * 0.16),
-                phase: g * 0.68
-            });
+        if (Math.abs(x - target) < 0.0005 && Math.abs(v) < 0.005) {
+            x = target; v = 0; raf = 0; apply();
+            return;
         }
-
-        for (let i = 0; i < state.rows; i += 1) {
-            const depth = i / (state.rows - 1);
-            const groupPos = depth * (groupCount - 1);
-            const g0 = Math.floor(groupPos);
-            const g1 = Math.min(groupCount - 1, g0 + 1);
-            const mix = smoothstep(groupPos - g0);
-            const base = groups[g0];
-            const next = groups[g1];
-            const profile = valueNoise((depth * 7.5) + 1.2, 0.4) - 0.5;
-
-            state.waveRows.push({
-                depth,
-                freq: lerp(base.freq, next.freq, mix) + ((1 - depth) * 0.55),
-                amp: (0.46 + depth * 0.85) * lerp(base.amp, next.amp, mix),
-                speed: lerp(base.speed, next.speed, mix) * (0.82 + ((1 - depth) * 0.22)),
-                phase: lerp(base.phase, next.phase, mix) + (depth * 2.6),
-                profile: profile * 0.18,
-                tilt: Math.sin(depth * 8.2) * 0.16
-            });
-        }
+        apply();
+        raf = requestAnimationFrame(tick);
     }
 
-    function createClouds() {
-        state.clouds.length = 0;
-        const cloudCount = isCoarsePointer
-            ? clamp(Math.floor(state.width / 22) + 14, 30, 60)
-            : clamp(Math.floor(state.width / 18) + 20, 40, 80);
-        for (let i = 0; i < cloudCount; i += 1) {
-            state.clouds.push({
-                x: (Math.random() * 2 - 1) * 2.2,
-                depth: Math.random(),
-                band: Math.random(),
-                size: 0.38 + Math.random() * 0.95,
-                alpha: 0.016 + Math.random() * 0.03,
-                drift: (Math.random() - 0.5) * 0.12,
-                phase: Math.random() * Math.PI * 2
-            });
-        }
+    function go(n) {
+        wheelGesture = null;
+        target = clampIdx(n);
+        animate();
     }
 
-    function resizeCanvas() {
-        state.width = Math.max(window.innerWidth, 320);
-        state.height = Math.max(window.innerHeight, 320);
-        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-        canvas.width = Math.floor(state.width * state.dpr);
-        canvas.height = Math.floor(state.height * state.dpr);
-        canvas.style.width = `${state.width}px`;
-        canvas.style.height = `${state.height}px`;
-        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-
-        createWaveRows();
-        createClouds();
-        render(performance.now());
-    }
-
-    function addRipple(nx, ny, strength = 0.5) {
-        state.ripples.push({
-            x: (nx * 2) - 1,
-            z: clamp((ny - 0.1) / 0.9, 0, 1),
-            radius: 0.02,
-            speed: 0.01 + Math.random() * 0.01,
-            strength,
-            life: 1
-        });
-
-        if (state.ripples.length > 12) {
-            state.ripples.shift();
-        }
-    }
-
-    function rippleInfluence(x, z, time) {
-        let total = 0;
-        for (let i = 0; i < state.ripples.length; i += 1) {
-            const r = state.ripples[i];
-            const dx = x - r.x;
-            const dz = z - r.z;
-            const dist = Math.sqrt((dx * dx) + (dz * dz));
-            const edge = Math.abs(dist - r.radius);
-            if (edge > 0.18) continue;
-
-            const wave = Math.sin((edge * 42) - (time * 0.0042));
-            const falloff = Math.exp(-edge * 22);
-            total += wave * falloff * r.strength * r.life;
-        }
-        return total;
-    }
-
-    function update(dt) {
-        for (let i = state.ripples.length - 1; i >= 0; i -= 1) {
-            const r = state.ripples[i];
-            r.radius += r.speed * dt;
-            r.life -= dt * 0.022;
-            if (r.life <= 0 || r.radius > 1.65) {
-                state.ripples.splice(i, 1);
-            }
-        }
-
-        for (let i = 0; i < state.clouds.length; i += 1) {
-            const c = state.clouds[i];
-            c.x += c.drift * dt * 0.01;
-            c.phase += dt * 0.011;
-            if (c.x > 2.35) c.x = -2.35;
-            if (c.x < -2.35) c.x = 2.35;
-        }
-
-        const pointerEase = isCoarsePointer ? 0.03 : 0.045;
-        state.pointerX = lerp(state.pointerX, state.pointerTargetX, pointerEase);
-        state.pointerY = lerp(state.pointerY, state.pointerTargetY, pointerEase);
-
-        const px = (state.pointerX - 0.5) * 2;
-        const py = (state.pointerY - 0.5) * 2;
-        state.parallaxX = lerp(state.parallaxX, px, 0.03);
-        state.parallaxY = lerp(state.parallaxY, py, 0.03);
-    }
-
-    function drawAtmosphere() {
-        const atmosphere = ctx.createLinearGradient(0, 0, 0, state.height);
-        atmosphere.addColorStop(0, 'rgba(74, 60, 36, 0.012)');
-        atmosphere.addColorStop(0.35, 'rgba(74, 60, 36, 0.006)');
-        atmosphere.addColorStop(1, 'rgba(74, 60, 36, 0.002)');
-        ctx.fillStyle = atmosphere;
-        ctx.fillRect(0, 0, state.width, state.height);
-    }
-
-    function drawSinusoidLandscape(time, horizonY, floorY) {
-        const t = time * 0.00035;
-
-        for (let row = 0; row < state.rows; row += 1) {
-            const r = state.waveRows[row];
-            const depth = r.depth;
-            const spread = state.width * (0.09 + depth * 0.66);
-            const baseY = horizonY + Math.pow(depth, 1.75) * (floorY - horizonY);
-            const ampPx = (1.4 + depth * 34) * r.amp;
-
-            for (let col = 0; col < state.cols; col += 1) {
-                const xNorm = ((col / (state.cols - 1)) * 2) - 1;
-                const primary = Math.sin((xNorm * r.freq) + (t * r.speed) + r.phase + (depth * 3.4));
-                const secondary = Math.sin((xNorm * ((r.freq * 0.5) + 1.7)) - (t * (r.speed * 0.7)) + (r.phase * 1.4));
-                const tertiary = Math.sin((xNorm * ((r.freq * 0.3) + 0.95)) + (t * (r.speed * 0.35)) + (r.phase * 0.7));
-                const noise = (valueNoise((xNorm + 2.4) * 1.4, (depth * 3.6) + (t * 0.11)) - 0.5) * 0.12;
-                const ripple = rippleInfluence(xNorm, depth, time) * (0.14 + depth * 0.1);
-                const wave = (primary * 0.7) + (secondary * 0.2) + (tertiary * 0.1) + noise + ripple + r.profile;
-
-                const sx = (state.width * 0.5) + (xNorm * spread) + (state.parallaxX * depth * 14);
-                const sy = baseY - (wave * ampPx) + (r.tilt * xNorm * depth * 42);
-                if (sx < -12 || sx > state.width + 12 || sy < horizonY - 80 || sy > state.height + 28) continue;
-
-                const size = 0.14 + depth * 1.05;
-                const alpha = 0.006 + (depth * 0.09) + (Math.abs(primary) * 0.02);
-
-                ctx.beginPath();
-                ctx.fillStyle = `rgba(74, 60, 36, ${Math.min(0.09, alpha).toFixed(4)})`;
-                ctx.arc(sx, sy, size, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        }
-    }
-
-    function drawCloudSmoke(time, horizonY) {
-        const t = time * 0.00035;
-
-        for (let i = 0; i < state.clouds.length; i += 1) {
-            const c = state.clouds[i];
-            const depth = c.depth;
-            const spread = state.width * (0.22 + depth * 0.66);
-            const sx = (state.width * 0.5) + (c.x * spread) + (state.parallaxX * 7 * (0.4 + depth));
-            const sy = horizonY - (state.height * (0.17 - (c.band * 0.24))) + (depth * state.height * 0.06) + (Math.sin((t * 0.55) + c.phase) * 4);
-            const radius = state.width * (0.015 + c.size * 0.05) * (0.35 + (1 - depth) * 0.95);
-            if (sx < -radius || sx > state.width + radius || sy < -radius || sy > state.height + radius) continue;
-
-            const gradient = ctx.createRadialGradient(sx, sy, 0, sx, sy, radius);
-            gradient.addColorStop(0, `rgba(74, 60, 36, ${(c.alpha * 0.6).toFixed(4)})`);
-            gradient.addColorStop(0.42, `rgba(74, 60, 36, ${(c.alpha * 0.25).toFixed(4)})`);
-            gradient.addColorStop(1, 'rgba(74, 60, 36, 0)');
-            ctx.fillStyle = gradient;
-            ctx.beginPath();
-            ctx.arc(sx, sy, radius, 0, Math.PI * 2);
-            ctx.fill();
-        }
-
-        const horizonMist = ctx.createLinearGradient(0, horizonY - (state.height * 0.16), 0, horizonY + (state.height * 0.14));
-        horizonMist.addColorStop(0, 'rgba(74, 60, 36, 0)');
-        horizonMist.addColorStop(0.45, 'rgba(74, 60, 36, 0.022)');
-        horizonMist.addColorStop(1, 'rgba(74, 60, 36, 0)');
-        ctx.fillStyle = horizonMist;
-        ctx.fillRect(0, horizonY - (state.height * 0.16), state.width, state.height * 0.3);
-    }
-
-    function render(time) {
-        ctx.clearRect(0, 0, state.width, state.height);
-        drawAtmosphere();
-
-        const horizonY = state.height * (0.22 + (state.parallaxY * 0.006));
-        const floorY = state.height * 1.04;
-
-        drawSinusoidLandscape(time, horizonY, floorY);
-        drawCloudSmoke(time, horizonY);
-
-        const floorFog = ctx.createLinearGradient(0, state.height * 0.55, 0, state.height);
-        floorFog.addColorStop(0, 'rgba(74, 60, 36, 0)');
-        floorFog.addColorStop(1, 'rgba(74, 60, 36, 0.02)');
-        ctx.fillStyle = floorFog;
-        ctx.fillRect(0, state.height * 0.55, state.width, state.height * 0.45);
-    }
-
-    function animate(now) {
-        const dt = Math.min(2, (now - state.lastTime) / 16.67);
-        state.lastTime = now;
-        update(dt);
-        render(now);
-        state.rafId = requestAnimationFrame(animate);
-    }
-
-    function feedPointer(nx, ny) {
-        state.pointerTargetX = clamp(nx, 0, 1);
-        state.pointerTargetY = clamp(ny, 0, 1);
-
+    root.addEventListener('wheel', (e) => {
+        if (e.ctrlKey) return; // pinch zoom
         const now = performance.now();
-        const dx = state.pointerTargetX - state.lastRippleX;
-        const dy = state.pointerTargetY - state.lastRippleY;
-        const movedEnough = ((dx * dx) + (dy * dy)) > (isCoarsePointer ? 0.012 : 0.008);
-        const rippleGap = isCoarsePointer ? 220 : 160;
-
-        if (movedEnough && (now - state.lastDisturbAt > rippleGap)) {
-            addRipple(state.pointerTargetX, state.pointerTargetY, isCoarsePointer ? 0.16 : 0.2);
-            state.lastDisturbAt = now;
-            state.lastRippleX = state.pointerTargetX;
-            state.lastRippleY = state.pointerTargetY;
+        const height = root.clientHeight;
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 33; else if (e.deltaMode === 2) dy *= height;
+        if (Math.abs(dy) < 0.5) return;
+        const gap = now - lastWheel;
+        lastWheel = now;
+        const dir = dy > 0 ? 1 : -1;
+        let g = wheelGesture;
+        if (!g || gap > 180) {
+            if (!canLeave(dir)) { wheelGesture = null; return; }
+            const anchor = clampIdx(Math.round(target));
+            g = wheelGesture = { anchor, disp: x - anchor, committed: false, at: now };
         }
+        if (g.committed) {
+            if (Math.abs(dy) >= 60 && now - g.at > 300 && Math.abs(x - target) < 0.35 && canLeave(dir)) {
+                const nextTarget = clampIdx(target + dir);
+                if (nextTarget !== target) { target = nextTarget; g.at = now; animate(); }
+            }
+            return;
+        }
+        if (Math.abs(dy) >= 60) {
+            g.committed = true; g.at = now;
+            target = clampIdx(g.anchor + dir);
+            animate();
+            return;
+        }
+        stop();
+        const prevX = x;
+        g.disp = Math.max(-1, Math.min(1, g.disp + (dy / height) * 1.2));
+        x = rubber(g.anchor + g.disp);
+        v = (x - prevX) / (Math.max(8, Math.min(gap, 40)) / 1000);
+        target = x;
+        apply();
+        clearTimeout(wheelTimer);
+        if (Math.abs(g.disp) > 0.5) settleWheel(g, 0.5);
+        else wheelTimer = setTimeout(() => settleWheel(wheelGesture, 0.12), 120);
+    }, { passive: true });
+
+    function settleWheel(g, threshold) {
+        if (!g || g.committed) return;
+        g.committed = true; g.at = performance.now();
+        target = clampIdx(Math.abs(g.disp) > threshold ? g.anchor + (g.disp > 0 ? 1 : -1) : g.anchor);
+        animate();
     }
 
-    window.addEventListener('pointermove', (event) => {
-        feedPointer(
-            event.clientX / Math.max(1, state.width),
-            event.clientY / Math.max(1, state.height)
-        );
-    });
-
-    window.addEventListener('touchstart', (event) => {
-        const touch = event.touches && event.touches[0];
-        if (!touch) return;
-        feedPointer(
-            touch.clientX / Math.max(1, state.width),
-            touch.clientY / Math.max(1, state.height)
-        );
+    root.addEventListener('touchstart', (e) => {
+        const p = e.touches[0];
+        if (!p || e.touches.length > 1) { touch = null; return; }
+        stop();
+        wheelGesture = null;
+        touch = { y0: p.clientY, x0: x, anchor: clampIdx(Math.round(x)), decided: false, skip: false, samples: [[performance.now(), x]] };
     }, { passive: true });
 
-    window.addEventListener('touchmove', (event) => {
-        const touch = event.touches && event.touches[0];
-        if (!touch) return;
-        feedPointer(
-            touch.clientX / Math.max(1, state.width),
-            touch.clientY / Math.max(1, state.height)
-        );
-    }, { passive: true });
+    // Not passive: once the deck owns the gesture, native scroll and pull-to-refresh must not.
+    root.addEventListener('touchmove', (e) => {
+        const p = e.touches[0];
+        if (!touch || !p || touch.skip) return;
+        const dy = touch.y0 - p.clientY;
+        if (!touch.decided) {
+            if (Math.abs(dy) < 6) return;
+            touch.decided = true;
+            if (!canLeave(dy > 0 ? 1 : -1)) { touch.skip = true; return; }
+        }
+        if (e.cancelable) e.preventDefault();
+        x = rubber(Math.max(touch.anchor - 1, Math.min(touch.anchor + 1, touch.x0 + dy / root.clientHeight)));
+        target = x;
+        touch.samples.push([performance.now(), x]);
+        if (touch.samples.length > 6) touch.samples.shift();
+        apply();
+    }, { passive: false });
 
-    window.addEventListener('touchend', () => {
-        state.pointerTargetX = 0.5;
-        state.pointerTargetY = 0.5;
-    }, { passive: true });
-
-    window.addEventListener('touchcancel', () => {
-        state.pointerTargetX = 0.5;
-        state.pointerTargetY = 0.5;
-    }, { passive: true });
-
-    window.addEventListener('pointerleave', () => {
-        state.pointerTargetX = 0.5;
-        state.pointerTargetY = 0.5;
-    });
-
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
-
-    if (!prefersReducedMotion) {
-        state.rafId = requestAnimationFrame(animate);
+    function touchEnd() {
+        const t = touch;
+        touch = null;
+        if (!t) return;
+        if (t.skip || !t.decided) { target = clampIdx(Math.round(x)); if (x !== target) animate(); return; }
+        const now = performance.now();
+        const recent = t.samples.filter((s) => now - s[0] < 100);
+        let speed = 0;
+        if (recent.length >= 2) {
+            const a = recent[0];
+            const b = recent[recent.length - 1];
+            if (b[0] > a[0]) speed = (b[1] - a[1]) / ((b[0] - a[0]) / 1000);
+        }
+        const disp = x - t.anchor;
+        let dest = t.anchor;
+        if (Math.abs(speed) > 0.5) dest += speed > 0 ? 1 : -1;
+        else if (Math.abs(disp) > 0.25) dest += disp > 0 ? 1 : -1;
+        target = clampIdx(dest);
+        v = Math.max(-6, Math.min(6, speed));
+        animate();
     }
+    root.addEventListener('touchend', touchEnd);
+    root.addEventListener('touchcancel', touchEnd);
 
-    window.addEventListener('beforeunload', () => {
-        if (state.rafId) cancelAnimationFrame(state.rafId);
+    document.addEventListener('keydown', (e) => {
+        if (chatDialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+        const dir = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+        if (dir) {
+            e.preventDefault();
+            if (canLeave(dir)) go(Math.round(target) + dir);
+            else scroller().scrollBy({ top: dir * root.clientHeight * 0.4, behavior: 'smooth' });
+        } else if (e.key === 'Home') go(0);
+        else if (e.key === 'End') go(last);
     });
+
+    nextBtn.addEventListener('click', () => go(idx === last ? 0 : Math.round(target) + 1));
+    document.getElementById('deckHome').addEventListener('click', () => go(0));
+    // The contact button leads to the contact page; once there, it starts the conversation.
+    document.querySelectorAll('[data-go-contact]').forEach((button) => {
+        button.addEventListener('click', () => (idx === last ? openChat() : go(last)));
+    });
+
+    function setWhatsappText() {
+        const link = document.getElementById('whatsappLink');
+        link.href = `${link.href.split('?')[0]}?text=${encodeURIComponent(translations[currentLang].whatsappText)}`;
+    }
+    document.addEventListener('yourlab:language-changed', () => { updateLabels(); setWhatsappText(); });
+
+    // #convite is the old site's contact anchor; links already shared keep working.
+    function goToHash() {
+        if (!['#contacto', '#convite'].includes(window.location.hash)) return;
+        x = target = last;
+        apply();
+    }
+    window.addEventListener('hashchange', goToHash);
+
+    apply();
+    goToHash();
+    setWhatsappText();
 })();
