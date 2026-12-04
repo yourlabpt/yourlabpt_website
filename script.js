@@ -341,13 +341,13 @@ const chatCopy = {
     pt: {
         routeChips: ['Tenho uma ideia por começar', 'Construí algo e está preso', 'A empresa está desorganizada'],
         // The chat opens on these: book the call here (the server shows the free times), or reach us directly.
-        contactChips: ['Marcar uma conversa', { label: 'WhatsApp', href: 'https://wa.me/351927319412' }, { label: 'Email', href: 'mailto:yourlabpt@gmail.com' }, { label: 'Ligar', href: 'tel:+351927319412' }],
-        offline: 'Não consegui responder agora. Fale connosco diretamente: WhatsApp 927 319 412 ou yourlabpt@gmail.com.'
+        contactChips: ['Marcar uma conversa', { label: 'WhatsApp', href: 'https://wa.me/351935262760' }, { label: 'Email', href: 'mailto:yourlabpt@gmail.com' }, { label: 'Ligar', href: 'tel:+351935262760' }],
+        offline: 'Não consegui responder agora. Fale connosco diretamente: WhatsApp 935 262 760 ou yourlabpt@gmail.com.'
     },
     en: {
         routeChips: ['I have an idea, not started yet', "I built something and it's stuck", 'The company is disorganised'],
-        contactChips: ['Book a call', { label: 'WhatsApp', href: 'https://wa.me/351927319412' }, { label: 'Email', href: 'mailto:yourlabpt@gmail.com' }, { label: 'Call', href: 'tel:+351927319412' }],
-        offline: "I couldn't answer just now. Reach us directly: WhatsApp +351 927 319 412 or yourlabpt@gmail.com."
+        contactChips: ['Book a call', { label: 'WhatsApp', href: 'https://wa.me/351935262760' }, { label: 'Email', href: 'mailto:yourlabpt@gmail.com' }, { label: 'Call', href: 'tel:+351935262760' }],
+        offline: "I couldn't answer just now. Reach us directly: WhatsApp +351 935 262 760 or yourlabpt@gmail.com."
     }
 };
 const chatState = { sessionId: '', busy: false };

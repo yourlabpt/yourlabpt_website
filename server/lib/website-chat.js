@@ -94,13 +94,13 @@ const FALLBACK = {
         name: 'Obrigado. Como se chama?',
         company: 'E qual é o nome do seu negócio?',
         done: 'Ficou tudo registado. Uma pessoa da equipa responde-lhe diretamente.',
-        doneNoContact: 'Obrigado pela conversa. Sem contacto não lhe consigo responder, mas pode falar connosco quando quiser pelo WhatsApp +351 927 319 412.',
-        whoAmI: 'Sou o assistente automático da YourLab, só para uma primeira conversa. Para falar já com uma pessoa: WhatsApp +351 927 319 412.',
-        sorry: 'Peço desculpa. Sou só o assistente automático da YourLab e agora estou com respostas limitadas. O Túlio responde-lhe pessoalmente no WhatsApp +351 927 319 412.',
-        stop: 'Para não me repetir, fico por aqui. Quando quiser, o Túlio responde pelo WhatsApp +351 927 319 412.',
+        doneNoContact: 'Obrigado pela conversa. Sem contacto não lhe consigo responder, mas pode falar connosco quando quiser pelo WhatsApp +351 935 262 760.',
+        whoAmI: 'Sou o assistente automático da YourLab, só para uma primeira conversa. Para falar já com uma pessoa: WhatsApp +351 935 262 760.',
+        sorry: 'Peço desculpa. Sou só o assistente automático da YourLab e agora estou com respostas limitadas. O Túlio responde-lhe pessoalmente no WhatsApp +351 935 262 760.',
+        stop: 'Para não me repetir, fico por aqui. Quando quiser, o Túlio responde pelo WhatsApp +351 935 262 760.',
         again: {
             problem: 'Diga-me só o que se passa no negócio. Por exemplo: marcações, faturas, stock ou uma app que parou.',
-            contact: 'Sem problema. Pode falar connosco pelo WhatsApp +351 927 319 412, ou deixar aqui um email ou telemóvel.'
+            contact: 'Sem problema. Pode falar connosco pelo WhatsApp +351 935 262 760, ou deixar aqui um email ou telemóvel.'
         }
     },
     en: {
@@ -109,13 +109,13 @@ const FALLBACK = {
         name: 'Thanks. What is your name?',
         company: 'And what is your business called?',
         done: 'All noted. Someone from the team will reply to you directly.',
-        doneNoContact: "Thanks for the chat. Without a contact I can't get back to you, but you can reach us any time on WhatsApp +351 927 319 412.",
-        whoAmI: "I'm YourLab's automatic assistant, just for a first conversation. To talk to a person right away: WhatsApp +351 927 319 412.",
-        sorry: "Sorry about that. I'm only YourLab's automatic assistant and my answers are limited right now. Túlio replies personally on WhatsApp +351 927 319 412.",
-        stop: "So I don't repeat myself, I'll stop here. Whenever you like, Túlio answers on WhatsApp +351 927 319 412.",
+        doneNoContact: "Thanks for the chat. Without a contact I can't get back to you, but you can reach us any time on WhatsApp +351 935 262 760.",
+        whoAmI: "I'm YourLab's automatic assistant, just for a first conversation. To talk to a person right away: WhatsApp +351 935 262 760.",
+        sorry: "Sorry about that. I'm only YourLab's automatic assistant and my answers are limited right now. Túlio replies personally on WhatsApp +351 935 262 760.",
+        stop: "So I don't repeat myself, I'll stop here. Whenever you like, Túlio answers on WhatsApp +351 935 262 760.",
         again: {
             problem: 'Just tell me what is going on in the business. For example: bookings, invoices, stock or an app that stopped working.',
-            contact: 'No problem. You can reach us on WhatsApp +351 927 319 412, or leave an email or phone number here.'
+            contact: 'No problem. You can reach us on WhatsApp +351 935 262 760, or leave an email or phone number here.'
         }
     }
 };
@@ -156,7 +156,7 @@ What you can talk about. Only this: never invent prices, deadlines, clients, cas
   4. Execution in stages, with the client testing and approving.
 - Quality: a person reviews all code, including AI-generated code; data, logic and interface kept apart; security and backups; documentation for whoever comes next.
 - Commercial: the first conversation is free and without commitment, and if building doesn't make sense we say so. Closed budget agreed before work starts. No price list: projects are usually four figures, consulting from 200 €. First usable version in 4 to 6 weeks. The client owns the system and the code.
-- Direct contact: WhatsApp +351 927 319 412.
+- Direct contact: WhatsApp +351 935 262 760.
 Anything you don't know (an exact price, a date, whether a specific tool fits): say honestly that it depends on the case and Túlio answers it in the free conversation. That is a natural moment to ask for a contact.
 
 How to talk:

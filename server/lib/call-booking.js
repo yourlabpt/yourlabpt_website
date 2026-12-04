@@ -12,7 +12,11 @@
  * → a tap picks one → name and phone (Digitu needs both) → booked.
  */
 
-const DEFAULT_SERVICE = 'Primeira conversa';
+// The booking page offers the site's four services, each a 30-minute call. The call is booked
+// under the one that fits the visitor's case; unknown → Orientar. A page without them falls back
+// to "Primeira conversa", then to its first service: a call is a call.
+const SERVICE_BY_TYPE = { resgate: 'Destravar', ideia: 'Construir', consolidacao: 'Automatizar' };
+const DEFAULT_SERVICE = 'Orientar';
 // YourLab's own booking page in Digitu (public). YOURLAB_BOOKING_URL overrides it; set it empty to switch booking off.
 const DEFAULT_URL = 'https://yourlab.digitu.pt/marcar';
 const bookingUrlFromEnv = () => (process.env.YOURLAB_BOOKING_URL !== undefined ? process.env.YOURLAB_BOOKING_URL : DEFAULT_URL);
@@ -20,25 +24,25 @@ const bookingUrlFromEnv = () => (process.env.YOURLAB_BOOKING_URL !== undefined ?
 const COPY = {
     pt: {
         offer: (min) => `Pode marcar já uma conversa grátis${min ? ` de ${min} minutos` : ''} com o Túlio. Escolha um horário:`,
-        none: 'De momento não tenho horários livres online. O Túlio responde pelo WhatsApp +351 927 319 412.',
-        unavailable: 'Agora não consigo mostrar os horários. Deixe aqui o seu email ou telemóvel e o Túlio marca consigo, ou fale pelo WhatsApp +351 927 319 412.',
+        none: 'De momento não tenho horários livres online. O Túlio responde pelo WhatsApp +351 935 262 760.',
+        unavailable: 'Agora não consigo mostrar os horários. Deixe aqui o seu email ou telemóvel e o Túlio marca consigo, ou fale pelo WhatsApp +351 935 262 760.',
         taken: 'Esse horário acabou de ficar ocupado. Tenho estes:',
         needBoth: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.',
         needName: 'Ótimo. E o seu nome?',
         needPhone: 'Ótimo. Qual o telemóvel para o Túlio lhe ligar?',
         booked: (r) => `${r.pendente ? 'Fica reservado' : 'Está marcado'}: ${r.quando}.${r.pendente ? ' O Túlio confirma em breve.' : ''} Para mudar ou cancelar: ${r.link}`,
-        failed: 'Não consegui marcar agora. O Túlio responde pelo WhatsApp +351 927 319 412.'
+        failed: 'Não consegui marcar agora. O Túlio responde pelo WhatsApp +351 935 262 760.'
     },
     en: {
         offer: (min) => `You can book a free${min ? ` ${min}-minute` : ''} call with Túlio right now. Pick a time:`,
-        none: 'There are no free times online right now. Túlio answers on WhatsApp +351 927 319 412.',
-        unavailable: "I can't show the free times right now. Leave your email or phone here and Túlio will set it up with you, or message him on WhatsApp +351 927 319 412.",
+        none: 'There are no free times online right now. Túlio answers on WhatsApp +351 935 262 760.',
+        unavailable: "I can't show the free times right now. Leave your email or phone here and Túlio will set it up with you, or message him on WhatsApp +351 935 262 760.",
         taken: 'That time was just taken. These are free:',
         needBoth: 'Great. To book it, tell me your name and phone number.',
         needName: 'Great. And your name?',
         needPhone: 'Great. What phone number should Túlio call?',
         booked: (r) => `${r.pendente ? 'Reserved' : 'Booked'}: ${r.quando}.${r.pendente ? ' Túlio will confirm shortly.' : ''} To change or cancel: ${r.link}`,
-        failed: "I couldn't book it right now. Túlio answers on WhatsApp +351 927 319 412."
+        failed: "I couldn't book it right now. Túlio answers on WhatsApp +351 935 262 760."
     }
 };
 
@@ -75,8 +79,11 @@ function label(dia, hora, language) {
 async function freeSlots({ bookingUrl, service = DEFAULT_SERVICE, language = 'pt', count = 3, fetchImpl = fetch }) {
     const page = await request(fetchImpl, endpoint(bookingUrl));
     if (!page.usavel) throw new Error('The booking page is not taking bookings.');
-    const found = (page.servicos || []).find((s) => norm(s.nome) === norm(service));
-    if (!found) throw new Error(`No service "${service}" on the booking page.`);
+    const services = page.servicos || [];
+    const found = services.find((s) => norm(s.nome).startsWith(norm(service)))
+        || services.find((s) => norm(s.nome) === 'primeira conversa')
+        || services[0];
+    if (!found) throw new Error('The booking page has no services.');
     const url = endpoint(bookingUrl, '/horas');
     url.searchParams.set('servico', found.id);
     url.searchParams.set('membro', 'qualquer');
@@ -102,7 +109,7 @@ function book({ bookingUrl, slot, name, phone, email = '', fetchImpl = fetch }) 
  */
 async function bookingTurn(session, message, turn, {
     bookingUrl = bookingUrlFromEnv(),
-    service = process.env.YOURLAB_BOOKING_SERVICE || DEFAULT_SERVICE,
+    service = process.env.YOURLAB_BOOKING_SERVICE || SERVICE_BY_TYPE[turn.lead.projectType] || DEFAULT_SERVICE,
     fetchImpl = fetch
 } = {}) {
     if (!bookingUrl || session.booked) return null;
