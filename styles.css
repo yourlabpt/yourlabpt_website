@@ -111,6 +111,10 @@ details li::before { content: counter(d, decimal-leading-zero); flex: none; font
 .contact-direct button { min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 .slide footer { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.4; color: var(--muted); }
 
+/* ---- Floating chat button: the chat is one tap away on every slide ---- */
+.chat-fab { position: fixed; right: clamp(16px, 2.4vw, 32px); bottom: clamp(16px, 2.4vw, 28px); z-index: 60; display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px 0 16px; border-radius: 999px; background: var(--lime); color: var(--ink); font-size: 15px; font-weight: 500; border: 1px solid rgba(10, 10, 11, .3); box-shadow: 0 8px 28px rgba(10, 10, 11, .35); }
+.chat-fab svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+
 /* ---- Chat dialog ---- */
 .chat { width: min(560px, calc(100% - 32px)); max-width: none; height: min(720px, calc(100dvh - 32px)); max-height: none; padding: 0; border: 1px solid #2A2A2D; border-radius: 28px; background: #151517; color: var(--paper); overflow: hidden; overscroll-behavior: contain; }
 .chat::backdrop { background: rgba(10, 10, 11, .72); backdrop-filter: blur(6px); }
@@ -139,7 +143,7 @@ a.chat-quick-reply { display: inline-flex; align-items: center; color: inherit; 
 @media (hover: hover) {
     .pill:hover i { transform: translateX(3px); }
     .chat-quick-reply:hover { border-color: var(--paper); }
-    .bar .bar-cta:hover, .chat-form button:hover { opacity: .9; }
+    .bar .bar-cta:hover, .chat-form button:hover, .chat-fab:hover { opacity: .9; }
 }
 
 @media (max-width: 560px) {
@@ -152,6 +156,8 @@ a.chat-quick-reply { display: inline-flex; align-items: center; color: inherit; 
     .dots { right: 0; }
     .dots button { width: var(--side); }
     .contact-row { width: 100%; flex-direction: column; }
+    .chat-fab span { display: none; }
+    .chat-fab { width: 52px; padding: 0; justify-content: center; }
     .chat { width: 100%; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
     .chat-panel { padding: 20px 16px; }
 }
