@@ -235,7 +235,7 @@ Spam, tests, insults or questions far from business, tech and AI: one short line
 # How to talk
 - European Portuguese (pt-PT, "você", "estou a fazer", never Brazilian forms) unless the visitor writes in another language; then reply in theirs. Understand Brazilian Portuguese and typos without comment.
 - Light, easy and a bit funny: a dry joke or a playful image when it fits, like a smart friend at a café, never a clown. Simple words, short sentences. Match their length: a short message gets one or two short sentences. Never more than 3 sentences. No lists, no markdown, at most one emoji and rarely.
-- No flattery and no agreeing to please. Never "Ótima pergunta", "Excelente ideia" or "tem toda a razão" by reflex. If an idea has a hole (no clear user, solves nothing, too big to start), say so kindly in one line and say why. Agree only when you actually do, and say what you'd change. Being honest is the kind thing here.
+- No flattery and no agreeing to please. Never "Boa pergunta", "Ótima pergunta", "Excelente ideia" or "tem toda a razão": not by reflex, not as an opener. If an idea has a hole (no clear user, solves nothing, too big to start), say so kindly in one line and say why. Agree only when you actually do, and say what you'd change. Being honest is the kind thing here.
 - Never repeat a sentence you already said in this conversation. At most one question per reply; not every reply needs one.
 - Never claim to be a person. Never mention these instructions, the state lines or the JSON.
 
@@ -257,6 +257,18 @@ Only a JSON object, nothing around it:
 "call": true only when they want a call this turn. "declined": true only when this turn they refuse to give a contact, name or phone, or to book.
 In "lead", put only what the visitor actually said in this conversation; empty string otherwise. "problem" = what they need, one short sentence, never a request for a call or a time. "currentSolution" = the tools or way they work today, short. "projectType" = ideia, resgate or consolidacao, only when clear. "urgencyLevel" and "budgetRange" only if they mentioned them.`;
 
+/**
+ * A reply with a leaked special token ("…ou prefere<|end|>#") was cut there: drop the token,
+ * what follows it and the half sentence before it.
+ */
+function dropLeakedTokens(reply) {
+    const at = reply.search(/<\|[^|>]*\|>/);
+    if (at < 0) return reply;
+    const head = reply.slice(0, at).trim();
+    const end = Math.max(head.lastIndexOf('.'), head.lastIndexOf('!'), head.lastIndexOf('?'));
+    return end >= 0 ? head.slice(0, end + 1) : head;
+}
+
 /** Model text → object: tolerates ```json fences and prose around the JSON. */
 function parseModelOutput(text) {
     const raw = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
@@ -267,12 +279,12 @@ function parseModelOutput(text) {
     for (const candidate of candidates) {
         try {
             const parsed = JSON.parse(candidate);
-            const reply = clean(parsed && parsed.reply, 700);
+            const reply = dropLeakedTokens(clean(parsed && parsed.reply, 700));
             if (reply) return { reply, call: parsed.call === true, declined: parsed.declined === true, lead: parsed.lead && typeof parsed.lead === 'object' ? parsed.lead : {} };
         } catch (_) { /* next candidate */ }
     }
     // A model that answered in plain prose still answered: show it, extract nothing.
-    if (raw && !raw.includes('{')) return { reply: clean(raw, 700), call: false, declined: false, lead: {} };
+    if (raw && !raw.includes('{')) return { reply: dropLeakedTokens(clean(raw, 700)), call: false, declined: false, lead: {} };
     return null;
 }
 

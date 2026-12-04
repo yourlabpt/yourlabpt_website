@@ -14,6 +14,13 @@ function fakeFetch(content, status = 200) {
     return impl;
 }
 
+// Live site, 2026-12-04: "…quer que lhe conte como é uma primeira conversa, ou prefere<|end|>#"
+test('parseModelOutput drops leaked model tokens and the half sentence before them', () => {
+    const out = chat.parseModelOutput('{"reply":"Sem problema, não volto a pedir. Fica à vontade: quer que lhe conte, ou prefere<|end|>#","lead":{}}');
+    assert.equal(out.reply, 'Sem problema, não volto a pedir.');
+    assert.equal(chat.parseModelOutput('{"reply":"Combinado.<|im_end|>","lead":{}}').reply, 'Combinado.');
+});
+
 test('parseModelOutput tolerates fences and prose, rejects junk', () => {
     const json = '{"reply":"Olá!","lead":{"name":"Ana"}}';
     assert.deepEqual(chat.parseModelOutput(json), { reply: 'Olá!', call: false, declined: false, lead: { name: 'Ana' } });
