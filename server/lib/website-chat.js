@@ -23,8 +23,8 @@ const COMPLAINT = /(mal[ -]?educad|rude|repet|rob[oô]|\bbot\b|n[aã]o (achei|go
 // "não quero dizer", "prefiro não", "no thanks"…: the visitor declined to leave a contact.
 const DECLINE = /\b(n[aã]o (quero|vou|dou|posso)|prefiro n[aã]o|sem contacto|no thanks|rather not|don'?t want|won'?t)\b/i;
 
-// "posso marcar uma chamada?", "liguem-me", "book a call": read only when the model fails
-// (the model decides otherwise). Not "marcar" alone: "um sistema para marcar consultas" is a need.
+// "posso marcar uma chamada?", "Marcar uma conversa" (the chat's button), "book a call": the visitor
+// wants a call, whatever the model says. Not "marcar" alone: "um sistema para marcar consultas" is a need.
 const CALL = /(chamada|liga-me|liguem|ligue-me|videochamada|reuni[aã]o|(marcar|agendar) (uma )?conversa|call me|(book|schedule) a call|meeting)/i;
 
 function emptyLead(language = 'pt') {
@@ -245,7 +245,7 @@ async function chatTurn(state, message, options = {}) {
     let error = '';
     if (apiKey) {
         const known = Object.fromEntries(LEAD_FIELDS.filter((field) => lead[field]).map((field) => [field, lead[field]]));
-        const booking = options.booking !== undefined ? options.booking : Boolean(process.env.YOURLAB_BOOKING_URL);
+        const booking = options.booking !== undefined ? options.booking : Boolean(require('./call-booking').bookingUrlFromEnv());
         const context = `KNOWN: ${JSON.stringify(known)}\nNEXT: ${nextMissing(lead, declined)}\nCONTACT_DECLINED: ${declined ? 'yes' : 'no'}\nBOOKING: ${booking ? 'on' : 'off'}\nSite language: ${lead.language}`;
         const messages = [
             { role: 'system', content: `${SYSTEM_PROMPT}\n\n${context}` },
@@ -270,7 +270,7 @@ async function chatTurn(state, message, options = {}) {
 
     if (parsed) {
         lead = mergeLead(lead, dropUnheardContacts(parsed.lead, visitorText));
-        return { reply: parsed.reply, lead, asked: nextMissing(lead, declined), declined, wantsCall: parsed.call, usedFallback: false, error: '' };
+        return { reply: parsed.reply, lead, asked: nextMissing(lead, declined), declined, wantsCall: parsed.call || CALL.test(text), usedFallback: false, error: '' };
     }
 
     // Scripted path: whatever the visitor wrote answers the question we asked last.

@@ -123,8 +123,8 @@ const translations = {
 
         chatHeading: 'Marcar conversa',
         chatClose: 'Fechar conversa',
-        chatDescription: 'Conte-nos o seu caso e deixe o seu contacto. Uma pessoa da equipa responde-lhe diretamente.',
-        chatGreeting: 'Conte-nos, em poucas palavras, o que está a acontecer na sua empresa.',
+        chatDescription: 'Marque já uma conversa gratuita com o Túlio, ou conte-nos o seu caso aqui.',
+        chatGreeting: 'Olá! Conte-me em poucas palavras o que se passa na sua empresa, ou marque já uma conversa.',
         inputPlaceholder: 'Escreva a sua mensagem aqui...',
         sendBtn: 'Enviar'
     },
@@ -234,8 +234,8 @@ const translations = {
 
         chatHeading: 'Book a call',
         chatClose: 'Close conversation',
-        chatDescription: 'Tell us your case and leave your contact. Someone from the team will reply to you directly.',
-        chatGreeting: 'Tell us, in a few words, what is happening in your company.',
+        chatDescription: 'Book a free call with Túlio now, or tell us your case here.',
+        chatGreeting: 'Hi! Tell me in a few words what is going on in your company, or book a call right away.',
         inputPlaceholder: 'Type your message here...',
         sendBtn: 'Send'
     }
@@ -340,10 +340,13 @@ function addUserMessage(text) {
 const chatCopy = {
     pt: {
         routeChips: ['Tenho uma ideia por começar', 'Construí algo e está preso', 'A empresa está desorganizada'],
+        // The chat opens on these: book the call here (the server shows the free times), or reach us directly.
+        contactChips: ['Marcar uma conversa', { label: 'WhatsApp', href: 'https://wa.me/351927319412' }, { label: 'Email', href: 'mailto:yourlabpt@gmail.com' }, { label: 'Ligar', href: 'tel:+351927319412' }],
         offline: 'Não consegui responder agora. Fale connosco diretamente: WhatsApp 927 319 412 ou yourlabpt@gmail.com.'
     },
     en: {
         routeChips: ['I have an idea, not started yet', "I built something and it's stuck", 'The company is disorganised'],
+        contactChips: ['Book a call', { label: 'WhatsApp', href: 'https://wa.me/351927319412' }, { label: 'Email', href: 'mailto:yourlabpt@gmail.com' }, { label: 'Call', href: 'tel:+351927319412' }],
         offline: "I couldn't answer just now. Reach us directly: WhatsApp +351 927 319 412 or yourlabpt@gmail.com."
     }
 };
@@ -370,12 +373,19 @@ function renderQuickReplies(options) {
     const box = document.getElementById('chatQuickReplies');
     if (!box) return;
     box.innerHTML = '';
+    // A string is sent as the visitor's message; { label, href } opens WhatsApp, email or the phone.
     (options || []).forEach((option) => {
-        const button = document.createElement('button');
-        button.type = 'button';
+        const link = typeof option === 'object' && option.href;
+        const button = document.createElement(link ? 'a' : 'button');
         button.className = 'chat-quick-reply';
-        button.textContent = option;
-        button.addEventListener('click', () => handleChatInput(option));
+        button.textContent = link ? option.label : option;
+        if (link) {
+            button.href = option.href;
+            if (option.href.startsWith('http')) { button.target = '_blank'; button.rel = 'noopener noreferrer'; }
+        } else {
+            button.type = 'button';
+            button.addEventListener('click', () => handleChatInput(option));
+        }
         box.appendChild(button);
     });
 }
@@ -419,7 +429,7 @@ function resetChat() {
     chatMessages.innerHTML = '';
     addBotMessage(translations[currentLang].chatGreeting);
     setChatStatus('ready');
-    renderQuickReplies(chatText().routeChips);
+    renderQuickReplies(chatText().contactChips);
 }
 
 chatForm.addEventListener('submit', (e) => {
@@ -768,9 +778,9 @@ chatDialog.addEventListener('click', (e) => {
 
     nextBtn.addEventListener('click', () => go(idx === last ? 0 : Math.round(target) + 1));
     document.getElementById('deckHome').addEventListener('click', () => go(0));
-    // The contact button leads to the contact page; once there, it starts the conversation.
+    // "Marcar conversa" opens the chat at once: booking and the direct contacts are its first buttons.
     document.querySelectorAll('[data-go-contact]').forEach((button) => {
-        button.addEventListener('click', () => (idx === last ? openChat() : go(last)));
+        button.addEventListener('click', () => openChat());
     });
 
     function setWhatsappText() {

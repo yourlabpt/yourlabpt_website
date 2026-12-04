@@ -13,11 +13,15 @@
  */
 
 const DEFAULT_SERVICE = 'Primeira conversa';
+// YourLab's own booking page in Digitu (public). YOURLAB_BOOKING_URL overrides it; set it empty to switch booking off.
+const DEFAULT_URL = 'https://yourlab.digitu.pt/marcar';
+const bookingUrlFromEnv = () => (process.env.YOURLAB_BOOKING_URL !== undefined ? process.env.YOURLAB_BOOKING_URL : DEFAULT_URL);
 
 const COPY = {
     pt: {
         offer: (min) => `Pode marcar já uma conversa grátis${min ? ` de ${min} minutos` : ''} com o Túlio. Escolha um horário:`,
         none: 'De momento não tenho horários livres online. O Túlio responde pelo WhatsApp +351 927 319 412.',
+        unavailable: 'Agora não consigo mostrar os horários. Deixe aqui o seu email ou telemóvel e o Túlio marca consigo, ou fale pelo WhatsApp +351 927 319 412.',
         taken: 'Esse horário acabou de ficar ocupado. Tenho estes:',
         needBoth: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.',
         needName: 'Ótimo. E o seu nome?',
@@ -28,6 +32,7 @@ const COPY = {
     en: {
         offer: (min) => `You can book a free${min ? ` ${min}-minute` : ''} call with Túlio right now. Pick a time:`,
         none: 'There are no free times online right now. Túlio answers on WhatsApp +351 927 319 412.',
+        unavailable: "I can't show the free times right now. Leave your email or phone here and Túlio will set it up with you, or message him on WhatsApp +351 927 319 412.",
         taken: 'That time was just taken. These are free:',
         needBoth: 'Great. To book it, tell me your name and phone number.',
         needName: 'Great. And your name?',
@@ -96,7 +101,7 @@ function book({ bookingUrl, slot, name, phone, email = '', fetchImpl = fetch }) 
  * slots (offered), pendingSlot (picked, waiting for name/phone), booked (done).
  */
 async function bookingTurn(session, message, turn, {
-    bookingUrl = process.env.YOURLAB_BOOKING_URL,
+    bookingUrl = bookingUrlFromEnv(),
     service = process.env.YOURLAB_BOOKING_SERVICE || DEFAULT_SERVICE,
     fetchImpl = fetch
 } = {}) {
@@ -111,7 +116,8 @@ async function bookingTurn(session, message, turn, {
             return { reply: [intro, intro === copy.taken ? '' : copy.offer(minutes)].filter(Boolean).join(' '), options: slots.map((s) => s.label) };
         } catch (err) {
             console.warn(`Call booking: no slots (${err.message})`);
-            return null; // the model's reply stands; the WhatsApp is in its prompt
+            // The visitor asked for a call: never leave them with a bare "Combinado.".
+            return { reply: [intro === copy.taken ? '' : intro, copy.unavailable].filter(Boolean).join(' '), options: [] };
         }
     };
 
@@ -154,4 +160,4 @@ async function bookingTurn(session, message, turn, {
     return null;
 }
 
-module.exports = { bookingTurn, freeSlots, book, endpoint, label };
+module.exports = { bookingTurn, freeSlots, book, endpoint, label, bookingUrlFromEnv };

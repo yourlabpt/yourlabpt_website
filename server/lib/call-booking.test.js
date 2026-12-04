@@ -74,8 +74,9 @@ test('a time taken meanwhile offers new ones; an unanswered ask is not repeated'
     assert.equal(other.pendingSlot, null);
 });
 
-test('without a booking page, or when Digitu is down, the model reply stands', async () => {
+test('without a booking page the model reply stands; with Digitu down it says how to reach us', async () => {
     assert.equal(await bookingTurn({}, 'chamada', turnOf({}, { wantsCall: true }), { bookingUrl: '' }), null);
     const down = async () => { throw new Error('ECONNREFUSED'); };
-    assert.equal(await bookingTurn({}, 'chamada', turnOf({}, { wantsCall: true }), { bookingUrl: URL_PAGE, fetchImpl: down }), null);
+    const out = await bookingTurn({}, 'chamada', turnOf({}, { wantsCall: true }), { bookingUrl: URL_PAGE, fetchImpl: down });
+    assert.match(out.reply, /^Combinado\. Agora não consigo mostrar os horários\..*WhatsApp/); // never a bare lead-in
 });
