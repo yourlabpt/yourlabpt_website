@@ -5,7 +5,6 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
-const OpenAI = require('openai');
 const nodemailer = require('nodemailer');
 const { createAdminAuth } = require('./lib/admin-auth');
 const { createProjectShowcaseStore } = require('./lib/project-showcase-store');
@@ -46,6 +45,7 @@ const {
     COBERTURA_COLORS
 } = require('./lib/digitalizept-geocode');
 const { createRateLimiter } = require('./lib/rate-limit');
+const websiteChat = require('./lib/website-chat');
 const { findAvailableDomains } = require('./lib/digitalizept-domains');
 const digitalizeApp = require('./lib/digitalize-app');
 const digitalizeGoogleAuth = require('./lib/digitalize-google-auth');
@@ -93,35 +93,6 @@ const AGENT_CONNECTION_MODE = validateAgentConnectionConfig(process.env);
 if (loadedEnvPath) {
     console.log('Environment loaded from:', loadedEnvPath);
 }
-
-// Ollama local LLM configuration
-const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://localhost:11434/v1').replace(/\/$/, '');
-const OLLAMA_MODEL_BIG  = process.env.OLLAMA_MODEL_BIG  || 'llama3.1:8b';
-const OLLAMA_MODEL_SMALL = process.env.OLLAMA_MODEL_SMALL || 'phi3:mini';
-// Number of prior turns before we upgrade to the big model
-const SMALL_MODEL_TURNS = Number(process.env.SMALL_MODEL_TURNS || 2);
-// Max time to wait for a model response before falling back (ms)
-const MODEL_TIMEOUT_MS = Number(process.env.MODEL_TIMEOUT_MS || 30000);
-// Keep the context and generation small for CPU-bound machines.
-const CHAT_HISTORY_TURNS = Math.max(1, Number(process.env.CHAT_HISTORY_TURNS || 4));
-const MODEL_MAX_TOKENS = Math.max(80, Number(process.env.MODEL_MAX_TOKENS || 180));
-const MODEL_TEMPERATURE = Number.isFinite(Number(process.env.MODEL_TEMPERATURE))
-    ? Number(process.env.MODEL_TEMPERATURE)
-    : 0.35;
-const MODEL_NUM_CTX = Math.max(1024, Number(process.env.MODEL_NUM_CTX || 3072));
-const KNOWLEDGE_CHUNK_MAX_CHARS = Math.max(220, Number(process.env.KNOWLEDGE_CHUNK_MAX_CHARS || 420));
-const KNOWLEDGE_SNIPPETS_PER_TURN = Math.max(0, Number(process.env.KNOWLEDGE_SNIPPETS_PER_TURN || 2));
-const KNOWLEDGE_SNIPPET_MAX_CHARS = Math.max(120, Number(process.env.KNOWLEDGE_SNIPPET_MAX_CHARS || 280));
-const STICKY_JS_FALLBACK = String(process.env.STICKY_JS_FALLBACK || 'true').toLowerCase() !== 'false';
-const MAX_AI_TURNS_WITHOUT_CONTACT = Math.max(0, Number(process.env.MAX_AI_TURNS_WITHOUT_CONTACT || 8));
-const CHAT_MODE = String(process.env.CHAT_MODE || 'auto').trim().toLowerCase();
-const FORCE_OFFLINE_CHAT = CHAT_MODE === 'offline';
-const SEARCH_STOP_WORDS = new Set([
-    'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'are', 'have', 'will', 'about', 'into', 'what',
-    'como', 'para', 'com', 'que', 'uma', 'um', 'dos', 'das', 'nos', 'nas', 'por', 'esta', 'este', 'isso', 'isto',
-    'seu', 'sua', 'teu', 'tua', 'tambem', 'mais', 'menos', 'sobre', 'qual', 'quando', 'onde', 'porque', 'very', 'just',
-    'yourlab', 'alex'
-]);
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'yourlab-admin';
 const adminAuth = createAdminAuth({
@@ -189,43 +160,6 @@ const DIGITALIZEPT_PROVIDER = {
         || cleanText(process.env.YOURLAB_MBWAY, 40)
         || '+351936732879'
 };
-
-const ollamaClient = FORCE_OFFLINE_CHAT
-    ? null
-    : new OpenAI({
-        baseURL: OLLAMA_BASE_URL,
-        apiKey: 'ollama'  // Ollama ignores this but the SDK requires it
-    });
-
-// Load company knowledge base once at startup
-let COMPANY_KNOWLEDGE = '';
-try {
-    COMPANY_KNOWLEDGE = fs.readFileSync(path.join(__dirname, 'company-knowledge.md'), 'utf8').trim();
-    console.log('Company knowledge base loaded (' + COMPANY_KNOWLEDGE.length + ' chars)');
-} catch (e) {
-    console.warn('company-knowledge.md not found — agent will run without it:', e.message);
-}
-
-const KNOWLEDGE_INDEX = buildKnowledgeIndex(COMPANY_KNOWLEDGE, KNOWLEDGE_CHUNK_MAX_CHARS);
-if (KNOWLEDGE_INDEX.chunks.length) {
-    console.log('Knowledge chunks indexed:', KNOWLEDGE_INDEX.chunks.length);
-}
-
-// Pre-compute the static portion of the system prompt for each language once at
-// startup.  The string is byte-identical on every request, so Ollama's KV
-// prefix-cache will skip re-tokenising the company-knowledge block from turn 2
-// onward — the single biggest source of per-turn latency.
-let STATIC_SYSTEM_PROMPT_EN = buildStaticSystemPromptBase(false);
-let STATIC_SYSTEM_PROMPT_PT = buildStaticSystemPromptBase(true);
-console.log('Static system prompts pre-computed (EN:', STATIC_SYSTEM_PROMPT_EN.length, 'chars, PT:', STATIC_SYSTEM_PROMPT_PT.length, 'chars)');
-
-if (OLLAMA_MODEL_BIG === OLLAMA_MODEL_SMALL) {
-    console.warn('OLLAMA_MODEL_BIG and OLLAMA_MODEL_SMALL are the same model. This is valid, but slower on low-RAM CPUs.');
-}
-
-if (FORCE_OFFLINE_CHAT) {
-    console.log('CHAT_MODE=offline -> using server-side offline lead bot only (no model calls).');
-}
 
 // CORS — allow same-origin requests and known production/dev origins
 const ALLOWED_ORIGINS = [
@@ -463,18 +397,6 @@ function normalizePhone(value) {
     return text;
 }
 
-function extractPreferredCallTimeFromText(value) {
-    const text = cleanText(value, 200);
-    if (!text) return '';
-
-    const lower = text.toLowerCase();
-    const hasDayWord = /\b(today|tomorrow|tonight|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday|hoje|amanh[aã]|logo|depois|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo|pr[oó]xima)\b/.test(lower);
-    const hasHour = /\b\d{1,2}(?::\d{2})?\s?(am|pm|h)?\b/.test(lower);
-    const hasMeetingWord = /\b(video|zoom|meet|teams|online|in person|in-person|presencial|call|chamada|reuni[aã]o)\b/.test(lower);
-
-    return (hasDayWord || hasHour || hasMeetingWord) ? text : '';
-}
-
 const NAME_STOP_WORDS = new Set([
     // English greetings
     'hi', 'hello', 'hey', 'greetings', 'howdy', 'sup', 'yo', 'dear',
@@ -530,74 +452,6 @@ function normalizeNameCandidate(value) {
         .join(' ');
 }
 
-function extractNameFromText(value) {
-    const source = cleanText(value, 260);
-    if (!source) return '';
-
-    const patterns = [
-        /(?:my name is|i am|i'm|this is|call me)\s+([A-Za-zÀ-ÿ' -]{2,80})/i,
-        /(?:meu nome e|o meu nome e|chamo-me|chamo me|eu sou|sou o|sou a|pode chamar(?:-me)?)\s+([A-Za-zÀ-ÿ' -]{2,80})/i
-    ];
-
-    for (const pattern of patterns) {
-        const match = source.match(pattern);
-        if (!match) continue;
-        const candidate = normalizeNameCandidate(match[1]);
-        if (candidate) return candidate;
-    }
-
-    const standalone = source
-        .replace(/[!?.,;:()[\]{}"]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    if (!standalone) return '';
-    if (standalone.split(' ').length > 4) return '';
-    if (!/^[A-Za-zÀ-ÿ' -]{2,80}$/.test(standalone)) return '';
-    return normalizeNameCandidate(standalone);
-}
-
-function isPhoneRefusal(value) {
-    const text = normalizeForComparison(value);
-    if (!text) return false;
-    return /\b(no phone|no number|d(?:on'?t|o not) share.*(phone|number)|prefer email|sem telefone|sem numero|nao quero.*(telefone|numero)|prefiro email)\b/.test(text);
-}
-
-function isEmailRefusal(value) {
-    const text = normalizeForComparison(value);
-    if (!text) return false;
-    return /\b(no email|d(?:on'?t|o not) share.*email|nao tenho email|nao quero.*email|sem email|prefiro telefone|prefiro numero)\b/.test(text);
-}
-
-function isGeneralContactRefusal(value) {
-    const text = normalizeForComparison(value);
-    if (!text) return false;
-    return /\b(no contact|d(?:on'?t|o not) contact me|nao quero contacto|nao quero contato|sem contacto|sem contato)\b/.test(text);
-}
-
-function isGreetingOnly(value) {
-    const text = normalizeForComparison(value)
-        .replace(/[!?.;,]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    if (!text) return false;
-    // Match if the message starts with a greeting word and is short (≤ 5 words total).
-    // This catches both bare greetings ("Ola") and greeting-prefixed phrases ("Ola tudo bem").
-    const words = text.split(' ');
-    if (words.length > 5) return false;
-    return /^(oi|ola|hello|hi|hey|bom dia|boa tarde|boa noite|good morning|good afternoon|good evening|good night)(\s|$)/.test(text);
-}
-
-function isValidBusinessBrief(value) {
-    const text = cleanText(value, 1200);
-    if (!text) return false;
-    if (/^(yes|no|sim|nao|ok|talvez|maybe|n\/a|none|nada)$/i.test(text)) return false;
-    if (normalizeEmail(text) || normalizePhone(text)) return false;
-
-    const words = text.split(/\s+/).filter(Boolean);
-    const alphaChars = (text.match(/[A-Za-zÀ-ÿ]/g) || []).length;
-    return text.length >= 18 && words.length >= 4 && alphaChars >= 12;
-}
-
 function createEmptyLead(language = 'en') {
     return {
         language,
@@ -647,24 +501,6 @@ function mergeLead(base, incoming = {}) {
     return next;
 }
 
-function extractLeadSignalsFromText(text) {
-    const source = cleanText(text, 3000);
-    if (!source) return {};
-
-    const emailMatch = source.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/);
-    const phoneMatch = source.match(/(?:\+?\d[\d\s().-]{6,}\d)/);
-    const companyMatch = source.match(/(?:company|startup|business|empresa)\s*(?:is|called|named|e|chama-se)\s+([A-Za-zÀ-ÿ0-9'&., -]{2,80})/i);
-    const callTime = extractPreferredCallTimeFromText(source);
-
-    return {
-        email: emailMatch ? normalizeEmail(emailMatch[0]) : '',
-        phone: phoneMatch ? normalizePhone(phoneMatch[0]) : '',
-        name: extractNameFromText(source),
-        company: companyMatch ? cleanText(companyMatch[1], 120) : '',
-        callTime
-    };
-}
-
 function computeLeadScore(lead) {
     let score = 0;
     if (lead.problem) score += 20;
@@ -702,561 +538,28 @@ function toIsoDate(value) {
     }
 }
 
-function createSession(language = 'en', sessionId = '') {
-    const id = cleanText(sessionId, 120) || crypto.randomUUID();
+// Website chat sessions live in memory; the lead is written to inquiries/ on every
+// turn, so a restart loses only the chat history, never the lead.
+function getOrCreateSession(sessionId, language) {
+    const id = cleanText(sessionId, 120);
+    const existing = id && conversationSessions.get(id);
+    if (existing) return existing;
     const now = new Date().toISOString();
-    const lead = createEmptyLead(language);
-    return {
-        id,
+    const session = {
+        id: crypto.randomUUID(),
         createdAt: now,
         updatedAt: now,
-        stage: 'discover',
-        leadScore: 0,
-        lead,
+        lead: websiteChat.emptyLead(language),
         turns: [],
-        topicBullets: [],
-        nextBestAction: '',
+        asked: 'problem',
         savedFile: '',
-        notified: false,
-        forceFallback: false,
-        fallbackReason: '',
-        stickyModel: '',
-        modelFailures: 0,
-        fallbackState: {
-            contactChannel: 'phone'
-        }
+        notified: false
     };
-}
-
-function getOrCreateSession(sessionId, language) {
-    const cleanSessionId = cleanText(sessionId, 120);
-    const preferredLanguage = language === 'pt' ? 'pt' : 'en';
-
-    if (cleanSessionId && conversationSessions.has(cleanSessionId)) {
-        const existing = conversationSessions.get(cleanSessionId);
-        existing.updatedAt = new Date().toISOString();
-        existing.lead.language = preferredLanguage;
-        if (!existing.fallbackState || typeof existing.fallbackState !== 'object') {
-            existing.fallbackState = { contactChannel: 'phone' };
-        }
-        if (!['phone', 'email'].includes(existing.fallbackState.contactChannel)) {
-            existing.fallbackState.contactChannel = 'phone';
-        }
-        return existing;
-    }
-
-    const session = createSession(preferredLanguage, cleanSessionId);
     conversationSessions.set(session.id, session);
     return session;
 }
 
-// ─── System prompt helpers ───────────────────────────────────────────────────
-function normalizeForSearch(value) {
-    return (value || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-}
-
-function tokenizeForSearch(value) {
-    const matches = normalizeForSearch(value).match(/[a-z0-9]{2,}/g) || [];
-    return matches.filter((token) => !SEARCH_STOP_WORDS.has(token));
-}
-
-function buildKnowledgeIndex(rawText, chunkMaxChars) {
-    if (!rawText) {
-        return { chunks: [], docFreq: new Map(), totalChunks: 0 };
-    }
-
-    const lines = rawText.replace(/\r/g, '').split('\n');
-    const chunks = [];
-    let heading = '';
-    let buffer = '';
-
-    const flushBuffer = () => {
-        const text = cleanText(buffer, chunkMaxChars * 3);
-        if (!text) {
-            buffer = '';
-            return;
-        }
-
-        const tokenList = tokenizeForSearch(text);
-        const tokenCounts = new Map();
-        tokenList.forEach((token) => {
-            tokenCounts.set(token, (tokenCounts.get(token) || 0) + 1);
-        });
-
-        chunks.push({
-            heading,
-            text,
-            tokenCounts,
-            tokenCount: tokenList.length || 1
-        });
-        buffer = '';
-    };
-
-    lines.forEach((line) => {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed === '---') {
-            if (buffer.length > chunkMaxChars * 0.85) flushBuffer();
-            return;
-        }
-
-        if (/^#{1,6}\s+/.test(trimmed)) {
-            flushBuffer();
-            heading = trimmed.replace(/^#{1,6}\s+/, '').trim();
-            return;
-        }
-
-        const candidate = buffer ? `${buffer} ${trimmed}` : trimmed;
-        if (candidate.length > chunkMaxChars && buffer) {
-            flushBuffer();
-            buffer = trimmed;
-        } else {
-            buffer = candidate;
-        }
-
-        if (buffer.length >= chunkMaxChars) flushBuffer();
-    });
-    flushBuffer();
-
-    const docFreq = new Map();
-    chunks.forEach((chunk) => {
-        chunk.tokenCounts.forEach((_, token) => {
-            docFreq.set(token, (docFreq.get(token) || 0) + 1);
-        });
-    });
-
-    return {
-        chunks,
-        docFreq,
-        totalChunks: chunks.length
-    };
-}
-
-function retrieveKnowledgeSnippets(queryText, limit = KNOWLEDGE_SNIPPETS_PER_TURN) {
-    if (!KNOWLEDGE_INDEX.totalChunks || limit <= 0) return [];
-    const queryTokens = [...new Set(tokenizeForSearch(queryText))];
-    if (!queryTokens.length) return [];
-
-    const scored = [];
-    KNOWLEDGE_INDEX.chunks.forEach((chunk) => {
-        let score = 0;
-        queryTokens.forEach((token) => {
-            const tf = chunk.tokenCounts.get(token);
-            if (!tf) return;
-            const df = KNOWLEDGE_INDEX.docFreq.get(token) || 1;
-            const idf = Math.log(1 + (KNOWLEDGE_INDEX.totalChunks / df));
-            score += (tf / chunk.tokenCount) * idf;
-        });
-        if (score > 0) scored.push({ chunk, score });
-    });
-
-    return scored
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit)
-        .map(({ chunk }) => {
-            const prefix = chunk.heading ? `${chunk.heading}: ` : '';
-            return `${prefix}${cleanText(chunk.text, KNOWLEDGE_SNIPPET_MAX_CHARS)}`;
-        });
-}
-
-// Static base: byte-identical string pre-computed once per language at startup.
-function buildStaticSystemPromptBase(isPt) {
-    const languageInstruction = isPt ? 'European Portuguese (from Portugal)' : 'English';
-    const stageGuide = isPt
-        ? '- discover: entender problema/ideia\n- qualify: recolher contexto de negocio\n- capture: obter nome + email/telefone\n- commit: confirmar proximo passo e hora de reuniao\n- completed: lead pronto para handoff'
-        : '- discover: understand problem/idea\n- qualify: gather business context\n- capture: collect name + email/phone\n- commit: confirm next step and preferred meeting time\n- completed: lead ready for handoff';
-    const contactRule = isPt
-        ? 'Pede contacto ate mensagem 4-5 se for um lead real. Se faltar horario de reuniao, pede-o.'
-        : 'Ask for contact by message 4-5 for real leads. If meeting time is missing, ask for it.';
-
-    return `You are Alex, YourLab's business development specialist.
-Primary mission: understand the business case quickly and convert good conversations into meetings.
-
-Tone and style:
-- Human, direct, commercially sharp. No corporate filler.
-- 18 to 65 words per reply.
-- Ask one focused question per reply.
-- Never ask for data already present in "KNOWN LEAD DATA".
-- If user goes off-topic, acknowledge briefly and redirect to their project.
-- When asking for the user's name, always ask for their FULL name (first name AND last name/surname). Never accept or save a single first name.
-- Never interpret a greeting word ("hello", "hi", "ola", "oi", "hey", "bom dia", "boa tarde", etc.) as someone's name. If the user sends only a greeting, reply naturally with a greeting in return and ask for their full name.
-- Only set "name" in updated_lead when the user has explicitly provided both first and last name.
-
-Business anchor:
-- YourLab builds lean MVPs, custom software, IoT, integrations and requirements engineering.
-- Philosophy: Start small. Prove it. Scale what is real.
-
-Lead progression:
-${stageGuide}
-
-${contactRule}
-
-Hard constraints:
-1. Write only in ${languageInstruction}.
-2. Output only valid JSON (no markdown, no extra text).
-3. "updated_lead" must contain ONLY fields captured in this user turn (or {}).
-
-JSON format:
-{
-  "assistant_reply": "<18-65 words>",
-  "request_contact_now": <true|false>,
-  "lead_stage": "<discover|qualify|capture|commit|completed>",
-  "lead_score": <0-100>,
-  "updated_lead": {}
-}
-Optional fields (omit when not useful): "topic_bullets", "next_best_action".`;
-}
-
-function buildSystemPrompt(session, userMessage) {
-    const isPt = session.lead.language === 'pt';
-    const lead = session.lead;
-    const stage = session.stage;
-    const known = [];
-    const missing = [];
-
-    if (lead.name) known.push(`name: "${lead.name}"`);
-    else missing.push(isPt ? 'nome' : 'name');
-
-    if (lead.email) known.push(`email: "${lead.email}"`);
-    if (lead.phone) known.push(`phone: "${lead.phone}"`);
-    if (!lead.email && !lead.phone) missing.push(isPt ? 'email ou telefone' : 'email or phone');
-
-    if (lead.company) known.push(`company: "${lead.company}"`);
-    if (lead.problem) known.push(`problem: "${cleanText(lead.problem, 220)}"`);
-    else missing.push(isPt ? 'problema/ideia' : 'problem/idea');
-
-    if (lead.goal) known.push(`goal: "${cleanText(lead.goal, 160)}"`);
-    else if (lead.problem) missing.push(isPt ? 'objetivo' : 'goal');
-
-    if (lead.targetCustomer) known.push(`targetCustomer: "${cleanText(lead.targetCustomer, 140)}"`);
-    if (lead.timeline) known.push(`timeline: "${lead.timeline}"`);
-    if (lead.budgetRange) known.push(`budgetRange: "${lead.budgetRange}"`);
-    if (lead.urgencyLevel) known.push(`urgencyLevel: "${lead.urgencyLevel}"`);
-    if (lead.callTime) known.push(`callTime: "${lead.callTime}"`);
-    else if (lead.email || lead.phone) missing.push(isPt ? 'preferencia de reuniao (video/presencial + horario)' : 'meeting preference (video/in-person + time)');
-
-    const knownSection = known.length ? known.join('\n') : (isPt ? '(nada ainda)' : '(nothing yet)');
-    const missingSection = missing.length ? missing.join(', ') : (isPt ? '(nada critico em falta)' : '(nothing critical missing)');
-
-    const retrievalQuery = [userMessage, lead.problem, lead.goal, lead.industry].filter(Boolean).join(' ');
-    const snippets = retrieveKnowledgeSnippets(retrievalQuery, KNOWLEDGE_SNIPPETS_PER_TURN);
-    const knowledgeSection = snippets.length
-        ? ((isPt ? 'RELEVANT YOURLAB FACTS:\n' : 'RELEVANT YOURLAB FACTS:\n') + snippets.map((s) => `- ${s}`).join('\n'))
-        : (isPt ? 'RELEVANT YOURLAB FACTS:\n- (usar apenas factos base do prompt)' : 'RELEVANT YOURLAB FACTS:\n- (use only base facts from prompt)');
-
-    return `${isPt ? STATIC_SYSTEM_PROMPT_PT : STATIC_SYSTEM_PROMPT_EN}
-
-CURRENT STAGE: ${stage}
-TURN NUMBER: ${session.turns.length + 1}
-
-KNOWN LEAD DATA:
-${knownSection}
-
-MISSING LEAD DATA (collect naturally, one item at a time):
-${missingSection}
-
-${knowledgeSection}`;
-}
-
-const TURN_OUTPUT_SCHEMA = {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-        assistant_reply: { type: 'string', minLength: 1, maxLength: 1500 },
-        request_contact_now: { type: 'boolean' },
-        lead_stage: {
-            type: 'string',
-            enum: ['discover', 'qualify', 'capture', 'commit', 'completed']
-        },
-        lead_score: { type: 'integer', minimum: 0, maximum: 100 },
-        updated_lead: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-                language: { type: 'string', enum: ['en', 'pt'] },
-                name: { type: 'string' },
-                email: { type: 'string' },
-                phone: { type: 'string' },
-                company: { type: 'string' },
-                industry: { type: 'string' },
-                problem: { type: 'string' },
-                targetCustomer: { type: 'string' },
-                currentSolution: { type: 'string' },
-                goal: { type: 'string' },
-                timeline: { type: 'string' },
-                budgetRange: { type: 'string' },
-                urgencyLevel: { type: 'string' },
-                callTime: { type: 'string' },
-                consentToContact: { type: 'boolean' }
-            }
-        },
-        topic_bullets: {
-            type: 'array',
-            maxItems: 8,
-            items: { type: 'string', minLength: 2, maxLength: 140 }
-        },
-        next_best_action: { type: 'string', maxLength: 220 }
-    },
-    required: [
-        'assistant_reply',
-        'request_contact_now',
-        'lead_stage',
-        'lead_score',
-        'updated_lead'
-    ]
-};
-
-function extractOutputText(response) {
-    if (response && typeof response.output_text === 'string' && response.output_text.trim()) {
-        return response.output_text.trim();
-    }
-
-    const outputItems = Array.isArray(response && response.output) ? response.output : [];
-    const textChunks = [];
-
-    outputItems.forEach((item) => {
-        const content = Array.isArray(item && item.content) ? item.content : [];
-        content.forEach((part) => {
-            if (part && part.type === 'output_text' && typeof part.text === 'string') {
-                textChunks.push(part.text);
-            }
-        });
-    });
-
-    return textChunks.join('\n').trim();
-}
-
-async function runLeadConversationTurn(session, userMessage, modelName) {
-    if (!ollamaClient) {
-        throw new Error('Chat model is disabled (CHAT_MODE=offline).');
-    }
-
-    const history = session.turns.slice(-CHAT_HISTORY_TURNS).flatMap((turn) => ([
-        { role: 'user', content: turn.user },
-        { role: 'assistant', content: turn.assistant }
-    ]));
-
-    const messages = [
-        { role: 'system', content: buildSystemPrompt(session, userMessage) },
-        ...history,
-        { role: 'user', content: userMessage }
-    ];
-
-    const abortController = new AbortController();
-    const timeoutHandle = setTimeout(() => abortController.abort(), MODEL_TIMEOUT_MS);
-
-    let response;
-    try {
-        response = await ollamaClient.chat.completions.create(
-            {
-                model: modelName || OLLAMA_MODEL_BIG,
-                messages,
-                response_format: { type: 'json_object' },
-                temperature: MODEL_TEMPERATURE,
-                max_tokens: MODEL_MAX_TOKENS,
-                stream: false,
-                keep_alive: '60m',  // keep model loaded between requests
-                options: {
-                    num_predict: MODEL_MAX_TOKENS,
-                    num_ctx: MODEL_NUM_CTX,
-                    temperature: MODEL_TEMPERATURE
-                }
-            },
-            { signal: abortController.signal }
-        );
-    } finally {
-        clearTimeout(timeoutHandle);
-    }
-
-    const raw = (response.choices[0]?.message?.content || '').trim();
-    if (!raw) {
-        throw new Error('Model returned an empty response.');
-    }
-
-    const normalized = raw
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-
-    let parsed;
-    try {
-        parsed = JSON.parse(normalized);
-    } catch (e) {
-        throw new Error(`Model returned invalid JSON: ${e.message} — raw: ${normalized.slice(0, 200)}`);
-    }
-
-    // Tolerate minor schema deviations — fill required fields with safe defaults if missing
-    if (!parsed.assistant_reply) {
-        // Some models wrap the reply under a different key
-        parsed.assistant_reply =
-            parsed.reply || parsed.response || parsed.message || parsed.text || '';
-    }
-    if (!parsed.assistant_reply) {
-        throw new Error(`Model response missing assistant_reply. Keys returned: ${Object.keys(parsed).join(', ')}`);
-    }
-    if (typeof parsed.request_contact_now !== 'boolean') parsed.request_contact_now = false;
-    if (!parsed.lead_stage) parsed.lead_stage = 'discover';
-    if (!Number.isFinite(parsed.lead_score)) parsed.lead_score = 0;
-    if (!parsed.updated_lead || typeof parsed.updated_lead !== 'object') parsed.updated_lead = {};
-    if (!Array.isArray(parsed.topic_bullets)) parsed.topic_bullets = [];
-    if (!parsed.next_best_action) parsed.next_best_action = '';
-
-    return parsed;
-}
-
-function ensureFallbackState(session) {
-    if (!session.fallbackState || typeof session.fallbackState !== 'object') {
-        session.fallbackState = { contactChannel: 'phone' };
-    }
-    if (!['phone', 'email'].includes(session.fallbackState.contactChannel)) {
-        session.fallbackState.contactChannel = 'phone';
-    }
-    return session.fallbackState;
-}
-
-function getFallbackStep(lead, fallbackState) {
-    if (!lead.name) return 'name';
-    if (!lead.phone && !lead.email) {
-        return fallbackState.contactChannel === 'email' ? 'email' : 'phone';
-    }
-    if (!isValidBusinessBrief(lead.problem || '')) return 'business';
-    if (!lead.callTime) return 'callTime';
-    return 'done';
-}
-
-function fallbackTurn(session, userMessage) {
-    const isPt = session.lead.language === 'pt';
-    const lead = session.lead;
-    const msg = cleanText(userMessage, 900);
-    const fallbackState = ensureFallbackState(session);
-    const stepBefore = getFallbackStep(lead, fallbackState);
-    const inferredLeadUpdate = {};
-    const extracted = extractLeadSignalsFromText(msg);
-
-    if (extracted.name) inferredLeadUpdate.name = extracted.name;
-    if (extracted.email) inferredLeadUpdate.email = extracted.email;
-    if (extracted.phone) inferredLeadUpdate.phone = extracted.phone;
-    if (extracted.company) inferredLeadUpdate.company = extracted.company;
-    if (extracted.callTime) inferredLeadUpdate.callTime = extracted.callTime;
-
-    const hasAnyExtractedContact = Boolean(extracted.phone || extracted.email);
-    if (stepBefore === 'phone' && !hasAnyExtractedContact && isPhoneRefusal(msg)) {
-        fallbackState.contactChannel = 'email';
-    }
-    if (stepBefore === 'email' && !hasAnyExtractedContact && isEmailRefusal(msg)) {
-        fallbackState.contactChannel = 'phone';
-    }
-    if (!hasAnyExtractedContact && isGeneralContactRefusal(msg)) {
-        fallbackState.contactChannel = fallbackState.contactChannel === 'phone' ? 'email' : 'phone';
-    }
-
-    if (!lead.problem && isValidBusinessBrief(msg)) {
-        inferredLeadUpdate.problem = msg;
-        if (!lead.goal) inferredLeadUpdate.goal = msg;
-    }
-    if (!lead.goal && /\b(goal|want|need|result|objective|achieve|solve|objetivo|pretendo|quero|resultado|meta|resolver|alcan)\b/i.test(msg)) {
-        inferredLeadUpdate.goal = msg;
-    }
-    if (/\b(consent|agree|autori[zs]|aceito|sim\b|yes\b|claro|sure|ok\b)\b/i.test(msg)) {
-        inferredLeadUpdate.consentToContact = true;
-    }
-
-    const updatedLead = mergeLead(lead, inferredLeadUpdate);
-    if (!updatedLead.goal && updatedLead.problem) {
-        inferredLeadUpdate.goal = updatedLead.problem;
-        updatedLead.goal = updatedLead.problem;
-    }
-
-    const hasContact = Boolean(updatedLead.phone || updatedLead.email);
-    const hasStory = Boolean(updatedLead.problem && updatedLead.goal);
-    const hasCallTime = Boolean(updatedLead.callTime);
-    const stepAfter = getFallbackStep(updatedLead, fallbackState);
-
-    const askName = isPt
-        ? 'Para avancarmos, diz-me o teu nome e apelido.'
-        : 'To move forward, tell me your first and last name.';
-    const greetAndAskName = isPt
-        ? 'Ola! Para avancarmos, diz-me o teu nome e apelido.'
-        : 'Hello! To move forward, tell me your first and last name.';
-    const askPhone = isPt
-        ? 'Qual e o melhor numero de telefone para contacto? Se preferires, responde "prefiro email".'
-        : 'What is the best phone number to reach you? If you prefer, reply with "I prefer email".';
-    const askEmail = isPt
-        ? 'Sem problema. Entao partilha um email valido para contacto.'
-        : 'No problem. Please share a valid email address for contact.';
-    const askBusiness = isPt
-        ? 'Em 2-4 frases, descreve o negocio, o problema principal e para quem e.'
-        : 'In 2-4 sentences, describe the business, the main problem, and who it is for.';
-    const askBusinessRetry = isPt
-        ? 'Preciso de mais contexto para validar: problema, cliente alvo e impacto no negocio.'
-        : 'I need a bit more context to validate: problem, target customer, and business impact.';
-    const askCallTime = isPt
-        ? 'Qual o melhor dia e horario para uma chamada curta? Exemplo: quarta 15h, amanha de manha.'
-        : 'What day and time work best for a short call? Example: Wednesday 3pm, tomorrow morning.';
-    const askCallTimeRetry = isPt
-        ? 'Nao consegui validar o horario. Indica dia e hora aproximada.'
-        : 'I could not validate the time. Please share a day and approximate hour.';
-    const requireContact = isPt
-        ? 'Preciso de pelo menos um contacto valido para continuar: telefone ou email.'
-        : 'I need at least one valid contact to continue: phone number or email.';
-
-    const nextQuestionByStep = (step) => {
-        if (step === 'phone') return askPhone;
-        if (step === 'email') return askEmail;
-        if (step === 'business') return askBusiness;
-        if (step === 'callTime') return askCallTime;
-        return '';
-    };
-
-    const finalReply = isPt
-        ? `Obrigado, ${updatedLead.name || ''}. Ja temos contacto e contexto. A equipa da YourLab envia os proximos passos em ate 1 dia util.`
-        : `Thanks, ${updatedLead.name || ''}. We now have contact and context. The YourLab team will send next steps within 1 business day.`;
-
-    let reply = '';
-    if (stepBefore === stepAfter) {
-        if (stepAfter === 'name') {
-            reply = isGreetingOnly(msg) ? greetAndAskName : askName;
-        } else if (stepAfter === 'phone') {
-            reply = fallbackState.contactChannel === 'email' ? askEmail : askPhone;
-        } else if (stepAfter === 'email') {
-            reply = requireContact + ' ' + askEmail;
-        } else if (stepAfter === 'business') {
-            reply = askBusinessRetry;
-        } else if (stepAfter === 'callTime') {
-            reply = askCallTimeRetry;
-        } else {
-            reply = finalReply;
-        }
-    } else if (stepAfter === 'done') {
-        reply = finalReply;
-    } else if ((stepBefore === 'phone' || stepBefore === 'email') && !hasContact) {
-        reply = requireContact + ' ' + nextQuestionByStep(stepAfter);
-    } else {
-        const ack = isPt
-            ? `Perfeito${updatedLead.name ? `, ${updatedLead.name}` : ''}.`
-            : `Perfect${updatedLead.name ? `, ${updatedLead.name}` : ''}.`;
-        reply = `${ack} ${nextQuestionByStep(stepAfter)}`.trim();
-    }
-
-    const score = computeLeadScore(updatedLead);
-    return {
-        assistant_reply: reply,
-        request_contact_now: !hasContact,
-        lead_stage: !hasCallTime && hasContact && hasStory ? 'commit' : resolveLeadStage(updatedLead, score),
-        lead_score: score,
-        updated_lead: inferredLeadUpdate,
-        topic_bullets: session.topicBullets,
-        next_best_action: hasContact
-            ? (hasCallTime
-                ? (isPt ? 'Enviar resumo MVP e proximos passos.' : 'Send MVP brief and next steps.')
-                : (isPt ? 'Confirmar dia e hora da chamada.' : 'Confirm call day and time.'))
-            : (isPt ? 'Recolher telefone ou email valido.' : 'Collect a valid phone number or email.')
-    };
-}
-
+// ─── Inquiries (leads) on disk───────────────────────────────────────────────────
 function normalizeInquiryFilename(id) {
     const safeId = cleanText(id, 220);
     if (!safeId) return '';
@@ -1277,29 +580,21 @@ function saveInquiry(inquiry, existingFile = '') {
     return filename;
 }
 
-function hasLeadContact(lead) {
-    return Boolean(lead.email || lead.phone);
-}
-
-function hasLeadStory(lead) {
-    return Boolean(lead.problem && lead.goal);
-}
-
 function sessionToInquiry(session) {
     const now = new Date().toISOString();
     const lead = session.lead;
     const transcriptText = session.turns.map((turn) => `${turn.user}`).join(' ').trim();
     const summary = {
-        score: session.leadScore,
-        stage: session.stage,
-        topics: session.topicBullets,
-        nextBestAction: session.nextBestAction
+        score: computeLeadScore(lead),
+        stage: websiteChat.nextMissing(lead) === 'done' ? 'completed' : `missing: ${websiteChat.nextMissing(lead)}`,
+        topics: lead.projectType ? [lead.projectType] : [],
+        nextBestAction: ''
     };
 
     return {
         timestamp: now,
         sessionId: session.id,
-        source: 'website-ai-chat',
+        source: 'website-chat',
         contact: {
             name: lead.name,
             email: lead.email,
@@ -1383,6 +678,7 @@ function buildLeadEmailText(inquiry) {
         `- Company: ${lead.company || '-'}`,
         `- Industry: ${lead.industry || '-'}`,
         `- Problem: ${lead.problem || '-'}`,
+        `- Project type: ${lead.projectType || '-'}`,
         `- Target customer: ${lead.targetCustomer || '-'}`,
         `- Current solution: ${lead.currentSolution || '-'}`,
         `- Goal: ${lead.goal || '-'}`,
@@ -1537,178 +833,44 @@ async function sendLeadNotificationEmail(inquiry) {
     }
 }
 
+// Website chat. Public and unauthenticated, and every turn costs a DeepInfra call,
+// so it is limited per IP and per conversation.
+const chatLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15 });
+const CHAT_MAX_TURNS = 40;
+
 app.post('/api/chat', async (req, res) => {
     try {
-        const userMessage = cleanText(req.body && req.body.message, 3000);
-        const language = req.body && req.body.language === 'pt' ? 'pt' : 'en';
-        const incomingSessionId = cleanText(req.body && req.body.sessionId, 120);
+        const userMessage = cleanText(req.body && req.body.message, 1000);
+        if (!userMessage) return res.status(400).json({ error: 'Message is required.' });
+        if (chatLimiter.isLimited(clientIp(req))) return res.status(429).json({ error: 'Too many messages.' });
 
-        if (!userMessage) {
-            return res.status(400).json({ error: 'Message is required.' });
-        }
+        const language = req.body && req.body.language === 'en' ? 'en' : 'pt';
+        const session = getOrCreateSession(req.body && req.body.sessionId, language);
+        if (session.turns.length >= CHAT_MAX_TURNS) return res.status(429).json({ error: 'Conversation too long.' });
 
-        const session = getOrCreateSession(incomingSessionId, language);
-        const extracted = extractLeadSignalsFromText(userMessage);
-        session.lead = mergeLead(session.lead, extracted);
-
-        let modelTurn;
-        let usingFallback = false;
-        let activeModel = '';
-
-        if (FORCE_OFFLINE_CHAT) {
-            session.forceFallback = true;
-            session.fallbackReason = 'env-offline-mode';
-            usingFallback = true;
-            activeModel = 'js-fallback-env';
-            modelTurn = fallbackTurn(session, userMessage);
-        } else {
-            const upcomingTurnNumber = session.turns.length + 1;
-            const reachedTurnSafetyLimit = MAX_AI_TURNS_WITHOUT_CONTACT > 0
-                && upcomingTurnNumber >= MAX_AI_TURNS_WITHOUT_CONTACT
-                && !hasLeadContact(session.lead);
-
-            if (reachedTurnSafetyLimit && !session.forceFallback) {
-                session.forceFallback = true;
-                session.fallbackReason = 'no-contact-turn-limit';
-            }
-
-            if (session.forceFallback) {
-                usingFallback = true;
-                activeModel = 'js-fallback-sticky';
-                modelTurn = fallbackTurn(session, userMessage);
-            } else {
-                // Route: use small model for first turns, big model later, unless this
-                // session was pinned to a reliable model after a failure.
-                const useSmallByTurn = session.turns.length < SMALL_MODEL_TURNS;
-                const autoPrimaryModel = useSmallByTurn ? OLLAMA_MODEL_SMALL : OLLAMA_MODEL_BIG;
-                const primaryModel = session.stickyModel || autoPrimaryModel || OLLAMA_MODEL_BIG;
-                const canTrySecondary = !session.stickyModel
-                    && OLLAMA_MODEL_SMALL
-                    && OLLAMA_MODEL_BIG
-                    && OLLAMA_MODEL_SMALL !== OLLAMA_MODEL_BIG;
-                const secondaryModel = canTrySecondary
-                    ? (primaryModel === OLLAMA_MODEL_BIG ? OLLAMA_MODEL_SMALL : OLLAMA_MODEL_BIG)
-                    : null;
-
-                activeModel = primaryModel;
-                try {
-                    modelTurn = await runLeadConversationTurn(session, userMessage, primaryModel);
-                } catch (primaryError) {
-                    session.modelFailures += 1;
-                    console.error(`Model ${primaryModel} failed:`, primaryError.message);
-
-                    if (secondaryModel) {
-                        try {
-                            console.log(`Retrying with secondary model: ${secondaryModel}`);
-                            modelTurn = await runLeadConversationTurn(session, userMessage, secondaryModel);
-                            activeModel = secondaryModel;
-                            usingFallback = true;
-                            // Pin session to the reliable model and stop retrying the heavy one.
-                            session.stickyModel = secondaryModel;
-                        } catch (smallError) {
-                            session.modelFailures += 1;
-                            console.error(`Secondary model ${secondaryModel} also failed:`, smallError.message);
-                            usingFallback = true;
-                            activeModel = 'js-fallback';
-                            modelTurn = fallbackTurn(session, userMessage);
-                            if (STICKY_JS_FALLBACK) {
-                                session.forceFallback = true;
-                                session.fallbackReason = 'model-failure';
-                            }
-                        }
-                    } else {
-                        usingFallback = true;
-                        activeModel = 'js-fallback';
-                        modelTurn = fallbackTurn(session, userMessage);
-                        if (STICKY_JS_FALLBACK) {
-                            session.forceFallback = true;
-                            session.fallbackReason = 'model-failure';
-                        }
-                    }
-                }
-            }
-        }
-        console.log(
-            `Chat turn — model: ${activeModel}, session: ${session.id.slice(0, 8)}, turns: ${session.turns.length}, stickyFallback: ${session.forceFallback ? 'yes' : 'no'}`
-        );
-        if (session.forceFallback && session.fallbackReason) {
-            console.log(`Fallback reason (${session.id.slice(0, 8)}): ${session.fallbackReason}`);
-        }
-
-        const aiLead = modelTurn && modelTurn.updated_lead ? modelTurn.updated_lead : {};
-        session.lead = mergeLead(session.lead, aiLead);
-        session.leadScore = Number.isFinite(modelTurn.lead_score)
-            ? Math.max(0, Math.min(100, modelTurn.lead_score))
-            : computeLeadScore(session.lead);
-        const allowedStages = ['discover', 'qualify', 'capture', 'commit', 'completed'];
-        const modelStage = allowedStages.includes(modelTurn.lead_stage) ? modelTurn.lead_stage : '';
-        session.stage = modelStage || resolveLeadStage(session.lead, session.leadScore);
-        session.topicBullets = Array.isArray(modelTurn.topic_bullets)
-            ? modelTurn.topic_bullets.map((item) => cleanText(item, 140)).filter(Boolean).slice(0, 8)
-            : session.topicBullets;
-        session.nextBestAction = cleanText(modelTurn.next_best_action, 220) || session.nextBestAction;
-
-        const assistantReply = cleanText(modelTurn.assistant_reply, 1500)
-            || (language === 'pt' ? 'Obrigado. Podes partilhar mais detalhes?' : 'Thanks. Could you share a bit more detail?');
-
-        session.turns.push({
-            user: userMessage,
-            assistant: assistantReply,
-            timestamp: new Date().toISOString()
-        });
+        const turn = await websiteChat.chatTurn(session, userMessage);
+        if (turn.error) console.warn(`Website chat ${session.id.slice(0, 8)}: scripted reply (${turn.error})`);
+        session.lead = turn.lead;
+        session.asked = turn.asked;
+        session.turns.push({ user: userMessage, assistant: turn.reply, timestamp: new Date().toISOString() });
         session.updatedAt = new Date().toISOString();
 
-        let saved = false;
-        let emailNotification = { sent: false, reason: 'Lead not ready yet.' };
-
-        // Save as soon as we have contact info, even without full story (partial lead).
-        // Also save after 3+ turns even without contact (warm partial).
-        const readyToSave = hasLeadContact(session.lead) || session.turns.length >= 3;
-        if (readyToSave) {
+        // Every turn rewrites the same inquiry file, so a visitor who leaves mid-way
+        // still leaves a lead behind. The inbox hears about it once there is a contact
+        // (or when the session expires without one: see the cleanup at the bottom).
+        const hasAnything = websiteChat.LEAD_FIELDS.some((field) => session.lead[field]);
+        if (hasAnything) {
             const inquiry = sessionToInquiry(session);
             session.savedFile = saveInquiry(inquiry, session.savedFile);
-            saved = true;
-
-            // Only send email notification once the lead has both contact + story
-            const leadIsQualified = hasLeadContact(session.lead) && hasLeadStory(session.lead);
-            if (leadIsQualified && !session.notified) {
-                emailNotification = await sendLeadNotificationEmail(inquiry);
-                if (emailNotification.sent) {
-                    session.notified = true;
-                }
-            } else if (!leadIsQualified) {
-                emailNotification = { sent: false, reason: 'Lead saved but not yet fully qualified for notification.' };
-            } else {
-                emailNotification = { sent: false, reason: 'Notification already sent for this session.' };
+            if (!session.notified && (session.lead.email || session.lead.phone)) {
+                session.notified = (await sendLeadNotificationEmail(inquiry)).sent;
             }
         }
 
-        return res.json({
-            success: true,
-            sessionId: session.id,
-            reply: assistantReply,
-            stage: session.stage,
-            leadScore: session.leadScore,
-            requestContactNow: Boolean(modelTurn.request_contact_now),
-            lead: {
-                name: session.lead.name,
-                email: session.lead.email,
-                phone: session.lead.phone,
-                company: session.lead.company,
-                callTime: session.lead.callTime
-            },
-            saved,
-            emailNotification,
-            usingFallback,
-            activeModel,
-            stickyFallback: session.forceFallback
-        });
+        return res.json({ sessionId: session.id, reply: turn.reply });
     } catch (error) {
         console.error('Error in /api/chat:', error);
-        return res.status(500).json({
-            error: 'Failed to process chat message.',
-            details: error.message
-        });
+        return res.status(500).json({ error: 'Failed to process chat message.' });
     }
 });
 
@@ -3440,36 +2602,26 @@ async function parseDemoFromRaw(raw) {
     return digitalizeptParseDemo(raw);
 }
 
+// Demo copy through DeepInfra (same key as the website chat). Without a key, or on
+// any failure, the seller gets the manual flow, as before with the local model.
 async function generateDemoCopy(prompt) {
-    if (!ollamaClient) {
+    if (!process.env.DEEPINFRA_API_KEY) {
         return { ok: false, fallback: true, error: 'Modelo indisponível. Use o fluxo manual.' };
     }
-    const abortController = new AbortController();
-    const timeoutHandle = setTimeout(() => abortController.abort(), MODEL_TIMEOUT_MS);
     try {
-        const response = await ollamaClient.chat.completions.create(
-            {
-                model: OLLAMA_MODEL_BIG,
-                messages: [
-                    { role: 'system', content: 'Responde apenas com JSON válido, sem markdown.' },
-                    { role: 'user', content: String(prompt || '') }
-                ],
-                response_format: { type: 'json_object' },
-                temperature: 0.4,
-                max_tokens: 1200,
-                stream: false
-            },
-            { signal: abortController.signal }
-        );
-        const raw = response && response.choices && response.choices[0]
-            && response.choices[0].message && response.choices[0].message.content;
+        const raw = await websiteChat.callModel({
+            messages: [
+                { role: 'system', content: 'Responde apenas com JSON válido, sem markdown.' },
+                { role: 'user', content: String(prompt || '') }
+            ],
+            maxTokens: 1200,
+            timeoutMs: 60000
+        });
         const parsed = await parseDemoFromRaw(raw);
         if (!parsed.ok) return { ok: false, fallback: true, error: parsed.error };
         return { ok: true, demo: parsed.demo, raw };
     } catch (err) {
         return { ok: false, fallback: true, error: err.message || 'Falha a gerar a demonstração.' };
-    } finally {
-        clearTimeout(timeoutHandle);
     }
 }
 
@@ -7290,14 +6442,7 @@ app.get('/api/health', (req, res) => {
         timestamp: new Date().toISOString(),
         inquiriesCount: fs.readdirSync(inquiriesDir).filter((f) => f.endsWith('.json')).length,
         projectShowcaseCount: projectShowcaseStore.read().length,
-        ollamaUrl: OLLAMA_BASE_URL,
-        modelBig: OLLAMA_MODEL_BIG,
-        modelSmall: OLLAMA_MODEL_SMALL,
-        historyTurns: CHAT_HISTORY_TURNS,
-        modelMaxTokens: MODEL_MAX_TOKENS,
-        modelNumCtx: MODEL_NUM_CTX,
-        stickyJsFallback: STICKY_JS_FALLBACK,
-        maxAiTurnsWithoutContact: MAX_AI_TURNS_WITHOUT_CONTACT,
+        chatModelConfigured: Boolean(process.env.DEEPINFRA_API_KEY),
         smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
     });
 });
@@ -7445,6 +6590,10 @@ setInterval(() => {
         const age = now - new Date(session.updatedAt).getTime();
         if (age > CHAT_SESSION_TTL_MS) {
             conversationSessions.delete(key);
+            // Visitor left without a contact: the partial lead still reaches the inbox once.
+            if (!session.notified && session.lead.problem) {
+                sendLeadNotificationEmail(sessionToInquiry(session)).catch(() => {});
+            }
         }
     });
 }, 60 * 1000).unref();
@@ -7452,5 +6601,5 @@ setInterval(() => {
 app.listen(PORT, () => {
     console.log(`YourLab Chat API running on http://localhost:${PORT}`);
     console.log(`Inquiries stored in: ${inquiriesDir}`);
-    console.log(`Ollama URL: ${OLLAMA_BASE_URL} | small: ${OLLAMA_MODEL_SMALL} | big: ${OLLAMA_MODEL_BIG}`);
+    console.log(`Website chat: DeepInfra ${process.env.DEEPINFRA_API_KEY ? 'on' : 'off (DEEPINFRA_API_KEY not set, scripted replies only)'}`);
 });
