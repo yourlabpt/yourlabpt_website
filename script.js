@@ -121,10 +121,12 @@ const translations = {
         footerText: 'Engenharia de software e consultoria digital',
         footerContactShortcut: 'Cartão de contacto',
 
-        chatHeading: 'Marcar conversa',
+        chatHeading: 'Falar connosco',
         chatClose: 'Fechar conversa',
-        chatDescription: 'Marque já uma conversa gratuita com o Túlio, ou conte-nos o seu caso aqui.',
-        chatGreeting: 'Olá! Conte-me em poucas palavras o que se passa na sua empresa, ou marque já uma conversa.',
+        chatOpen: 'Falar connosco',
+        chatOpenShort: 'Falar',
+        chatDescription: 'Marque uma conversa grátis com a equipa, conte o seu caso, ou venha só trocar ideias sobre IA.',
+        chatGreeting: 'Olá! O que se passa no seu negócio? Também pode marcar já uma conversa, ou só falar de IA. Eu aguento.',
         inputPlaceholder: 'Escreva a sua mensagem aqui...',
         sendBtn: 'Enviar'
     },
@@ -232,10 +234,12 @@ const translations = {
         footerText: 'Software engineering and digital consulting',
         footerContactShortcut: 'Contact card',
 
-        chatHeading: 'Book a call',
+        chatHeading: 'Talk to us',
         chatClose: 'Close conversation',
-        chatDescription: 'Book a free call with Túlio now, or tell us your case here.',
-        chatGreeting: 'Hi! Tell me in a few words what is going on in your company, or book a call right away.',
+        chatOpen: 'Talk to us',
+        chatOpenShort: 'Chat',
+        chatDescription: 'Book a free call with the team, tell us your case, or just come and talk about AI.',
+        chatGreeting: "Hi! What's going on in your business? You can also book a call right away, or just talk about AI. I can take it.",
         inputPlaceholder: 'Type your message here...',
         sendBtn: 'Send'
     }

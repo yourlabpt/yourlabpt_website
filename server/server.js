@@ -838,7 +838,8 @@ async function sendLeadNotificationEmail(inquiry) {
 // Website chat. Public and unauthenticated, and every turn costs a DeepInfra call,
 // so it is limited per IP and per conversation.
 const chatLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15 });
-const CHAT_MAX_TURNS = 40;
+// ponytail: 300-turn cap only stops runaway bots; the per-IP limit is the real cost guard.
+const CHAT_MAX_TURNS = 300;
 
 app.post('/api/chat', async (req, res) => {
     try {

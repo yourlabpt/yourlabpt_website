@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=4">
+    <link rel="stylesheet" href="styles.css?v=5">
     <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -198,6 +198,8 @@
     </button>
 </main>
 
+<button type="button" class="chat-fab" data-chat="" data-i18n-label="chatOpen" aria-label="Falar connosco"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span data-i18n="chatOpenShort">Falar</span></button>
+
 <dialog class="chat" id="chatDialog" aria-labelledby="chatHeading">
     <div class="chat-panel">
         <div class="chat-head">
@@ -207,7 +209,7 @@
             </div>
             <button type="button" class="chat-close" id="chatClose" data-i18n-label="chatClose" aria-label="Fechar conversa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
-        <p class="chat-description" data-i18n="chatDescription">Marque já uma conversa gratuita com o Túlio, ou conte-nos o seu caso aqui.</p>
+        <p class="chat-description" data-i18n="chatDescription">Marque uma conversa grátis com a equipa, conte o seu caso, ou venha só trocar ideias sobre IA.</p>
         <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
         <div class="chat-quick-replies" id="chatQuickReplies"></div>
         <form class="chat-form" id="chatForm">
@@ -229,6 +231,6 @@
       return '';
   })();
 </script>
-<script src="script.js?v=7"></script>
+<script src="script.js?v=8"></script>
 </body>
 </html>

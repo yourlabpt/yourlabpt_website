@@ -4,7 +4,7 @@
  * It uses YourLab's own Digitu booking page (YOURLAB_BOOKING_URL, e.g.
  * https://digitu.pt/marcar/<código> or https://<nome>.digitu.pt/marcar) through
  * the page's public API — the same calls the page makes — so the times offered
- * are the real free ones in Túlio's agenda and Google Calendar, and a booking
+ * are the real free ones in YourLab's agenda and Google Calendar, and a booking
  * lands there with the owner's alert. Digitu is reached over HTTP only; no code
  * is shared with that repo.
  *
@@ -23,30 +23,30 @@ const bookingUrlFromEnv = () => (process.env.YOURLAB_BOOKING_URL !== undefined ?
 
 const COPY = {
     pt: {
-        offer: (min) => `Pode marcar já uma conversa grátis${min ? ` de ${min} minutos` : ''} com o Túlio. Escolha um horário:`,
-        none: 'De momento não tenho horários livres online. O Túlio responde pelo WhatsApp +351 935 262 760.',
-        unavailable: 'Agora não consigo mostrar os horários. Deixe aqui o seu email ou telemóvel e o Túlio marca consigo, ou fale pelo WhatsApp +351 935 262 760.',
+        offer: (min) => `Pode marcar já uma conversa grátis${min ? ` de ${min} minutos` : ''} com a equipa. Escolha um horário:`,
+        none: 'De momento não tenho horários livres online. A equipa responde pelo WhatsApp +351 935 262 760.',
+        unavailable: 'Agora não consigo mostrar os horários. Deixe aqui o seu email ou telemóvel e a equipa marca consigo, ou fale pelo WhatsApp +351 935 262 760.',
         taken: 'Esse horário acabou de ficar ocupado. Tenho estes:',
         pickOne: 'Só consigo marcar nos horários livres. Escolha um destes:',
         needBoth: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.',
         needName: 'Ótimo. E o seu nome?',
-        needPhone: 'Ótimo. Qual o telemóvel para o Túlio lhe ligar?',
-        declined: 'Sem problema. Sem nome e telemóvel não consigo reservar a hora, mas pode contar-me aqui o que se passa no seu negócio, ou falar com o Túlio pelo WhatsApp +351 935 262 760.',
-        booked: (r) => `${r.pendente ? 'Fica reservado' : 'Está marcado'}: ${r.quando}.${r.pendente ? ' O Túlio confirma em breve.' : ''} Para mudar ou cancelar: ${r.link}`,
-        failed: 'Não consegui marcar agora. O Túlio responde pelo WhatsApp +351 935 262 760.'
+        needPhone: 'Ótimo. Qual o telemóvel para lhe ligarmos?',
+        declined: 'Sem problema. Sem nome e telemóvel não consigo reservar a hora, mas pode contar-me aqui o que se passa no seu negócio, ou falar com a equipa pelo WhatsApp +351 935 262 760.',
+        booked: (r) => `${r.pendente ? 'Fica reservado' : 'Está marcado'}: ${r.quando}.${r.pendente ? ' A equipa confirma em breve.' : ''} Para mudar ou cancelar: ${r.link}`,
+        failed: 'Não consegui marcar agora. A equipa responde pelo WhatsApp +351 935 262 760.'
     },
     en: {
-        offer: (min) => `You can book a free${min ? ` ${min}-minute` : ''} call with Túlio right now. Pick a time:`,
-        none: 'There are no free times online right now. Túlio answers on WhatsApp +351 935 262 760.',
-        unavailable: "I can't show the free times right now. Leave your email or phone here and Túlio will set it up with you, or message him on WhatsApp +351 935 262 760.",
+        offer: (min) => `You can book a free${min ? ` ${min}-minute` : ''} call with the team right now. Pick a time:`,
+        none: 'There are no free times online right now. The team answers on WhatsApp +351 935 262 760.',
+        unavailable: "I can't show the free times right now. Leave your email or phone here and the team will set it up with you, or message us on WhatsApp +351 935 262 760.",
         taken: 'That time was just taken. These are free:',
         pickOne: 'I can only book the free times. Pick one of these:',
         needBoth: 'Great. To book it, tell me your name and phone number.',
         needName: 'Great. And your name?',
-        needPhone: 'Great. What phone number should Túlio call?',
-        declined: "No problem. Without a name and phone I can't hold the time, but you can tell me here what is going on in your business, or message Túlio on WhatsApp +351 935 262 760.",
-        booked: (r) => `${r.pendente ? 'Reserved' : 'Booked'}: ${r.quando}.${r.pendente ? ' Túlio will confirm shortly.' : ''} To change or cancel: ${r.link}`,
-        failed: "I couldn't book it right now. Túlio answers on WhatsApp +351 935 262 760."
+        needPhone: 'Great. What phone number should we call?',
+        declined: "No problem. Without a name and phone I can't hold the time, but you can tell me here what is going on in your business, or message the team on WhatsApp +351 935 262 760.",
+        booked: (r) => `${r.pendente ? 'Reserved' : 'Booked'}: ${r.quando}.${r.pendente ? ' The team will confirm shortly.' : ''} To change or cancel: ${r.link}`,
+        failed: "I couldn't book it right now. The team answers on WhatsApp +351 935 262 760."
     }
 };
 
