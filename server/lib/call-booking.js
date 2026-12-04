@@ -139,10 +139,13 @@ async function bookingTurn(session, message, turn, {
     }
     const slot = session.pendingSlot;
 
-    if (slot && !picked && DECLINE.test(message) && !turn.lead.phone) {
-        // "Não quero dizer": not a name. Let the slot go and say what still works.
+    const refused = turn.declinedNow !== undefined ? turn.declinedNow : DECLINE.test(message);
+    if (slot && !picked && refused && !turn.lead.phone) {
+        // "Não quero dizer": not a name. Let the slot go and say what still works;
+        // the model already said it in its own words.
         session.pendingSlot = null;
-        return { reply: copy.declined, options: [] };
+        session.bookingDeclined = true;
+        return { reply: turn.usedFallback === false ? turn.reply : copy.declined, options: [] };
     }
 
     if (slot) {
@@ -173,7 +176,10 @@ async function bookingTurn(session, message, turn, {
     }
 
     // The scripted reply asks for the next field; in front of the times it only confuses.
-    if (turn.wantsCall) return offer(turn.usedFallback ? '' : turn.reply);
+    if (turn.wantsCall) {
+        session.bookingDeclined = false;
+        return offer(turn.usedFallback ? '' : turn.reply);
+    }
     return null;
 }
 
