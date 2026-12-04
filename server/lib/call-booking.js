@@ -30,6 +30,7 @@ const COPY = {
         needBoth: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.',
         needName: 'Ótimo. E o seu nome?',
         needPhone: 'Ótimo. Qual o telemóvel para o Túlio lhe ligar?',
+        declined: 'Sem problema. Sem nome e telemóvel não consigo reservar a hora, mas pode contar-me aqui o que se passa no seu negócio, ou falar com o Túlio pelo WhatsApp +351 935 262 760.',
         booked: (r) => `${r.pendente ? 'Fica reservado' : 'Está marcado'}: ${r.quando}.${r.pendente ? ' O Túlio confirma em breve.' : ''} Para mudar ou cancelar: ${r.link}`,
         failed: 'Não consegui marcar agora. O Túlio responde pelo WhatsApp +351 935 262 760.'
     },
@@ -41,11 +42,13 @@ const COPY = {
         needBoth: 'Great. To book it, tell me your name and phone number.',
         needName: 'Great. And your name?',
         needPhone: 'Great. What phone number should Túlio call?',
+        declined: "No problem. Without a name and phone I can't hold the time, but you can tell me here what is going on in your business, or message Túlio on WhatsApp +351 935 262 760.",
         booked: (r) => `${r.pendente ? 'Reserved' : 'Booked'}: ${r.quando}.${r.pendente ? ' Túlio will confirm shortly.' : ''} To change or cancel: ${r.link}`,
         failed: "I couldn't book it right now. Túlio answers on WhatsApp +351 935 262 760."
     }
 };
 
+const { DECLINE } = require('./website-chat');
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** /api/marcar{path} on the page's host, with the page's code when the link carries one. */
@@ -136,6 +139,12 @@ async function bookingTurn(session, message, turn, {
     }
     const slot = session.pendingSlot;
 
+    if (slot && !picked && DECLINE.test(message) && !turn.lead.phone) {
+        // "Não quero dizer": not a name. Let the slot go and say what still works.
+        session.pendingSlot = null;
+        return { reply: copy.declined, options: [] };
+    }
+
     if (slot) {
         // We just asked for the name: a short line without contacts is the name.
         const rest = message.replace(/[\w.+-]+@[\w.-]+/g, '').replace(/\+?\d[\d\s().-]{6,}\d/g, '').replace(/[,;.]/g, ' ').trim();
@@ -163,7 +172,8 @@ async function bookingTurn(session, message, turn, {
         }
     }
 
-    if (turn.wantsCall) return offer(turn.reply);
+    // The scripted reply asks for the next field; in front of the times it only confuses.
+    if (turn.wantsCall) return offer(turn.usedFallback ? '' : turn.reply);
     return null;
 }
 

@@ -25,7 +25,13 @@ const DECLINE = /\b(n[aã]o (quero|vou|dou|posso)|prefiro n[aã]o|sem contacto|n
 
 // "posso marcar uma chamada?", "Marcar uma conversa" (the chat's button), "book a call": the visitor
 // wants a call, whatever the model says. Not "marcar" alone: "um sistema para marcar consultas" is a need.
-const CALL = /(chamada|liga-me|liguem|ligue-me|videochamada|reuni[aã]o|(marcar|agendar) (uma )?conversa|call me|(book|schedule) a call|meeting)/i;
+// "não quero marcar uma chamada" is not.
+const CALL = /(chamada|liga-me|liguem|ligue-me|videochamada|reuni[aã]o|(marcar|agendar) (uma )?conversa|quero falar|falar com (algu[eé]m|uma pessoa|o t[uú]lio)|call me|(book|schedule) a call|meeting|talk to (someone|a person))/i;
+const NO_CALL = /(n[aã]o (quero|vou|posso|preciso)( de)? (marcar|agendar|falar|ligar|uma chamada|chamada|reuni)|(don'?t|do not) want to (talk|call|book|meet))/i;
+const wantsCallIn = (text) => CALL.test(text) && !NO_CALL.test(text);
+
+// "quero explicar o meu problema", "posso contar?": about to tell the need, not the need.
+const ABOUT_TO_TELL = /^(agora )?(eu )?(quero|queria|posso|vou|deixe-me) (explicar|contar|dizer|falar)\b|^(i want to|let me|can i) (explain|tell)\b/i;
 
 function emptyLead(language = 'pt') {
     const lead = { language: language === 'en' ? 'en' : 'pt' };
@@ -94,7 +100,7 @@ const FALLBACK = {
         name: 'Obrigado. Como se chama?',
         company: 'E qual é o nome do seu negócio?',
         done: 'Ficou tudo registado. Uma pessoa da equipa responde-lhe diretamente.',
-        doneNoContact: 'Obrigado pela conversa. Sem contacto não lhe consigo responder, mas pode falar connosco quando quiser pelo WhatsApp +351 935 262 760.',
+        doneNoContact: 'Percebido, fica registado para o Túlio. Para ele lhe responder, escreva "marcar uma conversa" e escolha um horário, ou fale pelo WhatsApp +351 935 262 760.',
         whoAmI: 'Sou o assistente automático da YourLab, só para uma primeira conversa. Para falar já com uma pessoa: WhatsApp +351 935 262 760.',
         sorry: 'Peço desculpa. Sou só o assistente automático da YourLab e agora estou com respostas limitadas. O Túlio responde-lhe pessoalmente no WhatsApp +351 935 262 760.',
         stop: 'Para não me repetir, fico por aqui. Quando quiser, o Túlio responde pelo WhatsApp +351 935 262 760.',
@@ -109,7 +115,7 @@ const FALLBACK = {
         name: 'Thanks. What is your name?',
         company: 'And what is your business called?',
         done: 'All noted. Someone from the team will reply to you directly.',
-        doneNoContact: "Thanks for the chat. Without a contact I can't get back to you, but you can reach us any time on WhatsApp +351 935 262 760.",
+        doneNoContact: 'Got it, noted for Túlio. For him to reply, type "book a call" and pick a time, or message him on WhatsApp +351 935 262 760.',
         whoAmI: "I'm YourLab's automatic assistant, just for a first conversation. To talk to a person right away: WhatsApp +351 935 262 760.",
         sorry: "Sorry about that. I'm only YourLab's automatic assistant and my answers are limited right now. Túlio replies personally on WhatsApp +351 935 262 760.",
         stop: "So I don't repeat myself, I'll stop here. Whenever you like, Túlio answers on WhatsApp +351 935 262 760.",
@@ -270,23 +276,25 @@ async function chatTurn(state, message, options = {}) {
 
     if (parsed) {
         lead = mergeLead(lead, dropUnheardContacts(parsed.lead, visitorText));
-        return { reply: parsed.reply, lead, asked: nextMissing(lead, declined), declined, wantsCall: parsed.call || CALL.test(text), usedFallback: false, error: '' };
+        return { reply: parsed.reply, lead, asked: nextMissing(lead, declined), declined, wantsCall: parsed.call || wantsCallIn(text), usedFallback: false, error: '' };
     }
 
     // Scripted path: whatever the visitor wrote answers the question we asked last.
     // "olá", "não sei o que se passa" or "qual é a capital da Austrália?" is not a need.
     // A name or business name is a short answer, not a sentence ("Achei mal educado você").
+    // Nor is "Marcar uma conversa" or "quero explicar o meu problema".
     const complaint = COMPLAINT.test(text);
+    const wantsCall = wantsCallIn(text);
     const words = text.split(' ').length;
-    const looksLikeAnswer = !complaint && !text.endsWith('?') && (asked === 'problem'
-        ? words >= 3 && !/^n[aã]o sei\b/i.test(text)
+    const looksLikeAnswer = !complaint && !wantsCall && !(DECLINE.test(text) && words <= 4) && !text.endsWith('?') && (asked === 'problem'
+        ? words >= 3 && !/^n[aã]o sei\b/i.test(text) && !ABOUT_TO_TELL.test(text)
         : words <= 3);
     if (['problem', 'name', 'company'].includes(asked) && looksLikeAnswer && !lead[asked] && !findEmail(text) && !findPhone(text)) {
         lead = mergeLead(lead, { [asked]: text });
     }
     const lastReply = (state.turns || []).length ? state.turns[state.turns.length - 1].assistant : '';
     const reply = fallbackReply(lead, { askedBefore: asked, lastReply, declined, justDeclined: declined && !state.declined, complaint });
-    return { reply, lead, asked: nextMissing(lead, declined), declined, wantsCall: CALL.test(text), usedFallback: true, error };
+    return { reply, lead, asked: nextMissing(lead, declined), declined, wantsCall, usedFallback: true, error };
 }
 
-module.exports = { chatTurn, callModel, emptyLead, mergeLead, parseModelOutput, nextMissing, dropUnheardContacts, findEmail, findPhone, LEAD_FIELDS };
+module.exports = { DECLINE, chatTurn, callModel, emptyLead, mergeLead, parseModelOutput, nextMissing, dropUnheardContacts, findEmail, findPhone, LEAD_FIELDS };
