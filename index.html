@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=5">
+    <link rel="stylesheet" href="styles.css?v=6">
     <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -23,7 +23,7 @@
         <div class="bar-right">
             <span class="counter" id="deckCounter" aria-hidden="true">01 / 10</span>
             <button type="button" class="lang-toggle" id="langToggle" data-i18n-label="langLabel" aria-label="Mudar para inglês"><span class="lang-option" data-lang="en">EN</span> / <span class="lang-option active" data-lang="pt">PT</span></button>
-            <button type="button" class="bar-cta" data-go-contact data-i18n="bookCall">Marcar conversa</button>
+            <a class="bar-cta" href="/marcar" target="_blank" rel="noopener" data-i18n="bookCall">Marcar conversa</a>
         </div>
     </header>
 
@@ -35,7 +35,7 @@
             <h1 class="big"><span data-i18n="heroA">A IA constrói em minutos.</span><br><em data-i18n="heroB">O valor, só você conhece.</em></h1>
             <div class="hero-foot">
                 <p class="lead" data-i18n="heroSub">Damos estrutura e direção ao que a sua empresa precisa de construir.</p>
-                <button type="button" class="pill" data-go-contact><span data-i18n="bookCall">Marcar conversa</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+                <a class="pill" href="/marcar" target="_blank" rel="noopener"><span data-i18n="bookCall">Marcar conversa</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
             </div>
         </div></div>
     </section>
@@ -177,7 +177,7 @@
             <h2 class="big" data-i18n="contactH2" data-i18n-html="true">Vamos <em>destravar</em><br>o seu negócio?</h2>
             <p class="lead" data-i18n="contactBody">Uma conversa gratuita, depois um plano completo.</p>
             <div class="contact-row">
-                <button type="button" class="pill pill--lime" data-chat=""><span data-i18n="bookCall">Marcar conversa</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></button>
+                <a class="pill pill--lime" href="/marcar" target="_blank" rel="noopener"><span data-i18n="bookCall">Marcar conversa</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
                 <a class="pill pill--line" id="whatsappLink" href="https://wa.me/351935262760" target="_blank" rel="noopener noreferrer"><span data-i18n="directWhatsapp">Falar por WhatsApp</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></i></a>
             </div>
             <div class="contact-direct">
@@ -231,6 +231,6 @@
       return '';
   })();
 </script>
-<script src="script.js?v=8"></script>
+<script src="script.js?v=9"></script>
 </body>
 </html>
