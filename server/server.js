@@ -861,16 +861,13 @@ app.post('/api/chat', async (req, res) => {
         session.turns.push({ user: userMessage, assistant: turn.reply, timestamp: new Date().toISOString() });
         session.updatedAt = new Date().toISOString();
 
-        // Every turn rewrites the same inquiry file, so a visitor who leaves mid-way
-        // still leaves a lead behind. The inbox hears about it once there is a contact
-        // (or when the session expires without one: see the cleanup at the bottom).
-        const hasAnything = websiteChat.LEAD_FIELDS.some((field) => session.lead[field]);
-        if (hasAnything) {
-            const inquiry = sessionToInquiry(session);
-            session.savedFile = saveInquiry(inquiry, session.savedFile);
-            if (!session.notified && (session.lead.email || session.lead.phone)) {
-                session.notified = (await sendLeadNotificationEmail(inquiry)).sent;
-            }
+        // Every turn rewrites the same file, so every chat is kept (admin → Chats), even one
+        // that only said "olá". The inbox is emailed once, and only when there is a way to
+        // answer: an email or a phone number the visitor typed (both validated on the way in).
+        const inquiry = sessionToInquiry(session);
+        session.savedFile = saveInquiry(inquiry, session.savedFile);
+        if (!session.notified && (session.lead.email || session.lead.phone)) {
+            session.notified = (await sendLeadNotificationEmail(inquiry)).sent;
         }
 
         return res.json({ sessionId: session.id, reply: turn.reply, options: booking ? booking.options : [] });
@@ -6595,11 +6592,8 @@ setInterval(() => {
     conversationSessions.forEach((session, key) => {
         const age = now - new Date(session.updatedAt).getTime();
         if (age > CHAT_SESSION_TTL_MS) {
+            // A visitor who left without a contact is not emailed: the chat stays in admin → Chats.
             conversationSessions.delete(key);
-            // Visitor left without a contact: the partial lead still reaches the inbox once.
-            if (!session.notified && session.lead.problem) {
-                sendLeadNotificationEmail(sessionToInquiry(session)).catch(() => {});
-            }
         }
     });
 }, 60 * 1000).unref();
