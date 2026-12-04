@@ -125,6 +125,24 @@ test('scripted path never loops: declining stops the contact ask, no sentence tw
     assert.ok(state.turns.slice(4).every((turn) => !/email ou telemóvel\?/.test(turn.assistant)), 'asked for contact after a refusal');
 });
 
+// Live site, 2026-12-04, no DeepInfra key: a greeting, "how do you work?" twice, a refusal.
+test('scripted path: greets, explains how we work, a refusal is not the need', async () => {
+    const lines = ['Ola', 'Quero saber mais sobre como trabalham e o que fazem', 'Nao quero dar meu email ainda', 'Como voces trabalham ?'];
+    const state = { lead: chat.emptyLead(), turns: [], asked: 'problem' };
+    for (const line of lines) {
+        const turn = await chat.chatTurn(state, line, { apiKey: '' });
+        Object.assign(state, { lead: turn.lead, asked: turn.asked, declined: turn.declined });
+        state.turns.push({ user: line, assistant: turn.reply });
+    }
+    const [hello, how, refused, howAgain] = state.turns.map((turn) => turn.assistant);
+    assert.match(hello, /^Olá/);
+    assert.match(how, /conversa grátis/);
+    assert.match(refused, /Sem problema/);
+    assert.match(howAgain, /conversa grátis/);
+    assert.equal(state.lead.problem, ''); // neither the question nor the refusal is the need
+    assert.equal(state.declined, true);
+});
+
 test('the model is told the contact was declined', async () => {
     const fetchImpl = fakeFetch('{"reply":"Claro, sem problema.","lead":{}}');
     const state = { lead: { ...chat.emptyLead(), problem: 'site antigo' }, turns: [], asked: 'contact' };

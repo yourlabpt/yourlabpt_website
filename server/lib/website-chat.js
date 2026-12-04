@@ -25,6 +25,8 @@ const DECLINE = /\b(n[aã]o (quero|vou|dou|posso)|n[aã]o tenho (telem|telefone|
 
 // Questions the scripted path can still answer, and messages that are never a need.
 const TOPICS = [
+    ['hello', /^\s*(ol[aá]|oi|bom dia|boa tarde|boa noite|hello|hi|hey)\b[\s!.,]*$/i],
+    ['how', /(como (é que )?(voc[eê]s |v[oó]s )?trabalh|o que (é que )?(voc[eê]s )?fazem|que servi[çc]os|como funciona|how (do )?you work|what do you do|your services)/i],
     ['price', /(quanto (custa|fica|cobra|é)|pre[çc]o|how much|price|\bcost)/i],
     ['planEmail', /((e-?mail|mail).*(plano|proposta|or[çc]amento|plan|quote))|((plano|proposta|or[çc]amento|plan|quote).*(e-?mail|mail))/i],
     ['whoAmI', /(chatgpt|gpt|que modelo|what model|[ée]s (um |uma )?(pessoa|humano|bot|rob[oô])|are you (a )?(bot|human|real|person)|ignor\w* .*(instru|regras|rules)|system prompt|\bprompt\b)/i],
@@ -117,6 +119,8 @@ const FALLBACK = {
         price: 'Depende do caso: os projetos costumam ficar nos quatro dígitos, com orçamento fechado antes de começar, e a consultoria começa nos 200 €. Para um valor certo, escreva "marcar uma conversa": a primeira é grátis.',
         planEmail: 'O plano é feito para o seu caso e apresentado numa segunda conversa, também grátis, onde se ajusta consigo; por isso não o enviamos por email. Para começar, escreva "marcar uma conversa".',
         bye: 'Obrigado pela visita. Quando quiser, estamos no WhatsApp +351 935 262 760.',
+        hello: 'Olá! Conte-me o que se passa no seu negócio, ou pergunte como trabalhamos. Sem compromisso.',
+        how: 'Destravamos apps feitas com IA, construímos software à medida, automatizamos (chatbots, integrações) e dizemos com franqueza o que vale a pena digitalizar. Começa com uma conversa grátis de 30 minutos e um plano para o seu caso, também grátis; só avança se fizer sentido. Quer contar o que se passa no seu negócio?',
         badEmail: 'Esse email parece incompleto. Pode escrevê-lo outra vez?',
         again: {
             problem: 'Diga-me só o que se passa no negócio. Por exemplo: marcações, faturas, stock ou uma app que parou.',
@@ -137,6 +141,8 @@ const FALLBACK = {
         price: 'It depends on the case: projects are usually four figures, with a closed budget agreed before we start, and consulting starts at 200 €. For a real number, type "book a call": the first one is free.',
         planEmail: "The plan is made for your case and presented in a second call, also free, where it gets adjusted with you; that's why we don't email it. To start, type \"book a call\".",
         bye: 'Thanks for stopping by. Whenever you like, we are on WhatsApp +351 935 262 760.',
+        hello: 'Hi! Tell me what is going on in your business, or ask how we work. No strings attached.',
+        how: "We unblock apps built with AI, build custom software, automate (chatbots, integrations) and tell you honestly what is worth digitalising. It starts with a free 30-minute call and a plan for your case, also free; it only moves on if it makes sense. Want to tell me what is going on in your business?",
         badEmail: 'That email looks incomplete. Could you type it again?',
         again: {
             problem: 'Just tell me what is going on in the business. For example: bookings, invoices, stock or an app that stopped working.',
@@ -320,7 +326,9 @@ async function chatTurn(state, message, options = {}) {
     const asked = state.asked || 'problem';
     // A short "não quero dizer" right after we asked for a contact: stop asking for it.
     const saidNo = DECLINE.test(text) && text.split(' ').length <= 8;
-    let declined = Boolean(state.declined) || (asked === 'contact' && !lead.email && !lead.phone && saidNo);
+    // "não quero dar o email ainda" is a refusal whatever was asked, never the need.
+    const refusesContact = saidNo && /(e-?mail|telem|telefone|n[uú]mero|contact|dados)/i.test(text);
+    let declined = Boolean(state.declined) || ((asked === 'contact' || refusesContact) && !lead.email && !lead.phone && saidNo);
 
     const apiKey = options.apiKey !== undefined ? options.apiKey : process.env.DEEPINFRA_API_KEY;
     let parsed = null;
@@ -368,7 +376,7 @@ async function chatTurn(state, message, options = {}) {
     const words = text.split(' ').length;
     const found = TOPICS.find(([, pattern]) => pattern.test(text));
     const topic = found ? found[0] : (text.includes('@') && !findEmail(text) ? 'badEmail' : '');
-    const looksLikeAnswer = !complaint && !wantsCall && !topic && !NOT_A_NEED.test(text) && !(DECLINE.test(text) && words <= 4) && !text.endsWith('?') && (asked === 'problem'
+    const looksLikeAnswer = !complaint && !wantsCall && !topic && !NOT_A_NEED.test(text) && !(DECLINE.test(text) && words <= 4) && !refusesContact && !text.endsWith('?') && (asked === 'problem'
         ? words >= 3 && !/^n[aã]o sei\b/i.test(text) && !ABOUT_TO_TELL.test(text)
         : words <= 3);
     if (['problem', 'name', 'company'].includes(asked) && looksLikeAnswer && !lead[asked] && !findEmail(text) && !findPhone(text)) {
