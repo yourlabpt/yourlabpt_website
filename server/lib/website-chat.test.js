@@ -16,11 +16,11 @@ function fakeFetch(content, status = 200) {
 
 test('parseModelOutput tolerates fences and prose, rejects junk', () => {
     const json = '{"reply":"Olá!","lead":{"name":"Ana"}}';
-    assert.deepEqual(chat.parseModelOutput(json), { reply: 'Olá!', call: false, lead: { name: 'Ana' } });
+    assert.deepEqual(chat.parseModelOutput(json), { reply: 'Olá!', call: false, declined: false, lead: { name: 'Ana' } });
     assert.equal(chat.parseModelOutput('{"reply":"Combinado.","call":true,"lead":{}}').call, true);
     assert.equal(chat.parseModelOutput('```json\n' + json + '\n```').reply, 'Olá!');
     assert.equal(chat.parseModelOutput('Claro: ' + json + ' espero ajudar').lead.name, 'Ana');
-    assert.deepEqual(chat.parseModelOutput('Olá! Em que posso ajudar?'), { reply: 'Olá! Em que posso ajudar?', call: false, lead: {} }); // prose is still a reply
+    assert.deepEqual(chat.parseModelOutput('Olá! Em que posso ajudar?'), { reply: 'Olá! Em que posso ajudar?', call: false, declined: false, lead: {} }); // prose is still a reply
     assert.equal(chat.parseModelOutput('{"broken": '), null);
     assert.equal(chat.parseModelOutput('{"lead":{}}'), null); // no reply = unusable
 });
@@ -155,4 +155,19 @@ test('the model is told whether it can book, and its call flag comes back', asyn
     const out = await chat.chatTurn({ lead: chat.emptyLead(), turns: [] }, 'sim, quero falar com o Túlio', { apiKey: 'k', fetchImpl, booking: true });
     assert.equal(out.wantsCall, true);
     assert.match(fetchImpl.calls[0].body.messages[0].content, /BOOKING: on/);
+});
+
+test('the model sees the booking state, and its refusal flag lets the picked time go in its own words', async () => {
+    const { bookingTurn } = require('./call-booking');
+    const slot = { servico: 's4', dia: '2026-12-07', hora: '17:00', label: 'segunda-feira 07/12, 17:00' };
+    const session = { lead: chat.emptyLead(), turns: [{ user: slot.label, assistant: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.' }], slots: [slot], pendingSlot: slot };
+    const reply = 'Sem problema. Sem nome e telemóvel não consigo guardar a hora, mas pode contar-me aqui o que se passa.';
+    const fetchImpl = fakeFetch(JSON.stringify({ reply, call: false, declined: true, lead: {} }));
+    const turn = await chat.chatTurn(session, 'prefiro não dar isso', { apiKey: 'k', fetchImpl, booking: true });
+    assert.match(fetchImpl.calls[0].body.messages[0].content, /BOOKING_STATE: time picked: segunda-feira 07\/12, 17:00/);
+    assert.equal(turn.declinedNow, true);
+    const out = await bookingTurn(session, 'prefiro não dar isso', turn, { bookingUrl: 'https://x.digitu.pt/marcar', fetchImpl: async () => { throw new Error('no call expected'); } });
+    assert.equal(out.reply, reply);
+    assert.equal(session.pendingSlot, null);
+    assert.equal(turn.lead.name, '');
 });
