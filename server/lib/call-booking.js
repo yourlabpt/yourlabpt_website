@@ -27,6 +27,7 @@ const COPY = {
         none: 'De momento não tenho horários livres online. O Túlio responde pelo WhatsApp +351 935 262 760.',
         unavailable: 'Agora não consigo mostrar os horários. Deixe aqui o seu email ou telemóvel e o Túlio marca consigo, ou fale pelo WhatsApp +351 935 262 760.',
         taken: 'Esse horário acabou de ficar ocupado. Tenho estes:',
+        pickOne: 'Só consigo marcar nos horários livres. Escolha um destes:',
         needBoth: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.',
         needName: 'Ótimo. E o seu nome?',
         needPhone: 'Ótimo. Qual o telemóvel para o Túlio lhe ligar?',
@@ -39,6 +40,7 @@ const COPY = {
         none: 'There are no free times online right now. Túlio answers on WhatsApp +351 935 262 760.',
         unavailable: "I can't show the free times right now. Leave your email or phone here and Túlio will set it up with you, or message him on WhatsApp +351 935 262 760.",
         taken: 'That time was just taken. These are free:',
+        pickOne: 'I can only book the free times. Pick one of these:',
         needBoth: 'Great. To book it, tell me your name and phone number.',
         needName: 'Great. And your name?',
         needPhone: 'Great. What phone number should Túlio call?',
@@ -49,6 +51,8 @@ const COPY = {
 };
 
 const { DECLINE } = require('./website-chat');
+// "amanhã às 3", "sexta de manhã", "10h": a time typed instead of tapped.
+const TIME_WORDS = /(\b\d{1,2}\s*(h|horas|am|pm)\b|\b\d{1,2}:\d{2}|\bamanh[aã]|\bhoje\b|\bsegunda|\bter[cç]a|\bquarta|\bquinta|\bsexta|\bs[aá]bado|\bdomingo|\bmanh[aã]|\btarde\b|\bnoite\b|\b(tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening)\b)/i;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** /api/marcar{path} on the page's host, with the page's code when the link carries one. */
@@ -132,11 +136,11 @@ async function bookingTurn(session, message, turn, {
     };
 
     const picked = (session.slots || []).find((slot) => norm(message).includes(norm(slot.label)));
-    if (picked) {
-        session.pendingSlot = picked;
-        // The scripted path takes any sentence as the need; a tapped time is not one.
-        if (turn.lead.problem === message.trim()) turn.lead.problem = (session.lead && session.lead.problem) || '';
-    }
+    const typedTime = !picked && !session.pendingSlot && (session.slots || []).length && !turn.wantsCall && TIME_WORDS.test(message);
+    // The scripted path takes any sentence as the need; a time, tapped or typed, is not one.
+    if ((picked || typedTime) && turn.lead.problem === message.trim()) turn.lead.problem = (session.lead && session.lead.problem) || '';
+    if (picked) session.pendingSlot = picked;
+    if (typedTime) return { reply: copy.pickOne, options: session.slots.map((s) => s.label) };
     const slot = session.pendingSlot;
 
     const refused = turn.declinedNow !== undefined ? turn.declinedNow : DECLINE.test(message);

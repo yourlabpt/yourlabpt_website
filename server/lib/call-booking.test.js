@@ -112,3 +112,17 @@ test('the scripted chat (no model) books without asking for a need first, and a 
     await say('As faturas são feitas à mão no Excel');
     assert.equal(session.lead.problem, 'As faturas são feitas à mão no Excel');
 });
+
+test('a time typed instead of tapped gets the free times again, and "não tenho telemóvel" is a refusal', async () => {
+    const session = { turns: [] };
+    const opts = { bookingUrl: URL_PAGE, fetchImpl: fakeDigitu() };
+    const offered = await bookingTurn(session, 'sim', turnOf({}, { wantsCall: true }), opts);
+    const typed = turnOf({ problem: 'amanhã às 3 da manhã' });
+    const again = await bookingTurn(session, 'amanhã às 3 da manhã', typed, opts);
+    assert.match(again.reply, /^Só consigo marcar nos horários livres/);
+    assert.deepEqual(again.options, offered.options);
+    assert.equal(typed.lead.problem, '');
+    await bookingTurn(session, offered.options[0], turnOf(), opts);
+    assert.match((await bookingTurn(session, 'não tenho telemóvel', turnOf({ name: 'Ana' }), opts)).reply, /^Sem problema/);
+    assert.equal(session.pendingSlot, null);
+});
