@@ -782,10 +782,6 @@ chatDialog.addEventListener('click', (e) => {
 
     nextBtn.addEventListener('click', () => go(idx === last ? 0 : Math.round(target) + 1));
     document.getElementById('deckHome').addEventListener('click', () => go(0));
-    // "Marcar conversa" opens the chat at once: booking and the direct contacts are its first buttons.
-    document.querySelectorAll('[data-go-contact]').forEach((button) => {
-        button.addEventListener('click', () => openChat());
-    });
 
     function setWhatsappText() {
         const link = document.getElementById('whatsappLink');

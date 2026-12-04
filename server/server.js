@@ -6456,6 +6456,12 @@ app.get('/api/health', (req, res) => {
     });
 });
 
+// "Marcar conversa" on the site: YourLab's Digitu booking page, which asks name, phone and
+// email and puts the call in the Digitu agenda. The address lives only in YOURLAB_BOOKING_URL.
+app.get('/marcar', (req, res) => {
+    res.redirect(302, callBooking.bookingUrlFromEnv() || 'https://wa.me/351935262760');
+});
+
 // Explicit business-card routes (safety for environments that do not auto-serve folder index)
 app.get('/business-card', (req, res) => {
     res.sendFile(path.join(__dirname, '..', 'business-card', 'index.html'));

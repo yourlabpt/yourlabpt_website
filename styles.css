@@ -49,7 +49,7 @@ em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spa
 
 /* ---- Fixed chrome: takes its colours from the slide on screen ---- */
 .bar { position: absolute; top: 0; left: 0; right: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px var(--side); color: var(--fg); pointer-events: none; transition: color .3s ease; }
-.bar button { pointer-events: auto; min-height: 44px; }
+.bar button, .bar a { pointer-events: auto; min-height: 44px; }
 .bar-right { display: flex; align-items: center; gap: 20px; }
 /* The real logo as a mask, so it takes the colour of the slide on screen. */
 .bar .logo { flex: none; width: 142px; height: 45px; background: currentColor; -webkit-mask: url(logo.png) left center / contain no-repeat; mask: url(logo.png) left center / contain no-repeat; forced-color-adjust: none; transition: background .3s ease; }
@@ -57,7 +57,7 @@ em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spa
 .lang-toggle { font-size: 12px; font-weight: 500; letter-spacing: .08em; white-space: nowrap; }
 .lang-option { opacity: .6; }
 .lang-option.active { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
-.bar .bar-cta { padding: 0 20px; border-radius: 999px; background: var(--fg); color: var(--btn-fg); font-size: 14px; font-weight: 500; white-space: nowrap; transition: background .3s ease, color .3s ease; }
+.bar .bar-cta { display: inline-flex; align-items: center; text-decoration: none; padding: 0 20px; border-radius: 999px; background: var(--fg); color: var(--btn-fg); font-size: 14px; font-weight: 500; white-space: nowrap; transition: background .3s ease, color .3s ease; }
 
 .dots { position: absolute; right: clamp(4px, 1.4vw, 22px); top: 50%; transform: translateY(-50%); z-index: 50; display: flex; flex-direction: column; align-items: center; color: var(--fg); }
 .dots button { width: 32px; height: 28px; display: flex; align-items: center; justify-content: center; }
@@ -67,7 +67,7 @@ em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spa
 .next { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px; color: var(--fg); font-size: 11px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; white-space: nowrap; transition: color .3s ease; }
 .next svg { width: 14px; height: 14px; }
 
-html:not(.js) :is(.dots, .next, .bar-cta, .lang-toggle, .counter, [data-chat], [data-go-contact], #copyEmailBtn) { display: none; }
+html:not(.js) :is(.dots, .next, .lang-toggle, .counter, [data-chat], #copyEmailBtn) { display: none; }
 
 /* ---- Slide content ---- */
 .eyebrow { display: flex; align-items: center; gap: 14px; font-size: 12px; font-weight: 500; line-height: 1.2; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
