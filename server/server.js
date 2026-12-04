@@ -840,6 +840,8 @@ async function sendLeadNotificationEmail(inquiry) {
 const chatLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15 });
 // ponytail: 300-turn cap only stops runaway bots; the per-IP limit is the real cost guard.
 const CHAT_MAX_TURNS = 300;
+// Shown in /api/health so a dead key is seen without reading the server log.
+let chatModelStatus = { ok: null, error: '', at: '' };
 
 app.post('/api/chat', async (req, res) => {
     try {
@@ -853,6 +855,7 @@ app.post('/api/chat', async (req, res) => {
 
         const turn = await websiteChat.chatTurn(session, userMessage);
         if (turn.error) console.warn(`Website chat ${session.id.slice(0, 8)}: scripted reply (${turn.error})`);
+        chatModelStatus = { ok: !turn.usedFallback, error: String(turn.error || '').slice(0, 80), at: new Date().toISOString() };
         // A call booked on the spot through YourLab's Digitu booking page (YOURLAB_BOOKING_URL).
         const booking = await callBooking.bookingTurn(session, userMessage, turn);
         if (booking) turn.reply = booking.reply;
@@ -6447,6 +6450,8 @@ app.get('/api/health', (req, res) => {
         inquiriesCount: fs.readdirSync(inquiriesDir).filter((f) => f.endsWith('.json')).length,
         projectShowcaseCount: projectShowcaseStore.read().length,
         chatModelConfigured: Boolean(process.env.DEEPINFRA_API_KEY),
+        chatModel: chatModelStatus, // last DeepInfra outcome: status text only, never the key or a body
+
         smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
     });
 });
