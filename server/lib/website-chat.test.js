@@ -16,10 +16,12 @@ function fakeFetch(content, status = 200) {
 
 test('parseModelOutput tolerates fences and prose, rejects junk', () => {
     const json = '{"reply":"Olá!","lead":{"name":"Ana"}}';
-    assert.deepEqual(chat.parseModelOutput(json), { reply: 'Olá!', lead: { name: 'Ana' } });
+    assert.deepEqual(chat.parseModelOutput(json), { reply: 'Olá!', call: false, lead: { name: 'Ana' } });
+    assert.equal(chat.parseModelOutput('{"reply":"Combinado.","call":true,"lead":{}}').call, true);
     assert.equal(chat.parseModelOutput('```json\n' + json + '\n```').reply, 'Olá!');
     assert.equal(chat.parseModelOutput('Claro: ' + json + ' espero ajudar').lead.name, 'Ana');
-    assert.equal(chat.parseModelOutput('sem json aqui'), null);
+    assert.deepEqual(chat.parseModelOutput('Olá! Em que posso ajudar?'), { reply: 'Olá! Em que posso ajudar?', call: false, lead: {} }); // prose is still a reply
+    assert.equal(chat.parseModelOutput('{"broken": '), null);
     assert.equal(chat.parseModelOutput('{"lead":{}}'), null); // no reply = unusable
 });
 
@@ -104,6 +106,34 @@ test('callModel (also used by the demo generator): needs a key, passes maxTokens
     assert.equal(fetchImpl.calls[0].body.model, 'deepseek-ai/DeepSeek-V4.1-Flash');
 });
 
+// The conversation Túlio had on 2026-12-04 with the model failing: it looped on the contact question.
+test('scripted path never loops: declining stops the contact ask, no sentence twice in a row', async () => {
+    const lines = ['Ola', 'Nao sei o que se passa', 'tenho um restaurante e as reservas são uma confusão', 'Nao quero dizer',
+        'Achei mal educado voce', 'Vai ficar se repetindo ?', 'Nao achei legal', 'Explique pelo menos que e um bot inicial'];
+    const state = { lead: chat.emptyLead(), turns: [], asked: 'problem' };
+    for (const line of lines) {
+        const turn = await chat.chatTurn(state, line, { apiKey: '' });
+        const previous = state.turns.length ? state.turns[state.turns.length - 1].assistant : '';
+        assert.notEqual(turn.reply, previous, `repeated after "${line}"`);
+        Object.assign(state, { lead: turn.lead, asked: turn.asked, declined: turn.declined });
+        state.turns.push({ user: line, assistant: turn.reply });
+    }
+    assert.equal(state.lead.problem, 'tenho um restaurante e as reservas são uma confusão'); // not "Nao sei…"
+    assert.equal(state.declined, true);
+    assert.equal(state.lead.name, ''); // "Achei mal educado voce" is not a name
+    assert.match(state.turns[4].assistant, /Peço desculpa/);
+    assert.ok(state.turns.slice(4).every((turn) => !/email ou telemóvel\?/.test(turn.assistant)), 'asked for contact after a refusal');
+});
+
+test('the model is told the contact was declined', async () => {
+    const fetchImpl = fakeFetch('{"reply":"Claro, sem problema.","lead":{}}');
+    const state = { lead: { ...chat.emptyLead(), problem: 'site antigo' }, turns: [], asked: 'contact' };
+    const out = await chat.chatTurn(state, 'prefiro não dizer', { apiKey: 'k', fetchImpl });
+    assert.equal(out.declined, true);
+    assert.match(fetchImpl.calls[0].body.messages[0].content, /CONTACT_DECLINED: yes/);
+    assert.match(fetchImpl.calls[0].body.messages[0].content, /NEXT: done/);
+});
+
 test('chatTurn times out into the fallback', async () => {
     const slow = (url, init) => new Promise((resolve, reject) => {
         init.signal.addEventListener('abort', () => reject(init.signal.reason));
@@ -111,4 +141,18 @@ test('chatTurn times out into the fallback', async () => {
     const out = await chat.chatTurn({ lead: chat.emptyLead(), turns: [] }, 'preciso de ajuda com a faturação', { apiKey: 'k', fetchImpl: slow, timeoutMs: 50 });
     assert.equal(out.usedFallback, true);
     assert.equal(out.error, 'DeepInfra timed out.');
+});
+
+test('scripted path: "liguem-me" wants a call, "um sistema para marcar consultas" is a need', async () => {
+    const call = await chat.chatTurn({ lead: chat.emptyLead(), turns: [] }, 'podem marcar uma chamada?', { apiKey: '' });
+    assert.equal(call.wantsCall, true);
+    const need = await chat.chatTurn({ lead: chat.emptyLead(), turns: [] }, 'quero um sistema para marcar consultas', { apiKey: '' });
+    assert.equal(need.wantsCall, false);
+});
+
+test('the model is told whether it can book, and its call flag comes back', async () => {
+    const fetchImpl = fakeFetch('{"reply":"Combinado.","call":true,"lead":{}}');
+    const out = await chat.chatTurn({ lead: chat.emptyLead(), turns: [] }, 'sim, quero falar com o Túlio', { apiKey: 'k', fetchImpl, booking: true });
+    assert.equal(out.wantsCall, true);
+    assert.match(fetchImpl.calls[0].body.messages[0].content, /BOOKING: on/);
 });

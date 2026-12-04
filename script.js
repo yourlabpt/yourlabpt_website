@@ -389,6 +389,7 @@ async function handleChatInput(rawText) {
     setChatStatus('typing');
 
     let reply = chatText().offline;
+    let options = [];
     try {
         const apiBase = (window.YOURLAB_API_URL || '').replace(/\/$/, '');
         const response = await fetch(`${apiBase}/api/chat`, {
@@ -399,6 +400,7 @@ async function handleChatInput(rawText) {
         const data = await response.json();
         if (response.ok && data.reply) {
             reply = data.reply;
+            options = Array.isArray(data.options) ? data.options : []; // free call times, as buttons
             chatState.sessionId = data.sessionId || chatState.sessionId;
         }
     } catch (err) {
@@ -407,6 +409,7 @@ async function handleChatInput(rawText) {
 
     chatState.busy = false;
     addBotMessage(reply);
+    renderQuickReplies(options);
     setChatStatus('ready');
 }
 

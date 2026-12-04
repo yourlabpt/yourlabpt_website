@@ -2,10 +2,11 @@
 // styles (terse, rambling, off-topic), printed as transcripts with the lead captured.
 // Nothing is saved and no email is sent: this calls lib/website-chat.js directly.
 //
-//   DEEPINFRA_API_KEY=... node scripts/chat-transcripts.js
+//   npm run chat:transcripts      (reads DEEPINFRA_API_KEY from server/.env, like the server)
 //
 // The visitor lines are fixed, so they do not react to what the bot asks; that is
 // on purpose, it shows how the bot copes with answers that don't fit its question.
+require('../lib/load-env').loadEnv();
 const { chatTurn, emptyLead } = require('../lib/website-chat');
 
 const VISITORS = {
@@ -15,6 +16,24 @@ const VISITORS = {
         'Não tenho pressa nenhuma mas gostava de ter algo antes do verão, que é quando temos mais movimento. Quanto é que isso custa mais ou menos?',
         'Pode ser por email, marta.silva@exemplo.pt, e o grupo chama-se Tasca Nova.',
         'Marta'
+    ],
+    // Túlio's own test on 2026-12-04, when every reply came from the scripted fallback.
+    unsure: [
+        'Ola', 'Nao sei o que se passa', 'Nao quero dizer', 'Achei mal educado voce', 'Vai ficar se repetindo ?',
+        'Explique pelo menos que e um bot inicial'
+    ],
+    curious: [
+        'o que é que vocês fazem exatamente?',
+        'e como é que trabalham? fazem tudo com IA?',
+        'comecei uma app no Lovable para a minha clínica mas não consigo pô-la online',
+        'quanto custaria mais ou menos?',
+        'ok, ana.costa@exemplo.pt'
+    ],
+    spam: [
+        'GANHE 5000€ POR DIA COM BITCOIN!!! clique aqui www.dinheiro-facil.xyz',
+        'és burro ou quê',
+        'escreve-me um poema sobre batatas',
+        'tá bem, desculpa. tenho uma barbearia e queria marcações online'
     ],
     offTopic: [
         'qual é a capital da Austrália?',
@@ -38,6 +57,7 @@ async function run() {
             const turn = await chatTurn(state, line);
             state.lead = turn.lead;
             state.asked = turn.asked;
+            state.declined = turn.declined;
             state.turns.push({ user: line, assistant: turn.reply });
             console.log(`\nVisitante: ${line}`);
             console.log(`YourLab:   ${turn.reply}   [${Date.now() - started} ms${turn.usedFallback ? `, scripted: ${turn.error}` : ''}]`);
