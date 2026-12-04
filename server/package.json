@@ -9,7 +9,7 @@
     "foco:sync": "node scripts/foco-sync.js",
     "test:foco": "node --test lib/digitalizept-foco.test.js lib/digitalizept-equipa.test.js",
     "test:diagrams": "node --test ../projects/tests/diagrams.test.js",
-    "test:chat": "node --test lib/website-chat.test.js",
+    "test:chat": "node --test lib/website-chat.test.js lib/call-booking.test.js",
     "chat:transcripts": "node scripts/chat-transcripts.js"
   },
   "keywords": [

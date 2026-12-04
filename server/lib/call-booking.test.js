@@ -1,0 +1,81 @@
+// Booking the free call from the chat, with Digitu's public booking API mocked.
+// Run: node --test lib/call-booking.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { bookingTurn, endpoint } = require('./call-booking');
+
+const URL_PAGE = 'https://digitu.pt/marcar/abc123';
+
+function fakeDigitu({ bookStatus = 200 } = {}) {
+    const calls = [];
+    const impl = async (url, init = {}) => {
+        const u = new URL(url);
+        calls.push({ path: u.pathname, query: Object.fromEntries(u.searchParams), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
+        const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
+        if (u.pathname === '/api/marcar' && !init.method) {
+            return reply(200, { usavel: true, servicos: [{ id: 's1', nome: 'Consultoria técnica' }, { id: 's2', nome: 'Primeira conversa' }] });
+        }
+        if (u.pathname === '/api/marcar/horas') {
+            return reply(200, { duracaoMin: 30, dias: { '2026-12-10': ['16:00', '16:30'], '2026-12-07': ['17:00'], '2026-12-08': [], '2026-12-11': ['16:00'], '2026-12-14': ['18:00'] } });
+        }
+        if (bookStatus !== 200) return reply(bookStatus, { error: 'Essa hora acabou de ficar ocupada.', ocupado: true });
+        return reply(200, { ok: true, pendente: false, quando: 'segunda-feira, 7 de dezembro às 17:00', link: 'https://digitu.pt/marcacao/tok' });
+    };
+    impl.calls = calls;
+    return impl;
+}
+
+const turnOf = (lead = {}, extra = {}) => ({ reply: 'Combinado.', wantsCall: false, lead: { language: 'pt', name: '', phone: '', email: '', ...lead }, ...extra });
+
+test('endpoint keeps the page code, or the host alone', () => {
+    assert.equal(endpoint(URL_PAGE, '/horas').href, 'https://digitu.pt/api/marcar/horas?chave=abc123');
+    assert.equal(endpoint('https://yourlab.digitu.pt/marcar').href, 'https://yourlab.digitu.pt/api/marcar');
+});
+
+test('wants a call → three free times on three days → pick → name and phone → booked', async () => {
+    const fetchImpl = fakeDigitu();
+    const session = { turns: [] };
+    const opts = { bookingUrl: URL_PAGE, fetchImpl };
+
+    const offered = await bookingTurn(session, 'pode ser, quero falar', turnOf({}, { wantsCall: true }), opts);
+    assert.deepEqual(offered.options, ['segunda-feira 07/12, 17:00', 'quinta-feira 10/12, 16:00', 'sexta-feira 11/12, 16:00']);
+    assert.match(offered.reply, /^Combinado\. .*30 minutos/);
+    assert.equal(fetchImpl.calls[1].query.servico, 's2'); // the "Primeira conversa" service, not the first one
+
+    const pickTurn = turnOf({ problem: offered.options[0] }); // the scripted path took the tap as the need
+    const asked = await bookingTurn(session, offered.options[0], pickTurn, opts);
+    assert.equal(pickTurn.lead.problem, '');
+    assert.equal(asked.reply, 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.');
+    session.turns.push({ user: offered.options[0], assistant: asked.reply });
+
+    const done = await bookingTurn(session, 'Rui Costa, 912 345 678', turnOf({ phone: '912 345 678' }), opts);
+    assert.match(done.reply, /^Está marcado: segunda-feira, 7 de dezembro às 17:00\. .*marcacao\/tok/);
+    const sent = fetchImpl.calls.at(-1);
+    assert.equal(sent.method, 'POST');
+    assert.deepEqual(sent.body, { servico: 's2', dia: '2026-12-07', hora: '17:00', nome: 'Rui Costa', telefone: '912 345 678', email: '', membro: 'qualquer' });
+    assert.equal(sent.query.chave, 'abc123');
+
+    assert.equal(await bookingTurn(session, 'quero outra chamada', turnOf({}, { wantsCall: true }), opts), null); // once booked, done
+});
+
+test('a time taken meanwhile offers new ones; an unanswered ask is not repeated', async () => {
+    const session = { turns: [] };
+    const opts = { bookingUrl: URL_PAGE, fetchImpl: fakeDigitu({ bookStatus: 409 }) };
+    const offered = await bookingTurn(session, 'sim', turnOf({}, { wantsCall: true }), opts);
+    const taken = await bookingTurn(session, offered.options[1], turnOf({ name: 'Ana', phone: '912345678' }), opts);
+    assert.match(taken.reply, /^Esse horário acabou de ficar ocupado/);
+    assert.equal(taken.options.length, 3);
+
+    const other = { turns: [] };
+    const offer2 = await bookingTurn(other, 'sim', turnOf({}, { wantsCall: true }), opts);
+    const ask = await bookingTurn(other, offer2.options[0], turnOf({ name: 'Ana' }), opts);
+    other.turns.push({ user: 'x', assistant: ask.reply });
+    assert.equal(await bookingTurn(other, 'quanto custa um site?', turnOf({ name: 'Ana' }), opts), null); // the model answers
+    assert.equal(other.pendingSlot, null);
+});
+
+test('without a booking page, or when Digitu is down, the model reply stands', async () => {
+    assert.equal(await bookingTurn({}, 'chamada', turnOf({}, { wantsCall: true }), { bookingUrl: '' }), null);
+    const down = async () => { throw new Error('ECONNREFUSED'); };
+    assert.equal(await bookingTurn({}, 'chamada', turnOf({}, { wantsCall: true }), { bookingUrl: URL_PAGE, fetchImpl: down }), null);
+});

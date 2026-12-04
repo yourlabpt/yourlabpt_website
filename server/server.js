@@ -46,6 +46,7 @@ const {
 } = require('./lib/digitalizept-geocode');
 const { createRateLimiter } = require('./lib/rate-limit');
 const websiteChat = require('./lib/website-chat');
+const callBooking = require('./lib/call-booking');
 const { findAvailableDomains } = require('./lib/digitalizept-domains');
 const digitalizeApp = require('./lib/digitalize-app');
 const digitalizeGoogleAuth = require('./lib/digitalize-google-auth');
@@ -588,7 +589,8 @@ function sessionToInquiry(session) {
         score: computeLeadScore(lead),
         stage: websiteChat.nextMissing(lead) === 'done' ? 'completed' : `missing: ${websiteChat.nextMissing(lead)}`,
         topics: lead.projectType ? [lead.projectType] : [],
-        nextBestAction: ''
+        // Already in Túlio's Digitu agenda and Google Calendar; noted here so the lead file says so.
+        nextBestAction: session.booked ? `Call booked in the chat: ${session.booked.quando} (${session.booked.link})` : ''
     };
 
     return {
@@ -850,8 +852,12 @@ app.post('/api/chat', async (req, res) => {
 
         const turn = await websiteChat.chatTurn(session, userMessage);
         if (turn.error) console.warn(`Website chat ${session.id.slice(0, 8)}: scripted reply (${turn.error})`);
+        // A call booked on the spot through YourLab's Digitu booking page (YOURLAB_BOOKING_URL).
+        const booking = await callBooking.bookingTurn(session, userMessage, turn);
+        if (booking) turn.reply = booking.reply;
         session.lead = turn.lead;
         session.asked = turn.asked;
+        session.declined = turn.declined;
         session.turns.push({ user: userMessage, assistant: turn.reply, timestamp: new Date().toISOString() });
         session.updatedAt = new Date().toISOString();
 
@@ -867,7 +873,7 @@ app.post('/api/chat', async (req, res) => {
             }
         }
 
-        return res.json({ sessionId: session.id, reply: turn.reply });
+        return res.json({ sessionId: session.id, reply: turn.reply, options: booking ? booking.options : [] });
     } catch (error) {
         console.error('Error in /api/chat:', error);
         return res.status(500).json({ error: 'Failed to process chat message.' });

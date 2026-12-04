@@ -1,0 +1,157 @@
+/**
+ * Books the free first call from the website chat, on the spot.
+ *
+ * It uses YourLab's own Digitu booking page (YOURLAB_BOOKING_URL, e.g.
+ * https://digitu.pt/marcar/<código> or https://<nome>.digitu.pt/marcar) through
+ * the page's public API — the same calls the page makes — so the times offered
+ * are the real free ones in Túlio's agenda and Google Calendar, and a booking
+ * lands there with the owner's alert. Digitu is reached over HTTP only; no code
+ * is shared with that repo.
+ *
+ * The flow: the visitor wants a call → three times on different days, as buttons
+ * → a tap picks one → name and phone (Digitu needs both) → booked.
+ */
+
+const DEFAULT_SERVICE = 'Primeira conversa';
+
+const COPY = {
+    pt: {
+        offer: (min) => `Pode marcar já uma conversa grátis${min ? ` de ${min} minutos` : ''} com o Túlio. Escolha um horário:`,
+        none: 'De momento não tenho horários livres online. O Túlio responde pelo WhatsApp +351 927 319 412.',
+        taken: 'Esse horário acabou de ficar ocupado. Tenho estes:',
+        needBoth: 'Ótimo. Para marcar, diga-me o seu nome e telemóvel.',
+        needName: 'Ótimo. E o seu nome?',
+        needPhone: 'Ótimo. Qual o telemóvel para o Túlio lhe ligar?',
+        booked: (r) => `${r.pendente ? 'Fica reservado' : 'Está marcado'}: ${r.quando}.${r.pendente ? ' O Túlio confirma em breve.' : ''} Para mudar ou cancelar: ${r.link}`,
+        failed: 'Não consegui marcar agora. O Túlio responde pelo WhatsApp +351 927 319 412.'
+    },
+    en: {
+        offer: (min) => `You can book a free${min ? ` ${min}-minute` : ''} call with Túlio right now. Pick a time:`,
+        none: 'There are no free times online right now. Túlio answers on WhatsApp +351 927 319 412.',
+        taken: 'That time was just taken. These are free:',
+        needBoth: 'Great. To book it, tell me your name and phone number.',
+        needName: 'Great. And your name?',
+        needPhone: 'Great. What phone number should Túlio call?',
+        booked: (r) => `${r.pendente ? 'Reserved' : 'Booked'}: ${r.quando}.${r.pendente ? ' Túlio will confirm shortly.' : ''} To change or cancel: ${r.link}`,
+        failed: "I couldn't book it right now. Túlio answers on WhatsApp +351 927 319 412."
+    }
+};
+
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** /api/marcar{path} on the page's host, with the page's code when the link carries one. */
+function endpoint(bookingUrl, path = '') {
+    const page = new URL(bookingUrl);
+    const api = new URL(`/api/marcar${path}`, page.origin);
+    const code = page.pathname.match(/\/marcar\/([^/]+)/);
+    if (code) api.searchParams.set('chave', decodeURIComponent(code[1]));
+    return api;
+}
+
+async function request(fetchImpl, url, init = {}) {
+    const response = await fetchImpl(url, {
+        ...init,
+        headers: init.body ? { 'Content-Type': 'application/json' } : {},
+        signal: AbortSignal.timeout(8000)
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(body.error || `Digitu HTTP ${response.status}`), { status: response.status });
+    return body;
+}
+
+/** «quinta-feira 10/12, 16:00» — the day key is the business's own day. */
+function label(dia, hora, language) {
+    const date = new Date(`${dia}T12:00:00Z`);
+    const weekday = date.toLocaleDateString(language === 'en' ? 'en-GB' : 'pt-PT', { weekday: 'long', timeZone: 'UTC' });
+    return `${weekday} ${dia.slice(8, 10)}/${dia.slice(5, 7)}, ${hora}`;
+}
+
+/** Three free starts on three different days (the first of each), like Digitu's own assistant offers. */
+async function freeSlots({ bookingUrl, service = DEFAULT_SERVICE, language = 'pt', count = 3, fetchImpl = fetch }) {
+    const page = await request(fetchImpl, endpoint(bookingUrl));
+    if (!page.usavel) throw new Error('The booking page is not taking bookings.');
+    const found = (page.servicos || []).find((s) => norm(s.nome) === norm(service));
+    if (!found) throw new Error(`No service "${service}" on the booking page.`);
+    const url = endpoint(bookingUrl, '/horas');
+    url.searchParams.set('servico', found.id);
+    url.searchParams.set('membro', 'qualquer');
+    const hours = await request(fetchImpl, url);
+    const slots = Object.keys(hours.dias || {}).sort()
+        .filter((dia) => (hours.dias[dia] || []).length)
+        .slice(0, count)
+        .map((dia) => ({ servico: found.id, dia, hora: hours.dias[dia][0], label: label(dia, hours.dias[dia][0], language) }));
+    return { slots, minutes: hours.duracaoMin || 0 };
+}
+
+function book({ bookingUrl, slot, name, phone, email = '', fetchImpl = fetch }) {
+    return request(fetchImpl, endpoint(bookingUrl), {
+        method: 'POST',
+        body: JSON.stringify({ servico: slot.servico, dia: slot.dia, hora: slot.hora, nome: name, telefone: phone, email, membro: 'qualquer' })
+    });
+}
+
+/**
+ * The booking part of one chat turn, after the model's turn. Returns null when it has
+ * nothing to add, else { reply, options } to show instead. Keeps its state on the session:
+ * slots (offered), pendingSlot (picked, waiting for name/phone), booked (done).
+ */
+async function bookingTurn(session, message, turn, {
+    bookingUrl = process.env.YOURLAB_BOOKING_URL,
+    service = process.env.YOURLAB_BOOKING_SERVICE || DEFAULT_SERVICE,
+    fetchImpl = fetch
+} = {}) {
+    if (!bookingUrl || session.booked) return null;
+    const language = turn.lead.language === 'en' ? 'en' : 'pt';
+    const copy = COPY[language];
+    const offer = async (intro) => {
+        try {
+            const { slots, minutes } = await freeSlots({ bookingUrl, service, language, fetchImpl });
+            session.slots = slots;
+            if (!slots.length) return { reply: [intro, copy.none].filter(Boolean).join(' '), options: [] };
+            return { reply: [intro, intro === copy.taken ? '' : copy.offer(minutes)].filter(Boolean).join(' '), options: slots.map((s) => s.label) };
+        } catch (err) {
+            console.warn(`Call booking: no slots (${err.message})`);
+            return null; // the model's reply stands; the WhatsApp is in its prompt
+        }
+    };
+
+    const picked = (session.slots || []).find((slot) => norm(message).includes(norm(slot.label)));
+    if (picked) {
+        session.pendingSlot = picked;
+        // The scripted path takes any sentence as the need; a tapped time is not one.
+        if (turn.lead.problem === message.trim()) turn.lead.problem = (session.lead && session.lead.problem) || '';
+    }
+    const slot = session.pendingSlot;
+
+    if (slot) {
+        // We just asked for the name: a short line without contacts is the name.
+        const rest = message.replace(/[\w.+-]+@[\w.-]+/g, '').replace(/\+?\d[\d\s().-]{6,}\d/g, '').replace(/[,;.]/g, ' ').trim();
+        if (!picked && !turn.lead.name && rest && rest.split(/\s+/).length <= 4 && !/^(sim|n[aã]o|ok|yes|no)$/i.test(rest)) {
+            turn.lead.name = rest.slice(0, 80);
+        }
+        const { name, phone, email } = turn.lead;
+        if (!name || !phone) {
+            const ask = !name && !phone ? copy.needBoth : !phone ? copy.needPhone : copy.needName;
+            const lastReply = (session.turns || []).length ? session.turns[session.turns.length - 1].assistant : '';
+            // Asked once and not answered: let the conversation go on instead of asking again.
+            if (lastReply === ask) { session.pendingSlot = null; return null; }
+            return { reply: ask, options: [] };
+        }
+        try {
+            session.booked = await book({ bookingUrl, slot, name, phone, email, fetchImpl });
+            session.pendingSlot = null;
+            session.slots = [];
+            return { reply: copy.booked(session.booked), options: [] };
+        } catch (err) {
+            session.pendingSlot = null;
+            if (err.status === 409) return (await offer(copy.taken)) || { reply: copy.failed, options: [] };
+            console.warn(`Call booking failed (${err.message})`);
+            return { reply: copy.failed, options: [] };
+        }
+    }
+
+    if (turn.wantsCall) return offer(turn.reply);
+    return null;
+}
+
+module.exports = { bookingTurn, freeSlots, book, endpoint, label };
