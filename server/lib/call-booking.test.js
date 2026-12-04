@@ -86,3 +86,29 @@ test('the call is booked under the site service that fits the case', async () =>
     await bookingTurn({ turns: [] }, 'quero falar', turnOf({ projectType: 'resgate' }, { wantsCall: true }), { bookingUrl: URL_PAGE, fetchImpl });
     assert.equal(fetchImpl.calls[1].query.servico, 's1'); // Destravar
 });
+
+test('the scripted chat (no model) books without asking for a need first, and a refusal is respected', async () => {
+    const { chatTurn } = require('./website-chat');
+    const opts = { bookingUrl: URL_PAGE, fetchImpl: fakeDigitu() };
+    const session = { turns: [] };
+    const say = async (text) => { // what /api/chat does with one message
+        const turn = await chatTurn(session, text, { apiKey: '' });
+        const booking = await bookingTurn(session, text, turn, opts);
+        if (booking) turn.reply = booking.reply;
+        Object.assign(session, { lead: turn.lead, asked: turn.asked, declined: turn.declined });
+        session.turns.push({ user: text, assistant: turn.reply });
+        return { reply: turn.reply, options: booking ? booking.options : [] };
+    };
+
+    const offered = await say('Marcar uma conversa');
+    assert.match(offered.reply, /^Pode marcar já/); // no "Qual o melhor email…" in front of the times
+    assert.equal(session.lead.problem, '');
+    assert.match((await say(offered.options[0])).reply, /nome e telemóvel/);
+    assert.match((await say('Nao quero dizer')).reply, /^Sem problema\./);
+    assert.equal(session.lead.name, '');
+    assert.equal((await say('Agora quero falar')).options.length, 3);
+    assert.match((await say('Quero explicar meu problema agora')).reply, /o que (quer resolver|se passa)/);
+    assert.equal(session.lead.problem, '');
+    await say('As faturas são feitas à mão no Excel');
+    assert.equal(session.lead.problem, 'As faturas são feitas à mão no Excel');
+});
