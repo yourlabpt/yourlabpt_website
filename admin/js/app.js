@@ -1,6 +1,6 @@
 import { apiRequest } from './api.js';
 import { getToken, setToken, clearToken } from './auth.js';
-import { escapeHtml, renderInquiries, renderProjects } from './render.js';
+import { escapeHtml, renderInquiries, renderProjects, renderChats, leadsOf, chatsOf } from './render.js';
 import { parseProjectInput, prepareReplacePayload } from './projects.js';
 
 const state = {
@@ -20,6 +20,11 @@ const el = {
     logoutBtn: document.getElementById('logout-btn'),
     tabInquiries: document.getElementById('tabInquiries'),
     tabProjects: document.getElementById('tabProjects'),
+    tabChats: document.getElementById('tabChats'),
+    chatsView: document.getElementById('chatsView'),
+    chatsContent: document.getElementById('chatsContent'),
+    chatSearchInput: document.getElementById('chatSearchInput'),
+    chatContactOnly: document.getElementById('chatContactOnly'),
     inquiriesView: document.getElementById('inquiriesView'),
     projectsView: document.getElementById('projectsView'),
     totalCount: document.getElementById('totalCount'),
@@ -73,29 +78,40 @@ function handleUnauthorized(message = 'Session expired. Please sign in again.') 
 }
 
 function updateStats() {
-    el.totalCount.textContent = String(state.allInquiries.length);
+    el.totalCount.textContent = String(leadsOf(state.allInquiries).length);
     el.projectCount.textContent = String(state.projectItems.length);
     el.lastUpdate.textContent = new Date().toLocaleString();
 }
 
 function switchTab(tab) {
-    state.activeTab = tab === 'projects' ? 'projects' : 'inquiries';
-    const showProjects = state.activeTab === 'projects';
+    state.activeTab = ['projects', 'chats'].includes(tab) ? tab : 'inquiries';
+    const views = { inquiries: [el.inquiriesView, el.tabInquiries], chats: [el.chatsView, el.tabChats], projects: [el.projectsView, el.tabProjects] };
+    Object.entries(views).forEach(([name, [view, button]]) => {
+        view.classList.toggle('hidden', name !== state.activeTab);
+        button.classList.toggle('active', name === state.activeTab);
+    });
+}
 
-    el.inquiriesView.classList.toggle('hidden', showProjects);
-    el.projectsView.classList.toggle('hidden', !showProjects);
-    el.tabInquiries.classList.toggle('active', !showProjects);
-    el.tabProjects.classList.toggle('active', showProjects);
+function applyChatFilter() {
+    const query = String(el.chatSearchInput.value || '').toLowerCase().trim();
+    const chats = chatsOf(state.allInquiries).filter((chat) => {
+        const contact = chat.contact || {};
+        if (el.chatContactOnly.checked && !contact.email && !contact.phone) return false;
+        return !query || JSON.stringify([contact, chat.lead, chat.messages]).toLowerCase().includes(query);
+    });
+    renderChats(el.chatsContent, chats);
 }
 
 function applyInquiryFilter(query) {
+    applyChatFilter();
+    const leads = leadsOf(state.allInquiries);
     const normalizedQuery = String(query || '').toLowerCase().trim();
     if (!normalizedQuery) {
-        renderInquiries(el.content, state.allInquiries);
+        renderInquiries(el.content, leads);
         return;
     }
 
-    const filtered = state.allInquiries.filter((inquiry) => {
+    const filtered = leads.filter((inquiry) => {
         const name = (inquiry.contact && inquiry.contact.name || '').toLowerCase();
         const email = (inquiry.contact && inquiry.contact.email || '').toLowerCase();
         const summary = (inquiry.businessIdea || '').toLowerCase();
@@ -278,7 +294,7 @@ async function deleteProject(id) {
 
 async function deleteInquiry(filename) {
     if (!filename) return;
-    if (!window.confirm('Delete this inquiry?')) return;
+    if (!window.confirm('Delete this conversation?')) return;
 
     try {
         const { response, data } = await apiRequest(`/api/inquiries/${encodeURIComponent(filename)}`, {
@@ -417,6 +433,10 @@ function bindEvents() {
 
     el.tabInquiries.addEventListener('click', () => switchTab('inquiries'));
     el.tabProjects.addEventListener('click', () => switchTab('projects'));
+    el.tabChats.addEventListener('click', () => switchTab('chats'));
+    el.chatSearchInput.addEventListener('input', applyChatFilter);
+    el.chatContactOnly.addEventListener('change', applyChatFilter);
+    el.chatsContent.addEventListener('click', handleInquiriesActions);
 
     el.clearSearchBtn.addEventListener('click', () => {
         el.searchInput.value = '';
@@ -445,7 +465,7 @@ function startAutoRefresh() {
 
     state.autoRefreshId = setInterval(() => {
         if (!getToken()) return;
-        if (state.activeTab === 'inquiries') {
+        if (state.activeTab !== 'projects') {
             loadInquiries();
         }
     }, 15000);

@@ -78,6 +78,59 @@ export function renderInquiries(container, inquiries) {
     }).join('');
 }
 
+const isChat = (item) => item && item.source === 'website-chat';
+const hasContact = (item) => Boolean(item && item.contact && (item.contact.email || item.contact.phone));
+/** Inquiries = forms and chats that left a contact; Chats = every website chat. */
+export const leadsOf = (items) => items.filter((item) => !isChat(item) || hasContact(item));
+export const chatsOf = (items) => items.filter(isChat);
+
+export function renderChats(container, chats) {
+    if (!container) return;
+    if (!Array.isArray(chats) || chats.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No chats yet.</p></div>';
+        return;
+    }
+
+    container.innerHTML = chats.map((chat) => {
+        const contact = chat.contact || {};
+        const lead = chat.lead || {};
+        const summary = chat.summary || {};
+        const messages = Array.isArray(chat.messages) ? chat.messages : [];
+        const when = new Date(chat.timestamp);
+        const who = [contact.name, contact.email, contact.phone].filter(Boolean).join(' · ');
+        const filename = escapeHtml(chat.filename || '');
+
+        return `
+            <article class="chat-card">
+                <div class="chat-head">
+                    <div>
+                        <h3>${escapeHtml(who || 'No contact')}</h3>
+                        <p class="chat-meta">${escapeHtml(when.toLocaleString())} · ${messages.length} message${messages.length === 1 ? '' : 's'}${lead.language ? ` · ${escapeHtml(lead.language)}` : ''}</p>
+                    </div>
+                    <span class="chat-badge${hasContact(chat) ? ' ok' : ''}">${hasContact(chat) ? 'Contact' : 'No contact'}</span>
+                </div>
+                ${summary.nextBestAction ? `<p class="chat-booked">${escapeHtml(summary.nextBestAction)}</p>` : ''}
+                <div class="lead-fields">
+                    ${field('Need:', lead.problem)}
+                    ${field('Uses today:', lead.currentSolution)}
+                    ${field('Business:', lead.company)}
+                    ${field('Type:', lead.projectType)}
+                </div>
+                <details class="chat-transcript"${messages.length <= 6 ? ' open' : ''}>
+                    <summary>Conversation</summary>
+                    ${messages.map((m) => `
+                        <p class="chat-line user">${escapeHtml(m.user)}</p>
+                        <p class="chat-line bot">${escapeHtml(m.bot)}</p>
+                    `).join('')}
+                </details>
+                <div class="action-buttons">
+                    <button class="btn-small btn-delete" type="button" data-action="delete-inquiry" data-id="${filename}">Delete</button>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
 export function renderProjects(container, projects) {
     if (!container) return;
 
