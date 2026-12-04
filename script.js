@@ -47,7 +47,7 @@ const translations = {
         truthEyebrow: 'A verdade sobre a IA',
         truthA: 'A IA escreve código.',
         truthB: 'Não sabe porquê.',
-        truthBody: 'Não conhece os seus clientes, as suas margens nem o que gera valor. Por isso começamos sempre pelo seu negócio.',
+        truthBody: 'Não sabe que o telefone toca quando está de mãos ocupadas, que há um caderno que só uma pessoa entende, ou o que fica por resolver depois de fechar. Conte-nos como é o seu dia. Criamos o sistema à volta do seu negócio, sem forçar uma solução.',
 
         s1Eyebrow: 'Serviço 01 · Destravar',
         s1A: 'Começou no Claude Code?',
@@ -158,7 +158,7 @@ const translations = {
         truthEyebrow: 'The truth about AI',
         truthA: 'AI writes code.',
         truthB: "It doesn't know why.",
-        truthBody: "It doesn't know your customers, your margins or what creates value. That's why we always start with your business.",
+        truthBody: "It doesn't know the phone rings when your hands are full, that there's a notebook only one person understands, or what's left to sort out after closing. Tell us what your day is like. We build the system around your business, without forcing a solution on it.",
 
         s1Eyebrow: 'Service 01 · Unblock',
         s1A: 'Started in Claude Code?',
