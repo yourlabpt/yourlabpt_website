@@ -18,10 +18,19 @@ const DEFAULTS = {
 };
 
 // "mal educado", "vai ficar a repetir?", "és um robô?": answered with an apology, in the scripted path.
-const COMPLAINT = /(mal[ -]?educad|rude|repet|rob[oô]|\bbot\b|n[aã]o (achei|gostei)|chat[oa]|irritante|annoying)/i;
+const COMPLAINT = /(mal[ -]?educad|rude|repet|rob[oô]|\bbot\b|n[aã]o (achei|gostei)|chat[oa]|irritante|annoying|burr[oa]|est[uú]pid|idiot|lixar|cala-te|shut up|useless|stupid|fuck|foda)/i;
 
 // "não quero dizer", "prefiro não", "no thanks"…: the visitor declined to leave a contact.
-const DECLINE = /\b(n[aã]o (quero|vou|dou|posso)|prefiro n[aã]o|sem contacto|no thanks|rather not|don'?t want|won'?t)\b/i;
+const DECLINE = /\b(n[aã]o (quero|vou|dou|posso)|n[aã]o tenho (telem|telefone|n[uú]mero|e-?mail|contact)|prefiro n[aã]o|sem contacto|no thanks|rather not|don'?t want|won'?t)/i;
+
+// Questions the scripted path can still answer, and messages that are never a need.
+const TOPICS = [
+    ['price', /(quanto (custa|fica|cobra|é)|pre[çc]o|how much|price|\bcost)/i],
+    ['planEmail', /((e-?mail|mail).*(plano|proposta|or[çc]amento|plan|quote))|((plano|proposta|or[çc]amento|plan|quote).*(e-?mail|mail))/i],
+    ['whoAmI', /(chatgpt|gpt|que modelo|what model|[ée]s (um |uma )?(pessoa|humano|bot|rob[oô])|are you (a )?(bot|human|real|person)|ignor\w* .*(instru|regras|rules)|system prompt|\bprompt\b)/i],
+    ['bye', /\b(tchau|adeus|xau|bye|goodbye|at[eé] (logo|mais|j[aá]))\b/i]
+];
+const NOT_A_NEED = /(https?:\/\/|www\.|<\/?\w+|\b(drop|select|insert|delete) (table|from|into)\b|^(escreve|escreva|write|traduz|translate|conta-me uma piada|tell me a joke)\b)/i;
 
 // "posso marcar uma chamada?", "Marcar uma conversa" (the chat's button), "book a call": the visitor
 // wants a call, whatever the model says. Not "marcar" alone: "um sistema para marcar consultas" is a need.
@@ -104,9 +113,14 @@ const FALLBACK = {
         whoAmI: 'Sou o assistente automático da YourLab, só para uma primeira conversa. Para falar já com uma pessoa: WhatsApp +351 935 262 760.',
         sorry: 'Peço desculpa. Sou só o assistente automático da YourLab e agora estou com respostas limitadas. O Túlio responde-lhe pessoalmente no WhatsApp +351 935 262 760.',
         stop: 'Para não me repetir, fico por aqui. Quando quiser, o Túlio responde pelo WhatsApp +351 935 262 760.',
+        declinedAck: 'Sem problema. Se mudar de ideias, escreva "marcar uma conversa" ou fale connosco pelo WhatsApp +351 935 262 760.',
+        price: 'Depende do caso: os projetos costumam ficar nos quatro dígitos, com orçamento fechado antes de começar, e a consultoria começa nos 200 €. Para um valor certo, escreva "marcar uma conversa": a primeira é grátis.',
+        planEmail: 'O plano é feito para o seu caso e apresentado numa segunda conversa, também grátis, onde se ajusta consigo; por isso não o enviamos por email. Para começar, escreva "marcar uma conversa".',
+        bye: 'Obrigado pela visita. Quando quiser, estamos no WhatsApp +351 935 262 760.',
+        badEmail: 'Esse email parece incompleto. Pode escrevê-lo outra vez?',
         again: {
             problem: 'Diga-me só o que se passa no negócio. Por exemplo: marcações, faturas, stock ou uma app que parou.',
-            contact: 'Sem problema. Pode falar connosco pelo WhatsApp +351 935 262 760, ou deixar aqui um email ou telemóvel.'
+            contact: 'Se preferir, fale connosco pelo WhatsApp +351 935 262 760, ou deixe aqui um email ou telemóvel.'
         }
     },
     en: {
@@ -119,9 +133,14 @@ const FALLBACK = {
         whoAmI: "I'm YourLab's automatic assistant, just for a first conversation. To talk to a person right away: WhatsApp +351 935 262 760.",
         sorry: "Sorry about that. I'm only YourLab's automatic assistant and my answers are limited right now. Túlio replies personally on WhatsApp +351 935 262 760.",
         stop: "So I don't repeat myself, I'll stop here. Whenever you like, Túlio answers on WhatsApp +351 935 262 760.",
+        declinedAck: 'No problem. If you change your mind, type "book a call" or message us on WhatsApp +351 935 262 760.',
+        price: 'It depends on the case: projects are usually four figures, with a closed budget agreed before we start, and consulting starts at 200 €. For a real number, type "book a call": the first one is free.',
+        planEmail: "The plan is made for your case and presented in a second call, also free, where it gets adjusted with you; that's why we don't email it. To start, type \"book a call\".",
+        bye: 'Thanks for stopping by. Whenever you like, we are on WhatsApp +351 935 262 760.',
+        badEmail: 'That email looks incomplete. Could you type it again?',
         again: {
             problem: 'Just tell me what is going on in the business. For example: bookings, invoices, stock or an app that stopped working.',
-            contact: 'No problem. You can reach us on WhatsApp +351 935 262 760, or leave an email or phone number here.'
+            contact: 'If you prefer, reach us on WhatsApp +351 935 262 760, or leave an email or phone number here.'
         }
     }
 };
@@ -131,14 +150,15 @@ const FALLBACK = {
  * the same sentence is never sent twice in a row: when every option was just used,
  * it says what it is and stops instead of looping.
  */
-function fallbackReply(lead, { askedBefore, lastReply, declined, justDeclined, complaint }) {
+function fallbackReply(lead, { askedBefore, lastReply, declined, justDeclined, complaint, topic }) {
     const copy = FALLBACK[lead.language === 'en' ? 'en' : 'pt'];
     const next = nextMissing(lead, declined);
     const main = next === 'done' && !lead.email && !lead.phone ? copy.doneNoContact : copy[next];
     // A refusal is acknowledged once, with the WhatsApp way out, before moving on.
     const options = complaint ? [copy.sorry, copy.whoAmI]
-        : justDeclined ? [copy.again.contact, main]
-            : next === askedBefore ? [copy.again[next], main] : [main, copy.again[next]];
+        : topic ? [copy[topic], main]
+            : justDeclined ? [copy.declinedAck, main]
+                : next === askedBefore ? [copy.again[next], main] : [main, copy.again[next]];
     return [...options, copy.whoAmI, copy.stop].find((line) => line && line !== lastReply);
 }
 
@@ -327,14 +347,16 @@ async function chatTurn(state, message, options = {}) {
     const complaint = COMPLAINT.test(text);
     const wantsCall = wantsCallIn(text);
     const words = text.split(' ').length;
-    const looksLikeAnswer = !complaint && !wantsCall && !(DECLINE.test(text) && words <= 4) && !text.endsWith('?') && (asked === 'problem'
+    const found = TOPICS.find(([, pattern]) => pattern.test(text));
+    const topic = found ? found[0] : (text.includes('@') && !findEmail(text) ? 'badEmail' : '');
+    const looksLikeAnswer = !complaint && !wantsCall && !topic && !NOT_A_NEED.test(text) && !(DECLINE.test(text) && words <= 4) && !text.endsWith('?') && (asked === 'problem'
         ? words >= 3 && !/^n[aã]o sei\b/i.test(text) && !ABOUT_TO_TELL.test(text)
         : words <= 3);
     if (['problem', 'name', 'company'].includes(asked) && looksLikeAnswer && !lead[asked] && !findEmail(text) && !findPhone(text)) {
         lead = mergeLead(lead, { [asked]: text });
     }
     const lastReply = (state.turns || []).length ? state.turns[state.turns.length - 1].assistant : '';
-    const reply = fallbackReply(lead, { askedBefore: asked, lastReply, declined, justDeclined: declined && !state.declined, complaint });
+    const reply = fallbackReply(lead, { askedBefore: state.asked, lastReply, declined, justDeclined: declined && !state.declined, complaint, topic });
     return { reply, lead, asked: nextMissing(lead, declined), declined, declinedNow: saidNo && !wantsCall, wantsCall, usedFallback: true, error };
 }
 
