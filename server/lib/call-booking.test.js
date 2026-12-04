@@ -13,7 +13,7 @@ function fakeDigitu({ bookStatus = 200 } = {}) {
         calls.push({ path: u.pathname, query: Object.fromEntries(u.searchParams), method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : null });
         const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
         if (u.pathname === '/api/marcar' && !init.method) {
-            return reply(200, { usavel: true, servicos: [{ id: 's1', nome: 'Consultoria técnica' }, { id: 's2', nome: 'Primeira conversa' }] });
+            return reply(200, { usavel: true, servicos: [{ id: 's1', nome: 'Destravar uma app parada' }, { id: 's2', nome: 'Construir software à medida' }, { id: 's3', nome: 'Automatizar processos' }, { id: 's4', nome: 'Orientar: diagnóstico e plano' }] });
         }
         if (u.pathname === '/api/marcar/horas') {
             return reply(200, { duracaoMin: 30, dias: { '2026-12-10': ['16:00', '16:30'], '2026-12-07': ['17:00'], '2026-12-08': [], '2026-12-11': ['16:00'], '2026-12-14': ['18:00'] } });
@@ -40,7 +40,7 @@ test('wants a call → three free times on three days → pick → name and phon
     const offered = await bookingTurn(session, 'pode ser, quero falar', turnOf({}, { wantsCall: true }), opts);
     assert.deepEqual(offered.options, ['segunda-feira 07/12, 17:00', 'quinta-feira 10/12, 16:00', 'sexta-feira 11/12, 16:00']);
     assert.match(offered.reply, /^Combinado\. .*30 minutos/);
-    assert.equal(fetchImpl.calls[1].query.servico, 's2'); // the "Primeira conversa" service, not the first one
+    assert.equal(fetchImpl.calls[1].query.servico, 's4'); // case unknown yet: Orientar
 
     const pickTurn = turnOf({ problem: offered.options[0] }); // the scripted path took the tap as the need
     const asked = await bookingTurn(session, offered.options[0], pickTurn, opts);
@@ -52,7 +52,7 @@ test('wants a call → three free times on three days → pick → name and phon
     assert.match(done.reply, /^Está marcado: segunda-feira, 7 de dezembro às 17:00\. .*marcacao\/tok/);
     const sent = fetchImpl.calls.at(-1);
     assert.equal(sent.method, 'POST');
-    assert.deepEqual(sent.body, { servico: 's2', dia: '2026-12-07', hora: '17:00', nome: 'Rui Costa', telefone: '912 345 678', email: '', membro: 'qualquer' });
+    assert.deepEqual(sent.body, { servico: 's4', dia: '2026-12-07', hora: '17:00', nome: 'Rui Costa', telefone: '912 345 678', email: '', membro: 'qualquer' });
     assert.equal(sent.query.chave, 'abc123');
 
     assert.equal(await bookingTurn(session, 'quero outra chamada', turnOf({}, { wantsCall: true }), opts), null); // once booked, done
@@ -79,4 +79,10 @@ test('without a booking page the model reply stands; with Digitu down it says ho
     const down = async () => { throw new Error('ECONNREFUSED'); };
     const out = await bookingTurn({}, 'chamada', turnOf({}, { wantsCall: true }), { bookingUrl: URL_PAGE, fetchImpl: down });
     assert.match(out.reply, /^Combinado\. Agora não consigo mostrar os horários\..*WhatsApp/); // never a bare lead-in
+});
+
+test('the call is booked under the site service that fits the case', async () => {
+    const fetchImpl = fakeDigitu();
+    await bookingTurn({ turns: [] }, 'quero falar', turnOf({ projectType: 'resgate' }, { wantsCall: true }), { bookingUrl: URL_PAGE, fetchImpl });
+    assert.equal(fetchImpl.calls[1].query.servico, 's1'); // Destravar
 });
