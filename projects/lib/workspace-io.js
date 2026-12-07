@@ -25,7 +25,8 @@ async function remoteClient(dataDir) {
   return createGitProviderClient({ provider: settings.provider, apiBaseUrl: settings.apiBaseUrl, token });
 }
 // The one seam: tests and harnesses put a fake host here.
-const factory = { remoteClient };
+// api.js sets normalizeRequirement to the platform's own normalizer at load.
+const factory = { remoteClient, normalizeRequirement: (entry) => entry };
 
 function repositoryOf(project) {
   return gitRepositories.normalizeProjectRepository(project?.repository);
@@ -126,7 +127,7 @@ function pullRequirements(existing, snapshot) {
   const pulled = openspecSync.buildRequirementsFromSpecs(specs, { existingRequirements: list });
   return pulled.map((record) => {
     const previous = byId.get(String(record.id));
-    return previous ? { ...previous, ...record, updatedAt: previous.updatedAt } : record;
+    return factory.normalizeRequirement(previous ? { ...previous, ...record, updatedAt: previous.updatedAt } : record);
   });
 }
 

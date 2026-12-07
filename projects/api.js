@@ -42,6 +42,8 @@ const { registerOpenspecRoutes } = require('./lib/openspec-routes');
 const { registerSurveyRoutes } = require('./lib/survey-routes');
 const { registerWorkspaceRoutes } = require('./lib/workspace-routes');
 const workspaceIo = require('./lib/workspace-io');
+// A pull lands in the shape every later load gives it, or the load's defaults look like an edit and push.
+workspaceIo.factory.normalizeRequirement = (entry) => normalizeRequirementRecord(entry);
 const { registerIntakeRoutes } = require('./lib/intake-routes');
 const { registerMockupRoutes } = require('./lib/mockup-routes');
 const { registerEpicRoutes } = require('./lib/epic-routes');
@@ -4505,6 +4507,8 @@ function normalizeRequirementRecord(entry) {
     assumption,
     module: architectureParts.module,
     submodule: architectureParts.submodule,
+    // The openspec/specs/<capability>/ it was read from; kept so it is written back there.
+    capability: textOr(raw.capability),
     moduleTags: deliveryOs.enrichRequirementWithModuleTags({ module: architectureParts.module, moduleTags: raw.moduleTags }).moduleTags,
     bodyMarkdown: textOr(raw.bodyMarkdown || raw.notes),
     description: textOr(raw.description || shall),
@@ -6678,4 +6682,4 @@ function expressStaticSafe(platformDir) {
   };
 }
 
-module.exports = { registerRequirementsPlatform };
+module.exports = { registerRequirementsPlatform, normalizeRequirementRecord };

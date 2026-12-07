@@ -29,7 +29,10 @@ function ensureArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
+// A requirement read from a spec file keeps that file's capability: the platform's
+// module is an architecture layer ("Backend"), not where the requirement lives.
 function capabilityOf(requirement) {
+  if (text(requirement?.capability)) return openspecFormat.slugify(requirement.capability, 'geral');
   return openspecFormat.slugify(
     text(requirement?.module) || text(requirement?.moduleTags?.[0]) || 'geral',
     'geral'
@@ -167,22 +170,22 @@ function buildRequirementsFromSpecs(specs, { existingRequirements = [] } = {}) {
 
   // A hand-written spec carries no platform ids. Without an identity fallback every
   // import would mint fresh ids and duplicate the whole project, so match on the one
-  // thing both sides agree about: the requirement's module and title.
-  const identityKey = (type, moduleName, title) => [
+  // thing both sides agree about: the requirement's capability and title.
+  const identityKey = (type, capability, title) => [
     text(type),
-    openspecFormat.slugify(moduleName, 'geral'),
+    openspecFormat.slugify(capability, 'geral'),
     text(title).toLowerCase(),
   ].join('|');
   const existingByIdentity = new Map();
   for (const entry of existing) {
-    const key = identityKey(entry.type, entry.module, entry.title);
+    const key = identityKey(entry.type, capabilityOf(entry), entry.title);
     if (!existingByIdentity.has(key)) existingByIdentity.set(key, text(entry.id));
   }
 
-  function resolveId(type, moduleName, title, declaredId) {
+  function resolveId(type, capability, title, declaredId) {
     const declared = text(declaredId);
     if (declared) return declared;
-    const matched = existingByIdentity.get(identityKey(type, moduleName, title));
+    const matched = existingByIdentity.get(identityKey(type, capability, title));
     if (matched) return matched;
     do {
       counters[type] += 1;
@@ -198,17 +201,19 @@ function buildRequirementsFromSpecs(specs, { existingRequirements = [] } = {}) {
 
   for (const spec of ensureArray(specs)) {
     const moduleName = text(spec.module) || text(spec.title) || text(spec.capability);
+    const capability = openspecFormat.slugify(text(spec.capability) || moduleName, 'geral');
     for (const requirement of ensureArray(spec.requirements)) {
       if (requirement.id === '__unassigned__') {
         // Re-emit its scenarios as unlinked test cases rather than inventing a parent.
         for (const scenario of ensureArray(requirement.scenarios)) {
           records.push({
-            id: resolveId('test_case', moduleName, scenario.title, scenario.id),
+            id: resolveId('test_case', capability, scenario.title, scenario.id),
             type: 'test_case',
             title: text(scenario.title, 'Cenario'),
             condition: text(scenario.when),
             measure: text(scenario.then),
             module: moduleName,
+            capability,
             deliveryStageId: 'validation',
             source: 'openspec',
           });
@@ -219,7 +224,7 @@ function buildRequirementsFromSpecs(specs, { existingRequirements = [] } = {}) {
       const type = SPEC_TYPES.has(text(requirement.type)) ? text(requirement.type) : 'functional';
       // The requirement's own module when it says one; the capability's otherwise.
       const requirementModule = text(requirement.module) || moduleName;
-      const requirementId = resolveId(type, requirementModule, requirement.title, requirement.id);
+      const requirementId = resolveId(type, capability, requirement.title, requirement.id);
       records.push({
         id: requirementId,
         type,
@@ -229,18 +234,20 @@ function buildRequirementsFromSpecs(specs, { existingRequirements = [] } = {}) {
         rationale: text(requirement.rationale),
         priority: text(requirement.priority),
         module: requirementModule,
+        capability,
         deliveryStageId: 'requirements',
         source: 'openspec',
       });
 
       for (const scenario of ensureArray(requirement.scenarios)) {
         records.push({
-          id: resolveId('test_case', requirementModule, scenario.title, scenario.id),
+          id: resolveId('test_case', capability, scenario.title, scenario.id),
           type: 'test_case',
           title: text(scenario.title, 'Cenario'),
           condition: text(scenario.when),
           measure: text(scenario.then),
           module: requirementModule,
+          capability,
           deliveryStageId: 'validation',
           source: 'openspec',
           linkedFunctionalRequirement: requirementId,
