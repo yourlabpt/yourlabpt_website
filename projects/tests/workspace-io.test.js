@@ -78,3 +78,23 @@ test('an edit on the platform is pushed as the changed spec files only, then rea
   assert.deepEqual(again.written, [], 'nothing changed, nothing written');
   assert.equal(host.commits.length, 1);
 });
+
+test('Actualizar on a hand-written spec keeps its capability and writes nothing back', async () => {
+  // The platform's own normalizer, as every load applies it (api.js).
+  const { normalizeRequirementRecord } = require('../api');
+  const spec = '# Chat do site\n\n## Purpose\n\nO chat do site.\n\n## Requirements\n\n### Requirement: Conversa guardada\n\nO sistema SHALL guardar a conversa.\n\n#### Scenario: Volta ao site\n- **WHEN** o visitante volta\n- **THEN** vê a conversa\n';
+  const host = fakeHost({ 'yourlab/project.md': '---\nname: A\n---\n\n## Propósito\nA.\n', 'openspec/specs/chat-do-site/spec.md': spec });
+  io.factory.remoteClient = async () => host;
+  const store = { projects: [{ id: 'p-chat', name: 'A', repository: REMOTE, requirements: [] }] };
+  const deps = { dataDir: '/tmp', updateStore: async (fn) => fn(store), appendActivity: () => {} };
+  for (let press = 0; press < 3; press += 1) {
+    await io.syncProject(deps, 'p-chat', REMOTE, 'u1');
+    const project = store.projects[0];
+    project.requirements = project.requirements.map(normalizeRequirementRecord); // the next load
+    if (io.noteRequirements('p-chat', project.requirements)) await io.pushRequirements(deps, project, 'u1'); // the next persist
+  }
+  assert.deepEqual(Object.keys(host.files).filter((p) => p.startsWith('openspec/')), ['openspec/specs/chat-do-site/spec.md'], 'no spec under another capability');
+  assert.equal(host.files['openspec/specs/chat-do-site/spec.md'], spec, 'the file is untouched');
+  assert.equal(host.commits.length, 0, 'no real change, no commit');
+  assert.equal(store.projects[0].requirements.filter((r) => r.type !== 'test_case').length, 1);
+});
