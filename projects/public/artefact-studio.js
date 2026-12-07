@@ -123,7 +123,7 @@
     st.after = { diff, loading: true, outcome: null, drafts: {} };
     paint();
     try {
-      st.after.outcome = await api('/packs/impact', { method: 'POST', body: { path: st.path, diff } });
+      st.after.outcome = await api('/packs/impact', { method: 'POST', body: { path: st.path, diff, taskId: ws().savedTaskId?.(st.path) || '' } });
     } catch (error) {
       st.after.error = error.message;
     }
@@ -212,7 +212,7 @@
     try {
       const outcome = await api('/packs/code_from_artefact', {
         method: 'POST',
-        body: { path: st.path, nodeId, request, diff },
+        body: { path: st.path, nodeId, request, diff, taskId: diff ? ws().savedTaskId?.(st.path) || '' : '' },
       });
       st.proposal = { nodeId, request, outcome };
     } catch (error) {

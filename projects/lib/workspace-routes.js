@@ -568,7 +568,7 @@ function registerWorkspaceRoutes(app, deps) {
         workItems.setWorkItems(project, [...list, ...records].slice(0, 2000));
         stepList = stepsWithTasks(project);
         if (created) {
-          appendActivity(store, { projectId: project.id, actorUserId: req.auth.user.id, action: 'ai_stepListcreated', details: { count: created } });
+          appendActivity(store, { projectId: project.id, actorUserId: req.auth.user.id, action: 'ai_steps_created', details: { count: created } });
         }
       });
       return res.json({ created, aiSteps: stepList });

@@ -1881,6 +1881,8 @@
       },
       setDraft: (path, value) => writeDraft(path, value),
       save: (path, text) => (view.sel === path ? saveContent(text) : Promise.resolve(null)),
+      // The review task the last save left: what runs because of that save is noted on it.
+      savedTaskId: (path) => (view.lastEdit?.path === path ? view.lastEdit.task?.id || '' : ''),
       refresh: () => { if (view.sel) select(view.sel); },
       snapshot: () => snapshot(),
       open: (path) => openArtefact(path),
