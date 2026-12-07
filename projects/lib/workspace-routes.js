@@ -25,6 +25,7 @@ const workItems = require('./work-items');
 const promptPacks = require('./prompt-packs');
 const aiSteps = require('./ai-steps');
 const aiRuns = require('./ai-runs');
+const diagramKinds = require('./diagram-kinds');
 const workspaceIo = require('./workspace-io');
 const codeMap = require('./code-map');
 const promptRegistry = require('./prompt-registry');
@@ -176,6 +177,7 @@ function registerWorkspaceRoutes(app, deps) {
       guidePath: workspaceFormat.GUIDE_PATH,
       surveyModules: (project.repositorySurvey?.modules || []).map((entry) => entry.name),
       aiSteps: stepsWithTasks(project),
+      diagramKinds: diagramKinds.list(),
     });
   });
 
@@ -265,7 +267,7 @@ function registerWorkspaceRoutes(app, deps) {
   app.get('/api/projects/:projectId/workspace/template', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, (req, res) => {
     try {
       const paths = (req.loadedProject.workspace?.snapshot?.files || []).map((file) => file.path);
-      return res.json(workspaceFormat.templateFor(String(req.query?.kind || ''), String(req.query?.name || ''), paths));
+      return res.json(workspaceFormat.templateFor(String(req.query?.kind || ''), String(req.query?.name || ''), paths, String(req.query?.type || '')));
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -375,6 +377,8 @@ function registerWorkspaceRoutes(app, deps) {
       changes: (Array.isArray(req.body?.changes) ? req.body.changes : []).slice(0, 4)
         .map((change) => ({ path: String(change?.path || '').slice(0, 300), diff: String(change?.diff || '').slice(0, 4000) })),
       request: String(req.body?.request || '').trim().slice(0, 1000),
+      // The part of a diagram the person tapped: the source line(s) the change is about.
+      part: String(req.body?.part || '').slice(0, 600),
     };
     let current = '';
     if (promptPacks.PACKS[req.params.packId]?.needsFile) {
@@ -384,6 +388,8 @@ function registerWorkspaceRoutes(app, deps) {
       if (!repository) return noRepository(res);
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
       current = await reader.readFile(input.path).catch(() => '');
+      // An unsaved studio draft is what the person is looking at; the change starts there.
+      if (typeof req.body?.draft === 'string' && req.body.draft.length <= 60000) current = req.body.draft;
     }
     let testsAndCode = {};
     if (promptPacks.PACKS[req.params.packId]?.needsTestsAndCode) {

@@ -2249,7 +2249,8 @@ details > summary::after {
   background: transparent; color: var(--accent); cursor: pointer;
 }
 .av-add:hover { background: var(--accent-soft); }
-.av-add-form { display: flex; gap: 6px; margin: 4px 0 8px; }
+.av-add-form { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.av-add-form .av-type-hint { flex-basis: 100%; margin: 0 2px; }
 .av-add-form .ios-input { flex: 1; min-width: 0; }
 .ios-row.is-muted .ios-row-title { color: var(--muted); font-style: italic; }
 
@@ -2485,6 +2486,16 @@ body.av-stage-open { overflow: hidden; }
 .st-node.st-linked :is(rect, polygon, circle, path) { stroke: var(--ok) !important; stroke-width: 2px !important; }
 .st-node.st-missing :is(rect, polygon, circle, path) { stroke: var(--danger) !important; stroke-width: 2px !important; stroke-dasharray: 4 3; }
 .st-node.st-selected :is(rect, polygon, circle, path) { stroke: var(--accent-gold) !important; stroke-width: 3px !important; }
+/* Tap any part of any diagram type; the AI's proposal marks what it changed. */
+.st-studio [data-st-stagebox] svg :is(text, foreignObject) { cursor: pointer; }
+.st-tapped > :is(rect, polygon, circle, path, line) { stroke: var(--accent-gold) !important; stroke-width: 3px !important; }
+.st-changed > :is(rect, polygon, circle, path, line) { stroke: #d97706 !important; stroke-width: 4px !important; stroke-dasharray: 6 3; }
+.st-changed :is(text, tspan, span), text.st-changed, text.st-changed tspan { font-weight: 700 !important; fill: #b45309 !important; color: #b45309 !important; }
+text.st-tapped, text.st-tapped tspan { font-weight: 700 !important; fill: #a16207 !important; }
+.st-canvas.is-proposal { box-shadow: inset 0 0 0 3px rgba(217, 119, 6, .35); }
+.st-part { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.st-part code { flex-basis: 100%; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+.st-impact-row { align-items: flex-start; gap: 8px; }
 
 .st-inspector { width: 360px; flex: none; overflow: auto; padding: 16px; border-left: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 18px; }
 .st-sheet-grip { display: none; }

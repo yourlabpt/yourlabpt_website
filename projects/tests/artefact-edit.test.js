@@ -86,3 +86,14 @@ test('code_from_artefact writes only inside the linked folders and needs a link 
   const unlinked = await run('code_from_artefact', { artefact: { path: 'x.mmd', content: 'x' }, scope: { prefixes: [], unrestricted: true }, input: { request: 'x' } });
   assert.equal(unlinked.status, 400);
 });
+
+test('any diagram type: a tapped word finds the line that draws it, and a change names the words it touched', () => {
+  const c4 = 'C4Container\n  Container(api, "API", "Node.js", "Regras")\n  ContainerDb(base, "Base de dados", "SQLite", "Dados")\n  Rel(api, base, "Lê e grava", "SQL")\n';
+  assert.deepEqual(E.linesForText(c4, 'Base de dados'), ['3: ContainerDb(base, "Base de dados", "SQLite", "Dados")']);
+  assert.deepEqual(E.linesForText(c4, 'Lê e grava'), ['4: Rel(api, base, "Lê e grava", "SQL")']);
+  assert.deepEqual(E.linesForText('sequenceDiagram\n  U->>W: Faz o pedido\n', 'Faz o pedido'), ['2: U->>W: Faz o pedido']);
+  assert.deepEqual(E.linesForText(c4, 'nada disto'), []);
+  const after = c4.replace('"SQLite"', '"PostgreSQL"');
+  assert.ok(E.changedWords(c4, after).includes('PostgreSQL'));
+  assert.ok(!E.changedWords(c4, after).includes('API'));
+});

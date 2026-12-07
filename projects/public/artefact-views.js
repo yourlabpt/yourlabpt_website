@@ -353,7 +353,12 @@
             delete node.dataset.avZoom;
           })
           .catch((error) => {
-            const message = String(error.message || error).split('\n').find((line) => /parse error|error/i.test(line)) || String(error.message || error).split('\n')[0];
+            const raw = String(error.message || error);
+            // A parse error names its line; a crash inside Mermaid (C4 with an empty field does
+            // this) says nothing a person can act on, so it points at the checks instead.
+            const message = /parse error|lexical error|syntax/i.test(raw)
+              ? raw.split('\n').find((line) => /error/i.test(line)) || raw.split('\n')[0]
+              : 'O Mermaid não conseguiu desenhar isto. Veja os avisos: uma seta sem rótulo ou um campo vazio costumam ser a causa.';
             if (canvas.querySelector('svg')) {
               canvas.classList.add('is-stale');
               if (note) { note.textContent = message; note.hidden = false; }

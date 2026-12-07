@@ -72,7 +72,7 @@ function planSteps(survey) {
     });
   }
   steps.push({
-    key: 'diagram', kind: 'diagram', title: 'Arquitectura', target: 'yourlab/diagrams/arquitectura.mmd',
+    key: 'diagram', kind: 'diagram', diagramKind: 'contentores', title: 'Arquitectura', target: 'yourlab/diagrams/arquitectura.mmd',
     sources: manifests.slice(0, 2),
     facts: `Módulos (pasta — ficheiros):\n${(survey.modules || []).map((entry) => `${entry.name} — ${entry.files}`).join('\n')}`,
   });

@@ -19,6 +19,9 @@
     zoom: { k: 1, x: 0, y: 0 }, fitted: false, map: null, mapError: '', file: null,
     proposal: null, proposing: false, writing: false, saving: false, renderSeq: 0, sheet: false,
     consequences: null,
+    // Archify's way of editing: tap a part, say what changes; the AI redraws it and the
+    // changed parts are marked; Guardar then asks what else the change puts in doubt.
+    part: null, change: null, after: null,
   };
 
   const isDiagram = () => st.kind === 'diagram';
@@ -34,8 +37,8 @@
       open: true, path, kind: /\.mmd$/.test(path) ? 'diagram' : 'workflow', text: ctx.text, saved: ctx.saved,
       history: [], tab: 'draw', selected: '', zoom: { k: 1, x: 0, y: 0 }, fitted: false, file: null,
       proposal: null, proposing: false, writing: false, saving: false, sheet: false, consequences: null,
+      part: null, change: null, after: null,
     });
-    if (isDiagram() && !parsed().editable) st.tab = 'text';
     document.body.classList.add('av-stage-open');
     document.addEventListener('keydown', keys, true);
     paint();
@@ -79,10 +82,78 @@
     if (diff !== null) {
       st.saved = st.text;
       st.history = [];
-      // A saved change to a linked drawing is the moment to bring the code along.
-      if (diff && E().codeLinksOf(st.path, st.text).length) st.proposal = { pendingDiff: diff };
+      // A saved change is the moment to see what it implies: the other artefacts it puts
+      // in doubt and, for a drawing linked to code, the code. Proposals only, both at once.
+      if (diff) {
+        afterSave(diff);
+        if (E().codeLinksOf(st.path, st.text).length) propose('', '', diff);
+      }
     }
     paint();
+  }
+
+  /* ------------------------------------------------------------ tap, say, see the change */
+
+  async function askChange(request) {
+    if (st.change?.asking) return;
+    const part = st.part ? (st.part.lines.join('\n') || st.part.text) : '';
+    st.change = { request, asking: true, before: st.text };
+    paint();
+    try {
+      const outcome = await api('/packs/edit_artefact', { method: 'POST', body: { path: st.path, request, part, draft: st.text } });
+      if (!outcome.result?.file?.content) throw new Error(outcome.result?.summary || 'A IA não devolveu o diagrama.');
+      st.change = { request, before: st.text, outcome, content: outcome.result.file.content, marks: E().changedWords(st.text, outcome.result.file.content) };
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+      st.change = null;
+    }
+    paint();
+  }
+
+  function settleChange(accept) {
+    const change = st.change;
+    if (!change?.content) return;
+    window.WorkspaceUI.reportOutcome(change.outcome?.runId, accept ? 'accepted' : 'discarded');
+    st.change = null;
+    st.part = null;
+    if (accept) edit(change.content, { keepSelection: false }); else paint();
+  }
+
+  async function afterSave(diff) {
+    st.after = { diff, loading: true, outcome: null, drafts: {} };
+    paint();
+    try {
+      st.after.outcome = await api('/packs/impact', { method: 'POST', body: { path: st.path, diff } });
+    } catch (error) {
+      st.after.error = error.message;
+    }
+    st.after.loading = false;
+    paint();
+  }
+
+  /** A file the change put in doubt, rewritten by the AI as a draft the person reviews. */
+  async function proposeForFile(filePath, why) {
+    const after = st.after;
+    if (!after || after.drafts[filePath]?.loading) return;
+    after.drafts[filePath] = { loading: true };
+    paint();
+    const request = `${st.path} mudou e isto deixou de estar certo aqui: ${why}\nA mudança:\n${after.diff}`.slice(0, 1000);
+    try {
+      const outcome = await api('/packs/edit_artefact', { method: 'POST', body: { path: filePath, request } });
+      after.drafts[filePath] = { outcome };
+    } catch (error) {
+      after.drafts[filePath] = { error: error.message };
+    }
+    paint();
+  }
+
+  function reviewDraft(filePath) {
+    const draft = st.after?.drafts[filePath]?.outcome;
+    if (!draft?.result?.file?.content) return;
+    window.WorkspaceUI.reportOutcome(draft.runId, 'accepted');
+    ws().setDraft(filePath, draft.result.file.content);
+    close();
+    ws().open(filePath);
   }
 
   function keys(event) {
@@ -362,12 +433,84 @@
       </div>`;
   }
 
+  /** «O que muda aqui?» — for the tapped part, or for the whole diagram. */
+  function askBlock() {
+    if (st.change?.content) return '';
+    const part = st.part;
+    return `
+      <section class="st-block st-askchange">
+        <h3 class="av-label">${part ? 'O que muda aqui?' : 'O que muda no diagrama?'}</h3>
+        ${part ? `<p class="st-part">${icon('sparkle', 14)} <strong>${esc(part.text)}</strong>${part.lines.length ? `<code>${esc(part.lines[0])}</code>` : ''}
+          <button type="button" class="btn tiny" data-st="drop-part">Outra parte</button></p>` : '<p class="ios-footnote">Toque numa caixa, seta ou texto do diagrama, ou diga a mudança para o diagrama todo.</p>'}
+        <form class="st-ask" data-st-askchange>
+          <textarea class="ios-input" name="request" placeholder="${part ? 'Ex.: passa a guardar as sessões no Redis' : 'Ex.: junta o envio de emails por SMTP'}">${esc(st.change?.request || '')}</textarea>
+          <button type="submit" class="btn primary" ${st.change?.asking ? 'disabled' : ''}>${st.change?.asking ? 'A redesenhar…' : `${icon('sparkle', 14)} Pedir à IA`}</button>
+        </form>
+      </section>`;
+  }
+
+  /** The AI's version, drawn on the canvas with the changed parts marked. */
+  function changeCard() {
+    const change = st.change;
+    if (!change?.content) return '';
+    return `
+      <section class="st-block st-change">
+        <div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta · marcada no desenho.</strong> ${esc(change.outcome.result.summary || '')}</span></div>
+        ${change.marks.filter((word) => !change.before.includes(word)).length ? `<p class="ios-footnote">Novo: ${change.marks.filter((word) => !change.before.includes(word)).slice(0, 8).map((word) => `<code>${esc(word)}</code>`).join(' ')}</p>` : ''}
+        ${window.ArtefactViews.promptFold(change.outcome)}
+        <div class="ios-card-actions">
+          <button type="button" class="btn primary" data-st="accept-change">Aceitar</button>
+          <button type="button" class="btn" data-st="drop-change">Descartar</button>
+        </div>
+      </section>`;
+  }
+
+  /** After Guardar: what else the change puts in doubt, each with a proposal one tap away. */
+  function afterCard() {
+    const after = st.after;
+    if (!after) return '';
+    const result = after.outcome?.result;
+    const docs = result?.artefacts || [];
+    const areas = result?.codeAreas || [];
+    const row = (entry) => {
+      const draft = after.drafts[entry.path] || {};
+      const file = draft.outcome?.result?.file;
+      return `
+        <div class="ios-row is-static st-impact-row">
+          <span class="ios-row-main"><span class="ios-row-title">${esc(entry.path)}</span><span class="ios-row-sub ios-wrap">${esc(draft.outcome ? draft.outcome.result.summary || '' : entry.why)}</span></span>
+          ${file ? `<button type="button" class="btn tiny primary" data-st-review="${esc(entry.path)}">Rever e guardar</button>`
+            : `<button type="button" class="btn tiny" data-st-proposefor="${esc(entry.path)}" data-why="${esc(entry.why)}" ${draft.loading ? 'disabled' : ''}>${draft.loading ? 'A preparar…' : draft.error ? 'Tentar de novo' : 'Propor alteração'}</button>`}
+        </div>`;
+    };
+    return `
+      <section class="st-block st-after">
+        <h3 class="av-label">O que esta mudança implica</h3>
+        ${after.loading ? '<p class="av-empty">A ver os requisitos, as fases e o resto…</p>' : ''}
+        ${after.error ? `<p class="av-empty">${esc(after.error)}</p>` : ''}
+        ${result ? `
+          <p class="ios-footnote">${esc(result.summary || '')}</p>
+          ${docs.length ? `<div class="ios-list">${docs.map(row).join('')}</div>` : '<p class="av-empty st-pad">Nenhum outro artefacto fica em dúvida.</p>'}
+          ${areas.length ? `<p class="ios-footnote">Código a rever: ${areas.map((entry) => `<code title="${esc(entry.why)}">${esc(entry.area)}</code>`).join(' ')}</p>` : ''}
+          ${window.ArtefactViews.promptFold(after.outcome)}` : ''}
+        <div class="ios-card-actions"><button type="button" class="btn" data-st="drop-after">Fechar</button></div>
+      </section>`;
+  }
+
   function diagramBody() {
     const flow = parsed();
     const cmp = comparison();
     if (st.tab === 'text') return textBody();
     if (st.tab === 'code') return codeBody(cmp);
-    const inspector = st.selected ? nodeInspector(flow, cmp) : `
+    if (!flow.editable) {
+      return `
+        <div class="st-work">
+          ${canvasMarkup(flow)}
+          <aside class="st-inspector">${afterCard()}${consequencesCard()}${pendingCard()}${changeCard()}${askBlock()}</aside>
+        </div>
+        ${st.file ? fileView() : ''}`;
+    }
+    const inspector = st.selected ? `${changeCard()}${askBlock()}${nodeInspector(flow, cmp)}` : `${changeCard()}${askBlock()}`;
+    const legacy = st.selected ? '' : `
       <section class="st-block">
         <p class="av-empty">Toque num nó para o editar e ver o seu código.</p>
         <form class="st-inline" data-st-child>
@@ -378,19 +521,24 @@
       </section>`;
     return `
       <div class="st-work">
-        <div class="st-canvas" data-st-canvas>
+        ${canvasMarkup(flow)}
+        <aside class="st-inspector ${st.selected ? 'has-node' : ''}">${afterCard()}${consequencesCard()}${pendingCard()}${inspector}${legacy}</aside>
+      </div>
+      ${st.file ? fileView() : ''}`;
+  }
+
+  function canvasMarkup(flow) {
+    return `
+        <div class="st-canvas ${st.change?.content ? 'is-proposal' : ''}" data-st-canvas>
           <div class="st-stage" data-st-stagebox><p class="av-empty st-pad">A desenhar…</p></div>
           <p class="st-error" hidden></p>
           <div class="st-float">
             <button type="button" class="btn ios-round" data-st-zoom="out" aria-label="Reduzir">−</button>
             <button type="button" class="btn" data-st-zoom="fit">Ajustar</button>
             <button type="button" class="btn ios-round" data-st-zoom="in" aria-label="Ampliar">+</button>
-            ${flow.editable ? `<button type="button" class="btn" data-st-dir title="Direcção">${flow.direction === 'LR' ? '↔' : '↕'}</button>` : ''}
+            ${flow.editable && !st.change?.content ? `<button type="button" class="btn" data-st-dir title="Direcção">${flow.direction === 'LR' ? '↔' : '↕'}</button>` : ''}
           </div>
-        </div>
-        <aside class="st-inspector ${st.selected ? 'has-node' : ''}">${consequencesCard()}${pendingCard()}${inspector}</aside>
-      </div>
-      ${st.file ? fileView() : ''}`;
+        </div>`;
   }
 
   function codeBody(cmp) {
@@ -432,8 +580,10 @@
   }
 
   function textBody() {
+    const partsOnly = isDiagram() && !parsed().editable;
     return `
       <div class="st-scroll st-textwrap">
+        ${partsOnly ? '<p class="ios-footnote">O estúdio edita por partes só os fluxogramas. Este tipo de diagrama edita-se aqui, em texto; a Vista mostra-o desenhado.</p>' : ''}
         <textarea class="ios-editor-text st-text" data-st-text spellcheck="false">${esc(st.text)}</textarea>
         <p class="ios-footnote">O ficheiro tal como fica no repositório. ⌘S guarda.</p>
       </div>`;
@@ -534,7 +684,7 @@
     if (!box) return;
     const source = box.dataset.stSource === 'code' ? st.map?.mermaid
       : box.dataset.stSource === 'flow' ? window.ArtefactViews.flowchartFrom('', E().parseWorkflow(st.text).steps)
-        : st.text;
+        : st.change?.content || st.text;
     if (!source) return;
     const seq = ++st.renderSeq;
     try {
@@ -547,6 +697,7 @@
       node.style.maxWidth = 'none';
       if (viewBox?.width) { node.setAttribute('width', viewBox.width); node.setAttribute('height', viewBox.height); }
       decorate(box, box.dataset.stSource);
+      if (!box.dataset.stSource) markWords(box);
       const error = document.querySelector('#artefactStudio .st-error');
       if (error) error.hidden = true;
       if (!st.fitted) { fit(); st.fitted = true; } else applyZoom();
@@ -572,6 +723,30 @@
         if (state) group.classList.add(`st-${state}`);
       }
     });
+  }
+
+  /** The leaf elements that carry the drawing's words, whatever the diagram type. */
+  function wordElements(box) {
+    return [...box.querySelectorAll('svg text, svg tspan, svg foreignObject span, svg foreignObject p, svg foreignObject div')]
+      .filter((el) => !el.querySelector('tspan, span, p, div') && el.textContent.trim());
+  }
+
+  const foldWord = (text) => String(text || '').replace(/^[[(]+|[\])]+$/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  /** Marks what the AI's proposal changed, and the part the person tapped. */
+  function markWords(box) {
+    const changed = new Set((st.change?.marks || []).map(foldWord));
+    const tapped = foldWord(st.part?.text);
+    for (const el of wordElements(box)) {
+      const word = foldWord(el.textContent);
+      const near = el.closest('g.node') || el.closest('g.edgeLabel') || el.closest('g');
+      // A group holding one shape is that box; a group holding many (C4 draws every arrow
+      // in one) would light them all, so only the words themselves are marked there.
+      const shapes = near ? near.querySelectorAll(':scope > :is(rect, path, line, polygon, circle, ellipse)').length : 0;
+      const target = near && shapes && shapes <= 3 ? near : el.closest('text') || el;
+      if (changed.has(word)) target.classList.add('st-changed');
+      if (tapped && word === tapped) target.classList.add('st-tapped');
+    }
   }
 
   function nodeIdOf(group) {
@@ -666,11 +841,17 @@
 
   function tap(target) {
     const box = stageBox();
-    if (!box || box.dataset.stSource) return;
+    if (!box || box.dataset.stSource || !isDiagram() || st.change?.content) return;
+    // Any type: the words under the finger, and the source lines that draw them.
+    const group = target?.closest?.('g');
+    const word = (target?.closest?.('text, foreignObject') || group?.querySelector?.('text, foreignObject'))?.textContent?.trim() || '';
     const id = nodeIdOf(target?.closest?.('g.node'));
-    if (!isDiagram() || !parsed().editable) return;
-    st.selected = id || '';
-    st.centerOn = id || '';
+    if (parsed().editable) {
+      st.selected = id || '';
+      st.centerOn = id || '';
+    }
+    const text = id ? (parsed().nodes.find((node) => node.id === id)?.label || id) : word;
+    st.part = text ? { text: text.slice(0, 120), lines: E().linesForText(st.text, text) } : null;
     st.file = null;
     paint();
   }
@@ -689,6 +870,10 @@
     else if (action === 'write-code') writeProposal();
     else if (action === 'drop-proposal') { window.WorkspaceUI.reportOutcome(st.proposal?.outcome?.runId, 'discarded'); st.proposal = null; paint(); }
     else if (action === 'check-consequences') checkConsequences();
+    else if (action === 'accept-change') settleChange(true);
+    else if (action === 'drop-change') settleChange(false);
+    else if (action === 'drop-part') { st.part = null; paint(); }
+    else if (action === 'drop-after') { st.after = null; paint(); }
     else if (action === 'drop-consequences') { st.consequences = null; paint(); }
     else if (action === 'propose-diff') propose('', '', st.proposal?.pendingDiff || '');
     else if (action === 'reload-map') { st.map = null; paint(); loadMap(true); }
@@ -724,6 +909,10 @@
       edit(E().setLink(added.source, added.id, draw));
       return;
     }
+    const proposeFor = t.closest('[data-st-proposefor]');
+    if (proposeFor) { proposeForFile(proposeFor.dataset.stProposefor, proposeFor.dataset.why || ''); return; }
+    const review = t.closest('[data-st-review]')?.dataset.stReview;
+    if (review) { reviewDraft(review); return; }
     const openArtefact = t.closest('[data-st-open]')?.dataset.stOpen;
     if (openArtefact) { close(); ws().open(openArtefact); return; }
     const file = t.closest('[data-st-file]')?.dataset.stFile;
@@ -773,6 +962,10 @@
       edit(added.source);
     } else if (form.matches('[data-st-linkform]')) {
       edit(E().setLink(st.text, st.selected, String(data.get('path') || '')));
+    } else if (form.matches('[data-st-askchange]')) {
+      const request = String(data.get('request') || '').trim();
+      if (request.length < 3) { window.showToast?.('Diga numa frase o que muda.', 'error'); return; }
+      askChange(request);
     } else if (form.matches('[data-st-propose]')) {
       const request = String(data.get('request') || '').trim();
       if (request.length < 3) { window.showToast?.('Diga numa frase o que mudar.', 'error'); return; }

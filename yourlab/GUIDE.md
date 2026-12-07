@@ -162,20 +162,48 @@ What the feature does, in two or three lines.
 
 ## diagrams/name.mmd
 
-Plain Mermaid, nothing else. The first line may name the diagram:
+Plain Mermaid, nothing else. The first line names the diagram; the second says its type:
 
 ```
-%% title: Arquitectura
-flowchart LR
-  App --> API --> Base
+%% title: Contentores do City Pass
+%% kind: contentores
+C4Container
+  Container(api, "API", "Node.js", "As regras do negócio")
+  ContainerDb(base, "Base de dados", "SQLite", "Guarda os dados")
+  Rel(api, base, "Lê e grava", "SQL")
 
-%% code: API = src/api
-%% code: Base = src/db
+%% code: api = src/api
+%% code: base = src/db
 ```
 
 A `%% code: Node = folder` line links a node to the folder of the repository that
 implements it. Keep these lines when you edit the diagram: they are how the platform
 shows a node's code and writes code changes from a diagram change. One line per node.
+
+**Types.** Each diagram answers one question. Without `%% kind:` the type is read from
+the first statement (a `flowchart` is a `fluxo`). The C4 levels come first: draw
+`contexto` and `contentores` for every project; `componentes`, `implantacao` and
+`sequencia` only where they help someone.
+
+| kind | Responde a | Desenha-se com |
+|---|---|---|
+| `contexto` | Quem usa o sistema e com que sistemas externos fala. | C4Context, flowchart, graph |
+| `contentores` | As peças que correm separadas (app, API, base de dados) e como falam entre si. | C4Container, flowchart, graph |
+| `componentes` | Os módulos dentro de um contentor e quem depende de quem. | C4Component, flowchart, graph |
+| `implantacao` | Onde cada contentor corre: servidor, alojamento, serviços geridos. | C4Deployment, flowchart, graph |
+| `sequencia` | Um pedido a atravessar o sistema, passo a passo, com a resposta e o caminho de erro. | sequenceDiagram, C4Dynamic |
+| `fluxo` | Um processo com decisões: quem faz o quê, por que ordem, e o que acontece em cada caminho. | flowchart, graph |
+| `dados` | De onde vêm os dados, por onde passam e quem os usa (importações, relatórios, integrações). | flowchart, graph |
+| `estados` | Por que estados passa uma coisa (encomenda, pedido, cupão) e o que a faz mudar. | stateDiagram-v2, stateDiagram |
+| `classes` | Os tipos do código, os campos que explicam o domínio e como se relacionam. | classDiagram |
+| `arvore` | Como uma coisa se divide: funcionalidades, capacidades, módulos. | mindmap |
+| `cronologia` | O que aconteceu quando: entregas, versões, incidentes. | timeline |
+| `jornada` | O que uma pessoa faz, passo a passo, e como corre cada passo para ela. | journey |
+| `entidades` | As tabelas e as ligações entre elas. | erDiagram |
+
+**Checks** (the C4 review checklist, the part a machine can read): every diagram has a
+title; every C4 arrow (`Rel`) has a label; every `Container` and `Component` names its
+technology. Entities are never drawn here: they live in `database.md`.
 
 ## database.md
 

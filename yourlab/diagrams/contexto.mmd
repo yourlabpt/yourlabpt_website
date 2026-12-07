@@ -1,0 +1,19 @@
+%% title: Contexto do website YourLab
+%% kind: contexto
+C4Context
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+  Person(visitante, "Visitante", "Lê o site, fala com o chat e marca uma conversa")
+  Person(equipa, "Equipa YourLab", "Gere projectos, leads e propostas")
+  Person(cliente, "Cliente ou parceiro", "Acompanha o seu projecto na plataforma")
+  System(website, "Website YourLab", "yourlabpt.com, Delivery OS e Digitalize Portugal num só servidor")
+  System_Ext(deepinfra, "DeepInfra", "Modelos de IA do chat e dos pacotes de prompts")
+  System_Ext(github, "GitHub", "Repositórios dos projectos")
+  System_Ext(pagamentos, "Stripe e Ifthenpay", "Pagamentos do Digitalize Portugal")
+  System_Ext(email, "Servidor de email", "Envia emails")
+  Rel(visitante, website, "Lê páginas e conversa no chat em")
+  Rel(equipa, website, "Gere projectos e leads em")
+  Rel(cliente, website, "Vê o progresso e os documentos em")
+  Rel(website, deepinfra, "Pede respostas de IA a")
+  Rel(website, github, "Lê e escreve ficheiros yourlab/ e código em")
+  Rel(website, pagamentos, "Cria e confirma pagamentos em")
+  Rel(website, email, "Envia emails por")

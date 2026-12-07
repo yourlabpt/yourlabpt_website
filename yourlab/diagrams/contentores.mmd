@@ -1,0 +1,25 @@
+%% title: Contentores do website YourLab
+%% kind: contentores
+C4Container
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+  Person(pessoa, "Visitante, equipa ou cliente", "Usa o browser")
+  System_Boundary(website, "Website YourLab") {
+    Container(paginas, "Páginas estáticas", "HTML, CSS, JS", "Site, Delivery OS (/projects), Digitalize Portugal, admin")
+    Container(servidor, "Servidor", "Node.js 20, Express, Docker", "Serve as páginas e todas as APIs")
+    ContainerDb(sqlite, "Base Digitalize", "SQLite, better-sqlite3", "Leads, demos e negócios")
+    Container(plataforma, "Delivery OS", "Node.js, montado no servidor", "Projectos, artefactos, tarefas e pacotes de prompts")
+    ContainerDb(json, "Dados dos projectos", "Ficheiros JSON", "Estado de cada projecto e registo de prompts")
+  }
+  System_Ext(deepinfra, "DeepInfra", "Modelos de IA")
+  System_Ext(github, "GitHub", "Repositórios")
+  Rel(pessoa, paginas, "Abre no browser", "HTTPS")
+  Rel(paginas, servidor, "Pede e envia dados", "JSON/HTTPS")
+  Rel(servidor, plataforma, "Passa os pedidos /api/projects a", "chamada em processo")
+  Rel(servidor, sqlite, "Lê e grava leads em", "SQL")
+  Rel(plataforma, json, "Lê e grava projectos em", "ficheiros")
+  Rel(servidor, deepinfra, "Pede respostas do chat a", "HTTPS")
+  Rel(plataforma, deepinfra, "Corre os pacotes de prompts em", "HTTPS")
+  Rel(plataforma, github, "Lê e escreve yourlab/ e código em", "HTTPS")
+
+%% code: servidor = server
+%% code: plataforma = projects

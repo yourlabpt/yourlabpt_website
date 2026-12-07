@@ -19,6 +19,7 @@ const skills = require('./skills');
 const openspecFormat = require('./openspec-format');
 const aiSteps = require('./ai-steps');
 const { REQUIREMENT_TYPES, kindOf } = require('./workspace-format');
+const diagramKinds = require('./diagram-kinds');
 const { normalizeRepoPath, buildScope, isInScope } = require('./agent-code-commit');
 const posix = require('path').posix;
 
@@ -42,7 +43,7 @@ function projectOutline(snapshot) {
   for (const spec of snapshot?.requirements || []) {
     lines.push(`openspec/specs/${spec.capability}/spec.md — requisitos: ${spec.requirements.map((r) => r.title).join('; ')}`);
   }
-  for (const diagram of snapshot?.diagrams || []) lines.push(`${diagram.file} — diagrama: ${diagram.title}`);
+  for (const diagram of snapshot?.diagrams || []) lines.push(`${diagram.file} — diagrama${diagram.kindLabel ? ` (${diagram.kindLabel})` : ''}: ${diagram.title}`);
   if (snapshot?.database?.entities?.length) {
     lines.push(`yourlab/database.md — entidades: ${snapshot.database.entities.map((entity) => entity.name).join(', ')}`);
   }
@@ -201,6 +202,7 @@ PACKS.artefact_from_code = {
     `Escreva ${step.target} — ${step.title}.`,
     'Formato obrigatório (de yourlab/GUIDE.md):',
     aiSteps.guideSection(step.kind),
+    step.kind === 'diagram' ? diagramKinds.promptNote(current || `%% kind: ${step.diagramKind || 'contentores'}`) : '',
     current ? `Versão actual, mantenha o que ainda é verdade:\n${current}` : '',
   ].filter(Boolean).join('\n\n'),
   contract: [
@@ -229,11 +231,13 @@ PACKS.edit_artefact = {
   sliceMax: 24000,
   sliceLabel: 'O ficheiro, como está agora:',
   slice: ({ input, current }) => `${input.path}\n\n${current || '(ainda vazio)'}`,
-  change: ({ input }) => [
+  change: ({ input, current }) => [
     `O pedido: ${input.request}`,
+    input.part ? `A parte do diagrama em que a pessoa tocou (mude esta; o resto só se o pedido o exigir):\n${input.part}` : '',
     'Formato obrigatório (de yourlab/GUIDE.md):',
     aiSteps.guideSection(kindOf(input.path)) || '(siga o formato que o ficheiro já tem)',
-  ].join('\n\n'),
+    kindOf(input.path) === 'diagram' ? diagramKinds.promptNote(current) : '',
+  ].filter(Boolean).join('\n\n'),
   contract: [
     'Responda APENAS com este JSON, sem texto antes ou depois:',
     '{"content":"<o ficheiro inteiro, já alterado>","summary":"<uma frase: o que mudou>"}',
@@ -268,6 +272,7 @@ PACKS.code_from_artefact = {
     `Pode escrever em: ${(scope?.prefixes || []).join(', ')}`,
     '',
     `### ${artefact.path} (o artefacto${input.nodeId ? `; o nó em causa é «${input.nodeId}»` : ''})`,
+    ...[diagramKinds.oneLine(artefact.content)].filter(Boolean),
     artefact.content,
     ...codeFiles.map((file) => `### ${file.path}\n${file.content}`),
   ].join('\n\n'),

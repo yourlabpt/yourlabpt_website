@@ -318,8 +318,51 @@
     return { nodes, undrawn: names.filter((name) => !linkedTo.has(name)) };
   }
 
+  /* ------------------------------------------------------------ any diagram type, by its words */
+
+  // Any Mermaid type draws the words its lines hold. Tapping a word finds its line, and a
+  // change is shown by the words of the lines it touched — no parser per type.
+  const fold = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  /** The words a line puts on the drawing: quoted strings, [labels], text after `:`, the ids. */
+  function wordsOf(line) {
+    const text = String(line || '').trim();
+    if (!text || text.startsWith('%%')) return [];
+    const out = [];
+    for (const m of text.matchAll(/"([^"]+)"/g)) out.push(m[1]);
+    for (const m of text.matchAll(/[[({]+([^\])}"]+)[\])}]+/g)) out.push(m[1]);
+    const after = text.match(/:\s*([^:"]+)$/);
+    if (after) out.push(after[1]);
+    const id = text.match(/^(?:[A-Za-z_]+\(\s*)?([A-Za-z][\w-]*)/);
+    if (id) out.push(id[1]);
+    return [...new Set(out.map((word) => word.trim()).filter((word) => word.length > 1))];
+  }
+
+  /** The source lines that draw `text` (what the person tapped), best match first, as `N: line`. */
+  function linesForText(source, text) {
+    const want = fold(text);
+    if (!want) return [];
+    const lines = String(source || '').split(/\r?\n/);
+    const scored = [];
+    lines.forEach((line, index) => {
+      const words = wordsOf(line).map(fold);
+      const score = words.includes(want) ? 2 : words.some((word) => word.length > 2 && (want.includes(word) || word.includes(want))) ? 1 : 0;
+      if (score) scored.push({ score, index, line });
+    });
+    return scored.sort((a, b) => b.score - a.score || a.index - b.index).slice(0, 3).map((entry) => `${entry.index + 1}: ${entry.line.trim()}`);
+  }
+
+  /** The words of the lines `after` added or changed against `before`: what to mark on the drawing. */
+  function changedWords(before, after) {
+    const old = new Set(String(before || '').split(/\r?\n/).map((line) => line.trim()));
+    const words = String(after || '').split(/\r?\n/).map((line) => line.trim())
+      .filter((line) => line && !old.has(line)).flatMap(wordsOf);
+    return [...new Set(words)];
+  }
+
   return {
     parseFlowchart, renameNode, addNode, addEdge, removeEdge, removeNode, setLink, setDirection,
     parseWorkflow, serializeWorkflow, codeLinksOf, moduleNodeId, moduleOf, compareWithCode,
+    wordsOf, linesForText, changedWords,
   };
 }));

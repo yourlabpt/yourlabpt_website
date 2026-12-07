@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const openspecFormat = require('./openspec-format');
+const diagramKinds = require('./diagram-kinds');
 const { promptDiff } = require('./work-snapshot');
 
 const ROOT = 'yourlab';
@@ -244,15 +245,19 @@ function readPhase(file, content, note) {
   };
 }
 
-const MERMAID_START = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|C4Context|quadrantChart|gitGraph)\b/;
+const MERMAID_START = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|C4Context|C4Container|C4Component|C4Dynamic|C4Deployment|quadrantChart|gitGraph)\b/;
 
 function readDiagram(file, content, note) {
   const lines = linesOf(content);
-  const titleLine = lines.find((line) => /^%%\s*/.test(line.trim()));
-  const titleMatch = titleLine?.trim().match(/^%%\s*(?:title:\s*)?(.+)$/i);
+  // `%% title:` wins; an older file may name itself on its first bare `%%` line.
+  const titled = lines.find((line) => /^%%\s*title:/i.test(line.trim()));
+  const bare = lines.find((line) => /^%%\s*/.test(line.trim()) && !/^%%\s*\w+:/.test(line.trim()));
+  const titleMatch = (titled || bare)?.trim().match(/^%%\s*(?:title:\s*)?(.+)$/i);
   const firstStatement = lines.map((line) => line.trim()).find((line) => line && !line.startsWith('%%')) || '';
   if (!MERMAID_START.test(firstStatement)) note(file, 1, 'warning', 'Não parece Mermaid: a primeira linha deve ser flowchart, sequenceDiagram, erDiagram…');
-  return { file, title: clean(titleMatch?.[1]) || humanize(baseName(file)), source: String(content).trim() };
+  for (const finding of diagramKinds.check(content)) note(file, finding.line, finding.level, finding.message);
+  const kind = diagramKinds.kindOf(content);
+  return { file, title: clean(titleMatch?.[1]) || humanize(baseName(file)), kind: kind?.id || '', kindLabel: kind?.label || '', source: String(content).trim() };
 }
 
 function readDatabase(file, content, note) {
@@ -645,7 +650,7 @@ function pieceOf(filePath, content, { capabilities = [] } = {}) {
  * A new file, or a new section for a file that holds many, written the way GUIDE.md says.
  * `append` means the content goes at the end of the existing file instead of a new one.
  */
-function templateFor(kind, name, existingPaths = []) {
+function templateFor(kind, name, existingPaths = [], diagramKind = '') {
   const title = clean(name);
   if (!title) throw new Error('Dê um nome.');
   const slug = openspecFormat.slugify(title).slice(0, 40).replace(/-+$/, '');
@@ -664,10 +669,7 @@ function templateFor(kind, name, existingPaths = []) {
       deliverables: ['O que o cliente recebe'],
     }));
   }
-  if (kind === 'diagram') return fresh(`${ROOT}/diagrams/${slug}.mmd`, `%% title: ${title}
-flowchart LR
-  A[Início] --> B[Fim]
-`);
+  if (kind === 'diagram') return fresh(`${ROOT}/diagrams/${slug}.mmd`, diagramKinds.template(diagramKind || 'fluxo', title));
   if (kind === 'workflow') return fresh(`${ROOT}/workflows/${slug}.md`, `# ${title}
 1. Primeiro passo.
 2. Segundo passo.
@@ -736,7 +738,7 @@ function surveyContext(survey) {
 function modulesDiagram(modules) {
   const names = modules.map((entry) => entry.name);
   const id = (name) => `m${names.indexOf(name)}`;
-  const lines = ['%% title: Módulos', `%% ${GENERATED_MARK}`, 'flowchart TD'];
+  const lines = ['%% title: Módulos', '%% kind: componentes', `%% ${GENERATED_MARK}`, 'flowchart TD'];
   for (const entry of modules) lines.push(`  ${id(entry.name)}["${entry.name.replace(/"/g, "'")} · ${entry.files} ficheiros"]`);
   for (const entry of modules) {
     const parent = entry.name.includes('/') ? entry.name.slice(0, entry.name.lastIndexOf('/')) : '';

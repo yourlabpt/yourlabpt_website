@@ -488,7 +488,10 @@
         rows.push({ target: `openspec/specs/${spec.capability}/spec.md`, title: spec.title || spec.capability, sub: `${spec.requirements.length}`, badge: untyped ? k.badge('amber', `${untyped} UQ`) : '' });
       }
     } else if (group.key === 'diagram') {
-      for (const diagram of snap.diagrams) rows.push({ target: diagram.file, title: diagram.title });
+      // C4 reads top-down: context, containers, components, then the rest (lib/diagram-kinds.js order).
+      const order = (state.data?.diagramKinds || []).map((type) => type.id);
+      const rank = (diagram) => (order.includes(diagram.kind) ? order.indexOf(diagram.kind) : order.length);
+      for (const diagram of [...snap.diagrams].sort((a, b) => rank(a) - rank(b))) rows.push({ target: diagram.file, title: diagram.title, sub: (diagram.kindLabel || '').replace(/\s*\(.*\)$/, '') });
     } else if (group.key === 'database') {
       const count = snap.database?.entities?.length || 0;
       rows.push({ target: 'yourlab/database.md', title: 'Entidades', sub: count ? `${count}` : 'Nenhuma', missing: !hasFile('yourlab/database.md') });
@@ -538,6 +541,18 @@
     return base.charAt(0).toUpperCase() + base.slice(1);
   }
 
+  /** The diagram type picker: the first type the project has not drawn yet is chosen, and its question is shown. */
+  function diagramTypePicker(snap) {
+    const types = state.data.diagramKinds;
+    const drawn = new Set((snap.diagrams || []).map((diagram) => diagram.kind));
+    const first = types.find((type) => !drawn.has(type.id)) || types[0];
+    return `
+      <select class="ios-input" name="type" aria-label="Tipo de diagrama" data-ws-type>
+        ${types.map((type) => `<option value="${esc(type.id)}" data-question="${esc(type.question)}" ${type === first ? 'selected' : ''}>${esc(type.label)}</option>`).join('')}
+      </select>
+      <p class="ios-footnote av-type-hint" data-ws-type-hint>${esc(first.question)}</p>`;
+  }
+
   function artefactList(snap) {
     return GROUPS.map((group) => `
       <section class="ios-section av-group">
@@ -548,6 +563,7 @@
         ${view.adding === group.kind ? `
           <form class="av-add-form" data-ws-add-form="${group.kind}">
             <input class="ios-input" name="name" placeholder="Nome d${ADD_WORD[group.kind] === 'workflow' || ADD_WORD[group.kind] === 'diagrama' ? 'o' : 'a'} ${esc(ADD_WORD[group.kind])}" autocomplete="off" required />
+            ${group.kind === 'diagram' && state.data?.diagramKinds?.length ? diagramTypePicker(snap) : ''}
             <button type="submit" class="btn primary">Criar</button>
             <button type="button" class="btn" data-ws-action="add-cancel">Cancelar</button>
           </form>` : ''}
@@ -620,11 +636,14 @@
   function paintLive() {
     const live = document.getElementById('artefactLive');
     if (live) {
-      live.innerHTML = view.live ? window.ArtefactViews.render(view.live, { capabilities: capabilities(), hideFindings: true }) : '<p class="av-empty">A preparar a vista…</p>';
+      const diagram = view.live?.kind === 'diagram';
+      live.innerHTML = view.live ? window.ArtefactViews.render(view.live, { capabilities: capabilities(), hideFindings: !diagram }) : '<p class="av-empty">A preparar a vista…</p>';
       window.ArtefactViews.hydrate(live);
     }
     const findings = document.getElementById('artefactFindings');
-    if (findings) findings.innerHTML = window.ArtefactViews.findingsBanner(view.live?.findings || []);
+    if (findings) findings.innerHTML = view.live?.kind === 'diagram' ? '' : window.ArtefactViews.findingsBanner(view.live?.findings || []);
+    const bar = document.getElementById('artefactToolbar');
+    if (bar) bar.innerHTML = toolbar();
   }
 
   /* ------------------------------------------------------------ editing and saving */
@@ -722,9 +741,16 @@
               : filePath.split('/').pop().replace('.md', '');
   }
 
+  /** A diagram's buttons come from its type (lib/diagram-kinds.js); a C4 file gets C4 lines. */
+  function snippetsFor(filePath) {
+    const kind = kindOfPath(filePath);
+    if (kind !== 'diagram') return SNIPPETS[kind] || [];
+    const type = (state.data?.diagramKinds || []).find((entry) => entry.id === view.live?.piece?.kind);
+    return type ? type.snippets : SNIPPETS.diagram;
+  }
+
   function toolbar() {
-    const kind = kindOfPath(view.sel);
-    const items = SNIPPETS[kind] || [];
+    const items = snippetsFor(view.sel);
     return `
       <div class="av-toolbar">
         ${items.map(([label], index) => `<button type="button" class="btn tiny" data-ws-snippet="${index}" title="Inserir ${esc(label.toLowerCase())}">${esc(label)}</button>`).join('')}
@@ -736,7 +762,7 @@
   /** Puts a snippet on its own line at the caret and keeps the caret after it. */
   function insertSnippet(index) {
     const field = document.getElementById('artefactText');
-    const entry = (SNIPPETS[kindOfPath(view.sel)] || [])[index];
+    const entry = snippetsFor(view.sel)[index];
     if (!field || !entry) return;
     const raw = typeof entry[1] === 'function' ? entry[1](field.value) : entry[1];
     const before = field.value.slice(0, field.selectionStart);
@@ -760,9 +786,9 @@
       </div>
       <div class="av-edit" data-pane="${view.pane}">
         <div class="av-edit-text">
-          ${toolbar()}
+          <div id="artefactToolbar">${toolbar()}</div>
           <textarea id="artefactText" class="ios-editor-text" spellcheck="false">${esc(text)}</textarea>
-          <div id="artefactFindings">${window.ArtefactViews.findingsBanner(view.live?.findings || [])}</div>
+          <div id="artefactFindings">${view.live?.kind === 'diagram' ? '' : window.ArtefactViews.findingsBanner(view.live?.findings || [])}</div>
         </div>
         <div class="av-edit-live" id="artefactLive"></div>
       </div>
@@ -886,9 +912,9 @@
 
   /* ------------------------------------------------------------ new files */
 
-  async function createFile(kind, name) {
+  async function createFile(kind, name, type = '') {
     try {
-      const template = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/template?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}`);
+      const template = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/template?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`);
       view.adding = '';
       if (template.append) {
         // A new section of a file that holds many: added to the end of its draft.
@@ -1741,7 +1767,7 @@
     if (addForm) {
       event.preventDefault();
       const name = addForm.querySelector('input')?.value?.trim();
-      if (name) createFile(addForm.dataset.wsAddForm, name);
+      if (name) createFile(addForm.dataset.wsAddForm, name, addForm.querySelector('select[name="type"]')?.value || '');
       return;
     }
     if (event.target?.closest?.('[data-ws-ask-form]')) {
@@ -1812,6 +1838,13 @@
   });
 
   // Typing only touches the draft: the file is written on Guardar and nowhere else.
+  document.addEventListener('change', (event) => {
+    const picker = event.target?.closest?.('[data-ws-type]');
+    if (!picker) return;
+    const hint = picker.parentElement?.querySelector('[data-ws-type-hint]');
+    if (hint) hint.textContent = picker.selectedOptions[0]?.dataset.question || '';
+  });
+
   document.addEventListener('input', (event) => {
     if (event.target?.id !== 'artefactText') return;
     writeDraft(view.sel, event.target.value);
