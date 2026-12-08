@@ -329,6 +329,23 @@ function registerWorkspaceRoutes(app, deps) {
         await updateStore(async (store) => {
           const project = store.projects.find((entry) => entry.id === req.params.projectId);
           if (!project) throw new Error('Projecto não encontrado.');
+          // One file, one waiting task: a later save adds its diff on top instead of a twin.
+          const waiting = workItems.findBySourceRef(
+            workItems.getWorkItems(project).filter((item) => item.status === 'waiting_review' && item.title === draft.title),
+            { type: 'artifact', id: filePath },
+          );
+          if (waiting) {
+            const list = workItems.getWorkItems(project);
+            const open = list.find((item) => item.id === waiting.id);
+            Object.assign(open, {
+              descriptionMarkdown: `${draft.descriptionMarkdown}\n\n---\n\n${open.descriptionMarkdown || ''}`,
+              updatedAt: now,
+              updatedBy: req.auth.user.id,
+            });
+            workItems.setWorkItems(project, list);
+            task = workItems.findWorkItem(project, open.id);
+            return;
+          }
           const record = workItems.normalizeWorkItem({
             id: `witem_${crypto.randomUUID()}`,
             title: draft.title,

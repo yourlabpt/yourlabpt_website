@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects – YourLab</title>
-  <link rel="stylesheet" href="/projects/static/styles.css?v=107" />
+  <link rel="stylesheet" href="/projects/static/styles.css?v=108" />
   <link rel="stylesheet" href="/projects/static/ios.css?v=23" />
 </head>
 <body>
@@ -142,7 +142,8 @@
                     <h3 class="panel-heading">Novo projecto</h3>
                   </div>
                   <form id="createProjectForm" class="form-grid compact projects-create-form">
-                  <label class="full">Nome do projecto<input id="newProjectName" required placeholder="Como quer chamar a esta ideia?" /></label>
+                  <label>Nome do projecto<input id="newProjectName" required placeholder="Como quer chamar a esta ideia?" /></label>
+                  <label>Cliente <span class="muted-text">(opcional)</span><input id="newProjectClient" placeholder="Ex.: Impakta, Lda." /></label>
                   <label class="full">A sua ideia
                     <textarea id="newProjectInitialIdea" rows="6" placeholder="Conte-nos o que tem em mente, mesmo que ainda esteja incompleto. Pode escrever livremente — ajudamos a organizar depois."></textarea>
                   </label>
@@ -688,32 +689,33 @@
                 <div class="panel-title-row settings-section-heading">
                   <div>
                     <span class="settings-step-number">1</span>
-                    <h3 class="panel-heading">Informação essencial</h3>
-                    <p>É isto que as pessoas vêem nas listas e nos cabeçalhos do projecto.</p>
+                    <h3 class="panel-heading">O projecto</h3>
+                    <p>Guarda-se sozinho ao sair de cada campo. <span id="projectAutosaveStatus" class="settings-autosave-status" aria-live="polite"></span></p>
                   </div>
                 </div>
                 <div class="settings-guided-form" id="projectForm">
                   <div class="settings-field-group">
-                    <label>Nome do projecto
-                      <input id="projectName" placeholder="Ex.: Plataforma de reservas locais" />
-                      <small class="field-help">Use um nome curto que qualquer pessoa reconheça. Pode alterá-lo mais tarde.</small>
+                    <label>Nome
+                      <input id="projectName" required placeholder="Ex.: Plataforma de reservas locais" />
                     </label>
                     <label>Descrição curta
-                      <textarea id="projectDescription" rows="4" placeholder="Ex.: Uma plataforma que ajuda pequenos negócios a receber e gerir reservas num único lugar."></textarea>
-                      <small class="field-help">Explique em uma ou duas frases o que está a construir e para quem. Não escreva requisitos aqui.</small>
+                      <textarea id="projectDescription" rows="3" placeholder="Uma ou duas frases: o que é e para quem."></textarea>
                     </label>
                     <div class="settings-inline-fields">
-                      <label>Estado do projecto
+                      <label>Estado
                         <select id="projectStatus">
-                          <option value="active">Ativo — estamos a trabalhar nele</option>
-                          <option value="on_hold">Em espera — trabalho temporariamente parado</option>
-                          <option value="done">Concluído — trabalho terminado</option>
+                          <option value="active">Activo</option>
+                          <option value="on_hold">Em pausa</option>
+                          <option value="done">Concluído</option>
                         </select>
-                        <small class="field-help">Escolha “Ativo” enquanto o projecto estiver a ser explorado ou desenvolvido.</small>
                       </label>
-                      <label>Idioma de trabalho
-                        <input id="projectLanguage" value="pt-PT" placeholder="Ex.: pt-PT" />
-                        <small class="field-help">Idioma usado nos conteúdos gerados. Exemplos: pt-PT, pt-BR ou en-GB.</small>
+                      <label>Idioma do que a IA escreve
+                        <select id="projectLanguage">
+                          <option value="pt-PT">Português (Portugal)</option>
+                          <option value="pt-BR">Português (Brasil)</option>
+                          <option value="en-GB">English</option>
+                          <option value="es-ES">Español</option>
+                        </select>
                       </label>
                     </div>
                   </div>
@@ -721,28 +723,24 @@
                   <div class="settings-commercial-group">
                     <header>
                       <span class="settings-step-number">2</span>
-                      <div><h3>Dados para a proposta comercial</h3><p>Preencha apenas quando souber para quem será feita a proposta. Estes campos são opcionais durante a fase de ideia.</p></div>
+                      <div><h3>Para a proposta</h3><p>Opcional até haver proposta. Pagamento, prazos e exclusões estão no configurador da proposta.</p></div>
                     </header>
-                    <div class="settings-callout"><strong>Quando são necessários?</strong> Antes de gerar uma proposta comercial. Não impedem a exploração da ideia nem o trabalho nas outras fases.</div>
                     <div class="settings-inline-fields">
-                      <label>Nome do cliente
+                      <label>Cliente
                         <input id="projectClient" placeholder="Ex.: Impakta, Lda." />
-                        <small class="field-help">Nome da organização ou pessoa que aparecerá na proposta. Use a designação comercial correcta.</small>
                       </label>
-                      <label>Moeda da proposta
-                        <input id="projectCurrency" placeholder="Ex.: EUR" />
-                        <small class="field-help">Código de três letras: EUR, USD, GBP, BRL, etc.</small>
+                      <label>Moeda
+                        <select id="projectCurrency">
+                          <option value="EUR">EUR €</option>
+                          <option value="USD">USD $</option>
+                          <option value="GBP">GBP £</option>
+                          <option value="BRL">BRL R$</option>
+                        </select>
                       </label>
                     </div>
                     <label>Código da proposta
-                      <input id="projectCode" placeholder="Ex.: PROP-2026-014" />
-                      <small class="field-help">Referência interna ou comercial para identificar a proposta. Se a sua equipa não usa códigos, deixe vazio.</small>
+                      <input id="projectCode" placeholder="Ex.: PROP-2026-014 (pode ficar vazio)" />
                     </label>
-                  </div>
-
-                  <div class="settings-save-row">
-                    <p><strong>Pronto?</strong> Guarde para actualizar o projecto em todas as páginas.</p>
-                    <button class="btn primary" id="saveProjectBtn">Guardar definições do projecto</button>
                   </div>
                 </div>
               </section>
@@ -777,36 +775,24 @@
                   <div>
                     <span class="settings-step-number">4</span>
                     <h3 class="panel-heading">Repositório do projecto</h3>
-                    <p>Configuração apenas — ligue ou crie o repositório aqui. O trabalho em si acontece na Linha de produção.</p>
+                    <p>Ligue ou crie o repositório. O código é lido em Artefactos.</p>
                   </div>
                 </div>
                 <div id="projectRepositoryPanel"></div>
               </section>
 
               <section class="panel section-panel settings-section mt-12" id="settingsProjectSection">
-                <div class="panel-title-row">
-                  <h3 class="panel-heading"><span class="section-badge badge-gray">AVANÇADO</span> Opções técnicas e comerciais</h3>
-                </div>
-                <p class="muted-text" id="settingsProjectHint">Seleccione um projecto para ver as opções avançadas.</p>
+                <p class="muted-text hidden" id="settingsProjectHint">Seleccione um projecto.</p>
                 <details id="settingsProjectBody" class="hidden settings-advanced-details">
-                  <summary>Editar condições comerciais, riscos e integrações</summary>
-                  <div class="form-grid compact mt-12 hidden" id="engineeringFeatureAdminControl">
-                    <label class="checkline"><input id="engineeringFeatureToggle" type="checkbox" /> Activar vista de Engenharia estruturada neste projecto</label>
-                    <button type="button" class="btn" id="saveEngineeringFeatureBtn">Guardar feature flag</button>
-                    <small>A activação é por projecto e não altera os leitores existentes.</small>
+                  <summary>Riscos e pressupostos</summary>
+                  <div class="mt-12 hidden" id="engineeringFeatureAdminControl">
+                    <label class="checkline"><input id="engineeringFeatureToggle" type="checkbox" /> Agentes escrevem no estado de engenharia (piloto)</label>
                   </div>
-                  <div class="section-divider"></div>
-                  <div class="form-grid">
-                    <label>Validade (dias)<input id="commercialValidityDays" type="number" min="1" value="30" /></label>
-                    <label>Garantia (dias)<input id="commercialWarrantyDays" type="number" min="0" value="30" /></label>
-                    <label class="full">Exclusões (1 por linha)<textarea id="commercialExclusions" rows="4"></textarea></label>
-                    <label class="full">Notas comerciais (1 por linha)<textarea id="commercialNotes" rows="3"></textarea></label>
-                    <label class="full">Integrações (JSON)<textarea id="integrationsJson" rows="5"></textarea></label>
-                    <label class="full">Riscos (1 por linha)<textarea id="risksText" rows="4"></textarea></label>
-                    <label class="full">Assunções (1 por linha)<textarea id="assumptionsText" rows="4"></textarea></label>
-                    <label class="full">Abordagem técnica (JSON)<textarea id="technicalApproachJson" rows="6"></textarea></label>
+                  <div class="form-grid mt-12">
+                    <label class="full">Riscos (um por linha)<textarea id="risksText" rows="4"></textarea></label>
+                    <label class="full">Pressupostos (um por linha)<textarea id="assumptionsText" rows="4"></textarea></label>
                   </div>
-                  <div class="settings-save-row"><p>Estas opções destinam-se a utilizadores experientes.</p><button class="btn primary" id="saveAdvancedBtn">Guardar opções avançadas</button></div>
+                  <div class="settings-save-row"><span></span><button class="btn primary" id="saveAdvancedBtn">Guardar riscos e pressupostos</button></div>
                 </details>
               </section>
             </div>
@@ -872,8 +858,8 @@
       <section class="proposal-config-section">
         <h4>Pagamento</h4>
         <div class="form-grid compact">
-          <label>Inicial %<input id="proposalInitialPercent" type="number" min="0" max="100" value="30" /></label>
-          <label>Final %<input id="proposalFinalPercent" type="number" min="0" max="100" value="20" /></label>
+          <label>Na adjudicação %<input id="proposalInitialPercent" type="number" min="0" max="100" value="35" /></label>
+          <label>Antes da entrega final %<input id="proposalFinalPercent" type="number" min="0" max="100" value="30" /></label>
         </div>
         <div id="proposalPaymentPreview" class="proposal-payment-preview"></div>
       </section>
@@ -1015,9 +1001,9 @@
   <script src="/projects/static/phase-sync-client.js?v=1" defer></script>
   <script src="/projects/static/help-ui.js?v=6" defer></script>
   <script src="/projects/static/proposal-downloads-ui.js?v=5" defer></script>
-  <script src="/projects/static/proposal-configurator-ui.js?v=3" defer></script>
+  <script src="/projects/static/proposal-configurator-ui.js?v=4" defer></script>
   <script src="/projects/static/ios-icons.js?v=2" defer></script>
-  <script src="/projects/static/app.js?v=70" defer></script>
+  <script src="/projects/static/app.js?v=72" defer></script>
   <script src="/projects/static/requirements-map-ui.js?v=14" defer></script>
   <script src="/projects/static/requirements-ui.js?v=19" defer></script>
   <script src="/projects/static/documents-ui.js?v=7" defer></script>

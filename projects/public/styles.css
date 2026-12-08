@@ -4267,11 +4267,9 @@ body.help-drawer-open {
   line-height: 1.5;
 }
 
-.settings-callout {
-  padding: 12px 14px;
-  border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  line-height: 1.5;
+.settings-autosave-status {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .settings-save-row {

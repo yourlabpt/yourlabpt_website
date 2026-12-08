@@ -54,6 +54,21 @@ function normalizeSummary(summary) {
   };
 }
 
+// YourLab's terms (decided 2026-12-03: 35/35/30, never 40/40/20). A project
+// without its own notes or exclusions gets these, so a first proposal is right.
+const DEFAULT_INITIAL_PERCENT = 35;
+const DEFAULT_FINAL_PERCENT = 30;
+const DEFAULT_NOTES = [
+  'Até três rondas de revisão; novos requisitos são orçamentados à parte.',
+  'O projecto fecha com a aprovação final, ou após 15 dias sem resposta do cliente.',
+  'O cliente é dono do sistema e do código; domínio, alojamento e contas ficam em nome do cliente.',
+];
+const DEFAULT_EXCLUSIONS = [
+  'Logótipo, branding, fotografia e vídeo.',
+  'Gestão de redes sociais e anúncios.',
+  'Manutenção contínua (plano de manutenção opcional, orçamentado à parte).',
+];
+
 function normalizeCommercialTermsNonPrice(raw) {
   return {
     validityDays: numberOr(raw?.validityDays, 30),
@@ -142,12 +157,12 @@ function buildProposalConfigDefaults(project) {
     summary: normalizeSummary(project?.summary),
     customerRequestExcerpt: truncateText(project?.sourceText || project?.summary?.scopeInPlainLanguage, 3500),
     phases,
-    initialPercent: 30,
-    finalPercent: 20,
+    initialPercent: DEFAULT_INITIAL_PERCENT,
+    finalPercent: DEFAULT_FINAL_PERCENT,
     validityDays: commercial.validityDays,
     warrantyDays: commercial.warrantyDays,
-    exclusions: commercial.exclusions,
-    notes: commercial.notes,
+    exclusions: commercial.exclusions.length ? commercial.exclusions : DEFAULT_EXCLUSIONS,
+    notes: commercial.notes.length ? commercial.notes : DEFAULT_NOTES,
   };
 }
 
@@ -211,8 +226,8 @@ function computePaymentMilestones(config) {
   const phases = ensureArray(config?.phases);
   const currency = textOr(config?.currency, 'EUR');
   const total = phases.reduce((sum, p) => sum + numberOr(p.amount, 0), 0);
-  const initialPercent = numberOr(config?.initialPercent, 30);
-  const finalPercent = numberOr(config?.finalPercent, 20);
+  const initialPercent = numberOr(config?.initialPercent, DEFAULT_INITIAL_PERCENT);
+  const finalPercent = numberOr(config?.finalPercent, DEFAULT_FINAL_PERCENT);
   const middlePercent = Math.max(0, 100 - initialPercent - finalPercent);
 
   const initialAmount = Math.round((total * initialPercent) / 100 * 100) / 100;

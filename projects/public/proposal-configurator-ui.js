@@ -51,8 +51,8 @@
     return {
       ...state.config,
       phases,
-      initialPercent: Math.max(0, Math.min(100, Number($('proposalInitialPercent')?.value || 30))),
-      finalPercent: Math.max(0, Math.min(100, Number($('proposalFinalPercent')?.value || 20))),
+      initialPercent: Math.max(0, Math.min(100, Number($('proposalInitialPercent')?.value || 35))),
+      finalPercent: Math.max(0, Math.min(100, Number($('proposalFinalPercent')?.value || 30))),
       validityDays: Number($('proposalValidityDays')?.value || 30),
       warrantyDays: Number($('proposalWarrantyDays')?.value || 30),
       exclusions: linesToArray($('proposalExclusions')?.value),
@@ -171,8 +171,8 @@
     $('proposalConfigClientName').textContent = config.clientName || '—';
     $('proposalConfigCode').textContent = config.proposalCode || '—';
     $('proposalConfigCurrency').textContent = config.currency || 'EUR';
-    $('proposalInitialPercent').value = config.initialPercent ?? 30;
-    $('proposalFinalPercent').value = config.finalPercent ?? 20;
+    $('proposalInitialPercent').value = config.initialPercent ?? 35;
+    $('proposalFinalPercent').value = config.finalPercent ?? 30;
     $('proposalValidityDays').value = config.validityDays ?? 30;
     $('proposalWarrantyDays').value = config.warrantyDays ?? 30;
     $('proposalExclusions').value = (config.exclusions || []).join('\n');

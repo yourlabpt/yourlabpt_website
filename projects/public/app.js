@@ -219,12 +219,12 @@ const els = {
   assignMemberForm: document.getElementById('assignMemberForm'),
   assignUserId: document.getElementById('assignUserId'),
   projectMembers: document.getElementById('projectMembers'),
-  saveProjectBtn: document.getElementById('saveProjectBtn'),
+  projectForm: document.getElementById('projectForm'),
+  projectAutosaveStatus: document.getElementById('projectAutosaveStatus'),
   saveAdvancedBtn: document.getElementById('saveAdvancedBtn'),
   saveDeliveryLevelBtn: document.getElementById('saveDeliveryLevelBtn'),
   engineeringFeatureAdminControl: document.getElementById('engineeringFeatureAdminControl'),
   engineeringFeatureToggle: document.getElementById('engineeringFeatureToggle'),
-  saveEngineeringFeatureBtn: document.getElementById('saveEngineeringFeatureBtn'),
   projectName: document.getElementById('projectName'),
   projectClient: document.getElementById('projectClient'),
   projectStatus: document.getElementById('projectStatus'),
@@ -319,15 +319,9 @@ const els = {
   detailReqTarget: document.getElementById('detailReqTarget'),
   detailReqRelatedIds: document.getElementById('detailReqRelatedIds'),
   detailReqNotes: document.getElementById('detailReqNotes'),
-  integrationsJson: document.getElementById('integrationsJson'),
   risksText: document.getElementById('risksText'),
   assumptionsText: document.getElementById('assumptionsText'),
   riskAssumptionView: document.getElementById('riskAssumptionView'),
-  commercialValidityDays: document.getElementById('commercialValidityDays'),
-  commercialWarrantyDays: document.getElementById('commercialWarrantyDays'),
-  commercialExclusions: document.getElementById('commercialExclusions'),
-  commercialNotes: document.getElementById('commercialNotes'),
-  technicalApproachJson: document.getElementById('technicalApproachJson'),
   generateTechnicalBtn: document.getElementById('generateTechnicalBtn'),
   generateCommercialBtn: document.getElementById('generateCommercialBtn'),
   dryRunToggle: document.getElementById('dryRunToggle'),
@@ -1020,7 +1014,7 @@ function setReadonlyByRole() {
   const readonly = !canEdit();
 
   const editableIds = [
-    'saveProjectBtn', 'saveAdvancedBtn', 'assignMemberForm', 'createProjectForm', 'createUserForm',
+    'projectForm', 'saveAdvancedBtn', 'assignMemberForm', 'createProjectForm', 'createUserForm',
     'addMeetingMinuteForm', 'saveSourceTextBtn', 'buildPromptBtn', 'buildMinutesPromptBtn', 'importRequirementChangesBtn', 'importAiBtn', 'addRequirementForm',
     'generateTechnicalBtn', 'generateCommercialBtn'
   ];
@@ -1028,7 +1022,7 @@ function setReadonlyByRole() {
   editableIds.forEach((id) => {
     const el = els[id];
     if (!el) return;
-    if (el.tagName === 'FORM') {
+    if (el.tagName === 'FORM' || el.tagName === 'DIV') {
       Array.from(el.querySelectorAll('input, textarea, select, button')).forEach((node) => {
         node.disabled = readonly;
       });
@@ -1683,13 +1677,21 @@ function renderProjectDetails(options = {}) {
 
   els.noProject.classList.add('hidden');
 
-  els.projectName.value = project.name || '';
-  els.projectClient.value = project.clientName || '';
-  els.projectStatus.value = project.status || 'active';
-  els.projectCode.value = project.proposalCode || '';
-  els.projectCurrency.value = project.currency || 'EUR';
-  els.projectLanguage.value = project.language || 'pt-PT';
-  els.projectDescription.value = project.description || '';
+  // A field being typed in keeps what is typed: a save elsewhere re-renders the page.
+  const fill = (el, value) => {
+    if (!el || el === document.activeElement) return;
+    if (el.tagName === 'SELECT' && value && ![...el.options].some((o) => o.value === value)) {
+      el.add(new Option(value, value));
+    }
+    el.value = value;
+  };
+  fill(els.projectName, project.name || '');
+  fill(els.projectClient, project.clientName || '');
+  fill(els.projectStatus, project.status || 'active');
+  fill(els.projectCode, project.proposalCode || '');
+  fill(els.projectCurrency, project.currency || 'EUR');
+  fill(els.projectLanguage, project.language || 'pt-PT');
+  fill(els.projectDescription, project.description || '');
 
   const sourceTextEl = document.getElementById('sourceText');
   if (sourceTextEl) sourceTextEl.value = project.sourceText || '';
@@ -1698,14 +1700,8 @@ function renderProjectDetails(options = {}) {
   const reqChangeEl = document.getElementById('requirementsChangeJson');
   if (reqChangeEl && !reqChangeEl.value) reqChangeEl.value = '';
 
-  if (els.commercialValidityDays) els.commercialValidityDays.value = project.commercialTerms?.validityDays ?? 30;
-  if (els.commercialWarrantyDays) els.commercialWarrantyDays.value = project.commercialTerms?.warrantyDays ?? 30;
-  if (els.commercialExclusions) els.commercialExclusions.value = arrayToLines(project.commercialTerms?.exclusions || []);
-  if (els.commercialNotes) els.commercialNotes.value = arrayToLines(project.commercialTerms?.notes || []);
-  els.integrationsJson.value = JSON.stringify(project.integrations || [], null, 2);
-  els.risksText.value = arrayToLines(project.risks || []);
-  els.assumptionsText.value = arrayToLines(project.assumptions || []);
-  els.technicalApproachJson.value = JSON.stringify(project.technicalApproach || {}, null, 2);
+  fill(els.risksText, arrayToLines(project.risks || []));
+  fill(els.assumptionsText, arrayToLines(project.assumptions || []));
 
   document.querySelectorAll('.tab-panel').forEach((p) => {
     p.classList.toggle('hidden', p.dataset.panel !== state.activeTab);
@@ -3192,27 +3188,9 @@ function readProjectPatchFromForm() {
 
 function readAdvancedPatch() {
   return {
-    integrations: safeParseJson(els.integrationsJson.value, 'Integrações JSON inválido'),
     risks: linesToArray(els.risksText.value),
     assumptions: linesToArray(els.assumptionsText.value),
-    commercialTerms: {
-      validityDays: Number(els.commercialValidityDays?.value || 30),
-      warrantyDays: Number(els.commercialWarrantyDays?.value || 30),
-      exclusions: linesToArray(els.commercialExclusions?.value),
-      notes: linesToArray(els.commercialNotes?.value),
-    },
-    technicalApproach: safeParseJson(els.technicalApproachJson.value, 'Abordagem técnica JSON inválido'),
   };
-}
-
-function safeParseJson(text, errorMessage) {
-  const trimmed = String(text || '').trim();
-  if (!trimmed) return {};
-  try {
-    return JSON.parse(trimmed);
-  } catch (error) {
-    throw new Error(errorMessage);
-  }
 }
 
 /** What every way in ends with: keep the session, then open the platform. */
@@ -3299,6 +3277,7 @@ async function handleCreateProject(event) {
       method: 'POST',
       body: {
         name: document.getElementById('newProjectName').value.trim(),
+        clientName: document.getElementById('newProjectClient').value.trim(),
         originalIdeaText: document.getElementById('newProjectInitialIdea').value.trim(),
       },
     });
@@ -3366,17 +3345,27 @@ async function handleUpdateUser(event) {
   }
 }
 
+/** Settings save themselves: each field, when it is left. */
 async function handleSaveProject() {
-  if (!state.selectedProject) return;
+  if (!state.selectedProject || !canEdit()) return;
+  const status = els.projectAutosaveStatus;
+  const patch = readProjectPatchFromForm();
+  if (!patch.name) {
+    showToast('O projecto precisa de um nome.', 'error');
+    els.projectName.value = state.selectedProject.name || '';
+    return;
+  }
+  if (Object.keys(patch).every((key) => String(state.selectedProject[key] ?? '') === String(patch[key] ?? ''))) return;
+  if (status) status.textContent = 'A guardar…';
   try {
     await apiRequest(`/projects/${encodeURIComponent(state.selectedProject.id)}`, {
       method: 'PATCH',
-      body: readProjectPatchFromForm(),
+      body: patch,
     });
-
-    showToast('Projeto atualizado.', 'ok');
+    if (status) status.textContent = 'Guardado.';
     await loadProjects(state.selectedProject.id);
   } catch (error) {
+    if (status) status.textContent = '';
     showToast(error.message, 'error');
   }
 }
@@ -3417,7 +3406,7 @@ async function handleSaveEngineeringFeature() {
     await apiRequest(`/${encodeURIComponent(state.selectedProject.id)}/engineering/feature`, {
       method: 'POST', body: { enabled: Boolean(els.engineeringFeatureToggle?.checked) },
     });
-    showToast('Feature flag de Engenharia guardada.', 'ok');
+    showToast('Guardado.', 'ok');
     await refreshSelectedProject();
   } catch (error) {
     showToast(error.message, 'error');
@@ -4072,10 +4061,10 @@ function wireEvents() {
   els.createProjectForm.addEventListener('submit', handleCreateProject);
   els.createUserForm.addEventListener('submit', handleCreateUser);
   els.newUserRole?.addEventListener('change', syncBudgetAccessControl);
-  els.saveProjectBtn.addEventListener('click', handleSaveProject);
+  els.projectForm?.addEventListener('change', handleSaveProject);
   els.saveAdvancedBtn.addEventListener('click', handleSaveAdvanced);
   els.saveDeliveryLevelBtn?.addEventListener('click', handleSaveDeliveryLevel);
-  els.saveEngineeringFeatureBtn?.addEventListener('click', handleSaveEngineeringFeature);
+  els.engineeringFeatureToggle?.addEventListener('change', handleSaveEngineeringFeature);
   els.addQuestionForm.addEventListener('submit', handleAddQuestion);
   els.addRequirementForm.addEventListener('submit', handleAddRequirement);
   els.clearAllRequirementsBtn?.addEventListener('click', handleClearAllRequirements);

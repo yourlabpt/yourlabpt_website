@@ -3812,6 +3812,8 @@ function registerRequirementsPlatform(app, options) {
           outputs: links,
         });
         mutableProject.generated = mutableProject.generated.slice(0, 50);
+        // The configurator is the one place terms are edited: the next proposal starts from these.
+        if (proposalConfigSnapshot) mutableProject.commercialTerms = normalizeCommercialTerms(proposalConfigSnapshot);
         mutableProject.updatedAt = nowIso();
 
         appendActivity(mutableStore, {
