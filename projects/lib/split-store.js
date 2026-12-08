@@ -15,6 +15,7 @@ function buildIndexEntry(project) {
     id: project.id,
     name: project.name,
     clientName: project.clientName,
+    projectType: project.projectType || '',
     description: project.description || '',
     status: project.status || 'active',
     proposalCode: project.proposalCode || '',

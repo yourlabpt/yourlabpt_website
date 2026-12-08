@@ -176,6 +176,9 @@ function persistNavigationState(overrides = {}) {
 
 window.persistNavigationState = persistNavigationState;
 
+const PROJECT_TYPE_LABELS = { ideia: 'Ideia', resgate: 'Resgate', consolidacao: 'Consolidação', interno: 'Interno' };
+const PROJECT_STATUS_LABELS = { active: 'Activo', on_hold: 'Em pausa', done: 'Concluído' };
+
 const els = {
   loginCard: document.getElementById('loginCard'),
   workspace: document.getElementById('workspace'),
@@ -228,6 +231,7 @@ const els = {
   projectName: document.getElementById('projectName'),
   projectClient: document.getElementById('projectClient'),
   projectStatus: document.getElementById('projectStatus'),
+  projectType: document.getElementById('projectType'),
   projectCode: document.getElementById('projectCode'),
   projectCurrency: document.getElementById('projectCurrency'),
   projectLanguage: document.getElementById('projectLanguage'),
@@ -1174,7 +1178,7 @@ function renderProjects() {
       return `
         <article class="project-item ${active}" data-project-id="${escapeHtml(project.id)}">
           <h4>${escapeHtml(project.name)}</h4>
-          <p>${escapeHtml(project.clientName)} • ${escapeHtml(project.status || 'active')}</p>
+          <p>${[project.clientName, PROJECT_TYPE_LABELS[project.projectType], PROJECT_STATUS_LABELS[project.status || 'active'] || project.status].filter(Boolean).map(escapeHtml).join(' • ')}</p>
         </article>
       `;
     }).join('');
@@ -1688,6 +1692,7 @@ function renderProjectDetails(options = {}) {
   fill(els.projectName, project.name || '');
   fill(els.projectClient, project.clientName || '');
   fill(els.projectStatus, project.status || 'active');
+  fill(els.projectType, project.projectType || '');
   fill(els.projectCode, project.proposalCode || '');
   fill(els.projectCurrency, project.currency || 'EUR');
   fill(els.projectLanguage, project.language || 'pt-PT');
@@ -3179,6 +3184,7 @@ function readProjectPatchFromForm() {
     name: els.projectName.value.trim(),
     clientName: els.projectClient.value.trim(),
     status: els.projectStatus.value,
+    projectType: els.projectType?.value || '',
     proposalCode: els.projectCode.value.trim(),
     currency: els.projectCurrency.value.trim() || 'EUR',
     language: els.projectLanguage.value.trim() || 'pt-PT',
@@ -3278,6 +3284,7 @@ async function handleCreateProject(event) {
       body: {
         name: document.getElementById('newProjectName').value.trim(),
         clientName: document.getElementById('newProjectClient').value.trim(),
+        projectType: document.getElementById('newProjectType').value,
         originalIdeaText: document.getElementById('newProjectInitialIdea').value.trim(),
       },
     });

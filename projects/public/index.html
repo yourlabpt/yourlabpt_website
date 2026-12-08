@@ -144,6 +144,15 @@
                   <form id="createProjectForm" class="form-grid compact projects-create-form">
                   <label>Nome do projecto<input id="newProjectName" required placeholder="Como quer chamar a esta ideia?" /></label>
                   <label>Cliente <span class="muted-text">(opcional)</span><input id="newProjectClient" placeholder="Ex.: Impakta, Lda." /></label>
+                  <label>Tipo <span class="muted-text">(opcional)</span>
+                    <select id="newProjectType">
+                          <option value="">Ainda não sei</option>
+                          <option value="ideia">Ideia — construir de raiz</option>
+                          <option value="resgate">Resgate — pôr a funcionar o que existe</option>
+                          <option value="consolidacao">Consolidação — juntar o que está espalhado</option>
+                          <option value="interno">Interno — da YourLab</option>
+                    </select>
+                  </label>
                   <label class="full">A sua ideia
                     <textarea id="newProjectInitialIdea" rows="6" placeholder="Conte-nos o que tem em mente, mesmo que ainda esteja incompleto. Pode escrever livremente — ajudamos a organizar depois."></textarea>
                   </label>
@@ -701,6 +710,15 @@
                     <label>Descrição curta
                       <textarea id="projectDescription" rows="3" placeholder="Uma ou duas frases: o que é e para quem."></textarea>
                     </label>
+                    <label>Tipo
+                      <select id="projectType">
+                          <option value="">Ainda não sei</option>
+                          <option value="ideia">Ideia — construir de raiz</option>
+                          <option value="resgate">Resgate — pôr a funcionar o que existe</option>
+                          <option value="consolidacao">Consolidação — juntar o que está espalhado</option>
+                          <option value="interno">Interno — da YourLab</option>
+                      </select>
+                    </label>
                     <div class="settings-inline-fields">
                       <label>Estado
                         <select id="projectStatus">
@@ -1003,7 +1021,7 @@
   <script src="/projects/static/proposal-downloads-ui.js?v=5" defer></script>
   <script src="/projects/static/proposal-configurator-ui.js?v=4" defer></script>
   <script src="/projects/static/ios-icons.js?v=2" defer></script>
-  <script src="/projects/static/app.js?v=72" defer></script>
+  <script src="/projects/static/app.js?v=74" defer></script>
   <script src="/projects/static/requirements-map-ui.js?v=14" defer></script>
   <script src="/projects/static/requirements-ui.js?v=19" defer></script>
   <script src="/projects/static/documents-ui.js?v=7" defer></script>

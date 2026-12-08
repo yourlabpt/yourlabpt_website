@@ -926,6 +926,7 @@ function registerRequirementsPlatform(app, options) {
       id: project.id,
       name: project.name,
       clientName: project.clientName,
+      projectType: project.projectType || '',
       description: project.description || '',
       status: project.status || 'active',
       proposalCode: project.proposalCode || '',
@@ -1459,6 +1460,7 @@ function registerRequirementsPlatform(app, options) {
         id: `prj_${crypto.randomUUID()}`,
         name,
         clientName,
+        projectType: projectPayload.normalizeProjectType(body.projectType),
         description: String(body.description || ''),
         status: 'active',
         productType: buildPolicies.normalizeProductType(body.productType),
@@ -1694,6 +1696,8 @@ function registerRequirementsPlatform(app, options) {
         const previousPhases = patch.phases !== undefined
           ? ensureArray(project.phases).map((phase) => ({ ...phase }))
           : null;
+
+        if (patch.projectType !== undefined) project.projectType = projectPayload.normalizeProjectType(patch.projectType);
 
         for (const field of writableFields) {
           if (patch[field] !== undefined && field !== 'phases') {

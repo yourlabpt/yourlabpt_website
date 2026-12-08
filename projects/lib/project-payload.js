@@ -6,6 +6,14 @@ const deliveryOs = require('./delivery-os');
 const deliveryOsPlatform = require('./delivery-os-platform');
 const projectAudit = require('./project-audit');
 
+/** YourLab's three project types (CLAUDE.md), plus the company's own work. '' = not classified yet. */
+const PROJECT_TYPES = ['ideia', 'resgate', 'consolidacao', 'interno'];
+
+function normalizeProjectType(value) {
+  const type = String(value || '').trim().toLowerCase();
+  return PROJECT_TYPES.includes(type) ? type : '';
+}
+
 function ensureArray(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -184,6 +192,7 @@ function buildProjectListItem(project) {
     id: project.id,
     name: project.name,
     clientName: project.clientName,
+    projectType: project.projectType || '',
     description: project.description || '',
     status: project.status || 'active',
     proposalCode: project.proposalCode || '',
@@ -327,6 +336,7 @@ module.exports = {
   slimProjectForTransport,
   slimPromptRun,
   buildProjectListItem,
+  normalizeProjectType,
   wrapSanitizeProject,
   clearSanitizeCache,
   pruneProjectStorage,
