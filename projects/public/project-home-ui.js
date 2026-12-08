@@ -1,23 +1,15 @@
 /**
  * Resumo — the project's home.
  *
- * Opening a project answers where it stands before anything else: which stage, what the
- * Execução is doing right now and what it has cost, what failed or waits, and the plan.
+ * Opening a project answers where it stands before anything else: what waits on you,
+ * the documentation's state, what is still undecided, the artefacts and the plan.
  * On a phone the same page also lists the project's sections, because there is no
  * sidebar to hold them.
  *
  * Read-only. Every action here is a way through to the screen that owns it.
  */
 (function initProjectHomeUi() {
-  const state = {
-    project: null,
-    orchestration: null,
-    error: '',
-    loading: false,
-    requestSeq: 0,
-  };
-
-  const KIND_LABELS = { construcao: 'Construção', levantamento: 'Levantamento', refinamento: 'Refinamento' };
+  const state = { project: null };
 
   function kit() { return window.IosKit; }
 
@@ -31,25 +23,13 @@
     return truncate(sentence, max);
   }
 
-  function money(value, currency) {
-    return kit().money(value, currency);
-  }
-
-  function duration(seconds) {
-    const total = Math.max(0, Math.round(seconds));
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.round((total % 3600) / 60);
-    if (!hours) return `${minutes} min`;
-    return `${hours} h ${String(minutes).padStart(2, '0')}`;
-  }
-
   /* ------------------------------------------------------------ parts */
 
   function header(project, entry, stage) {
     const k = kit();
     const snap = window.WorkspaceUI?.forProject?.(project.id);
     // What the app is for, from the repository when it says so.
-    const about = firstSentence(snap?.project?.purpose || project.description, 90);
+    const about = firstSentence(snap?.project?.purpose || project.description, 160);
     const subtitle = [project.clientName, about].filter(Boolean).join(' · ');
     return `
       <header class="ios-page-head">
@@ -60,135 +40,6 @@
         </div>
         <div class="ios-page-actions">${k.projectStatusBadge(project, entry)}</div>
       </header>`;
-  }
-
-  function stageTrack(project, stage) {
-    const k = kit();
-    const stages = Array.isArray(project.stages) && project.stages.length
-      ? project.stages
-      : (window.state?.config?.deliveryStageFlow || []);
-    if (!stages.length) return '';
-    const current = stage?.index ?? -1;
-    return `
-      <div class="ios-stage-track" style="--stages: ${stages.length}">
-        ${stages.map((entry, index) => `
-          <div class="ios-stage ${index < current ? 'is-done' : index === current ? 'is-current' : ''}">
-            <span class="ios-stage-bar"></span>
-            <span class="ios-stage-label">${k.escapeHtml(k.stageLabel(entry.id))}</span>
-          </div>`).join('')}
-      </div>`;
-  }
-
-  function executionCard() {
-    const k = kit();
-    const data = state.orchestration;
-
-    if (!data) {
-      const text = state.loading ? 'A ler a execução…' : (state.error || 'Não foi possível ler a execução.');
-      return `<section class="ios-card ios-exec"><p class="ios-empty">${k.escapeHtml(text)}</p></section>`;
-    }
-
-    const execucao = data.execucao;
-    if (!execucao) {
-      return `
-        <section class="ios-card ios-exec">
-          <div class="ios-exec-head">
-            <span class="ios-row-main">
-              <span class="ios-exec-title">Sem execução em curso</span>
-              <span class="ios-row-sub">${k.escapeHtml(data.blockedReason || 'Pode começar uma nova execução a partir de Tarefas.')}</span>
-            </span>
-            <button type="button" class="btn primary" data-nav-go="tarefas">Abrir Tarefas</button>
-          </div>
-        </section>`;
-    }
-
-    const history = Array.isArray(execucao.history) ? execucao.history : [];
-    const lastRun = (personaId) => [...history].reverse().find((run) => run.personaId === personaId) || null;
-    const waitingId = execucao.status === 'waiting_human' ? execucao.question?.personaId : '';
-
-    // Where each persona stands. Drawn twice: as a list on a wide screen, and as a
-    // segmented bar with one sentence on a phone.
-    const steps = (data.chain || []).map((persona) => {
-      const run = lastRun(persona.id);
-      if (persona.id === execucao.currentPersonaId) return { persona, status: 'current', sub: '' };
-      if (persona.id === waitingId) return { persona, status: 'waiting', sub: execucao.question?.text || '' };
-      if (run?.outcome === 'failed' && execucao.status === 'halted') {
-        return { persona, status: 'failed', sub: execucao.haltReason || run.summary || 'Falhou' };
-      }
-      if (run?.outcome === 'completed') return { persona, status: 'done', sub: run.summary || 'Concluído' };
-      return { persona, status: 'next', sub: '' };
-    });
-
-    const stepList = steps.map(({ persona, status, sub }) => {
-      const trailing = status === 'current'
-        ? k.badge('green', 'A correr')
-        : status === 'waiting' ? k.badge('amber', 'À espera de si') : '';
-      return `
-        <li class="ios-step is-${status}">
-          <span class="ios-step-mark">${status === 'done' ? k.icon('check', 14) : ''}</span>
-          <span class="ios-row-main">
-            <span class="ios-row-title">${k.escapeHtml(persona.label)}</span>
-            ${sub ? `<span class="ios-row-sub">${k.escapeHtml(truncate(sub, 90))}</span>` : ''}
-          </span>
-          ${trailing}
-        </li>`;
-    }).join('');
-
-    const budget = execucao.budget || {};
-    const spent = Number(budget.spentUsd) || 0;
-    const costCap = Number(budget.maxCostUsd) || 0;
-    const seconds = Number(budget.elapsedSeconds) || 0;
-    const hoursCap = Number(budget.maxHours) || 0;
-    const costText = money(spent, budget.currency);
-    const costCapText = costCap ? money(costCap, budget.currency) : 'sem limite';
-    const timeText = duration(seconds);
-    const timeCapText = hoursCap ? `${hoursCap} h` : 'sem limite';
-    const meter = (label, value, cap, pct) => `
-      <div class="ios-meter">
-        <div class="ios-meter-head"><span>${label}</span><span><strong>${k.escapeHtml(value)}</strong> de ${k.escapeHtml(cap)}</span></div>
-        <div class="ios-meter-bar"><span class="${pct >= 80 ? 'is-high' : ''}" style="width: ${Math.min(100, Math.round(pct))}%"></span></div>
-      </div>`;
-
-    const statusBadge = {
-      running: k.badge('green', 'A correr'),
-      waiting_human: k.badge('amber', 'À espera de si'),
-      halted: k.badge('red', 'Parada'),
-      paused_budget: k.badge('amber', 'Sem orçamento'),
-    }[execucao.status] || '';
-
-    const answer = execucao.status === 'waiting_human' && execucao.question
-      ? `<button type="button" class="btn primary" data-nav-go="${k.describeQuestion(execucao.question).tab}">Responder</button>`
-      : '';
-    const headAction = answer || (execucao.status === 'halted' || execucao.status === 'paused_budget' ? statusBadge : '');
-
-    const active = steps.find((step) => step.status !== 'done' && step.status !== 'next');
-    const sentence = [active?.persona.label, execucao.goal].filter(Boolean).join(' · ');
-    const started = execucao.startedAt ? `Começou ${k.ago(execucao.startedAt)}` : '';
-
-    return `
-      <section class="ios-card ios-exec">
-        <div class="ios-exec-full">
-          <div class="ios-exec-head">
-            <span class="ios-row-main">
-              <span class="ios-exec-title">Execução · ${k.escapeHtml(KIND_LABELS[execucao.kind] || 'Construção')}</span>
-              <span class="ios-row-sub">${k.escapeHtml([started, execucao.goal].filter(Boolean).join(' · '))}</span>
-            </span>
-            ${headAction}
-          </div>
-          ${stepList ? `<ol class="ios-steps">${stepList}</ol>` : ''}
-          <div class="ios-meters">
-            ${meter('Custo', costText, costCapText, costCap ? (spent / costCap) * 100 : 0)}
-            ${meter('Tempo', timeText, timeCapText, hoursCap ? (seconds / (hoursCap * 3600)) * 100 : 0)}
-          </div>
-        </div>
-        <div class="ios-exec-compact">
-          <div class="ios-exec-compact-head"><span class="ios-card-title">Execução</span>${statusBadge}</div>
-          ${steps.length ? `<div class="ios-chain-dots" aria-hidden="true">${steps.map((step) => `<span class="is-${step.status}"></span>`).join('')}</div>` : ''}
-          ${sentence ? `<p class="ios-exec-sentence">${k.escapeHtml(sentence)}</p>` : ''}
-          <div class="ios-exec-figures"><span>${k.escapeHtml(costText)} de ${k.escapeHtml(costCapText)}</span><span>${k.escapeHtml(timeText)} de ${k.escapeHtml(timeCapText)}</span></div>
-          ${answer}
-        </div>
-      </section>`;
   }
 
   function attention(entry) {
@@ -227,10 +78,7 @@
     const badges = { in_progress: k.badge('green', 'Em curso'), done: k.badge('gray', 'Concluída') };
     return `
       <section class="ios-section">
-        <div class="ios-section-head">
-          <h2 class="ios-section-title">Fases</h2>
-
-        </div>
+        <h2 class="ios-group-label">Fases</h2>
         <div class="ios-list">
           ${list.map((phase, index) => `
             <button type="button" class="ios-row" ${phase.file ? `data-ws-open="${k.escapeHtml(phase.file)}"` : 'data-nav-go="plano"'}>
@@ -335,39 +183,21 @@
     host.innerHTML = `
       ${header(project, entry, stage)}
       <div class="ios-home-aside">
-        ${client ? '' : attention(entry)}
-        ${window.WorkspaceUI?.statusCard?.(project) || ''}
-        ${artefacts(project)}
-        ${openQuestions(project)}
-        ${phases(project)}
+        <div class="ios-home-col">
+          ${client ? '' : attention(entry)}
+          ${window.WorkspaceUI?.statusCard?.(project) || ''}
+          ${openQuestions(project)}
+        </div>
+        <div class="ios-home-col">
+          ${artefacts(project)}
+          ${phases(project)}
+        </div>
       </div>
       <div class="ios-home-sections">${sections(project, entry)}</div>`;
   }
 
-  async function loadOrchestration(projectId) {
-    const seq = ++state.requestSeq;
-    state.loading = true;
-    state.error = '';
-    paint();
-    try {
-      const data = await window.apiRequest(`/${encodeURIComponent(projectId)}/orchestration`);
-      if (seq !== state.requestSeq) return;
-      state.orchestration = data;
-    } catch (error) {
-      if (seq !== state.requestSeq) return;
-      state.orchestration = null;
-      state.error = error.message;
-    } finally {
-      if (seq === state.requestSeq) {
-        state.loading = false;
-        paint();
-      }
-    }
-  }
-
   function render(project) {
     if (!project) return;
-    if (state.project?.id !== project.id) state.orchestration = null;
     state.project = project;
     paint();
     window.WorkspaceUI?.load?.(project.id);

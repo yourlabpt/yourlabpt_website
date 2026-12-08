@@ -40,27 +40,23 @@
     if (!el || !project) return;
     const minutes = project.meetingMinutes || [];
     const classified = minutes.filter((m) => m.classificationStatus === 'classified').length;
+    const pending = minutes.length - classified;
     el.innerHTML = `
-      <div class="pdos-header-grid pdos-header-compact">
-        <div class="pdos-header-main">
-          <p class="pdos-header-eyebrow">Gestão de reuniões</p>
-          <h2>Atas do projecto</h2>
-          <p class="content-shell-desc">Registe atas, classifique impacto com IA e propague as alterações aos requisitos.</p>
+      <header class="ios-page-head">
+        <div>
+          <h1 class="ios-large-title">Atas</h1>
+          <p class="ios-subtitle">Registe as atas das reuniões, classifique o que mudou e leve-o aos requisitos.</p>
         </div>
-        <div class="pdos-header-side">
-          <div class="pdos-header-meta">
-            <span class="chip">${minutes.length} atas</span>
-            <span class="chip accent">${classified} classificadas</span>
-          </div>
-          <div class="pdos-header-actions" role="group">
-            <button type="button" class="btn primary pdos-header-btn" id="minutesNewAtaBtn">Nova ata</button>
-          </div>
+        <div class="ios-page-actions">
+          ${pending ? `<span class="ios-badge badge-amber">${pending} por classificar</span>` : ''}
+          <button type="button" class="btn primary" id="minutesNewAtaBtn">Nova ata</button>
         </div>
-      </div>
+      </header>
     `;
     $('minutesNewAtaBtn')?.addEventListener('click', () => {
       minUiState.activeView = 'atas';
       renderMinutesPage(project);
+      $('minutesComposerCard')?.setAttribute('open', '');
       $('meetingMinuteRaw')?.focus();
       $('minutesComposerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -69,15 +65,15 @@
   function renderMinutesViewTabs() {
     const el = $('minutesViewTabs');
     if (!el) return;
+    const total = (state.selectedProject?.meetingMinutes || []).length;
     const views = [
-      { id: 'atas', label: 'Atas', icon: '📋' },
-      { id: 'propagation', label: 'Propagação', icon: '⟷' },
-      { id: 'requirements', label: 'Actualizar requisitos', icon: '✎' },
+      { id: 'atas', label: total ? `Atas · ${total}` : 'Atas' },
+      { id: 'propagation', label: 'Propagação' },
+      { id: 'requirements', label: 'Actualizar requisitos' },
     ];
     el.innerHTML = views.map((v) => `
       <button type="button" class="content-view-tab ${minUiState.activeView === v.id ? 'is-active' : ''}"
         data-minutes-view="${escapeHtml(v.id)}" role="tab" aria-selected="${minUiState.activeView === v.id}">
-        <span class="content-view-tab-icon" aria-hidden="true">${v.icon}</span>
         <span>${escapeHtml(v.label)}</span>
       </button>
     `).join('');
@@ -87,20 +83,6 @@
         renderMinutesPage(state.selectedProject);
       });
     });
-  }
-
-  function renderMinutesStatTiles(project) {
-    const el = $('minutesStatTiles');
-    if (!el) return;
-    const minutes = project.meetingMinutes || [];
-    const pending = minutes.filter((m) => m.classificationStatus !== 'classified').length;
-    const selected = (state.selectedMinuteIds || []).length;
-    el.innerHTML = `
-      <div class="content-stat-tile"><strong>${minutes.length}</strong><span>Total</span></div>
-      <div class="content-stat-tile ${pending ? 'is-warn' : ''}"><strong>${pending}</strong><span>Por classificar</span></div>
-      <div class="content-stat-tile"><strong>${selected}</strong><span>Seleccionadas</span></div>
-      <div class="content-stat-tile"><strong>${(project.minutesPromptHistory || []).length}</strong><span>Prompts gerados</span></div>
-    `;
   }
 
   function renderMinuteCard(entry, selectedSet) {
@@ -159,8 +141,8 @@
     state.selectedMinuteIds = Array.from(selectedSet);
 
     const composer = `
-      <article class="pdos-card pdos-card-composer grid-span-all" id="minutesComposerCard">
-        <span class="pdos-section-label">Registar nova ata</span>
+      <details class="pdos-card pdos-card-composer grid-span-all" id="minutesComposerCard" ${minutes.length ? '' : 'open'}>
+        <summary>Registar nova ata</summary>
         <form id="addMeetingMinuteForm" class="form-grid compact">
           <label>Data<input id="meetingMinuteDate" type="date" /></label>
           <label>Título (opcional)<input id="meetingMinuteTitle" placeholder="Ex: Alinhamento MVP" /></label>
@@ -180,7 +162,7 @@
             <button class="btn primary" type="submit">Guardar ata</button>
           </div>
         </form>
-      </article>
+      </details>
     `;
 
     if (!minutes.length) {
@@ -321,7 +303,6 @@
     feed.querySelectorAll('input[data-minute-id]').forEach((cb) => {
       cb.addEventListener('change', () => {
         syncSelectedMinutesFromList();
-        renderMinutesStatTiles(project);
         if (minUiState.activeView === 'propagation') {
           renderPropagationFeed(project);
         }
@@ -595,7 +576,6 @@
     if (!project) return;
     renderMinutesHeader(project);
     renderMinutesViewTabs();
-    renderMinutesStatTiles(project);
 
     if (minUiState.activeView === 'propagation') renderPropagationFeed(project);
     else if (minUiState.activeView === 'requirements') renderRequirementsFeed(project);

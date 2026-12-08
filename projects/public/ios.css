@@ -253,17 +253,12 @@ body {
   text-shadow: none;
 }
 
-.topbar-project-switch {
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--btn-bg);
-  color: var(--text-2);
-}
-
-.topbar-project-switch:hover {
-  background: var(--btn-hover);
+/* The expanded sidebar already heads its sections with the project; the bar repeats it
+   only when the sidebar is folded to icons (by hand, or below 1181px). */
+@media (min-width: 1181px) {
+  .workspace:has(> .layout.is-expanded) .topbar-project-name {
+    visibility: hidden;
+  }
 }
 
 .topbar-icon-btn {
@@ -454,7 +449,6 @@ body {
 .project-item,
 .simple-item,
 .read-card,
-.kpi-box,
 .collapsible {
   border-radius: var(--radius-card);
 }
@@ -524,6 +518,14 @@ select:focus {
 
 .btn:hover {
   background: var(--btn-hover);
+}
+
+/* An icon and its words always sit on one line with air between them. */
+.btn:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .btn:disabled {
@@ -1034,25 +1036,30 @@ select:focus {
 
 .ios-home {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  grid-template-areas:
-    "head head"
-    "track track"
-    "exec aside";
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 
-.ios-home > .ios-page-head { grid-area: head; }
-.ios-home > .ios-stage-track { grid-area: track; }
-.ios-home > .ios-exec { grid-area: exec; }
-
+/* Two columns that share the width: what waits and the documentation's state on the
+   left, the artefacts and the plan on the right. One column when the page is narrow. */
 .ios-home > .ios-home-aside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+.ios-home-col {
   display: flex;
   flex-direction: column;
   gap: 20px;
   min-width: 0;
-  grid-area: aside;
+}
+
+.ios-home-col:not(:has(> *)) {
+  display: none;
 }
 
 .ios-home > .ios-home-sections {
@@ -1100,93 +1107,8 @@ select:focus {
   color: var(--heading);
 }
 
-.ios-card.ios-exec {
-  gap: 0;
-  padding: 0;
-}
-
-.ios-exec-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 18px 10px;
-}
-
-.ios-exec-title {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--heading);
-}
-
-.ios-steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ios-step {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 46px;
-  padding: 6px 18px;
-}
-
-.ios-step + .ios-step::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 56px;
-  height: 1px;
-  background: var(--line);
-}
-
-.ios-step-mark {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1.5px solid var(--line-2);
-  border-radius: 50%;
-  color: var(--text-2);
-}
-
-.ios-step.is-done .ios-step-mark {
-  border: 0;
-  background: var(--btn-bg);
-}
-
-.ios-step.is-current .ios-step-mark {
-  border: 3px solid var(--accent-gold);
-  border-right-color: var(--accent-soft);
-  animation: ios-spin 1.2s linear infinite;
-}
-
-.ios-step.is-waiting .ios-step-mark { border: 3px solid var(--warn); }
-.ios-step.is-failed .ios-step-mark { border: 3px solid var(--danger); }
-
-.ios-step.is-next .ios-row-title {
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.ios-step.is-current .ios-row-title,
-.ios-step.is-waiting .ios-row-title {
-  font-weight: 600;
-}
-
 @keyframes ios-spin {
   to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ios-step.is-current .ios-step-mark { animation: none; }
 }
 
 .ios-meters {
@@ -1232,47 +1154,6 @@ select:focus {
 
 .ios-meter-bar > span.is-high {
   background: var(--warn);
-}
-
-.ios-disclosure {
-  max-width: 1180px;
-  margin-top: 20px;
-}
-
-.ios-disclosure > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  font-size: 15px;
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-
-.ios-disclosure > summary::-webkit-details-marker {
-  display: none;
-}
-
-.ios-disclosure > summary::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  margin-left: auto;
-  border-right: 1.8px solid var(--muted-2);
-  border-bottom: 1.8px solid var(--muted-2);
-  transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-}
-
-.ios-disclosure[open] > summary::after {
-  transform: rotate(45deg);
-}
-
-.ios-disclosure > .panel {
-  margin-top: 10px;
 }
 
 /* ---------------------------------------------------------------- sidebar project block */
@@ -1734,12 +1615,6 @@ select:focus {
   height: 5px;
 }
 
-/* ---------------------------------------------------------------- the phone's compact Execução */
-
-.ios-exec-compact {
-  display: none;
-}
-
 @media (max-width: 700px) {
   /* A page with a large title and nowhere to go back to has no bar, as in the mockup. */
   .mobile-bar-empty .topbar {
@@ -1757,53 +1632,19 @@ select:focus {
 
   .ios-desktop-only,
   .ios-home .ios-page-actions,
-  .ios-home > .ios-home-aside,
-  .ios-exec-full {
+  .ios-home > .ios-home-aside {
     display: none;
   }
 
-  .ios-exec-compact {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px 16px;
-  }
 
-  .ios-exec-compact-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
 
-  .ios-chain-dots {
-    display: flex;
-    gap: 4px;
-  }
+  
 
-  .ios-chain-dots > span {
-    flex: 1;
-    height: 5px;
-    border-radius: 3px;
-    background: var(--line);
-  }
 
-  .ios-chain-dots > .is-done { background: var(--muted-2); }
-  .ios-chain-dots > .is-current,
-  .ios-chain-dots > .is-waiting { background: var(--accent-gold); }
-  .ios-chain-dots > .is-failed { background: var(--danger); }
 
-  .ios-exec-sentence {
-    margin: 0;
-    font-size: 15px;
-    color: var(--text-2);
-  }
+  
 
-  .ios-exec-figures {
-    display: flex;
-    justify-content: space-between;
-    font-size: 13px;
-    color: var(--muted);
-  }
+
 
   .ios-field {
     grid-template-columns: 96px minmax(0, 1fr);
@@ -1874,6 +1715,7 @@ details > summary::after {
 /* The sidebar's «Mais» is a row like every other row. */
 .nav-rail-group-summary.nav-rail-item {
   display: flex;
+  justify-content: flex-start;
   width: 100%;
   padding: 0 10px;
   border-radius: 9px;
@@ -1891,19 +1733,6 @@ details > summary::after {
 
 .nav-rail-group[open] > .nav-rail-group-summary + .nav-rail-group-items {
   margin-top: 2px;
-}
-
-/* Resumo's "Indicadores e riscos": a full-width row button. */
-.ios-disclosure > summary {
-  width: 100%;
-  padding: 12px 16px;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.ios-disclosure[open] > summary {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
 }
 
 .plano-switch {
@@ -1974,20 +1803,6 @@ details > summary::after {
   margin-top: 4px;
 }
 
-/* A client's Resumo has no run card: the aside takes the full width. */
-.ios-home.ios-home-client {
-  grid-template-areas:
-    "head head"
-    "track track"
-    "aside aside";
-}
-
-.ios-home.ios-home-client > .ios-home-aside {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  align-items: start;
-}
-
 /* ---------------------------------------------------------------- Documentação card */
 
 .ios-docs-head {
@@ -2001,6 +1816,31 @@ details > summary::after {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* The findings are a row at the foot of the card, not one more pill under the buttons. */
+.ios-findings > summary {
+  width: 100%;
+  padding: 10px 0 0;
+  border-top: 0.5px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-weight: 400;
+}
+
+.ios-findings > summary:hover,
+.ios-findings[open] > summary {
+  background: transparent;
+  color: var(--text);
+}
+
+.ios-findings-what {
+  flex: 1;
+  color: var(--muted);
+}
+
+.ios-findings[open] > summary .ios-chevron {
+  transform: rotate(90deg);
 }
 
 .ios-findings .ios-row-title {
@@ -2065,6 +1905,8 @@ details > summary::after {
 
   .ios-home.ios-home-client > .ios-home-aside {
     display: flex;
+    flex-direction: column;
+    gap: 18px;
   }
 }
 

@@ -36,7 +36,6 @@
       if (window.RequirementsMapUI?.renderRequirementsMap && reqUiState.groupMode === 'vmap') {
         await window.RequirementsMapUI.renderRequirementsMap(state.selectedProject, 'vmap');
       }
-      if (typeof refreshHierarchyKpis === 'function') refreshHierarchyKpis(state.selectedProject);
       if (typeof renderImplementationPlan === 'function') renderImplementationPlan(state.selectedProject);
       const serialInput = $('modalReqSerial');
       if (serialInput && reqUiState.modalReqId) {

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects – YourLab</title>
-  <link rel="stylesheet" href="/projects/static/styles.css?v=109" />
-  <link rel="stylesheet" href="/projects/static/ios.css?v=23" />
+  <link rel="stylesheet" href="/projects/static/styles.css?v=115" />
+  <link rel="stylesheet" href="/projects/static/ios.css?v=27" />
 </head>
 <body>
   <div class="page-bg"></div>
@@ -66,7 +66,6 @@
         </div>
         <div class="topbar-center">
           <h1 class="topbar-project-name hidden" id="currentProjectTitle"></h1>
-          <button type="button" class="topbar-project-switch hidden" id="currentProjectSwitchBtn" title="Trocar projecto" aria-label="Trocar projecto">↔</button>
         </div>
         <div class="topbar-actions topbar-actions-icons">
           <button type="button" class="topbar-icon-btn topbar-icon-theme" id="themeToggleBtn" title="Alternar tema claro/escuro" aria-label="Alternar tema">
@@ -172,24 +171,14 @@
             <!-- TAB: PROJETO — Resumo, a casa do projecto. Preenchido por project-home-ui.js. -->
             <div class="tab-panel hidden" data-panel="projeto">
               <div id="projectHome" class="ios-page ios-home"></div>
-              <details class="ios-disclosure">
-                <summary>Indicadores e riscos do projecto</summary>
-                <section class="panel section-panel">
-                  <div id="projectKpis" class="kpi-strip"></div>
-                  <div id="projectReadability" class="readability-grid mt-8"></div>
-                  <div id="projectAgentCockpit" class="project-agent-cockpit hidden" aria-live="polite"></div>
-                  <div id="projectOverview" class="project-overview mt-12"></div>
-                </section>
-              </details>
             </div>
 
             <!-- TAB: DOCUMENTOS -->
             <div class="tab-panel hidden" data-panel="documentos">
+              <div id="docsShellHeader"></div>
               <section class="panel section-panel content-shell docs-shell">
-                <div id="docsShellHeader" class="content-shell-header"></div>
                 <div id="documentsViewTabs" class="content-view-switcher"></div>
                 <div id="documentsFilterStrip"></div>
-                <div id="docsStatTiles" class="content-stat-tiles"></div>
                 <p id="documentsAiMeta" class="muted-text docs-section-intro hidden"></p>
                 <div id="docsCardFeed" class="pdos-card-feed docs-card-feed"></div>
                 <div id="documentsAiSection" class="hidden"></div>
@@ -199,10 +188,9 @@
 
             <!-- TAB: ATAS (global — todas as fases) -->
             <div class="tab-panel hidden" data-panel="atas">
+              <div id="minutesShellHeader"></div>
               <section class="panel section-panel content-shell minutes-shell">
-                <div id="minutesShellHeader" class="content-shell-header"></div>
                 <div id="minutesViewTabs" class="content-view-switcher"></div>
-                <div id="minutesStatTiles" class="content-stat-tiles"></div>
                 <div id="minutesCardFeed" class="pdos-card-feed minutes-card-feed"></div>
               </section>
               <div id="minutesDetailDrawer" class="pdos-drawer hidden">
@@ -215,34 +203,37 @@
 
             <!-- TAB: PERGUNTAS -->
             <div class="tab-panel hidden" data-panel="perguntas">
-              <section class="panel section-panel">
-                <div class="panel-title-row">
-                  <h3 class="panel-heading"><span class="section-badge badge-orange">Q&amp;A</span> Perguntas de Clarificação</h3>
+              <header class="ios-page-head">
+                <div>
+                  <h1 class="ios-large-title">Perguntas</h1>
+                  <p class="ios-subtitle">O que ainda falta saber, e a quem perguntar.</p>
                 </div>
+              </header>
+              <section class="panel section-panel">
                 <div id="questionsMeta" class="mini-meta"></div>
                 <details class="collapsible">
                   <summary>Adicionar pergunta</summary>
                   <form id="addQuestionForm" class="form-grid compact">
                     <label>Para quem
                       <select id="questionTargetRole">
-                        <option value="client">Client</option>
-                        <option value="partner">Partner</option>
-                        <option value="both">Both</option>
+                        <option value="client">Cliente</option>
+                        <option value="partner">Parceiro</option>
+                        <option value="both">Ambos</option>
                       </select>
                     </label>
                     <label>Categoria
                       <select id="questionCategory">
-                        <option value="scope">Scope</option>
-                        <option value="functional">Functional</option>
-                        <option value="non_functional">Non-functional</option>
-                        <option value="integration">Integration</option>
-                        <option value="data">Data</option>
-                        <option value="business_rule">Business Rule</option>
-                        <option value="ux">UX</option>
-                        <option value="security">Security</option>
-                        <option value="timeline">Timeline</option>
-                        <option value="pricing">Pricing</option>
-                        <option value="other">Other</option>
+                        <option value="scope">Âmbito</option>
+                        <option value="functional">Funcional</option>
+                        <option value="non_functional">Não funcional</option>
+                        <option value="integration">Integração</option>
+                        <option value="data">Dados</option>
+                        <option value="business_rule">Regra de negócio</option>
+                        <option value="ux">Experiência</option>
+                        <option value="security">Segurança</option>
+                        <option value="timeline">Prazos</option>
+                        <option value="pricing">Preço</option>
+                        <option value="other">Outra</option>
                       </select>
                     </label>
                     <label>Prioridade
@@ -252,13 +243,13 @@
                         <option value="low">Baixa</option>
                       </select>
                     </label>
-                    <label>Status
+                    <label>Estado
                       <select id="questionStatus">
-                        <option value="open" selected>open</option>
-                        <option value="sent">sent</option>
-                        <option value="answered">answered</option>
-                        <option value="resolved">resolved</option>
-                        <option value="blocked">blocked</option>
+                        <option value="open" selected>Em aberto</option>
+                        <option value="sent">Enviada</option>
+                        <option value="answered">Respondida</option>
+                        <option value="resolved">Resolvida</option>
+                        <option value="blocked">Bloqueada</option>
                       </select>
                     </label>
                     <label>Fase da linha de entrega
@@ -276,7 +267,7 @@
                     </label>
                     <label>Data limite<input id="questionDueDate" type="date" /></label>
                     <label class="full">Pergunta
-                      <textarea id="questionText" rows="2" placeholder="Qual parâmetro ou decisão precisa de resposta do cliente/partner?" required></textarea>
+                      <textarea id="questionText" rows="2" placeholder="Que decisão ou dado falta, e a quem se pergunta?" required></textarea>
                     </label>
                     <label class="full">Contexto (opcional)
                       <textarea id="questionContext" rows="2" placeholder="Explique impacto e por que a resposta é necessária."></textarea>
@@ -284,18 +275,18 @@
                     <label class="full">Requisitos ligados (IDs separados por vírgula)
                       <input id="questionLinkedRequirementIds" placeholder="Ex: RF-02, RNF-01" />
                     </label>
-                    <button class="btn primary" type="submit">Guardar Pergunta</button>
+                    <button class="btn primary" type="submit">Guardar pergunta</button>
                   </form>
                 </details>
                 <div class="req-toolbar mt-8">
-                  <select id="questionFilterStatus"><option value="">Todos os status</option></select>
+                  <select id="questionFilterStatus"><option value="">Todos os estados</option></select>
                   <select id="questionFilterTargetRole"><option value="">Todos os destinos</option></select>
                 </div>
                 <div class="table-wrap">
                   <table id="questionsTable">
                     <thead>
                       <tr>
-                        <th>ID</th><th>Pergunta</th><th>Fase</th><th>Destino</th><th>Status</th>
+                        <th>ID</th><th>Pergunta</th><th>Fase</th><th>Destino</th><th>Estado</th>
                         <th>Prioridade</th><th>Categoria</th><th>Requisitos</th><th>Resposta</th><th>Ações</th>
                       </tr>
                     </thead>
@@ -315,7 +306,7 @@
               </header>
               <section class="panel section-panel">
                 <div class="panel-title-row">
-                  <h3 class="panel-heading"><span class="section-badge badge-blue">REQ</span> Requisitos</h3>
+                  <h3 class="panel-heading">Requisitos</h3>
                   <div class="panel-actions">
                     <button type="button" class="btn tiny ghost" id="reqExportMd" title="Exportar Markdown">Export MD</button>
                     <button type="button" class="btn tiny ghost" id="reqExportJson" title="Exportar JSON">Export JSON</button>
@@ -368,7 +359,7 @@
                       </select>
                     </label>
                     <label>Título<input id="reqTitle" required /></label>
-                    <label>Status<select id="reqStatus"></select></label>
+                    <label>Estado<select id="reqStatus"></select></label>
                     <label>Prioridade
                       <select id="reqPriority">
                         <option value="high">Alta</option>
@@ -406,7 +397,7 @@
                   </div>
                   <div class="panel req-detail-panel hidden" id="requirementDetailPanel">
                     <div class="panel-title-row">
-                      <h3 class="panel-heading"><span class="section-badge badge-blue">EDITOR</span> Framework do Requisito</h3>
+                      <h3 class="panel-heading">Requisito</h3>
                       <button class="btn tiny primary" id="saveRequirementDetailsBtn">Guardar</button>
                     </div>
                     <div id="requirementDetailEmpty" class="simple-item"><small>Selecione um requisito na tabela para editar o framework completo.</small></div>
@@ -414,7 +405,7 @@
                     <div id="requirementDetailForm" class="form-grid hidden">
                       <label>ID<input id="detailReqId" readonly /></label>
                       <label>Tipo<input id="detailReqType" readonly /></label>
-                      <label>Status<select id="detailReqStatus"></select></label>
+                      <label>Estado<select id="detailReqStatus"></select></label>
                       <label>Prioridade
                         <select id="detailReqPriority">
                           <option value="high">Alta</option>
@@ -462,10 +453,13 @@
 
             <!-- TAB: GERAR DOCS -->
             <div class="tab-panel hidden" data-panel="gerar">
-              <section class="panel section-panel">
-                <div class="panel-title-row">
-                  <h3 class="panel-heading"><span class="section-badge badge-green">GEN</span> Gerar Documentação</h3>
+              <header class="ios-page-head">
+                <div>
+                  <h1 class="ios-large-title">Gerar</h1>
+                  <p class="ios-subtitle">Documentos feitos a partir do que o projecto já sabe.</p>
                 </div>
+              </header>
+              <section class="panel section-panel">
                 <div class="generate-actions">
                   <button class="btn primary generate-btn" id="generateTechnicalBtn">
                     <span class="generate-btn-icon" aria-hidden="true">
@@ -510,14 +504,14 @@
 
             <!-- TAB: DECISÕES -->
             <div class="tab-panel hidden" data-panel="decisoes">
-              <section class="panel section-panel">
-                <div class="panel-title-row">
-                  <div>
-                    <h3 class="panel-heading"><span class="section-badge badge-gray">DECISÕES</span> O que mudou, e o que isso pôs em causa</h3>
-                    <p class="muted-text">Não é para ler sempre — é para ler quando alguma coisa se mexeu. O contador no menu diz quando.</p>
-                  </div>
+              <header class="ios-page-head">
+                <div>
+                  <h1 class="ios-large-title">Decisões</h1>
+                  <p class="ios-subtitle">O que mudou, e o que isso pôs em causa. O contador no menu diz quando há alguma nova.</p>
                 </div>
-                <div id="decisionsPanel" class="mt-12"></div>
+              </header>
+              <section class="panel section-panel">
+                <div id="decisionsPanel"></div>
               </section>
             </div>
 
@@ -529,14 +523,14 @@
 
             <!-- TAB: CAMADA 0 — REFINAR INTENÇÃO -->
             <div class="tab-panel hidden" data-panel="camada0">
-              <section class="panel section-panel">
-                <div class="panel-title-row">
-                  <div>
-                    <h3 class="panel-heading"><span class="section-badge badge-gray">CAMADA 0</span> Refinar a intenção</h3>
-                    <p class="muted-text">Descreva o que quer, veja um ecrã, decida. Repete-se até o ecrã deixar de mudar — e só então o resto do processo começa.</p>
-                  </div>
+              <header class="ios-page-head">
+                <div>
+                  <h1 class="ios-large-title">Intenção</h1>
+                  <p class="ios-subtitle">Descreva o que quer, veja um ecrã, decida. Repete-se até o ecrã deixar de mudar — só então o resto do processo começa.</p>
                 </div>
-                <div id="camada0Panel" class="mt-12"></div>
+              </header>
+              <section class="panel section-panel">
+                <div id="camada0Panel"></div>
               </section>
               <!-- The questions every Execução needs answered: personas read them, and a
                    missing required answer refuses the run. -->
@@ -550,13 +544,14 @@
 
             <!-- TAB: ATIVIDADE -->
             <div class="tab-panel hidden" data-panel="atividade">
-              <section class="panel section-panel">
-                <div class="panel-title-row">
-                  <h3 class="panel-heading"><span class="section-badge badge-gray">LOG</span> Registo de Atividade</h3>
-                  <button class="btn tiny" id="refreshActivityBtn">↺ Atualizar</button>
+              <header class="ios-page-head">
+                <div>
+                  <h1 class="ios-large-title">Log</h1>
+                  <p class="ios-subtitle">Tudo o que mudou neste projecto, do mais recente para o mais antigo.</p>
                 </div>
-                <div id="activityList" class="simple-list"></div>
-              </section>
+                <div class="ios-page-actions"><button type="button" class="btn" id="refreshActivityBtn">Actualizar</button></div>
+              </header>
+              <div id="activityList"></div>
             </div>
 
             <!-- TAB: AGENTES (admin) -->
@@ -1022,25 +1017,25 @@
   <script src="/projects/static/proposal-downloads-ui.js?v=5" defer></script>
   <script src="/projects/static/proposal-configurator-ui.js?v=4" defer></script>
   <script src="/projects/static/ios-icons.js?v=2" defer></script>
-  <script src="/projects/static/app.js?v=75" defer></script>
-  <script src="/projects/static/requirements-map-ui.js?v=14" defer></script>
-  <script src="/projects/static/requirements-ui.js?v=19" defer></script>
-  <script src="/projects/static/documents-ui.js?v=7" defer></script>
-  <script src="/projects/static/minutes-ui.js?v=6" defer></script>
+  <script src="/projects/static/app.js?v=80" defer></script>
+  <script src="/projects/static/requirements-map-ui.js?v=15" defer></script>
+  <script src="/projects/static/requirements-ui.js?v=20" defer></script>
+  <script src="/projects/static/documents-ui.js?v=9" defer></script>
+  <script src="/projects/static/minutes-ui.js?v=7" defer></script>
   <script src="/projects/static/delivery-os-ui.js?v=80" defer></script>
   <script src="/projects/static/work-items-markdown.js?v=3" defer></script>
-  <script src="/projects/static/task-resolve.js?v=1" defer></script>
-  <script src="/projects/static/work-items-ui.js?v=43" defer></script>
+  <script src="/projects/static/task-resolve.js?v=2" defer></script>
+  <script src="/projects/static/work-items-ui.js?v=46" defer></script>
   <script src="/projects/static/agents-admin-ui.js?v=7" defer></script>
   <script src="/projects/static/platform-settings-ui.js?v=3" defer></script>
   <script src="/projects/static/project-repository-ui.js?v=4" defer></script>
-  <script src="/projects/static/resume-ui.js?v=5" defer></script>
+  <script src="/projects/static/resume-ui.js?v=7" defer></script>
   <script src="/projects/static/artefact-views.js?v=5" defer></script>
-  <script src="/projects/static/workspace-ui.js?v=27" defer></script>
+  <script src="/projects/static/workspace-ui.js?v=30" defer></script>
   <script src="/projects/static/artefact-edit.js?v=2" defer></script>
   <script src="/projects/static/artefact-studio.js?v=7" defer></script>
   <script src="/projects/static/prompt-packs-ui.js?v=1" defer></script>
-  <script src="/projects/static/project-home-ui.js?v=6" defer></script>
+  <script src="/projects/static/project-home-ui.js?v=7" defer></script>
   <script src="/projects/static/account-ui.js?v=5" defer></script>
   <script src="/projects/static/google-signin-ui.js?v=1" defer></script>
   <script src="/projects/static/intake-ui.js?v=4" defer></script>

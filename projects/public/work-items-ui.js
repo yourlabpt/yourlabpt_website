@@ -657,6 +657,13 @@
     el.innerHTML = count ? `<strong>${count} tarefa(s) seleccionada(s)</strong><div><button type="button" class="btn tiny" data-ado-batch-visible="true">Mostrar ao cliente</button><button type="button" class="btn tiny ghost" data-ado-batch-visible="false">Ocultar do cliente</button><button type="button" class="btn tiny ghost" data-ado-clear-selection>Limpar</button></div>` : '';
   }
 
+  // Plans made before titles were written for people carry the agent's id: «Plano: impact_regeneration».
+  const PLAN_KINDS = { impact_regeneration: 'Propagar o impacto das atas', stage_transition: 'Passar à etapa seguinte' };
+  function planTitle(request) {
+    const kind = String(request.title || '').match(/^Plano: ([a-z_]+)$/)?.[1];
+    return kind ? (PLAN_KINDS[kind] || 'Plano proposto') : request.title;
+  }
+
   function renderSuggestions() {
     const el = $('workItemSuggestions');
     if (!el) return;
@@ -671,7 +678,6 @@
     el.innerHTML = `
       <div class="ado-suggestions-head">
         <div>
-          <span class="ado-suggestions-eyebrow">OPCIONAL E CONTEXTUAL</span>
           <div class="ado-suggestions-title-row">
             <strong>Sugestões de tarefas</strong>
             <span class="ado-suggestions-count">${state.suggestions.length}</span>
@@ -696,15 +702,14 @@
       ${proposedPlans.length ? `
         <div class="ado-suggestions-head ado-agent-plan-proposals">
           <div>
-            <span class="ado-suggestions-eyebrow">AINDA NÃO SÃO TAREFAS ACEITES</span>
-            <div class="ado-suggestions-title-row"><strong>Planos propostos por agentes</strong><span class="ado-suggestions-count">${proposedPlans.length}</span></div>
-            <small>Ficam fora da lista principal até rever e aprovar o plano.</small>
+            <div class="ado-suggestions-title-row"><strong>Planos por aprovar</strong><span class="ado-suggestions-count">${proposedPlans.length}</span></div>
+            <small>Só passam a tarefas depois de rever e aprovar o plano.</small>
           </div>
         </div>
         <div class="ado-suggestion-list">
           ${proposedPlans.map((request) => `
             <article class="ado-suggestion-card">
-              <div><strong>${escapeHtml(request.title)}</strong><p>${escapeHtml(request.desiredOutcomeMarkdown || request.requestMarkdown || 'Plano de trabalho proposto pelo agente.')}</p></div>
+              <div><strong>${escapeHtml(planTitle(request))}</strong><p>${escapeHtml([String(request.requestMarkdown || request.desiredOutcomeMarkdown || '').split('\n')[0], request.taskCount ? `${request.taskCount} passo${request.taskCount === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))}</p></div>
               <div><button type="button" class="btn tiny primary" data-ado-open-agent-plan="${escapeHtml(request.id)}">Rever plano</button></div>
             </article>
           `).join('')}
@@ -749,11 +754,10 @@
     toolbar.innerHTML = `
       <div class="ado-toolbar-heading">
         <div>
-          <span class="ado-toolbar-eyebrow">TRABALHO DO PROJECTO</span>
-          <h2>Tarefas${state.meta?.counts?.attention ? ` <span class="ado-attention-count">${state.meta.counts.attention} precisa(m) de atenção</span>` : ''}</h2>
+          <h2>Tarefas${state.meta?.counts?.attention ? ` <span class="ios-badge badge-amber">${state.meta.counts.attention} à espera de si</span>` : ''}</h2>
           <p>O que precisa de si aparece primeiro.</p>
         </div>
-        ${state.canManage ? '<button type="button" class="ado-btn-new" data-ado-new><span aria-hidden="true">+</span> Nova tarefa</button>' : ''}
+        ${state.canManage ? '<button type="button" class="btn primary" data-ado-new>Nova tarefa</button>' : ''}
       </div>
       ${notification ? `
         <aside class="ado-notification-strip" role="status" aria-label="Notificação de trabalho">
@@ -1391,6 +1395,8 @@
     const request = state.detailRequest || null;
     const executionSettings = item.executionSettings || {};
     const isCoordination = item.taskRole === 'coordination';
+    const canResolve = !isCoordination && editable && item.id !== '__new__' && !['completed', 'cancelled'].includes(item.status);
+    const canSplit = !isCoordination && !children.length && editable && item.id !== '__new__';
     const runtimeConfig = window.state?.config?.agentRuntime || {};
     const agentUnavailableReason = runtimeConfig.mode === 'remote_pull' && !runtimeConfig.enabled
       ? 'Nenhum Agent Runtime está emparelhado. Um super-admin deve emparelhar o dispositivo em Definições.'
@@ -1435,7 +1441,7 @@
         ` : ''}
 
         ${cutTestBanner(state.detailCutTest)}
-        ${!isCoordination && editable && item.id !== '__new__' && !['completed', 'cancelled'].includes(item.status) ? (window.TaskResolve?.markup(item) || '') : ''}
+        ${canResolve ? (window.TaskResolve?.markup(item, { split: canSplit }) || '') : ''}
 
         ${isCoordination ? `
           <section class="ado-editor-section ado-coordination-panel">
@@ -1452,7 +1458,7 @@
           </section>
         ` : ''}
         ${!isCoordination ? executionSettingsMarkup : ''}
-        ${!isCoordination && !children.length && editable && item.id !== '__new__' ? `<section class="ado-editor-section" data-split-task="${escapeHtml(item.id)}"><div class="ado-action-bar"><button type="button" class="ado-action-ghost" data-split-ask>Dividir em tarefas pequenas</button></div><div data-split-result></div></section>` : ''}
+        ${canSplit && !canResolve ? `<section class="ado-editor-section" data-split-task="${escapeHtml(item.id)}"><div class="ado-action-bar ado-task-actions"><button type="button" class="ado-action-ghost" data-split-ask>Dividir em tarefas pequenas</button></div><div data-split-result></div></section>` : ''}
 
         <div class="ado-task-meta">
           <div class="ado-meta-status-row">

@@ -691,7 +691,6 @@
           }
           showToast(`Criado ${res.requirement?.id || 'requisito'} no nível L${col.layer}.`, 'ok');
           await renderRequirementsMap(state.selectedProject, mode);
-          if (typeof refreshHierarchyKpis === 'function') refreshHierarchyKpis(state.selectedProject);
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -709,7 +708,6 @@
           mapState.showOrphans = true;
           showToast(`${reqId} desligado — aparece em Órfãos.`, 'ok');
           await renderRequirementsMap(state.selectedProject, mode);
-          if (typeof refreshHierarchyKpis === 'function') refreshHierarchyKpis(state.selectedProject);
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -771,7 +769,6 @@
             mapState.focusStakeholderId = res.createdStakeholderId;
           }
           await renderRequirementsMap(state.selectedProject, 'vmap');
-          if (typeof refreshHierarchyKpis === 'function') refreshHierarchyKpis(state.selectedProject);
         } catch (err) {
           showToast(err.message, 'error');
         }

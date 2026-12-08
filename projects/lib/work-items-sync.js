@@ -131,6 +131,8 @@ function syncImplementationTasks(project) {
   return { synced, workItems: project.workItems };
 }
 
+const PLAN_TITLES = { impact_regeneration: 'Propagar o impacto das atas', stage_transition: 'Passar à etapa seguinte' };
+
 function syncWorkItemsFromExecutionPlan(project, plan) {
   const list = workItems.getWorkItems(project);
   const tasks = ensureArray(plan?.tasks).filter((task) => (
@@ -145,9 +147,9 @@ function syncWorkItemsFromExecutionPlan(project, plan) {
       : textOr(plan.agentType);
     const delegation = agentRequests.createAgentRequest(project, {
       idempotencyKey: `execution-plan:${plan.id}`,
-      title: textOr(plan.title, `Plano: ${textOr(plan.agentType, 'agente')}`),
+      title: textOr(plan.title, PLAN_TITLES[plan.agentType] || 'Plano proposto'),
       requestMarkdown: textOr(plan.masterPlanMarkdown, `Executar o plano ${plan.id}.`),
-      desiredOutcomeMarkdown: 'Concluir os outputs previstos no plano de execucao.',
+      desiredOutcomeMarkdown: 'Concluir o que o plano prevê.',
       agentId: textOr(plan.agentId || runtimeAgentType), agentType: runtimeAgentType,
       executionPlanId: plan.id, deliveryStageId: textOr(plan.toStageId || plan.stageId || plan.fromStageId, workItems.UNCLASSIFIED_STAGE_ID),
       tasks: tasks.map((task) => ({

@@ -287,23 +287,6 @@ a:hover {
   text-shadow: 0 0 24px color-mix(in srgb, var(--accent-gold) 18%, transparent);
 }
 
-.topbar-project-switch {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border: 1px solid color-mix(in srgb, var(--accent-gold) 35%, var(--line));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent-gold) 8%, transparent);
-  color: var(--accent-gold);
-  cursor: pointer;
-  font-size: 0.9rem;
-  line-height: 1;
-}
-
-.topbar-project-switch:hover {
-  background: color-mix(in srgb, var(--accent-gold) 16%, transparent);
-}
-
 .topbar-actions-icons {
   gap: 8px;
   flex-shrink: 0;
@@ -599,51 +582,6 @@ textarea {
   margin: 8px 0;
 }
 
-.kpi-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.kpi-box {
-  border: 1px solid var(--kpi-border);
-  background: var(--kpi-bg);
-  border-radius: 10px;
-  padding: 10px;
-}
-
-.kpi-box strong {
-  display: block;
-  font-size: 18px;
-  color: var(--heading);
-}
-
-.kpi-box small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-[data-theme="dark"] .kpi-box {
-  background: linear-gradient(145deg, #282720 0%, #211f1b 100%);
-  border-color: #4a4431;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 4px 14px rgba(0, 0, 0, 0.16);
-}
-
-[data-theme="dark"] .kpi-box strong {
-  color: #f0cf68;
-}
-
-[data-theme="dark"] .kpi-box small {
-  color: #c7c3b8;
-}
-
-.readability-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
 .read-card {
   border: 1px solid var(--read-card-border);
   border-radius: 10px;
@@ -901,6 +839,20 @@ textarea {
 .ado-cut-test {
   border-left: 2px solid var(--accent);
   padding-left: 10px;
+}
+
+.ado-cut-test-row .section-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* A task's ways to get done: one row, from the left, the primary first. */
+.ado-action-bar.ado-task-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: 0;
+  border-top: 0;
+  background: transparent;
 }
 
 .ado-cut-test-row {
@@ -2463,8 +2415,6 @@ ul:not([class]) > li::before {
     grid-template-columns: 1fr;
   }
 
-  .kpi-strip,
-  .readability-grid,
   .req-toolbar,
   .ip-two-col {
     grid-template-columns: 1fr;
@@ -3245,7 +3195,6 @@ ul:not([class]) > li::before {
 .project-item,
 .simple-item,
 .read-card,
-.kpi-box,
 .collapsible,
 .ip-section {
   border-radius: 6px;
@@ -3272,14 +3221,6 @@ label {
   border-radius: 6px;
   padding: 8px;
   background: var(--surface-2);
-}
-
-.kpi-strip {
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-}
-
-.readability-grid {
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
 .generate-btn {
@@ -3428,14 +3369,6 @@ label {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px 20px;
   align-items: center;
-}
-
-.pdos-header-eyebrow {
-  margin: 0 0 4px;
-  font-size: 0.82rem;
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .pdos-header-main h2 {
@@ -4681,12 +4614,6 @@ body.help-drawer-open {
   align-self: stretch;
 }
 
-.project-overview-card {
-  display: grid;
-  gap: 18px;
-}
-
-.project-overview-head,
 .idea-panel-head,
 .idea-understanding-section > header {
   display: flex;
@@ -4695,21 +4622,8 @@ body.help-drawer-open {
   gap: 12px;
 }
 
-.project-overview-head h3,
 .idea-panel-head h3 {
   margin: 4px 0 0;
-}
-
-.project-overview-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.project-overview-empty {
-  border: 1px dashed var(--line);
-  border-radius: 12px;
-  padding: 18px;
 }
 
 .overview-preserve-lines,
@@ -5609,17 +5523,6 @@ body.help-drawer-open {
 .project-agent-cockpit.hidden { display: none; }
 
 /* Tasks — calm, attention-first agent collaboration */
-.ado-attention-count {
-  display: inline-flex;
-  margin-left: 8px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, #d89a35 14%, var(--surface));
-  border: 1px solid color-mix(in srgb, #d89a35 38%, var(--line));
-  color: var(--heading);
-  font-size: .72rem;
-  vertical-align: middle;
-}
 /* Layout only: .checkline owns the pill colours, so nothing here may override them. */
 .ado-show-completed { white-space: nowrap; }
 .ado-priority-intro { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent-gold) 5%, var(--surface)); }
@@ -6693,37 +6596,6 @@ body.help-drawer-open {
   line-height: 1;
 }
 
-.content-stat-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 10px;
-}
-
-.content-stat-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-}
-
-.content-stat-tile strong {
-  font-size: 20px;
-  line-height: 1.1;
-  color: var(--accent-gold);
-}
-
-.content-stat-tile span {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.content-stat-tile.is-warn strong {
-  color: #e8a838;
-}
-
 .content-filter-bar {
   display: flex;
   flex-wrap: wrap;
@@ -7076,7 +6948,7 @@ body.is-client-readonly [data-writes-only] {
   gap: 14px;
   padding: 20px 22px 16px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 72%, var(--surface)), var(--surface));
+  background: transparent;
   flex-shrink: 0;
 }
 
@@ -7087,106 +6959,22 @@ body.is-client-readonly [data-writes-only] {
   gap: 18px;
 }
 
-.ado-toolbar-eyebrow {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
 .ado-toolbar-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   color: var(--heading);
-  font-size: clamp(23px, 3vw, 30px);
-  line-height: 1.1;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 41px;
+  letter-spacing: -0.025em;
 }
 
 .ado-toolbar-heading p {
   margin: 6px 0 0;
   color: var(--muted);
   font-size: 13px;
-}
-
-.ado-runtime-status {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: fit-content;
-  max-width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
-}
-
-.ado-runtime-dot {
-  width: 9px;
-  height: 9px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: #8b94a7;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #8b94a7 16%, transparent);
-}
-
-.ado-runtime-status.is-online {
-  border-color: color-mix(in srgb, #22a06b 38%, var(--line));
-}
-
-.ado-runtime-status.is-online .ado-runtime-dot {
-  background: #22a06b;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #22a06b 17%, transparent);
-}
-
-.ado-runtime-status.is-offline {
-  border-color: color-mix(in srgb, #d98e04 38%, var(--line));
-}
-
-.ado-runtime-status.is-offline .ado-runtime-dot {
-  background: #d98e04;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #d98e04 17%, transparent);
-}
-
-.ado-runtime-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.ado-runtime-copy strong {
-  overflow: hidden;
-  color: var(--heading);
-  font-size: 12px;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ado-runtime-copy small {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.2;
-}
-
-.ado-runtime-status button {
-  display: grid;
-  width: 25px;
-  height: 25px;
-  margin-left: 3px;
-  place-items: center;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 16px;
-}
-
-.ado-runtime-status button:hover {
-  background: var(--surface-3);
-  color: var(--heading);
 }
 
 .ado-agent-log-section {
@@ -7650,28 +7438,6 @@ body.is-client-readonly [data-writes-only] {
   background: var(--accent);
   color: var(--btn-primary-text);
   font-size: 10px;
-}
-
-.ado-btn-new {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--btn-primary-text);
-  font-size: 13px;
-  font-weight: 700;
-  padding: 9px 17px;
-  border-radius: 11px;
-  cursor: pointer;
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 24%, transparent);
-}
-
-.ado-btn-new:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .ado-toolbar-filters {
@@ -8616,9 +8382,6 @@ body.is-client-readonly [data-writes-only] {
     flex-direction: column;
   }
 
-  .ado-toolbar-heading .ado-btn-new {
-    width: 100%;
-  }
 
   .ado-toolbar-main {
     align-items: stretch;

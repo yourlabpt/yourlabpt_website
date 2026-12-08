@@ -11,14 +11,17 @@
   const projectId = () => window.state?.selectedProject?.id || '';
   const base = (taskId) => `/${encodeURIComponent(projectId())}/work-items/${encodeURIComponent(taskId)}`;
 
-  function markup(item) {
+  /** The task's ways to get done, on one row. `split` adds «Dividir» (workspace-ui.js owns it). */
+  function markup(item, { split = false } = {}) {
     return `
-      <section class="ado-editor-section ado-resolve" data-task-resolve="${esc(item.id)}">
-        <div class="ado-action-bar">
+      <section class="ado-editor-section ado-resolve" data-task-resolve="${esc(item.id)}" ${split ? `data-split-task="${esc(item.id)}"` : ''}>
+        <div class="ado-action-bar ado-task-actions">
           <button type="button" class="ado-action-primary" data-resolve-ask>Resolver com IA</button>
           <button type="button" class="ado-action-ghost" data-resolve-claude>Enviar ao Claude</button>
+          ${split ? '<button type="button" class="ado-action-ghost" data-split-ask>Dividir em tarefas pequenas</button>' : ''}
         </div>
         <div data-resolve-result>${resultMarkup(item.id)}</div>
+        ${split ? '<div data-split-result></div>' : ''}
       </section>`;
   }
 

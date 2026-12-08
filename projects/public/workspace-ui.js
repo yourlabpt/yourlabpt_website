@@ -320,11 +320,18 @@
     return `<button type="button" class="btn" data-ws-action="sync" ${state.syncing ? 'disabled' : ''}>${icon('refresh', 16)}${state.syncing ? 'A ler…' : 'Actualizar'}</button>`;
   }
 
+  /** What the reader of yourlab/ tripped on: one row that says how much, opening the list. */
   function findingsFold(findings) {
     if (!findings.length) return '';
+    const errors = findings.filter((finding) => finding.level === 'error').length;
+    const warnings = findings.length - errors;
+    const count = [
+      errors ? `${errors} erro${errors === 1 ? '' : 's'}` : '',
+      warnings ? `${warnings} aviso${warnings === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(' · ');
     return `
       <details class="ios-fold ios-findings">
-        <summary>Ver avisos (${findings.length})</summary>
+        <summary>${kit().badge(errors ? 'red' : 'amber', count)}<span class="ios-findings-what">na documentação</span>${icon('chevron', 14, 'ios-chevron')}</summary>
         <div class="ios-list ios-sublist">
           ${findings.map((finding) => `
             <div class="ios-row is-static">
@@ -375,11 +382,8 @@
       }
       actions.push(syncButton());
     } else {
-      const errors = snap.findings.filter((finding) => finding.level === 'error').length;
-      const warnings = snap.findings.filter((finding) => finding.level === 'warning').length;
-      badge = errors
-        ? k.badge('red', `${errors} erro${errors === 1 ? '' : 's'}`)
-        : warnings ? k.badge('amber', `${warnings} aviso${warnings === 1 ? '' : 's'}`) : k.badge('green', 'Tudo legível');
+      // Errors and warnings are counted once, on the row that lists them below.
+      if (!snap.findings.some((finding) => finding.level !== 'info')) badge = k.badge('green', 'Tudo legível');
       const git = current.git;
       sub = [
         `lido ${k.ago(current.syncedAt)}`,
@@ -393,7 +397,6 @@
         if (git.behind) notes.push(`${git.behind} commit(s) atrás do remoto`);
         if (git.ahead) notes.push(`${git.ahead} commit(s) por enviar`);
         if (git.dirty?.length) notes.push(`${git.dirty.length} ficheiro(s) alterado(s) fora da plataforma`);
-        if (notes.length) badge = k.badge('amber', notes[0]);
         body = notes.length ? `Git: ${notes.join(' · ')}.` : '';
       }
       if (snap.mockup.screens.length) {
@@ -1252,7 +1255,7 @@
     }
     return `
       <section class="av-drift">
-        <div class="av-drift-head"><strong>Por actualizar · ${rows.length}</strong><span class="ios-footnote">O mesmo que <code>yourlab.js check</code> — lido dos ficheiros e do git.</span></div>
+        <div class="av-drift-head"><strong>Por actualizar · ${rows.length}</strong><span class="ios-footnote">Artefactos que já não batem certo com o código.</span></div>
         <div class="ios-list">${rows.map((row) => `
           <button type="button" class="ios-row" data-ws-file="${esc(row.path)}">
             <span class="ios-row-main"><span class="ios-row-title">${esc(row.title)}</span><span class="ios-row-sub">${esc(row.sub)}</span></span>
@@ -1641,9 +1644,11 @@
   }
 
   // The task editor is redrawn often; a proposal already made is put back each time.
+  // Only a finished proposal: painting one still running only changes the button's text,
+  // which is itself a mutation, and would wake this observer forever.
   new MutationObserver(() => {
     document.querySelectorAll('[data-split-task]').forEach((host) => {
-      if (splits.has(host.dataset.splitTask) && !host.querySelector('[data-split-result] > *')) paintSplit(host);
+      if (splits.get(host.dataset.splitTask)?.result && !host.querySelector('[data-split-result] > *')) paintSplit(host);
     });
   }).observe(document.body, { childList: true, subtree: true });
 

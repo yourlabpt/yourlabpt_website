@@ -32,8 +32,8 @@ const NAV_GROUPS = [
       // The project written down: intenção, plano, requisitos, diagramas, mockup — the
       // files in yourlab/, edited here and written straight to the repository.
       // Requisitos is one of them (its «Por tipo» view); old links still reach it.
-      { id: 'plano', label: 'Artefactos', icon: 'doc' },
-      { id: 'tarefas', label: 'Tarefas', icon: 'list' },
+      { id: 'plano', label: 'Artefactos', icon: 'layers' },
+      { id: 'tarefas', label: 'Tarefas', icon: 'check' },
     ],
   },
   {
@@ -59,7 +59,7 @@ const NAV_GROUPS = [
     id: 'system',
     items: [
       { id: 'definicoes', label: 'Definições do projecto', icon: 'gear', requiresSelectedProject: true },
-      { id: 'definicoesPlataforma', label: 'Definições da plataforma', icon: 'gear', superAdminOnly: true },
+      { id: 'definicoesPlataforma', label: 'Definições da plataforma', icon: 'people', superAdminOnly: true },
       // The person signed in: drawn as their name, it opens their own account.
       { id: 'conta', label: 'Conta', icon: 'person', account: true },
     ],
@@ -189,7 +189,6 @@ const els = {
   loginLogo: document.getElementById('loginLogo'),
   workspaceLogo: document.getElementById('workspaceLogo'),
   currentProjectTitle: document.getElementById('currentProjectTitle'),
-  currentProjectSwitchBtn: document.getElementById('currentProjectSwitchBtn'),
   userMenuBtn: document.getElementById('userMenuBtn'),
   userMenuPopover: document.getElementById('userMenuPopover'),
   userMenuInfo: document.getElementById('userMenuInfo'),
@@ -236,9 +235,6 @@ const els = {
   projectCurrency: document.getElementById('projectCurrency'),
   projectLanguage: document.getElementById('projectLanguage'),
   projectDescription: document.getElementById('projectDescription'),
-  projectKpis: document.getElementById('projectKpis'),
-  projectReadability: document.getElementById('projectReadability'),
-  projectOverview: document.getElementById('projectOverview'),
   uploadDocForm: document.getElementById('uploadDocForm'),
   docFile: document.getElementById('docFile'),
   documentsList: document.getElementById('documentsList'),
@@ -341,19 +337,29 @@ function statusOptions() {
   return source.map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join('');
 }
 
+// A question's stored values are English ids; people read these.
+const QUESTION_LABELS = {
+  open: 'Em aberto', sent: 'Enviada', answered: 'Respondida', resolved: 'Resolvida', blocked: 'Bloqueada',
+  client: 'Cliente', partner: 'Parceiro', both: 'Ambos',
+  high: 'Alta', medium: 'Média', low: 'Baixa',
+  scope: 'Âmbito', functional: 'Funcional', non_functional: 'Não funcional', integration: 'Integração', data: 'Dados',
+  business_rule: 'Regra de negócio', ux: 'Experiência', security: 'Segurança', timeline: 'Prazos', pricing: 'Preço', other: 'Outra',
+};
+function questionLabel(value) { return QUESTION_LABELS[value] || value; }
+function questionOptions(values) {
+  return values.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(questionLabel(value))}</option>`).join('');
+}
+
 function questionStatusOptions() {
-  const source = state.config?.questionStatusFlow || ['open', 'sent', 'answered', 'resolved', 'blocked'];
-  return source.map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`).join('');
+  return questionOptions(state.config?.questionStatusFlow || ['open', 'sent', 'answered', 'resolved', 'blocked']);
 }
 
 function questionTargetOptions() {
-  const source = state.config?.questionTargetFlow || ['client', 'partner', 'both'];
-  return source.map((target) => `<option value="${escapeHtml(target)}">${escapeHtml(target)}</option>`).join('');
+  return questionOptions(state.config?.questionTargetFlow || ['client', 'partner', 'both']);
 }
 
 function questionCategoryOptions() {
-  const source = state.config?.questionCategoryFlow || ['scope', 'functional', 'non_functional', 'integration', 'data', 'business_rule', 'ux', 'security', 'timeline', 'pricing', 'other'];
-  return source.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join('');
+  return questionOptions(state.config?.questionCategoryFlow || ['scope', 'functional', 'non_functional', 'integration', 'data', 'business_rule', 'ux', 'security', 'timeline', 'pricing', 'other']);
 }
 
 /* ─── Progress bar & loading helpers ─────────────────────────── */
@@ -1243,7 +1249,6 @@ function renderProjectsPage() {
 
 function renderTopbarProject() {
   const titleEl = els.currentProjectTitle;
-  const switchBtn = els.currentProjectSwitchBtn;
   if (!titleEl) return;
 
   const project = state.selectedProject;
@@ -1251,14 +1256,12 @@ function renderTopbarProject() {
     titleEl.textContent = '';
     titleEl.classList.add('hidden');
     titleEl.classList.remove('has-project');
-    switchBtn?.classList.add('hidden');
     return;
   }
 
   titleEl.textContent = project.name;
   titleEl.classList.remove('hidden');
   titleEl.classList.add('has-project');
-  switchBtn?.classList.remove('hidden');
   renderMobileChrome();
 }
 
@@ -1610,8 +1613,6 @@ function renderActiveTab(project, tabId) {
   switch (tab) {
     case 'projeto':
       window.ProjectHomeUI?.render?.(project);
-      renderProjectClarity(project);
-      renderProjectOverview(project);
       break;
     case 'documentos':
       renderDocuments(project);
@@ -1766,140 +1767,6 @@ function renderProjectDetails(options = {}) {
   requestAnimationFrame(() => refreshAutoResize(els.projectWorkspace));
 }
 
-// Distribuição canónica por módulo e fase — usa as mesmas fontes únicas
-// (moduleTags e req.phase ∪ project.phases) que o resto da aplicação.
-function getCanonicalModuleDistribution(project) {
-  const reqs = Array.isArray(project?.requirements) ? project.requirements : [];
-  const counts = new Map();
-  reqs.forEach((req) => {
-    const tags = Array.isArray(req.moduleTags) && req.moduleTags.length
-      ? req.moduleTags
-      : [normalizeModuleName(req.module)].filter(Boolean);
-    (tags.length ? tags : ['Sem módulo']).forEach((tag) => {
-      counts.set(tag, (counts.get(tag) || 0) + 1);
-    });
-  });
-  return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-}
-
-function getCanonicalPhaseDistribution(project) {
-  const reqs = Array.isArray(project?.requirements) ? project.requirements : [];
-  const phases = Array.isArray(project?.phases) ? project.phases : [];
-  const order = [];
-  const counts = new Map();
-  phases.forEach((p, i) => {
-    const name = String(p?.name || `Fase ${i + 1}`).trim();
-    if (!counts.has(name)) { counts.set(name, 0); order.push(name); }
-  });
-  reqs.forEach((req) => {
-    const name = String(req.phase || '').trim() || 'Sem fase';
-    if (!counts.has(name)) { counts.set(name, 0); order.push(name); }
-    counts.set(name, counts.get(name) + 1);
-  });
-  return order.map((name) => [name, counts.get(name) || 0]);
-}
-
-function renderProjectClarity(project) {
-  const reqs = Array.isArray(project.requirements) ? project.requirements : [];
-  const questions = Array.isArray(project.clarificationQuestions) ? project.clarificationQuestions : [];
-  const openQuestions = questions.filter((entry) => ['open', 'sent', 'answered', 'blocked'].includes(String(entry.status || ''))).length;
-  const byType = (type) => reqs.filter((entry) => entry.type === type).length;
-  const functional = reqs.filter((entry) => entry.type === 'functional');
-  const functionalValid = functional.filter((entry) => entry.smartIsValid).length;
-  const smartRate = functional.length ? Math.round((functionalValid / functional.length) * 100) : 100;
-
-  const moduleDist = getCanonicalModuleDistribution(project);
-  const phaseDist = getCanonicalPhaseDistribution(project);
-
-  els.projectKpis.innerHTML = `
-    <div class="kpi-box"><strong>${reqs.length}</strong><small>Requisitos totais</small></div>
-    <div class="kpi-box"><strong>${byType('functional')}</strong><small>Funcionais</small></div>
-    <div class="kpi-box"><strong>${byType('non_functional')}</strong><small>Não funcionais</small></div>
-    <div class="kpi-box"><strong>${phaseDist.length}</strong><small>Fases</small></div>
-    <div class="kpi-box"><strong>${moduleDist.length}</strong><small>Módulos</small></div>
-    <div class="kpi-box"><strong>${smartRate}%</strong><small>Cobertura SMART funcional</small></div>
-    <div class="kpi-box" id="hierarchyCoverageKpi"><strong>—</strong><small>Cobertura V (STK)</small></div>
-    <div class="kpi-box" id="hierarchyOrphansKpi"><strong>—</strong><small>Órfãos V-cycle</small></div>
-    <div class="kpi-box" id="hierarchyIncompleteKpi"><strong>—</strong><small>Cadeias V incompletas</small></div>
-    <div class="kpi-box"><strong>${openQuestions}</strong><small>Perguntas em aberto</small></div>
-  `;
-
-  const goals = (project.summary?.goals || []).slice(0, 4);
-  const risks = (project.risks || []).slice(0, 3);
-
-  const distItem = (label, count) => `<li><span class="dist-label">${escapeHtml(label)}</span><span class="dist-count">${count}</span></li>`;
-
-  els.projectReadability.innerHTML = `
-    <article class="read-card">
-      <h4>Contexto de Negócio</h4>
-      <p>${escapeHtml(shortText(project.summary?.businessContext, 360))}</p>
-    </article>
-    <article class="read-card">
-      <h4>Escopo em Linguagem Simples</h4>
-      <p>${escapeHtml(shortText(project.summary?.scopeInPlainLanguage || project.summary?.solutionOverview, 360))}</p>
-    </article>
-    <article class="read-card">
-      <h4>Visão da Solução</h4>
-      <p>${escapeHtml(shortText(project.summary?.solutionOverview, 360)) || 'N/A'}</p>
-    </article>
-    <article class="read-card">
-      <h4>Objetivos Prioritários</h4>
-      ${goals.length ? `<ul>${goals.map((goal) => `<li>${escapeHtml(goal)}</li>`).join('')}</ul>` : '<p>N/A</p>'}
-    </article>
-    <article class="read-card">
-      <h4>Distribuição por Módulo</h4>
-      <small class="muted-text">Fonte única: moduleTags da classificação</small>
-      ${moduleDist.length ? `<ul class="dist-list">${moduleDist.map(([m, c]) => distItem(m, c)).join('')}</ul>` : '<p>N/A</p>'}
-    </article>
-    <article class="read-card">
-      <h4>Distribuição por Fase</h4>
-      <small class="muted-text">Fonte única: fases dos requisitos + plano</small>
-      ${phaseDist.length ? `<ul class="dist-list">${phaseDist.map(([p, c]) => distItem(p, c)).join('')}</ul>` : '<p>N/A</p>'}
-    </article>
-    <article class="read-card">
-      <h4>Riscos que Merecem Atenção</h4>
-      ${risks.length ? `<ul>${risks.map((risk) => `<li>${escapeHtml(risk)}</li>`).join('')}</ul>` : '<p>N/A</p>'}
-    </article>
-  `;
-
-  refreshHierarchyKpis(project);
-}
-
-function renderProjectOverview(project) {
-  const container = els.projectOverview;
-  if (!container) return;
-  const vision = project.vision && typeof project.vision === 'object' ? project.vision : {};
-  const idea = String(vision.mainIdeaMarkdown || project.ideaBriefMarkdown || '').trim();
-  const problem = String(vision.problemMarkdown || '').trim();
-  const users = Array.isArray(vision.targetUsers) ? vision.targetUsers.filter(Boolean) : [];
-  const openQuestions = (project.clarificationQuestions || []).filter((question) => !['resolved'].includes(String(question.status || 'open'))).length;
-  const statusLabels = { active: 'Ativo', on_hold: 'Em espera', done: 'Concluído' };
-
-  container.innerHTML = `
-    <article class="read-card project-overview-card">
-      <header class="project-overview-head">
-        <div>
-          <span class="idea-eyebrow">PROJECTO</span>
-          <h3>${escapeHtml(project.name || 'Projecto sem nome')}</h3>
-        </div>
-        <span class="chip">${escapeHtml(statusLabels[project.status] || project.status || 'Ativo')}</span>
-      </header>
-      <div class="project-overview-links">
-        <button type="button" class="btn tiny ghost" data-overview-tab="definicoes">Editar configurações →</button>
-      </div>
-      ${idea ? `<section><h4>Ideia principal</h4><p class="overview-preserve-lines">${escapeHtml(shortText(idea, 900))}</p></section>` : ''}
-      ${problem ? `<section><h4>O problema</h4><p class="overview-preserve-lines">${escapeHtml(shortText(problem, 700))}</p></section>` : ''}
-      ${users.length ? `<section><h4>Para quem</h4><div class="idea-users">${users.map((user) => `<span class="idea-user-chip">${escapeHtml(user)}</span>`).join('')}</div></section>` : ''}
-      ${openQuestions ? `<button type="button" class="btn tiny ghost" data-overview-tab="perguntas">${openQuestions} pergunta(s) em aberto →</button>` : ''}
-      ${!idea ? `<div class="project-overview-empty"><p>A ideia ainda não foi organizada.</p><button type="button" class="btn primary" data-overview-stage="idea">Começar pela fase Ideia →</button></div>` : ''}
-    </article>
-  `;
-
-  container.querySelectorAll('[data-overview-tab]').forEach((button) => {
-    button.addEventListener('click', () => switchToTab(button.dataset.overviewTab));
-  });
-}
-
 async function fetchRequirementsHierarchy(project, options = {}) {
   if (!project?.id) return null;
   const cacheKey = options.summary ? 'summary' : 'full';
@@ -1923,30 +1790,6 @@ async function fetchRequirementsHierarchy(project, options = {}) {
 }
 
 window.fetchRequirementsHierarchy = fetchRequirementsHierarchy;
-
-async function refreshHierarchyKpis(project) {
-  const covEl = document.getElementById('hierarchyCoverageKpi');
-  const orphEl = document.getElementById('hierarchyOrphansKpi');
-  const incompleteEl = document.getElementById('hierarchyIncompleteKpi');
-  if (!project?.id || !covEl) return;
-  try {
-    const hierarchy = await fetchRequirementsHierarchy(project, { summary: true });
-    const stats = hierarchy?.stats || {};
-    covEl.innerHTML = `<strong>${stats.coveragePct ?? 0}%</strong><small>Cobertura V (STK)</small>`;
-    if (orphEl) {
-      const orphans = stats.orphans ?? hierarchy?.orphanCount ?? 0;
-      orphEl.innerHTML = `<strong>${orphans}</strong><small>Órfãos V-cycle</small>`;
-    }
-    if (incompleteEl) {
-      const incomplete = stats.incompleteChains ?? hierarchy?.incompleteChainCount ?? 0;
-      incompleteEl.innerHTML = `<strong>${incomplete}</strong><small>Cadeias V incompletas</small>`;
-    }
-  } catch {
-    covEl.innerHTML = '<strong>—</strong><small>Cobertura V (STK)</small>';
-    if (orphEl) orphEl.innerHTML = '<strong>—</strong><small>Órfãos V-cycle</small>';
-    if (incompleteEl) incompleteEl.innerHTML = '<strong>—</strong><small>Cadeias V incompletas</small>';
-  }
-}
 
 function renderMembers(project) {
   const members = Array.isArray(project.members) ? project.members : [];
@@ -2105,7 +1948,11 @@ function renderClarificationQuestions(project) {
     partner: allQuestions.filter((entry) => entry.targetRole === 'partner').length,
     both: allQuestions.filter((entry) => entry.targetRole === 'both').length,
   };
-  els.questionsMeta.textContent = `${filtered.length} pergunta(s) no filtro (de ${allQuestions.length}) • Fase activa: ${stageLabel(state.deliverySelectedStageId || 'requirements')} • Em aberto: ${unresolved} • Resolvidas: ${answered} • Client: ${byTarget.client} • Partner: ${byTarget.partner} • Both: ${byTarget.both}`;
+  els.questionsMeta.textContent = [
+    filtered.length === allQuestions.length ? `${allQuestions.length} pergunta${allQuestions.length === 1 ? '' : 's'}` : `${filtered.length} de ${allQuestions.length} perguntas`,
+    `${unresolved} em aberto`, `${answered} resolvida${answered === 1 ? '' : 's'}`,
+    byTarget.client ? `${byTarget.client} para o cliente` : '', byTarget.partner ? `${byTarget.partner} para o parceiro` : '', byTarget.both ? `${byTarget.both} para ambos` : '',
+  ].filter(Boolean).join(' · ');
 
   if (!filtered.length) {
     tbody.innerHTML = `<tr><td colspan="10">${allQuestions.length ? 'Nenhuma pergunta corresponde ao filtro.' : 'Sem perguntas registadas.'}</td></tr>`;
@@ -2135,13 +1982,13 @@ function renderClarificationQuestions(project) {
           <td data-label="Pergunta">
             <strong class="question-main-text">${escapeHtml(entry.question || '')}</strong>
             ${contextText}
-            <div class="muted">Due: ${escapeHtml(dueDate || 'N/A')}</div>
+            ${dueDate ? `<div class="muted">Até ${escapeHtml(dueDate)}</div>` : ''}
           </td>
           <td data-label="Fase">${escapeHtml(stageLabel(entry.deliveryStageId || 'requirements'))}</td>
-          <td data-label="Destino">${escapeHtml(entry.targetRole || 'client')}</td>
-          <td data-label="Status">${escapeHtml(entry.status || 'open')}</td>
-          <td data-label="Prioridade">${escapeHtml(entry.priority || 'medium')}</td>
-          <td data-label="Categoria">${escapeHtml(entry.category || 'other')}</td>
+          <td data-label="Destino">${escapeHtml(questionLabel(entry.targetRole || 'client'))}</td>
+          <td data-label="Estado">${escapeHtml(questionLabel(entry.status || 'open'))}</td>
+          <td data-label="Prioridade">${escapeHtml(questionLabel(entry.priority || 'medium'))}</td>
+          <td data-label="Categoria">${escapeHtml(questionLabel(entry.category || 'other'))}</td>
           <td data-label="Requisitos">${escapeHtml(linked || '-')}</td>
           <td data-label="Resposta">${answerText || '-'}</td>
           <td data-label="Ações">-</td>
@@ -2166,14 +2013,14 @@ function renderClarificationQuestions(project) {
         <td data-label="Destino">
           <select data-field="targetRole" ${disabled}>${targetOptionsHtml}</select>
         </td>
-        <td data-label="Status">
+        <td data-label="Estado">
           <select data-field="status" ${disabled}>${statusOptionsHtml}</select>
         </td>
         <td data-label="Prioridade">
           <select data-field="priority" ${disabled}>
-            <option value="high" ${entry.priority === 'high' ? 'selected' : ''}>high</option>
-            <option value="medium" ${entry.priority === 'medium' ? 'selected' : ''}>medium</option>
-            <option value="low" ${entry.priority === 'low' ? 'selected' : ''}>low</option>
+            <option value="high" ${entry.priority === 'high' ? 'selected' : ''}>Alta</option>
+            <option value="medium" ${entry.priority === 'medium' ? 'selected' : ''}>Média</option>
+            <option value="low" ${entry.priority === 'low' ? 'selected' : ''}>Baixa</option>
           </select>
         </td>
         <td data-label="Categoria">
@@ -2185,7 +2032,7 @@ function renderClarificationQuestions(project) {
         </td>
         <td data-label="Resposta">
           <span class="field-title">Resposta</span>
-          <textarea class="question-answer-input" data-field="answer" rows="4" placeholder="Resposta do cliente/partner" ${disabled}>${answerText}</textarea>
+          <textarea class="question-answer-input" data-field="answer" rows="4" placeholder="Resposta" ${disabled}>${answerText}</textarea>
         </td>
         <td data-label="Ações" class="question-actions-cell">
           <button class="btn primary" data-action="save-question">Guardar</button>
@@ -2868,7 +2715,7 @@ async function loadConfig() {
   els.reqStatus.innerHTML = statusOptions();
   els.detailReqStatus.innerHTML = statusOptions();
   els.questionStatus.innerHTML = questionStatusOptions();
-  els.questionFilterStatus.innerHTML = `<option value="">Todos os status</option>${questionStatusOptions()}`;
+  els.questionFilterStatus.innerHTML = `<option value="">Todos os estados</option>${questionStatusOptions()}`;
   els.questionTargetRole.innerHTML = questionTargetOptions();
   els.questionFilterTargetRole.innerHTML = `<option value="">Todos os destinos</option>${questionTargetOptions()}`;
   els.questionCategory.innerHTML = questionCategoryOptions();
@@ -2964,11 +2811,11 @@ function scheduleWorkItemsMetaFetch(projectId) {
   }, 400);
 }
 
+// A stage's name («Requisitos»). Its focus is a sentence about what to do there, not a name.
 function stageLabel(stageId) {
-  const focus = state.config?.stageFocus?.[stageId];
-  if (focus) return focus.split('—')[0].trim();
-  const flow = (state.config?.deliveryStageFlow || []).find((entry) => entry.id === stageId);
-  return flow?.label || stageId;
+  return window.IosKit?.stageLabel?.(stageId)
+    || (state.config?.deliveryStageFlow || []).find((entry) => entry.id === stageId)?.label
+    || stageId;
 }
 
 function impactScopeLabel(scopeId) {
@@ -3162,6 +3009,28 @@ window.setCurrentUser = (user) => {
   if (isSuperAdmin()) renderUsersPanel();
 };
 
+// The log's entries in words. Anything not listed reads as its own name, without underscores.
+const ACTIVITY_LABELS = {
+  project_created: 'Projecto criado', project_updated: 'Projecto alterado',
+  workspace_file_saved: 'Ficheiro guardado', workspace_synced: 'Repositório lido', workspace_initialized: 'Pasta yourlab criada',
+  repository_linked: 'Repositório ligado', repository_unlinked: 'Repositório desligado', repository_surveyed: 'Código levantado',
+  work_item_created: 'Tarefa criada', work_item_updated: 'Tarefa alterada', work_item_deleted: 'Tarefa removida',
+  work_item_update_posted: 'Nota numa tarefa', task_resolved: 'Tarefa resolvida', code_written: 'Código escrito', tests_written: 'Testes escritos',
+  requirement_created: 'Requisito criado', requirement_updated: 'Requisito alterado', requirement_deleted: 'Requisito removido',
+  openspec_pushed: 'Requisitos escritos no repositório', openspec_pulled: 'Requisitos lidos do repositório',
+  meeting_minutes_added: 'Ata registada', meeting_minute_classified: 'Ata classificada',
+  clarification_question_created: 'Pergunta criada', clarification_question_updated: 'Pergunta alterada', clarification_question_deleted: 'Pergunta removida',
+  project_document_uploaded: 'Documento carregado', project_document_created: 'Documento criado',
+  project_member_assigned: 'Pessoa adicionada', project_member_removed: 'Pessoa retirada',
+  agent_request_approved: 'Plano aprovado', intake_answered: 'Definição respondida', ai_run: 'Pedido à IA',
+  access_key_created: 'Chave MCP criada', access_key_revoked: 'Chave MCP revogada', audit_reverted: 'Acção revertida',
+  engineering_state_enabled: 'Modo de engenharia ligado', engineering_state_disabled: 'Modo de engenharia desligado',
+};
+function activityLabel(action) {
+  const text = String(action || '');
+  return ACTIVITY_LABELS[text] || (text.charAt(0).toUpperCase() + text.slice(1)).replace(/_/g, ' ');
+}
+
 async function loadActivity() {
   const project = state.selectedProject;
   if (!project) {
@@ -3201,17 +3070,20 @@ async function loadActivity() {
   ` : '';
 
   const activityHtml = activity.length ? activity.slice(0, 80).map((entry) => {
-    const details = entry.details ? JSON.stringify(entry.details) : '';
+    const details = entry.details && typeof entry.details === 'object' ? entry.details : {};
+    // One thing the entry was about, in words; the raw record stays in the tooltip.
+    const about = details.path || details.file || details.title || details.name || details.summary || '';
+    const sub = [String(about).slice(0, 120), new Date(entry.at).toLocaleString('pt-PT'), entry.actorName || entry.actorUserId || ''].filter(Boolean).join(' · ');
     return `
-      <div class="simple-item">
-        <strong>${escapeHtml(entry.action)}</strong>
-        <small>${new Date(entry.at).toLocaleString('pt-PT')} • ${escapeHtml(entry.actorName || entry.actorUserId || '')}</small>
-        ${details ? `<small>${escapeHtml(details)}</small>` : ''}
-      </div>
-    `;
+      <div class="ios-row is-static" title="${escapeHtml(entry.details ? JSON.stringify(entry.details) : entry.action)}">
+        <span class="ios-row-main">
+          <span class="ios-row-title">${escapeHtml(activityLabel(entry.action))}</span>
+          <span class="ios-row-sub">${escapeHtml(sub)}</span>
+        </span>
+      </div>`;
   }).join('') : '';
 
-  els.activityList.innerHTML = auditHtml + activityHtml;
+  els.activityList.innerHTML = auditHtml + (activityHtml ? `<div class="ios-list">${activityHtml}</div>` : '');
 
   els.activityList.querySelectorAll('[data-revert-audit]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -4080,7 +3952,6 @@ function wireEvents() {
       showToast(error.message, 'error');
     }
   });
-  els.currentProjectSwitchBtn?.addEventListener('click', () => switchToTab('projetos'));
   els.userMenuBtn?.addEventListener('click', (event) => {
     event.stopPropagation();
     const open = els.userMenuPopover?.classList.contains('hidden') === false;

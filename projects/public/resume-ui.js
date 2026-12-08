@@ -105,7 +105,8 @@
     if (entry.awaitingReview) return badge('amber', 'À espera de si');
     if (entry.failed) return badge('red', 'Falhou');
     if (entry.running) return badge('green', 'Em curso');
-    return badge('gray', 'Sem execução');
+    // Nothing waits and nothing runs: there is nothing to say.
+    return '';
   }
 
   /** A question is named by what answering it does, and opens where it is answered. */
@@ -239,7 +240,8 @@
     const host = $('hojePanel');
     if (!host) return;
 
-    const observed = state.data ? `${state.data.totals.projects} projecto(s) · lido ${ago(state.data.observedAt) || 'agora mesmo'}` : '';
+    const count = state.data?.totals?.projects || 0;
+    const observed = state.data ? `${count} projecto${count === 1 ? '' : 's'} · lido ${ago(state.data.observedAt) || 'agora mesmo'}` : '';
     const head = `
       <header class="ios-page-head">
         <div>

@@ -4792,7 +4792,7 @@ function registerDeliveryOsRoutes(app, deps) {
           const phaseContent = getPhaseContent();
           const promptPackMarkdown = executionPlans.buildPromptPackMarkdown(plan, p);
           const document = phaseContent.normalizeProjectDocument({
-            title: `Prompt pack — ${plan.agentType || 'agent'} — ${nowIso().slice(0, 16).replace('T', ' ')}`,
+            title: `Instruções para a IA — ${plan.agentType === 'impact_regeneration' ? 'propagar o impacto das atas' : 'plano proposto'} — ${nowIso().slice(0, 16).replace('T', ' ')}`,
             contentMarkdown: promptPackMarkdown,
             docType: 'log',
             deliveryStageId: plan.toStageId || plan.stageId || 'requirements',

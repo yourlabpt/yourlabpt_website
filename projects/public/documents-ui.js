@@ -27,6 +27,13 @@
     agent_output: 'Resposta IA',
   };
 
+  // Older documents carry the agent's id in the title: «Prompt pack — impact_regeneration — …».
+  function cardTitle(title) {
+    return String(title || '')
+      .replace(/^Prompt pack\b/, 'Instruções para a IA')
+      .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (id) => AGENT_FRIENDLY[id] || id.replace(/_/g, ' '));
+  }
+
   const STAGE_SEQUENCE = ['idea', 'discovery', 'requirements', 'architecture', 'roadmap', 'implementation', 'validation', 'delivery', 'operations'];
 
   function $(id) {
@@ -110,25 +117,14 @@
   function renderDocsHeader(project) {
     const el = $('docsShellHeader');
     if (!el || !project) return;
-    const uploads = getUploadDocuments(project);
-    const ai = getAiArtifacts(project);
     el.innerHTML = `
-      <div class="pdos-header-grid pdos-header-compact">
-        <div class="pdos-header-main">
-          <p class="pdos-header-eyebrow">${escapeHtml(project.clientName || 'Cliente')}</p>
-          <h2>Documentos</h2>
-          <p class="content-shell-desc">Anexos do cliente, artefactos gerados pela IA e ferramentas de importação.</p>
+      <header class="ios-page-head">
+        <div>
+          <h1 class="ios-large-title">Documentos</h1>
+          <p class="ios-subtitle">Anexos do cliente, documentos feitos pela IA e ferramentas de importação.</p>
         </div>
-        <div class="pdos-header-side">
-          <div class="pdos-header-meta">
-            <span class="chip">${uploads.length} anexos</span>
-            <span class="chip accent">${ai.length} IA</span>
-          </div>
-          <div class="pdos-header-actions" role="group">
-            <button type="button" class="btn primary pdos-header-btn" id="docsUploadJumpBtn">Carregar ficheiro</button>
-          </div>
-        </div>
-      </div>
+        <div class="ios-page-actions"><button type="button" class="btn primary" id="docsUploadJumpBtn">Carregar ficheiro</button></div>
+      </header>
     `;
     $('docsUploadJumpBtn')?.addEventListener('click', () => {
       docUiState.activeView = 'uploads';
@@ -140,15 +136,16 @@
   function renderViewTabs() {
     const el = $('documentsViewTabs');
     if (!el) return;
+    const project = state.selectedProject;
+    const count = (n) => (n ? ` · ${n}` : '');
     const views = [
-      { id: 'uploads', label: 'Anexos', icon: '📎' },
-      { id: 'aiArtifacts', label: 'Artefactos IA', icon: '✦' },
-      { id: 'tools', label: 'Ferramentas', icon: '⚙' },
+      { id: 'uploads', label: `Anexos${count(project ? getUploadDocuments(project).length : 0)}` },
+      { id: 'aiArtifacts', label: `Feitos pela IA${count(project ? getAiArtifacts(project).length : 0)}` },
+      { id: 'tools', label: 'Ferramentas' },
     ];
     el.innerHTML = views.map((v) => `
       <button type="button" class="content-view-tab ${docUiState.activeView === v.id ? 'is-active' : ''}"
         data-docs-view="${escapeHtml(v.id)}" role="tab">
-        <span class="content-view-tab-icon" aria-hidden="true">${v.icon}</span>
         <span>${escapeHtml(v.label)}</span>
       </button>
     `).join('');
@@ -191,20 +188,6 @@
     });
   }
 
-  function renderStatTiles(project) {
-    const el = $('docsStatTiles');
-    if (!el) return;
-    const uploads = getUploadDocuments(project);
-    const ai = filterAiItems(getAiArtifacts(project));
-    const withText = uploads.filter((d) => d.hasExtractedText || d.contentMarkdown).length;
-    el.innerHTML = `
-      <div class="content-stat-tile"><strong>${uploads.length}</strong><span>Anexos visíveis</span></div>
-      <div class="content-stat-tile"><strong>${ai.length}</strong><span>Artefactos IA</span></div>
-      <div class="content-stat-tile"><strong>${withText}</strong><span>Com texto</span></div>
-      <div class="content-stat-tile"><strong>${getStageId() ? stageLabel(getStageId()) : 'Todas'}</strong><span>Fase activa</span></div>
-    `;
-  }
-
   function renderUploadCard(doc, project) {
     const name = doc.title || doc.originalName;
     const stage = doc.deliveryStageId ? stageLabel(doc.deliveryStageId) : '';
@@ -215,7 +198,7 @@
           <span class="delivery-card-kind">Anexo</span>
           ${hasText ? '<span class="chip tiny">texto</span>' : ''}
         </div>
-        <h4>${escapeHtml(name)}</h4>
+        <h4>${escapeHtml(cardTitle(name))}</h4>
         <div class="pdos-card-meta">
           <span>${friendlyDate(doc.uploadedAt || doc.createdAt)}</span>
           ${stage ? `<span class="module-badge">${escapeHtml(stage)}</span>` : ''}
@@ -235,7 +218,7 @@
           <span class="delivery-card-kind">${escapeHtml(friendlyLabel(item))}</span>
           ${friendlyDate(item.updatedAt) ? `<span>${escapeHtml(friendlyDate(item.updatedAt))}</span>` : ''}
         </div>
-        <h4>${escapeHtml(item.title)}</h4>
+        <h4>${escapeHtml(cardTitle(item.title))}</h4>
         <p class="pdos-card-summary-text">${escapeHtml(item.preview || 'Sem resumo.')}</p>
         ${item.stageId ? `<div class="pdos-module-badges"><span class="module-badge">${escapeHtml(stageLabel(item.stageId))}</span></div>` : ''}
         <div class="pdos-card-actions">
@@ -357,7 +340,6 @@
     renderDocsHeader(project);
     renderViewTabs();
     renderFilterStrip(project);
-    renderStatTiles(project);
 
     $('documentsAiSection')?.classList.add('hidden');
     $('documentsUploadSection')?.classList.add('hidden');
