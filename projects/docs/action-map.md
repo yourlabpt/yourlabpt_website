@@ -91,7 +91,7 @@ HTML, and it can add questions and documents but never delete.
 | **Artefactos → studio** | Taps a part of a diagram and says the change, then accepts or discards. Guardar. Then «Propor alteração» on each artefact the change put in doubt, and «Escrever» for the code | `POST …/packs/edit_artefact` (with `part`, `draft`), `PUT …/workspace/file`, `POST …/packs/impact`, `POST …/packs/code_from_artefact`, `POST …/repository/code-from-artefact`, `POST …/ai-runs/:runId/outcome` | Each AI call is recorded (`ai_run`) on the review task, or as its own task before any save. Writing code commits and tries to push (`code_written`), then runs `sync_back` |
 | **Artefactos → AI steps** | Fills artefacts from the code, step by step | `POST …/ai-steps`, `POST …/ai-steps/run`, `GET/POST …/survey` | One task per step (`ai_steps_created`). Saving a step's proposal completes that task |
 | **Artefactos → tests and code** | Tests from requirements, code from tests | `POST …/packs/tests_from_artefacts·code_from_tests`, `POST …/repository/tests·code` | `tests_written` / `code_written`, then `sync_back` |
-| **Tarefas** | Creates, edits and moves tasks, comments, proposes and rules on decisions, splits a task, reviews an agent's output, takes over from an agent | `…/work-items*` (36 routes), `POST …/work-items/:id/split` | A ruled decision is frozen. Accepting one opens the next hop (`nextHop`). Agent runs post their progress to the task feed |
+| **Tarefas** | «Resolver com IA» (DeepInfra proposes, a person writes) or «Enviar ao Claude» (MCP) on any open task. Creates, edits and moves tasks, comments, proposes and rules on decisions, splits a task, reviews an agent's output, takes over from an agent | `…/work-items*` (36 routes), `POST …/work-items/:id/split` | A ruled decision is frozen. Accepting one opens the next hop (`nextHop`). Agent runs post their progress to the task feed |
 | **Intenção** | Iterates a mockup and gives a verdict; answers the project definition (intake) | `…/mockups*`, `GET/PATCH /:id/intake` | `mockup_session_started`, `mockup_iterated`, `intake_answered` |
 | **Editor de requisitos** | CRUD on requirements, the V-cycle hierarchy, renumbering | `…/requirements*` | Pushes the changed specs to `openspec/specs/` 1.5 s after the last edit (`requirements_pushed`) |
 | **Decisões** | Reads what was decided since the last visit | `GET /:id/decisions-log` | — (the "seen" mark is kept in `localStorage`) |
@@ -132,55 +132,44 @@ The nine prompt packs (`lib/prompt-packs.js`), which the MCP's `ai.propose` woul
 | `code_from_tests` | Código a partir dos testes | The chosen tests and the code they import | Code |
 | `split_task` | Dividir tarefa | One task | Smaller tasks |
 
-## 4. The MCP: proposed shape
+## 4. The MCP (built 2026-12-08)
 
-**Same rule as the platform, and as the Digitu MCP: read first, then propose, and a person
-says yes.** The MCP is a thin layer over the HTTP API that already exists. It holds no
-business logic, so it keeps the same roles (`super_admin`, `partner`; `client` read-only),
-the same `previousSha` conflict check, and the same review tasks. Every call logs with
-`details.via = 'mcp'`, so the Log shows who acted through Claude. Tool names follow
-`area.verb`, as in the runtime's catalogue (`lib/agent-tools.js`).
+`POST /api/projects/mcp` (`lib/mcp-routes.js`): Streamable HTTP, stateless, JSON-RPC.
+Nothing to install. In Conta → Claude (MCP) → «Criar chave», the page gives the command
+for Claude Code:
 
-### v1: the build loop, 13 tools
+```
+claude mcp add --transport http yourlab https://<host>/api/projects/mcp --header "Authorization: Bearer ylk_…"
+```
 
-| Tool | Tier | Route | Why it is in v1 |
-|---|---|---|---|
-| `projects.list` | read | `GET /projects`, `GET /resume` | Where to work, and what waits |
-| `artefacts.list` | read | `GET /:id/workspace` | Files, types, findings, and the diagram types with their purpose |
-| `artefact.read` | read | `GET /:id/workspace/file` | The text, plus the `sha` needed to save |
-| `tasks.list` / `task.read` | read | `GET …/work-items`, `GET …/work-items/:id` | The review queue |
-| `decisions.read` | read | `GET /:id/decisions-log` | What changed and was ruled on |
-| `drift.read` | read | `GET /:id/workspace/drift` | Artefacts older than their code |
-| `repo.read` | read | `GET /:id/repository/file`, `GET /:id/workspace/code-map` | The code behind a diagram |
-| `ai.propose` | propose | `POST /:id/packs/:packId` | One of the nine packs. Writes nothing except the run's note |
-| `ai.outcome` | write (registry only) | `POST /:id/ai-runs/:runId/outcome` | Accepted or discarded: the prompt learns |
-| `artefact.save` | write | `PUT /:id/workspace/file` (with `previousSha`) | Leaves a review task, so it never bypasses a person |
-| `task.comment` | write | `POST …/work-items/:id/updates` | Notes on the review task |
-| `decision.rule` | write | `POST …/work-items/:id/decisions/:updateId` | Only when the person says so in the chat. Frozen afterwards |
+Each tool calls the existing route over loopback with the person's key, so the MCP has
+the same roles and checks as the browser, and no business logic of its own.
 
-Resources: `GUIDE.md` (the format of every artefact) and the table of diagram types
-(`diagramKinds.guideTable()`), so the client writes valid files on the first try.
+| Tool | Route | What it does |
+|---|---|---|
+| `listar_projectos` | `GET /projects` | id, name, client, type |
+| `listar_tarefas` | `GET /projects/:id/work-items` | Open tasks, most important first |
+| `ler_tarefa` | `GET /:id/work-items/:wid/context` | The task, the artefacts it points to (full text), the linked code, where code may be written, the project outline |
+| `ler_ficheiro` | `GET /:id/repository/file` | One file from the main branch |
+| `escrever_ficheiros` | `POST /:id/work-items/:wid/resolve/apply` | Writes whole files (artefacts, or code inside the scope the task's diagram links to), commits, closes the task with a note «Resolvida pelo Claude» |
+| `concluir_tarefa` | `POST /:id/work-items/:wid/done` | Closes a task Claude solved in its own checkout, with a one-line summary |
 
-### Held back from v1
+**Different from the proposal it replaces.** The proposal (13 `area.verb` tools, scoped
+tokens) became 6 task tools. The loop the person asked for is: a diagram change makes a
+task, and the task goes to DeepInfra or to Claude.
+- Code writing is in. Claude Code asks before each tool call, and that is the confirmation
+  step. The scope is read on the server and never taken from the caller.
+- The keys are `lib/access-keys.js`: SHA-256 only, in `data/access-keys.secret.json`
+  (gitignored), up to 10 per person, revoked from Conta.
+- A key carries its person's whole role, with no scopes. *Ceiling*: a super_admin key can
+  call admin routes. Add scopes when a key is given to anyone but the founder.
+- A key can't create keys or change the account. Login sessions still live in memory.
 
-Writing code to the repository (`repository/code`, `code-from-artefact`, `tests`) commits
-and pushes. Add it once v1 has been used for real and an explicit confirmation step exists.
-Execução start/stop/answer, mockups, intake, meetings, proposals and documents come later,
-as they're needed. **Never in the MCP:** the admin tier (users, members, providers,
-settings, prompt versions, deletes) and the runtime tier (the runtime has its own connector
-token).
-
-### Needed before building it
-
-1. **A durable personal token.** Today's sessions live in memory. Store the token hashed in
-   `platform.db`, scoped read, propose or write, and revocable from Conta.
-2. **One answer to §1.4 (two doors).** The MCP exposes only
-   `yourlab/` and `openspec/` files, never the old registry or the old editor.
-3. **Where it runs.** A `/api/projects/mcp` route on the same server (Streamable HTTP), like
-   Digitu's `…/mcp`. Each tool calls the existing route over loopback with the person's
-   token. Record the choice as an ADR with USE-01 ("why not let the client call the HTTP
-   API directly?" Because typed tools, scoped auth and discovery are what make it safe for
-   an agent).
+**The same task, three ways.** «Resolver com IA» (pack `resolve_task`, DeepInfra) shows
+the files as diffs, and «Escrever» calls the same `resolve/apply`. «Enviar ao Claude»
+(`POST …/claude`) puts the task in progress and copies the sentence to paste. Or a person
+does it by hand. A saved artefact edit leaves one task. Its refs are the file and up to 3
+artefacts it puts in doubt, and its text says what to do.
 
 ## 5. Every route
 

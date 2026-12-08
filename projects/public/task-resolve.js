@@ -1,0 +1,110 @@
+/**
+ * «Resolver com IA» in the task editor: one DeepInfra call proposes the files that do the
+ * task, shown as diffs; «Escrever» writes them to the repository and closes the task.
+ * Nothing is written before that click. «Enviar ao Claude» hands the same task to Claude
+ * through the platform's MCP (lib/mcp-routes.js; docs/action-map.md, «The MCP»).
+ */
+(function taskResolve() {
+  // Proposals per task id, so re-drawing the editor does not lose them.
+  const proposals = new Map();
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const projectId = () => window.state?.selectedProject?.id || '';
+  const base = (taskId) => `/${encodeURIComponent(projectId())}/work-items/${encodeURIComponent(taskId)}`;
+
+  function markup(item) {
+    return `
+      <section class="ado-editor-section ado-resolve" data-task-resolve="${esc(item.id)}">
+        <div class="ado-action-bar">
+          <button type="button" class="ado-action-primary" data-resolve-ask>Resolver com IA</button>
+          <button type="button" class="ado-action-ghost" data-resolve-claude>Enviar ao Claude</button>
+        </div>
+        <div data-resolve-result>${resultMarkup(item.id)}</div>
+      </section>`;
+  }
+
+  function resultMarkup(taskId) {
+    const entry = proposals.get(taskId);
+    if (!entry) return '';
+    if (entry.running) return '<p class="ado-section-hint">A IA está a ler a tarefa e os ficheiros…</p>';
+    if (entry.claude) return `<p class="ado-section-hint">Copiado. Cole no Claude (com o MCP da YourLab ligado): <code>${esc(entry.claude)}</code></p>`;
+    const result = entry.result;
+    if (!result) return '';
+    if (!result.files.length) return `<p class="ado-section-hint">${esc(result.summary || 'A IA não propôs alterações.')}</p>`;
+    return `
+      ${result.summary ? `<p class="ado-section-hint">${esc(result.summary)}</p>` : ''}
+      ${result.files.map((file) => `
+        <details class="ado-advanced-details" open>
+          <summary><code>${esc(file.path)}</code>${file.exists ? '' : ' · novo'}</summary>
+          <pre>${esc(file.diff || file.content)}</pre>
+        </details>`).join('')}
+      <div class="ado-action-bar">
+        <button type="button" class="ado-action-primary" data-resolve-apply>Escrever ${result.files.length === 1 ? 'o ficheiro' : `os ${result.files.length} ficheiros`}</button>
+        <button type="button" class="ado-action-ghost" data-resolve-discard>Descartar</button>
+      </div>`;
+  }
+
+  function paint(host) {
+    const out = host.querySelector('[data-resolve-result]');
+    if (out) out.innerHTML = resultMarkup(host.dataset.taskResolve);
+    const ask = host.querySelector('[data-resolve-ask]');
+    const entry = proposals.get(host.dataset.taskResolve);
+    if (ask) {
+      ask.disabled = Boolean(entry?.running);
+      ask.textContent = entry?.result ? 'Pedir outra proposta' : 'Resolver com IA';
+    }
+  }
+
+  async function ask(host) {
+    const taskId = host.dataset.taskResolve;
+    proposals.set(taskId, { running: true });
+    paint(host);
+    try {
+      const result = await window.apiRequest(`${base(taskId)}/resolve`, { method: 'POST', body: {} });
+      proposals.set(taskId, { result });
+    } catch (error) {
+      proposals.delete(taskId);
+      window.showToast?.(error.message, 'error');
+    }
+    paint(host);
+  }
+
+  async function apply(host) {
+    const taskId = host.dataset.taskResolve;
+    const files = proposals.get(taskId)?.result?.files || [];
+    if (!files.length) return;
+    try {
+      const response = await window.apiRequest(`${base(taskId)}/resolve/apply`, {
+        method: 'POST',
+        body: { files: files.map((file) => ({ path: file.path, content: file.content })) },
+      });
+      proposals.delete(taskId);
+      window.showToast?.(`Escrito no repositório: ${response.written.length} ficheiro(s). Tarefa concluída.`, 'ok');
+      if (window.state?.selectedProject) window.WorkItemsUI?.open?.(window.state.selectedProject);
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    }
+  }
+
+  async function sendToClaude(host) {
+    const taskId = host.dataset.taskResolve;
+    try {
+      const response = await window.apiRequest(`${base(taskId)}/claude`, { method: 'POST', body: {} });
+      await navigator.clipboard?.writeText(response.prompt).catch(() => null);
+      proposals.set(taskId, { claude: response.prompt });
+      paint(host);
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    }
+  }
+
+  document.addEventListener('click', (event) => {
+    const host = event.target?.closest?.('[data-task-resolve]');
+    if (!host) return;
+    if (event.target.closest('[data-resolve-ask]')) ask(host);
+    else if (event.target.closest('[data-resolve-apply]')) apply(host);
+    else if (event.target.closest('[data-resolve-claude]')) sendToClaude(host);
+    else if (event.target.closest('[data-resolve-discard]')) { proposals.delete(host.dataset.taskResolve); paint(host); }
+  });
+
+  window.TaskResolve = { markup };
+}());

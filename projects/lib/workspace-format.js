@@ -508,7 +508,7 @@ function taskFromEdit({ filePath, before, after, snapshot }) {
   const diff = promptDiff(String(before ?? ''), String(after ?? ''));
   if (!diff) return null;
   const impact = impactOfEdit(filePath, snapshot);
-  const lines = [`Alteração guardada em \`${filePath}\`.`, '', '```diff', diff, '```'];
+  const lines = [`Alteração guardada em \`${filePath}\`. O que fazer: pôr os artefactos e o código abaixo de acordo com ela (Resolver com IA ou Enviar ao Claude).`, '', '```diff', diff, '```'];
   if (impact.artefacts.length) lines.push('', 'Artefactos a rever:', ...impact.artefacts.map((entry) => `- \`${entry}\``));
   if (impact.code.length) lines.push('', 'No código:', ...impact.code.map((entry) => `- ${entry}`));
   if (!impact.artefacts.length && !impact.code.length) lines.push('', 'Rever se isto muda fases ou requisitos.');

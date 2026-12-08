@@ -355,7 +355,8 @@ function registerWorkspaceRoutes(app, deps) {
             origin: 'platform',
             executorMode: 'human',
             deliveryStageId: 'unclassified',
-            sourceRefs: [{ type: 'artifact', id: filePath, label: filePath }],
+            // The changed file first, then what it puts in doubt: «Resolver» and the MCP read these.
+            sourceRefs: [{ type: 'artifact', id: filePath, label: filePath }, ...draft.impact.artefacts.slice(0, 3).map((entry) => ({ type: 'artifact', id: entry, label: entry, relation: 'impact' }))],
             createdAt: now,
             updatedAt: now,
             createdBy: req.auth.user.id,
@@ -646,6 +647,138 @@ function registerWorkspaceRoutes(app, deps) {
       return res.json({ key: step.key, ...outcome });
     } catch (error) {
       return res.status(502).json({ message: error.message });
+    }
+  });
+
+  /**
+   * What a task touches: the artefacts it points to and, when one is a diagram or workflow
+   * linked to code, that code and the scope it may be written in. Read here, never sent
+   * by the browser — the same function guards the write.
+   */
+  async function taskContext(project, task) {
+    const repository = gitRepositories.normalizeProjectRepository(project.repository);
+    if (!repository) return { repository: null };
+    const reader = await workspaceSync.pickReader(repository, { remoteClient });
+    const paths = [...new Set((task.sourceRefs || [])
+      .filter((ref) => ref.type === 'artifact' && workspaceFormat.isWritablePath(String(ref.id)))
+      .map((ref) => String(ref.id)))].slice(0, 4);
+    const artefacts = [];
+    let codeFiles = [];
+    let scope = null;
+    for (const filePath of paths) {
+      artefacts.push({ path: filePath, content: await reader.readFile(filePath).catch(() => '') });
+      // ponytail: the first linked artefact sets the code scope; merge scopes if tasks start spanning two.
+      if (!scope && (/\.mmd$/.test(filePath) || /^yourlab\/workflows\//.test(filePath))) {
+        const linked = await loadArtefactCode(repository, filePath).catch(() => null);
+        if (linked?.scope?.prefixes?.length) ({ scope, codeFiles } = linked);
+      }
+    }
+    return { repository, reader, artefacts, codeFiles, scope };
+  }
+
+  /** Adds one note to a task and, when given, moves its status. */
+  async function noteOnTask(projectId, taskId, actorUserId, body, status = '') {
+    let saved = null;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0) return;
+      const now = new Date().toISOString();
+      list[index] = workItems.addWorkItemUpdate(status ? { ...list[index], status } : list[index], body, { actorUserId, nowIso: () => now });
+      workItems.setWorkItems(target, list);
+      saved = workItems.findWorkItem(target, taskId);
+      appendActivity(store, { projectId, actorUserId, action: status === 'completed' ? 'task_resolved' : 'work_item_updated', details: { workItemId: taskId, status } });
+    });
+    return saved;
+  }
+
+  /** Everything needed to do a task elsewhere (Claude, through the MCP): read here, as «Resolver com IA» reads it. */
+  app.get('/api/projects/:projectId/work-items/:workItemId/context', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+      const { repository, artefacts = [], codeFiles = [], scope } = await taskContext(project, task);
+      return res.json({
+        project: { id: project.id, name: project.name, repository: repository ? { fullName: repository.fullName, url: repository.url, defaultBranch: repository.defaultBranch } : null },
+        task: { id: task.id, title: task.title, status: task.status, description: task.descriptionMarkdown || '', acceptanceCriteria: task.acceptanceCriteriaMarkdown || '' },
+        artefacts,
+        code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
+        outline: promptPacks.projectOutline(project.workspace?.snapshot),
+        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros.',
+      });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** «Enviar ao Claude»: the task waits for Claude; the sentence to paste comes back. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/claude', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const project = req.loadedProject;
+    const task = workItems.findWorkItem(project, req.params.workItemId);
+    if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    await noteOnTask(project.id, task.id, req.auth.user.id, '**Enviada ao Claude** (MCP da YourLab).', 'in_progress');
+    return res.json({ prompt: `Com o MCP yourlab: resolve a tarefa ${task.id} do projecto «${project.name}» («${task.title}»).` });
+  });
+
+  /** Closes a task done outside the platform (Claude in the repository) with what was done. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/done', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const summary = String(req.body?.summary || '').trim().slice(0, 2000);
+    if (!summary) return res.status(400).json({ message: 'Diga numa frase o que foi feito.' });
+    const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+    if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    const via = req.auth.viaAccessKey ? 'pelo Claude' : '';
+    const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `**Resolvida${via ? ` ${via}` : ''}** — ${summary}`, 'completed');
+    return res.json({ task: saved });
+  });
+
+  /** «Resolver com IA»: one DeepInfra call proposes the files that do the task. Writes nothing. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/resolve', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    if (typeof runPack !== 'function') return res.status(503).json({ message: 'A IA não está ligada nesta instalação.' });
+    try {
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+      const { repository, reader, artefacts, codeFiles, scope } = await taskContext(project, task);
+      if (!repository) return noRepository(res);
+      const outcome = await runPack('resolve_task', { projectId: project.id, snapshot: project.workspace?.snapshot || null, task, artefacts, codeFiles, scope, input: {} });
+      if (outcome.error) return res.status(outcome.status || 400).json({ message: outcome.error });
+      for (const file of outcome.result.files) {
+        const before = await reader.readFile(file.path).catch(() => '');
+        file.exists = Boolean(before);
+        file.diff = promptDiff(before, file.content);
+      }
+      await recordAiRun(project.id, req.auth.user.id, { title: 'Resolver tarefa', target: outcome.result.files.map((file) => file.path).join(', '), outcome, taskId: task.id });
+      return res.json({ files: outcome.result.files, summary: outcome.result.summary, dropped: outcome.dropped, costUsd: outcome.costUsd, model: outcome.model });
+    } catch (error) {
+      return res.status(502).json({ message: error.message });
+    }
+  });
+
+  /** Writes what a person accepted from «Resolver com IA» and closes the task. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/resolve/apply', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+      const { repository, scope } = await taskContext(project, task);
+      if (!repository) return noRepository(res);
+      const incoming = (Array.isArray(req.body?.files) ? req.body.files : []).map((entry) => ({ path: entry?.path, content: entry?.content }));
+      const { result } = promptPacks.PACKS.resolve_task.validate({ files: incoming }, { scope });
+      if (!incoming.length || result.files.length !== incoming.length) {
+        return res.status(400).json({ message: 'Só artefactos do projecto e código dentro das pastas ligadas à tarefa.' });
+      }
+      const written = await workspaceIo.writeFiles(dataDir, repository, result.files, `tarefa: ${task.title}`.slice(0, 120));
+      const paths = result.files.map((file) => file.path);
+      if (paths.some((filePath) => workspaceFormat.isWritablePath(filePath))) {
+        await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'workspace_file_saved', details: { paths, source: written.source } }));
+      }
+      if (paths.some((filePath) => !workspaceFormat.isWritablePath(filePath))) codeMaps.delete(project.id);
+      const saved = await noteOnTask(project.id, task.id, req.auth.user.id, `**Resolvida${req.auth.viaAccessKey ? ' pelo Claude' : ''}** — escrito: ${paths.map((filePath) => `\`${filePath}\``).join(', ')}`, 'completed');
+      return res.json({ written: paths, task: saved, source: written.source, git: written.git || null });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
     }
   });
 

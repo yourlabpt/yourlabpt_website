@@ -25,6 +25,14 @@ function textOr(value, fallback = '') {
   const v = value === null || value === undefined ? '' : String(value).trim();
   return v || fallback;
 }
+// Tasks the old local Agent Runtime planned or ran (retired 2026-12-08): nothing will ever
+// pick them up again, so an open one reads as cancelled instead of «Agente a trabalhar» forever.
+const RUNTIME_RETIRED_AT = '2026-12-08';
+function fromRetiredRuntime(src) {
+  return normalizeOrigin(src.origin) === 'agent' && Boolean(textOr(src.agentRequestId))
+    && textOr(src.createdAt) !== '' && textOr(src.createdAt) < RUNTIME_RETIRED_AT
+    && !['completed', 'cancelled'].includes(textOr(src.status).toLowerCase());
+}
 function normalizeStatus(raw) {
   const value = textOr(raw, 'planned').toLowerCase();
   return STATUSES.has(value) ? value : (STATUS_ALIASES[value] || 'planned');
@@ -374,7 +382,7 @@ function normalizeWorkItem(raw, options = {}) {
     executorMode: normalizeExecutorMode(src.executorMode, origin),
     title: textOr(src.title), descriptionMarkdown: textOr(src.descriptionMarkdown || src.description),
     acceptanceCriteriaMarkdown: textOr(src.acceptanceCriteriaMarkdown), complexity: normalizeComplexity(src.complexity),
-    status: normalizeStatus(src.status), priority: normalizePriority(src.priority),
+    status: fromRetiredRuntime(src) ? 'cancelled' : normalizeStatus(src.status), priority: normalizePriority(src.priority),
     assigneeUserId: textOr(src.assigneeUserId), approverUserId: textOr(src.approverUserId),
     agentId: textOr(src.agentId || src.agentType), deliveryStageId: textOr(src.deliveryStageId || src.stageId, UNCLASSIFIED_STAGE_ID),
     planPhaseId: textOr(src.planPhaseId || src.roadmapPhaseId), parentTaskId: textOr(src.parentTaskId),

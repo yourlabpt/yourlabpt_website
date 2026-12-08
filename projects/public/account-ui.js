@@ -107,6 +107,15 @@
         </div>
       </form>
 
+      ${isClient ? '' : `
+        <section class="ios-section" id="accountClaude">
+          <h2 class="ios-group-label">Claude (MCP)</h2>
+          <div class="ios-list" data-access-keys><p class="ios-footnote">A carregar…</p></div>
+          <p class="ios-footnote">Com uma chave, o Claude lê as tarefas dos seus projectos e resolve-as no repositório.</p>
+          <div class="ios-form-actions"><button type="button" class="btn" data-account-action="new-key">Criar chave</button></div>
+          <div data-new-key></div>
+        </section>`}
+
       ${others ? `
         <section class="ios-section">
           <h2 class="ios-group-label">Outras definições</h2>
@@ -130,7 +139,51 @@
             <span class="ios-row-main"><span class="ios-row-title">Terminar sessão</span></span>
           </button>
         </div>
-      </section>`;
+      </section>`;    if (!isClient) loadKeys();
+  }
+
+  async function loadKeys() {
+    const host = document.querySelector('[data-access-keys]');
+    if (!host) return;
+    const k = kit();
+    try {
+      const { keys } = await window.apiRequest('/auth/access-keys');
+      host.innerHTML = keys.length ? keys.map((key) => `
+        <div class="ios-row is-static">
+          <span class="ios-row-main"><span class="ios-row-title">${k.escapeHtml(key.label)}</span><span class="ios-row-sub">Criada ${k.escapeHtml(key.createdAt.slice(0, 10))}${key.lastUsedAt ? ` · usada ${k.escapeHtml(key.lastUsedAt.slice(0, 10))}` : ' · ainda não usada'}</span></span>
+          <button type="button" class="btn" data-revoke-key="${k.escapeHtml(key.id)}">Revogar</button>
+        </div>`).join('') : '<p class="ios-footnote">Ainda não tem chaves.</p>';
+    } catch (error) {
+      host.innerHTML = `<p class="ios-footnote">${k.escapeHtml(error.message)}</p>`;
+    }
+  }
+
+  async function createKey() {
+    const out = document.querySelector('[data-new-key]');
+    const k = kit();
+    try {
+      const { key } = await window.apiRequest('/auth/access-keys', { method: 'POST', body: { label: 'Claude' } });
+      const command = `claude mcp add --transport http yourlab ${window.location.origin}/api/projects/mcp --header "Authorization: Bearer ${key}"`;
+      out.innerHTML = `
+        <p class="ios-footnote"><strong>Copie agora: a chave não volta a aparecer.</strong> No terminal, para o Claude Code:</p>
+        <pre class="account-key-command">${k.escapeHtml(command)}</pre>
+        <div class="ios-form-actions"><button type="button" class="btn primary" data-copy-key>Copiar comando</button></div>`;
+      out.querySelector('[data-copy-key]').addEventListener('click', () => navigator.clipboard?.writeText(command).then(() => window.showToast?.('Copiado.', 'ok')));
+      loadKeys();
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    }
+  }
+
+  async function revokeKey(id) {
+    if (!window.confirm('Revogar esta chave? O Claude que a usa deixa de ter acesso.')) return;
+    try {
+      await window.apiRequest(`/auth/access-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      window.showToast?.('Chave revogada.', 'ok');
+      loadKeys();
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    }
   }
 
   async function saveProfile(form) {
@@ -198,6 +251,9 @@
       window.switchToTab?.(go.dataset.accountGo);
       return;
     }
+    if (event.target?.closest?.('[data-account-action="new-key"]')) { createKey(); return; }
+    const revoke = event.target?.closest?.('[data-revoke-key]');
+    if (revoke) { revokeKey(revoke.dataset.revokeKey); return; }
     if (event.target?.closest?.('[data-account-action="logout"]')) window.logout?.();
     if (event.target?.closest?.('[data-account-action="help"]')) window.HelpUI?.openPlatformHelp?.();
   });

@@ -11,6 +11,7 @@ const projectAccess = require('./lib/project-access');
 const projectAudit = require('./lib/project-audit');
 const { createSplitStoreLayer, projectFileName } = require('./lib/split-store');
 const projectPayload = require('./lib/project-payload');
+const accessKeys = require('./lib/access-keys');
 const projectResume = require('./lib/project-resume');
 const buildPolicies = require('./lib/build-policies');
 const blobStore = require('./lib/blob-store');
@@ -41,6 +42,7 @@ const llmProviderSettings = require('./lib/llm-provider-settings');
 const { registerOpenspecRoutes } = require('./lib/openspec-routes');
 const { registerSurveyRoutes } = require('./lib/survey-routes');
 const { registerWorkspaceRoutes } = require('./lib/workspace-routes');
+const { registerMcpRoutes } = require('./lib/mcp-routes');
 const workspaceIo = require('./lib/workspace-io');
 // A pull lands in the shape every later load gives it, or the load's defaults look like an edit and push.
 workspaceIo.factory.normalizeRequirement = (entry) => normalizeRequirementRecord(entry);
@@ -818,6 +820,16 @@ function registerRequirementsPlatform(app, options) {
         return res.status(401).json({ message: 'Nao autenticado.' });
       }
 
+      // An access key (Conta → Claude) stands for its person, with that person's role.
+      if (accessKeys.isAccessKey(token)) {
+        const userId = await accessKeys.verify(dataDir, token);
+        const keyStore = userId ? await readStore() : null;
+        const keyUser = keyStore?.users.find((entry) => entry.id === userId && entry.isActive !== false);
+        if (!keyUser) return res.status(401).json({ message: 'Chave inválida ou revogada.' });
+        req.auth = { token: '', user: keyUser, viaAccessKey: true };
+        return next();
+      }
+
       const session = sessions.get(token);
       if (!session || session.expiresAt < Date.now()) {
         sessions.delete(token);
@@ -1204,6 +1216,7 @@ function registerRequirementsPlatform(app, options) {
    * whether the account is active stay with the administrator's editor below.
    */
   app.patch('/api/projects/auth/me', authMiddleware, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'A conta só se muda a partir da plataforma.' });
     try {
       const userId = req.auth.user.id;
       let changed = [];
@@ -1239,6 +1252,34 @@ function registerRequirementsPlatform(app, options) {
    * Entrar com Google. The first sign-in makes an account with no projects; an
    * administrator gives it access in the project's settings.
    */
+  // Keys for the MCP (Claude). Shown once on creation; only the hash is kept.
+  app.get('/api/projects/auth/access-keys', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
+    return res.json({ keys: await accessKeys.list(dataDir, req.auth.user.id) });
+  });
+
+  app.post('/api/projects/auth/access-keys', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
+    // A key cannot mint another key: that would outlive revoking the first.
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Crie chaves a partir da plataforma.' });
+    try {
+      const { key, record } = await accessKeys.create(dataDir, req.auth.user.id, req.body?.label);
+      await updateStore(async (store) => {
+        appendActivity(store, { actorUserId: req.auth.user.id, action: 'access_key_created', details: { keyId: record.id, label: record.label } });
+      });
+      return res.status(201).json({ key, record });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  app.delete('/api/projects/auth/access-keys/:keyId', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
+    const removed = await accessKeys.revoke(dataDir, req.auth.user.id, req.params.keyId);
+    if (!removed) return res.status(404).json({ message: 'Chave não encontrada.' });
+    await updateStore(async (store) => {
+      appendActivity(store, { actorUserId: req.auth.user.id, action: 'access_key_revoked', details: { keyId: req.params.keyId } });
+    });
+    return res.json({ ok: true });
+  });
+
   app.post('/api/projects/auth/google', async (req, res) => {
     try {
       const config = await googleSignin.readConfig(dataDir);
@@ -3996,6 +4037,8 @@ function registerRequirementsPlatform(app, options) {
   });
 
   // The project's documented artifacts, read from its repository's yourlab/ folder.
+  registerMcpRoutes(app, { authMiddleware });
+
   registerWorkspaceRoutes(app, {
     authMiddleware,
     requireRole,

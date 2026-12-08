@@ -8763,3 +8763,12 @@ body.is-client-readonly [data-writes-only] {
   border-radius: 12px;
   background: var(--surface);
 }
+
+.account-key-command {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 0.8rem;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2, #f4f4f5);
+}

@@ -18,7 +18,7 @@ const promptRegistry = require('./prompt-registry');
 const skills = require('./skills');
 const openspecFormat = require('./openspec-format');
 const aiSteps = require('./ai-steps');
-const { REQUIREMENT_TYPES, kindOf } = require('./workspace-format');
+const { REQUIREMENT_TYPES, kindOf, isWritablePath } = require('./workspace-format');
 const diagramKinds = require('./diagram-kinds');
 const { normalizeRepoPath, buildScope, isInScope } = require('./agent-code-commit');
 const posix = require('path').posix;
@@ -293,6 +293,59 @@ PACKS.code_from_artefact = {
     if (!artefact?.content) return 'Artefacto não encontrado.';
     if (!scope || scope.unrestricted || !scope.prefixes.length) return 'Ligue este nó ou workflow a uma pasta do código primeiro (no estúdio, «Código ligado»).';
     return input.request || input.diff ? '' : 'Diga numa frase o que mudar, ou guarde primeiro a alteração ao diagrama.';
+  },
+};
+
+/**
+ * One task done: the task, the artefacts it points to and, when one of them is linked to
+ * code, that code. Answers whole files; the route shows them as diffs and writes nothing
+ * until a person accepts. Artefacts keep their format (yourlab/GUIDE.md); code stays
+ * inside the folders the artefact is linked to.
+ */
+const MAX_ARTEFACT_CHARS = 60000;
+PACKS.resolve_task = {
+  label: 'Resolver tarefa',
+  describe: { slice: 'Os ficheiros a que a tarefa aponta, o código ligado a eles e uma linha por ficheiro do projecto.', change: 'A tarefa: título, descrição e critérios.' },
+  skill: '_packs/resolve-task',
+  sliceLabel: 'Os ficheiros desta tarefa:',
+  sliceMax: 30000,
+  slice: ({ artefacts = [], codeFiles = [], scope, snapshot }) => [
+    scope?.prefixes?.length ? `Pode escrever em: ${scope.prefixes.join(', ')} (código) e nos artefactos.` : 'Pode escrever só nos artefactos (yourlab/, openspec/specs/).',
+    ...artefacts.map((file) => `### ${file.path}\n${file.content || '(ainda vazio)'}`),
+    ...codeFiles.map((file) => `### ${file.path}\n${file.content}`),
+    `O resto do projecto, uma linha por ficheiro:\n${projectOutline(snapshot)}`,
+  ].join('\n\n'),
+  change: ({ task }) => [
+    `A tarefa: ${task.title}`,
+    task.descriptionMarkdown ? `Descrição:\n${task.descriptionMarkdown}` : '',
+    task.acceptanceCriteriaMarkdown ? `Critérios de aceitação:\n${task.acceptanceCriteriaMarkdown}` : '',
+  ].filter(Boolean).join('\n\n'),
+  contract: [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    '{"files":[{"path":"<caminho>","content":"<ficheiro completo>"}],"summary":"<uma ou duas frases>"}',
+    'No máximo 6 ficheiros: artefactos (yourlab/, openspec/specs/) ou código dentro de «Pode escrever em».',
+  ].join('\n'),
+  validate(answer, { scope }) {
+    const raw = Array.isArray(answer?.files) ? answer.files : [];
+    const seen = new Set();
+    const files = [];
+    for (const entry of raw) {
+      const path = normalizeRepoPath(entry?.path);
+      const content = String(entry?.content || '');
+      if (!path || seen.has(path) || !content.trim()) continue;
+      const artefact = isWritablePath(path) && content.length <= MAX_ARTEFACT_CHARS;
+      const code = !artefact && scope?.prefixes?.length
+        && PACKS.code_from_tests.validate({ files: [{ path, content }] }, { scope }).result.files.length === 1;
+      if (!artefact && !code) continue;
+      seen.add(path);
+      files.push({ path, content });
+    }
+    const kept = files.slice(0, 6);
+    return { result: { files: kept, summary: String(answer?.summary || '').slice(0, 400) }, dropped: raw.length - kept.length };
+  },
+  inputError: ({ task, snapshot }) => {
+    if (!task) return 'Tarefa não encontrada.';
+    return snapshot?.initialized ? '' : 'O projecto ainda não foi lido do repositório. Toque em Actualizar em Artefactos.';
   },
 };
 
