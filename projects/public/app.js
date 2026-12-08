@@ -1186,6 +1186,55 @@ function renderProjects() {
   renderTopbarProject();
 }
 
+// Repositories that already describe a project (yourlab/project.md) but aren't here yet.
+// Asked once per page load; adding one takes a click and the repo fills in the rest.
+let repoSuggestions = null;
+
+async function loadRepoSuggestions() {
+  if (!isSuperAdmin() || repoSuggestions) return renderRepoSuggestions();
+  repoSuggestions = [];
+  try {
+    repoSuggestions = (await apiRequest('/repository-suggestions')).suggestions || [];
+  } catch {
+    repoSuggestions = [];
+  }
+  renderRepoSuggestions();
+}
+
+function renderRepoSuggestions() {
+  const host = document.getElementById('repoSuggestions');
+  if (!host) return;
+  const list = repoSuggestions || [];
+  host.hidden = !list.length;
+  host.innerHTML = list.length ? `
+    <div class="ios-section-head"><h2 class="ios-section-title">Nos seus repositórios <span class="ios-count">${list.length}</span></h2></div>
+    <div class="ios-list">${list.map((s) => `
+      <div class="ios-row">
+        <span class="ios-row-main">
+          <span class="ios-row-title">${escapeHtml(s.name)}</span>
+          <span class="ios-row-sub">${escapeHtml([s.repository, PROJECT_TYPE_LABELS[s.projectType]].filter(Boolean).join(' · '))}</span>
+        </span>
+        <button type="button" class="btn" data-add-repo="${escapeHtml(s.repository)}">Adicionar</button>
+      </div>`).join('')}
+    </div>` : '';
+}
+
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest?.('[data-add-repo]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const { project } = await apiRequest('/projects/from-repository', { method: 'POST', body: { repository: button.dataset.addRepo } });
+    repoSuggestions = (repoSuggestions || []).filter((s) => s.repository !== button.dataset.addRepo);
+    renderRepoSuggestions();
+    showToast(`${project.name} adicionado.`, 'ok');
+    await loadProjects(project.id);
+  } catch (error) {
+    button.disabled = false;
+    showToast(error.message, 'error');
+  }
+});
+
 function renderProjectsPage() {
   // Drawn by ResumeUI: the rows are marked by the same read that fills Hoje and the
   // waiting cards above them, so the page cannot contradict itself.
@@ -2851,6 +2900,7 @@ async function loadProjects(selectId) {
   }
   state.projects = payload.projects || [];
   renderProjects();
+  loadRepoSuggestions();
 
   if (selectId) {
     state.selectedProjectId = selectId;
