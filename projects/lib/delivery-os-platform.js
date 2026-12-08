@@ -260,42 +260,6 @@ function computeFlowHealth(project) {
   };
 }
 
-function computeSinceLastVisit(project, userId) {
-  const visits = project.projectVisits || {};
-  const lastVisit = visits[userId] || null;
-  const since = lastVisit ? new Date(lastVisit).getTime() : 0;
-
-  const changes = [];
-  ensureArray(project.humanReviews).forEach((r) => {
-    if (new Date(r.createdAt).getTime() > since) {
-      changes.push({ type: 'review', id: r.id, at: r.createdAt, label: r.title || 'Nova revisão' });
-    }
-  });
-  ensureArray(project.decisions).forEach((d) => {
-    if (new Date(d.createdAt).getTime() > since) {
-      changes.push({ type: 'decision', id: d.id, at: d.createdAt, label: d.text?.slice(0, 80) });
-    }
-  });
-  ensureArray(project.clarificationQuestions).forEach((q) => {
-    const at = q.createdAt || q.updatedAt;
-    if (at && new Date(at).getTime() > since) {
-      changes.push({ type: 'question', id: q.id, at, label: q.question?.slice(0, 80) || 'Nova pergunta' });
-    }
-  });
-
-  changes.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-  return {
-    lastVisitAt: lastVisit,
-    changesSince: changes.slice(0, 15),
-    totalChanges: changes.length,
-  };
-}
-
-function recordProjectVisit(project, userId) {
-  if (!project.projectVisits) project.projectVisits = {};
-  project.projectVisits[userId] = nowIso();
-}
-
 function runConsistencyCheck(project, stageId) {
   const findings = [];
   const reqs = ensureArray(project.requirements);
@@ -400,39 +364,6 @@ function runTraceabilityAudit(project) {
   };
 }
 
-function buildClientPortalSummary(project, viewer) {
-  const stages = ensureArray(project.stages);
-  const milestones = stages.map((s) => ({
-    id: s.id,
-    label: s.label,
-    status: s.status,
-    // Plain-language progress for this stage — the only thing a client sees about
-    // what is actually happening. No cost, no persona names, no execution mechanics.
-    summary: textOr(s.summary),
-    requiresHumanApproval: s.requiresHumanApproval === true,
-    approvedAt: s.approvedAt || null,
-  }));
-
-  const openQuestions = ensureArray(project.clarificationQuestions).filter((q) => {
-    if (q.resolvedAt || q.answer) return false;
-    const target = textOr(q.targetAudience, 'both').toLowerCase();
-    return target === 'client' || target === 'both';
-  });
-
-  const pendingApprovals = ensureArray(project.approvals).filter((a) => a.status === 'pending');
-  const deliverables = ensureArray(project.artifacts).filter((a) =>
-    a.status === 'pending_review' || a.status === 'approved'
-  ).slice(0, 20);
-
-  return {
-    milestones,
-    openQuestions,
-    pendingApprovals,
-    deliverables,
-    deliveryConfidence: computeFlowHealth(project).deliveryConfidence,
-  };
-}
-
 function registerDeliveryOsPlatformRoutes(app, deps) {
   const {
     authMiddleware,
@@ -444,77 +375,6 @@ function registerDeliveryOsPlatformRoutes(app, deps) {
     sanitizeProject,
     normalizeApprovals,
   } = deps;
-
-  app.get('/api/projects/projects/:projectId/decisions', authMiddleware, loadProjectForUser, async (req, res) => {
-    const project = req.loadedProject;
-    return res.json({ decisions: ensureArray(project.decisions).map((d) => normalizeDecision(d)) });
-  });
-
-  app.post('/api/projects/projects/:projectId/decisions', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId } = req.params;
-      let created = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        created = normalizeDecision(req.body || {}, req.auth.user.id);
-        project.decisions = ensureArray(project.decisions);
-        project.decisions.unshift(created);
-        project.updatedAt = nowIso();
-        appendActivity(store, { projectId, type: 'decision_created', decisionId: created.id, userId: req.auth.user.id });
-      });
-      return res.json({ decision: created });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.patch('/api/projects/projects/:projectId/decisions/:decisionId', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId, decisionId } = req.params;
-      let updated = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        const idx = ensureArray(project.decisions).findIndex((d) => d.id === decisionId);
-        if (idx < 0) throw new Error('Decisão não encontrada.');
-        const body = req.body || {};
-        const current = normalizeDecision(project.decisions[idx]);
-        if (body.status === 'decided') {
-          current.status = 'decided';
-          current.decidedBy = req.auth.user.id;
-          current.decidedAt = nowIso();
-        }
-        if (body.text) current.text = textOr(body.text);
-        if (body.phaseId) current.phaseId = textOr(body.phaseId);
-        if (body.linkedRequirementIds) current.linkedRequirementIds = normalizeStringArray(body.linkedRequirementIds);
-        if (body.notes !== undefined) current.notes = textOr(body.notes);
-        current.updatedAt = nowIso();
-        current.updatedBy = req.auth.user.id;
-        project.decisions[idx] = current;
-        updated = current;
-        project.updatedAt = nowIso();
-      });
-      return res.json({ decision: updated });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.delete('/api/projects/projects/:projectId/decisions/:decisionId', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId, decisionId } = req.params;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        project.decisions = ensureArray(project.decisions).filter((d) => d.id !== decisionId);
-        project.updatedAt = nowIso();
-      });
-      return res.json({ ok: true });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
 
   app.post('/api/projects/projects/:projectId/decisions/promote', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
@@ -528,144 +388,6 @@ function registerDeliveryOsPlatformRoutes(app, deps) {
         appendActivity(store, { projectId, type: 'decision_promoted', decisionId: created.id, userId: req.auth.user.id });
       });
       return res.json({ decision: created });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.get('/api/projects/projects/:projectId/since-last-visit', authMiddleware, loadProjectForUser, async (req, res) => {
-    const summary = computeSinceLastVisit(req.loadedProject, req.auth.user.id);
-    return res.json(summary);
-  });
-
-  app.post('/api/projects/projects/:projectId/record-visit', authMiddleware, loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId } = req.params;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        recordProjectVisit(project, req.auth.user.id);
-        project.updatedAt = nowIso();
-      });
-      return res.json({ ok: true, visitedAt: nowIso() });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.get('/api/projects/projects/:projectId/flow-health', authMiddleware, loadProjectForUser, async (req, res) => {
-    return res.json({ health: computeFlowHealth(req.loadedProject) });
-  });
-
-  app.post('/api/projects/projects/:projectId/gate-check', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    const stageId = textOr(req.body?.stageId, 'requirements');
-    const agentType = textOr(req.body?.agentType, 'consistency_checker');
-    const result = agentType === 'traceability_auditor'
-      ? runTraceabilityAudit(req.loadedProject)
-      : runConsistencyCheck(req.loadedProject, stageId);
-
-    try {
-      const { projectId } = req.params;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) return;
-        project.gateFindings = ensureArray(project.gateFindings);
-        project.gateFindings.unshift({
-          id: `gf_${crypto.randomUUID().slice(0, 12)}`,
-          agentType,
-          stageId,
-          ...result,
-          createdAt: nowIso(),
-          createdBy: req.auth.user.id,
-        });
-        project.gateFindings = project.gateFindings.slice(0, 30);
-        project.updatedAt = nowIso();
-      });
-    } catch { /* non-blocking */ }
-
-    return res.json({ check: result, agentType });
-  });
-
-  app.get('/api/projects/projects/:projectId/change-requests', authMiddleware, loadProjectForUser, async (req, res) => {
-    return res.json({ changeRequests: ensureArray(req.loadedProject.changeRequests).map((cr) => normalizeChangeRequest(cr)) });
-  });
-
-  app.post('/api/projects/projects/:projectId/change-requests', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId } = req.params;
-      let created = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        created = normalizeChangeRequest(req.body || {}, req.auth.user.id);
-        if (req.body?.submit) created.status = 'submitted';
-        project.changeRequests = ensureArray(project.changeRequests);
-        project.changeRequests.unshift(created);
-        project.updatedAt = nowIso();
-        appendActivity(store, { projectId, type: 'change_request_created', changeRequestId: created.id, userId: req.auth.user.id });
-      });
-      return res.json({ changeRequest: created });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.patch('/api/projects/projects/:projectId/change-requests/:crId', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId, crId } = req.params;
-      let updated = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        const idx = ensureArray(project.changeRequests).findIndex((cr) => cr.id === crId);
-        if (idx < 0) throw new Error('Pedido de alteração não encontrado.');
-        const body = req.body || {};
-        const current = normalizeChangeRequest(project.changeRequests[idx]);
-        ['title', 'description', 'impact', 'status', 'resolutionNotes'].forEach((key) => {
-          if (body[key] !== undefined) current[key] = textOr(body[key]);
-        });
-        if (body.affectedRequirementIds) current.affectedRequirementIds = normalizeStringArray(body.affectedRequirementIds);
-        if (body.status === 'approved') {
-          current.approvedBy = req.auth.user.id;
-          current.approvedAt = nowIso();
-        }
-        current.updatedAt = nowIso();
-        project.changeRequests[idx] = current;
-        updated = current;
-        project.updatedAt = nowIso();
-      });
-      return res.json({ changeRequest: updated });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.get('/api/projects/projects/:projectId/client-portal', authMiddleware, loadProjectForUser, async (req, res) => {
-    const summary = buildClientPortalSummary(req.loadedProject, req.auth.user);
-    return res.json(summary);
-  });
-
-  // The plain-language progress line under a stage's dot — the only per-stage content
-  // a client ever sees. A manual field for now; personas will keep it updated later.
-  app.patch('/api/projects/projects/:projectId/stages/:stageId/summary', authMiddleware, loadProjectForUser, async (req, res) => {
-    try {
-      if (!canEditProject(req.auth.user, req.loadedProject)) {
-        return res.status(403).json({ message: 'Sem permissao para alterar este projecto.' });
-      }
-      const { projectId, stageId } = req.params;
-      const summary = textOr(req.body?.summary).slice(0, 400);
-      let updated = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((entry) => entry.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        project.stages = ensureArray(project.stages).map((s) => (s.id === stageId ? { ...s, summary } : s));
-        project.updatedAt = nowIso();
-        updated = project.stages.find((s) => s.id === stageId) || null;
-        appendActivity(store, {
-          projectId, type: 'stage_summary_updated', stageId, userId: req.auth.user.id,
-        });
-      });
-      return res.json({ stage: updated });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -720,55 +442,6 @@ function registerDeliveryOsPlatformRoutes(app, deps) {
     }
   });
 
-  app.get('/api/projects/projects/:projectId/integrations', authMiddleware, loadProjectForUser, async (req, res) => {
-    return res.json({
-      mappings: ensureArray(req.loadedProject.integrationMappings).map(normalizeIntegrationMapping),
-      supportedSystems: INTEGRATION_SYSTEMS,
-      sourceOfTruth: 'yourlab',
-    });
-  });
-
-  app.post('/api/projects/projects/:projectId/integrations/mappings', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const { projectId } = req.params;
-      let created = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) throw new Error('Projeto não encontrado.');
-        created = normalizeIntegrationMapping(req.body || {});
-        project.integrationMappings = ensureArray(project.integrationMappings);
-        project.integrationMappings.unshift(created);
-        project.updatedAt = nowIso();
-      });
-      return res.json({ mapping: created });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/integrations/sync', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    const mappings = ensureArray(req.loadedProject.integrationMappings);
-    const synced = mappings.map((m) => ({
-      ...m,
-      lastSyncAt: nowIso(),
-      lastSyncStatus: 'simulated_ok',
-      note: 'Sync simulado — configure credenciais Jira/Azure DevOps para sync real.',
-    }));
-    try {
-      const { projectId } = req.params;
-      await updateStore(async (store) => {
-        const project = store.projects.find((p) => p.id === projectId);
-        if (!project) return;
-        project.integrationMappings = synced;
-        project.updatedAt = nowIso();
-      });
-    } catch { /* non-blocking */ }
-    return res.json({ mappings: synced, syncedAt: nowIso(), mode: 'simulated' });
-  });
-
-  app.get('/api/projects/config/gate-outcomes', authMiddleware, async (req, res) => {
-    return res.json({ outcomes: GATE_OUTCOMES });
-  });
 }
 
 module.exports = {
@@ -783,10 +456,7 @@ module.exports = {
   normalizePlatformFields,
   promoteMinuteDecisionToRecord,
   computeFlowHealth,
-  computeSinceLastVisit,
-  recordProjectVisit,
   runConsistencyCheck,
   runTraceabilityAudit,
-  buildClientPortalSummary,
   registerDeliveryOsPlatformRoutes,
 };

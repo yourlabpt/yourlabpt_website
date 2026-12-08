@@ -45,7 +45,7 @@
         <div class="pdos-header-main">
           <p class="pdos-header-eyebrow">Gestão de reuniões</p>
           <h2>Atas do projecto</h2>
-          <p class="content-shell-desc">Registe atas, classifique impacto com IA e propague alterações na linha de entrega.</p>
+          <p class="content-shell-desc">Registe atas, classifique impacto com IA e propague as alterações aos requisitos.</p>
         </div>
         <div class="pdos-header-side">
           <div class="pdos-header-meta">
@@ -53,13 +53,11 @@
             <span class="chip accent">${classified} classificadas</span>
           </div>
           <div class="pdos-header-actions" role="group">
-            <button type="button" class="btn pdos-header-btn" id="minutesGoDeliveryBtn">Linha de Entrega</button>
             <button type="button" class="btn primary pdos-header-btn" id="minutesNewAtaBtn">Nova ata</button>
           </div>
         </div>
       </div>
     `;
-    $('minutesGoDeliveryBtn')?.addEventListener('click', () => switchToTab?.('deliveryos'));
     $('minutesNewAtaBtn')?.addEventListener('click', () => {
       minUiState.activeView = 'atas';
       renderMinutesPage(project);
@@ -206,7 +204,7 @@
 
     feed.innerHTML = `
       <article class="pdos-card grid-span-all">
-        <span class="pdos-section-label">Propagação na linha de entrega</span>
+        <span class="pdos-section-label">Propagação</span>
         <p class="pdos-card-summary-text">${minuteIds.length
           ? `${minuteIds.length} ata(s) seleccionada(s). Analise o impacto nas fases douradas.`
           : 'Seleccione atas na vista «Atas» (checkbox) para analisar propagação.'}</p>
@@ -227,7 +225,6 @@
       minUiState.activeView = 'atas';
       renderMinutesPage(project);
     });
-    wirePropagationStageButtons(feed);
   }
 
   function renderPropagationPanelHtml(plan, minuteIds) {
@@ -245,7 +242,6 @@
           <ul class="propagation-stages">${ids.map((id) => `
             <li>
               <strong>${escapeHtml(stageLabel(id))}</strong>
-              <button type="button" class="btn tiny ghost" data-set-stage="${escapeHtml(id)}" data-goto-tab="deliveryos">Ver fase</button>
             </li>
           `).join('')}</ul>
         </div>
@@ -353,14 +349,6 @@
     });
   }
 
-  function wirePropagationStageButtons(root) {
-    root?.querySelectorAll('[data-set-stage]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.deliverySelectedStageId = btn.dataset.setStage;
-        navigateToFilteredTab?.(btn.dataset.gotoTab || 'deliveryos', { deliveryStageId: btn.dataset.setStage });
-      });
-    });
-  }
 
   function openMinuteDrawer(minuteId, project) {
     const minute = (project.meetingMinutes || []).find((m) => m.id === minuteId);

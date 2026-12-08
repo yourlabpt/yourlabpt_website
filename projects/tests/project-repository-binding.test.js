@@ -26,16 +26,6 @@ test('starting an Execução is refused while the project has no repository', ()
   assert.match(source, /if \(gap\) return res\.status\(409\)/);
 });
 
-test('the production line explains the block instead of offering the start form', () => {
-  const source = read('public', 'client-portal-ui.js');
-  assert.match(source, /if \(!exec && orch\.blockedReason\)/);
-  assert.match(source, /Projecto incompleto/);
-  // The start form must stay behind the block, never rendered alongside it.
-  const blockAt = source.indexOf('orch.blockedReason');
-  const formAt = source.indexOf('execGoalInput');
-  assert.ok(blockAt > -1 && formAt > blockAt, 'block branch must come before the start form');
-});
-
 test('the repository is picked from the connected account, not typed by hand', () => {
   const source = read('public', 'project-repository-ui.js');
 

@@ -47,30 +47,33 @@ artefact once its code has moved on.
    recorded there, and the persona chain fingerprints it. When a project's `yourlab/` folder
    is created, its Mermaid diagrams move in as `yourlab/diagrams/*.mmd`, like phases and
    requirements already do (City Pass has 12; one PlantUML diagram stays in the data). The
-   rest of the hidden Linha de Entrega page is still there: 28 routes are called only from
-   it, and 68 from no screen at all (heuristic). Retiring the page is the next cleanup.
+   rest of the Linha de Entrega page was retired the next day (item 3).
 2. **Project definition (intake): resolved.** It now sits on *Mais → Intenção*, under the
    mockup, and opens by itself while a required answer is missing. When an Execução is
    refused, the refusal says where to answer.
-3. **Two doors to the same data.** *Mais → Intenção* and *Artefactos → Intenção*.
+3. **The Linha de Entrega page: retired (2026-12-08).** Its panel, five modals, three
+   modules (`client-portal-ui`, `delivery-os-platform-ui`, `engineering-state-ui`), most of
+   `delivery-os-ui.js` (5,539 → 856 lines: only the Execution Workbench that Atas opens is
+   left), ~2,400 lines of CSS and 37 routes are gone. The orchestration and engineering-state
+   APIs stay: the agent runtime calls them, and the persona chain is on hold, not removed.
+4. **Two doors to the same data.** *Mais → Intenção* and *Artefactos → Intenção*.
    *Mais → Editor de requisitos* and *Artefactos → Requisitos*, kept in step by a push to
    `openspec/specs/` 1.5 s after every edit (`lib/workspace-io.js` `schedulePush`). They're
    correct, but a person has to learn two places, and an MCP would have to pick one.
-4. **One tap-change leaves two tasks.** There is the review task, plus a completed
+5. **One tap-change leaves two tasks.** There is the review task, plus a completed
    "IA: Editar artefacto" task, because every AI call leaves a task (`lib/ai-runs.js`). That
    holds even when the person discards the proposal. The task is useful as a cost record; as
    a to-do it's noise. Option: once the change is saved, note the edit run on the review task.
-5. **The Log is unreadable.** It prints the raw action name and its JSON
+6. **The Log is unreadable.** It prints the raw action name and its JSON
    (`public/app.js:3181`). The catalogue in §3 can supply a Portuguese label for each action.
-6. **31 changing routes record nothing in the Log.** Among them: batch task edits, `assume-human`, task
-   execution settings, stage approve/patch, snapshots and restore,
-   prompt-run apply, integrations sync. A step an agent takes must be traceable, so every
+7. **20 changing routes record nothing in the Log.** Among them: batch task edits, `assume-human`, task
+   execution settings, prompt-run apply, the agent-job steps. A step an agent takes must be traceable, so every
    route the MCP exposes has to log. The v1 set in §4 already does (`ai.outcome` records to the
    prompt registry).
-7. **False drift.** Writes to `projects/data/` count as code changes in `projects`, so the
+8. **False drift.** Writes to `projects/data/` count as code changes in `projects`, so the
    check flags diagrams as stale after any data save. (This showed up today in
    `yourlab check`.)
-8. **Sessions live only in memory** (`sessions` Map in `api.js`), so a restart logs
+9. **Sessions live only in memory** (`sessions` Map in `api.js`), so a restart logs
    everyone out. A browser can live with that. An MCP client can't.
 
 ## 2. What a person does, screen by screen
@@ -171,7 +174,7 @@ token).
 
 1. **A durable personal token.** Today's sessions live in memory. Store the token hashed in
    `platform.db`, scoped read, propose or write, and revocable from Conta.
-2. **One answer to §1.3 (two doors).** The MCP exposes only
+2. **One answer to §1.4 (two doors).** The MCP exposes only
    `yourlab/` and `openspec/` files, never the old registry or the old editor.
 3. **Where it runs.** A `/api/projects/mcp` route on the same server (Streamable HTTP), like
    Digitu's `…/mcp`. Each tool calls the existing route over loopback with the person's
@@ -186,14 +189,14 @@ nothing but a note), **write** (changes project state), **admin** (accounts, pro
 deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists the
 `activity` action(s) the handler writes. **nothing** marks a change the Log doesn't see.
 
-266 routes · read 68 · admin 39 · write 117 · propose 19 · runtime 23 · 31 write routes record nothing in the Log
+229 routes · read 54 · admin 38 · write 97 · propose 17 · runtime 23 · 20 write routes record nothing in the Log
 
-### Account and access (18)
+### Account and access (15)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
 | read | GET | `/version` | — | — | `api.js:1084` |
-| read | GET | `/config` | — | app, delivery-os | `api.js:1100` |
+| read | GET | `/config` | — | app | `api.js:1100` |
 | admin | POST | `/auth/login` | **nothing** | app | `api.js:1158` |
 | admin | POST | `/auth/logout` | **nothing** | app | `api.js:1190` |
 | read | GET | `/auth/me` | — | account, app | `api.js:1195` |
@@ -204,12 +207,9 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | admin | GET | `/users` | — | app | `api.js:1280` |
 | admin | POST | `/users` | `user_created` | app | `api.js:1285` |
 | admin | PATCH | `/users/:userId` | `user_updated` | app | `api.js:1334` |
-| admin | POST | `/projects/:projectId/members` | `project_member_assigned` | app | `api.js:2040` |
-| admin | DELETE | `/projects/:projectId/members/:userId` | `project_member_removed` | app | `api.js:2085` |
-| read | GET | `/config/gate-outcomes` | — | — | `lib/delivery-os-platform.js:769` |
-| read | GET | `/config/delivery-os` | — | — | `lib/delivery-os.js:4239` |
+| admin | POST | `/projects/:projectId/members` | `project_member_assigned` | app | `api.js:1868` |
+| admin | DELETE | `/projects/:projectId/members/:userId` | `project_member_removed` | app | `api.js:1913` |
 | admin | POST | `/prompt-packs/:packId/versions` | **nothing** | prompt-packs | `lib/workspace-routes.js:759` |
-| read | GET | `/projects/:projectId/work-items/stage-transitions/config` | — | delivery-os | `lib/work-items-routes.js:584` |
 
 ### Agents and runtime (37)
 
@@ -223,15 +223,15 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | runtime | POST | `/agent-connectors/dispatches/:dispatchId/result` | **nothing** | — | `lib/agent-connector-routes.js:247` |
 | runtime | GET | `/projects/:projectId/work-items/:workItemId/agent-context` | — | — | `lib/agent-runtime-routes.js:486` |
 | runtime | GET | `/projects/:projectId/knowledge-references` | `agent_runtime_bundle_submitted`, `agent_runtime_output_submitted` | — | `lib/agent-runtime-routes.js:501` |
-| runtime | POST | `/agent-runs/prepare` | **nothing** | delivery-os | `lib/agent-runtime-routes.js:1014` |
+| runtime | POST | `/agent-runs/prepare` | **nothing** | — | `lib/agent-runtime-routes.js:1014` |
 | runtime | GET | `/projects/:projectId/work-items/:workItemId/agent-connection/prepare` | `agent_run_dispatched` | — | `lib/agent-runtime-routes.js:1153` |
 | runtime | POST | `/agent-runs` | **nothing** | delivery-os, work-items | `lib/agent-runtime-routes.js:1766` |
-| runtime | GET | `/agent-runs/:runId/status` | — | delivery-os | `lib/agent-runtime-routes.js:1774` |
-| runtime | POST | `/agent-runs/:runId/cancel` | (name computed) | delivery-os | `lib/agent-runtime-routes.js:2055` |
+| runtime | GET | `/agent-runs/:runId/status` | — | — | `lib/agent-runtime-routes.js:1774` |
+| runtime | POST | `/agent-runs/:runId/cancel` | (name computed) | — | `lib/agent-runtime-routes.js:2055` |
 | runtime | POST | `/agent-runs/:runId/abandon` | `agent_run_force_unlocked` | — | `lib/agent-runtime-routes.js:2139` |
 | runtime | POST | `/agent-runs/:runId/pause` | `agent_dispatch_pause_requested` | — | `lib/agent-runtime-routes.js:2234` |
 | runtime | POST | `/agent-runs/:runId/finish-partial` | **nothing** | — | `lib/agent-runtime-routes.js:2282` |
-| runtime | POST | `/agent-runs/:runId/resume` | **nothing** | delivery-os | `lib/agent-runtime-routes.js:2323` |
+| runtime | POST | `/agent-runs/:runId/resume` | **nothing** | — | `lib/agent-runtime-routes.js:2323` |
 | runtime | POST | `/agent-runs/:runId/sync-now` | **nothing** | — | `lib/agent-runtime-routes.js:2407` |
 | runtime | GET | `/agent-runs/:runId/events/stream` | — | work-items | `lib/agent-runtime-routes.js:2447` |
 | admin | DELETE | `/agent-runs/:runId` | `agent_run_dismissed` | delivery-os, work-items | `lib/agent-runtime-routes.js:2487` |
@@ -239,28 +239,28 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | admin | PATCH | `/agent-platform/settings` | **nothing** | agents-admin, platform-settings | `lib/agent-runtime-routes.js:2561` |
 | read | GET | `/agent-platform/personas` | — | agents-admin | `lib/agent-runtime-routes.js:2602` |
 | runtime | GET | `/agent-runs/recent` | — | agents-admin | `lib/agent-runtime-routes.js:2627` |
-| runtime | GET | `/agent-runs/health` | — | agents-admin, delivery-os, platform-settings, work-items | `lib/agent-runtime-routes.js:2661` |
-| runtime | POST | `/agent-runs/:runId/retry` | `agent_dispatch_retry_queued` | delivery-os | `lib/agent-runtime-routes.js:2682` |
-| write | POST | `/projects/:projectId/agent-jobs` | **nothing** | delivery-os | `lib/delivery-os.js:4958` |
-| write | POST | `/projects/:projectId/agent-jobs/:jobId/chunks/:index` | **nothing** | delivery-os | `lib/delivery-os.js:5009` |
-| write | POST | `/projects/:projectId/agent-jobs/:jobId/refresh-reconcile` | **nothing** | delivery-os | `lib/delivery-os.js:5066` |
-| write | POST | `/projects/:projectId/agent-jobs/:jobId/reconcile` | **nothing** | delivery-os | `lib/delivery-os.js:5099` |
-| read | GET | `/projects/:projectId/work-items/agent-requests` | — | work-items | `lib/work-items-routes.js:574` |
-| read | GET | `/projects/:projectId/work-items/agent-requests/:requestId` | — | work-items | `lib/work-items-routes.js:639` |
-| propose | POST | `/projects/:projectId/work-items/agent-requests/plan` | `agent_request_planned` | work-items | `lib/work-items-routes.js:654` |
-| write | POST | `/projects/:projectId/work-items/agent-requests/:requestId/approve` | `agent_request_approved` | work-items | `lib/work-items-routes.js:669` |
-| write | POST | `/projects/:projectId/work-items/agent-requests/:requestId/revision` | **nothing** | work-items | `lib/work-items-routes.js:683` |
-| propose | PATCH | `/projects/:projectId/work-items/agent-requests/:requestId/plan` | **nothing** | work-items | `lib/work-items-routes.js:696` |
-| runtime | GET | `/projects/:projectId/work-items/:workItemId/execution-package` | — | work-items | `lib/work-items-routes.js:954` |
+| runtime | GET | `/agent-runs/health` | — | agents-admin, platform-settings, work-items | `lib/agent-runtime-routes.js:2661` |
+| runtime | POST | `/agent-runs/:runId/retry` | `agent_dispatch_retry_queued` | — | `lib/agent-runtime-routes.js:2682` |
+| write | POST | `/projects/:projectId/agent-jobs` | **nothing** | — | `lib/delivery-os.js:4511` |
+| write | POST | `/projects/:projectId/agent-jobs/:jobId/chunks/:index` | **nothing** | delivery-os | `lib/delivery-os.js:4562` |
+| write | POST | `/projects/:projectId/agent-jobs/:jobId/refresh-reconcile` | **nothing** | delivery-os | `lib/delivery-os.js:4619` |
+| write | POST | `/projects/:projectId/agent-jobs/:jobId/reconcile` | **nothing** | delivery-os | `lib/delivery-os.js:4652` |
+| read | GET | `/projects/:projectId/work-items/agent-requests` | — | work-items | `lib/work-items-routes.js:572` |
+| read | GET | `/projects/:projectId/work-items/agent-requests/:requestId` | — | work-items | `lib/work-items-routes.js:582` |
+| propose | POST | `/projects/:projectId/work-items/agent-requests/plan` | `agent_request_planned` | work-items | `lib/work-items-routes.js:597` |
+| write | POST | `/projects/:projectId/work-items/agent-requests/:requestId/approve` | `agent_request_approved` | work-items | `lib/work-items-routes.js:612` |
+| write | POST | `/projects/:projectId/work-items/agent-requests/:requestId/revision` | **nothing** | work-items | `lib/work-items-routes.js:626` |
+| propose | PATCH | `/projects/:projectId/work-items/agent-requests/:requestId/plan` | **nothing** | work-items | `lib/work-items-routes.js:639` |
+| runtime | GET | `/projects/:projectId/work-items/:workItemId/execution-package` | — | work-items | `lib/work-items-routes.js:897` |
 
 ### Execução (orchestration) (4)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
-| read | GET | `/:projectId/orchestration` | — | client-portal, project-home | `lib/orchestration-routes.js:158` |
-| write | POST | `/:projectId/orchestration/start` | `orchestration_started` | client-portal | `lib/orchestration-routes.js:171` |
-| write | POST | `/:projectId/orchestration/answer` | (name computed) | client-portal | `lib/orchestration-routes.js:207` |
-| write | POST | `/:projectId/orchestration/stop` | `orchestration_stopped` | client-portal | `lib/orchestration-routes.js:235` |
+| read | GET | `/:projectId/orchestration` | — | project-home | `lib/orchestration-routes.js:158` |
+| write | POST | `/:projectId/orchestration/start` | `orchestration_started` | — | `lib/orchestration-routes.js:171` |
+| write | POST | `/:projectId/orchestration/answer` | (name computed) | — | `lib/orchestration-routes.js:207` |
+| write | POST | `/:projectId/orchestration/stop` | `orchestration_stopped` | — | `lib/orchestration-routes.js:235` |
 
 ### Artefacts, workspace and AI packs (18)
 
@@ -289,6 +289,12 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
+| read | GET | `/:projectId/openspec` | — | — | `lib/openspec-routes.js:50` |
+| write | POST | `/:projectId/openspec/initialize` | `openspec_initialized` | — | `lib/openspec-routes.js:63` |
+| write | POST | `/:projectId/openspec/push` | `openspec_pushed` | — | `lib/openspec-routes.js:88` |
+| write | POST | `/:projectId/openspec/pull` | `openspec_pulled` | — | `lib/openspec-routes.js:114` |
+| write | POST | `/:projectId/openspec/changes` | `openspec_change_proposed` | — | `lib/openspec-routes.js:178` |
+| read | GET | `/:projectId/openspec/preview` | — | — | `lib/openspec-routes.js:215` |
 | admin | GET | `/git-provider/settings` | — | platform-settings | `lib/git-routes.js:37` |
 | admin | PATCH | `/git-provider/settings` | **nothing** | platform-settings | `lib/git-routes.js:46` |
 | admin | POST | `/git-provider/verify` | **nothing** | platform-settings | `lib/git-routes.js:63` |
@@ -301,89 +307,75 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | admin | POST | `/:projectId/repository/create` | `repository_created` | project-repository | `lib/git-routes.js:237` |
 | write | PATCH | `/:projectId/repository` | `repository_local_path_set` | project-repository | `lib/git-routes.js:277` |
 | admin | DELETE | `/:projectId/repository` | `repository_unlinked` | project-repository | `lib/git-routes.js:303` |
-| read | GET | `/:projectId/openspec` | — | — | `lib/openspec-routes.js:50` |
-| write | POST | `/:projectId/openspec/initialize` | `openspec_initialized` | — | `lib/openspec-routes.js:63` |
-| write | POST | `/:projectId/openspec/push` | `openspec_pushed` | — | `lib/openspec-routes.js:88` |
-| write | POST | `/:projectId/openspec/pull` | `openspec_pulled` | — | `lib/openspec-routes.js:114` |
-| write | POST | `/:projectId/openspec/changes` | `openspec_change_proposed` | — | `lib/openspec-routes.js:178` |
-| read | GET | `/:projectId/openspec/preview` | — | — | `lib/openspec-routes.js:215` |
-| read | GET | `/:projectId/survey` | — | client-portal, workspace | `lib/survey-routes.js:26` |
-| propose | POST | `/:projectId/survey` | `repository_surveyed` | client-portal, workspace | `lib/survey-routes.js:37` |
+| read | GET | `/:projectId/survey` | — | workspace | `lib/survey-routes.js:26` |
+| propose | POST | `/:projectId/survey` | `repository_surveyed` | workspace | `lib/survey-routes.js:37` |
 | write | POST | `/:projectId/repository/tests` | `tests_written` | workspace | `lib/workspace-routes.js:467` |
 | write | POST | `/:projectId/repository/code` | `code_written` | workspace | `lib/workspace-routes.js:504` |
 | read | GET | `/:projectId/repository/file` | — | artefact-studio | `lib/workspace-routes.js:677` |
 | write | POST | `/:projectId/repository/code-from-artefact` | `code_written` | artefact-studio | `lib/workspace-routes.js:696` |
 
-### Requirements (25)
+### Requirements (20)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
 | read | GET | `/projects/:projectId/requirements` | — | app | `api.js:1603` |
 | write | POST | `/projects/:projectId/phases/sync-requirements` | `requirements_phases_synced` | — | `api.js:1772` |
-| read | GET | `/projects/:projectId/trace-map` | — | delivery-os | `api.js:1805` |
-| write | POST | `/projects/:projectId/trace-links` | `project_trace_link_upserted` | delivery-os | `api.js:1923` |
-| propose | POST | `/projects/:projectId/impact-report` | `project_impact_report_generated` | delivery-os | `api.js:1980` |
-| propose | POST | `/projects/:projectId/build-prompt` | `ai_prompt_generated` | app | `api.js:2804` |
-| write | POST | `/projects/:projectId/import-ai` | `ai_requirements_imported` | app | `api.js:2837` |
-| write | POST | `/projects/:projectId/import-requirement-changes` | `requirement_change_set_imported` | app, minutes | `api.js:2877` |
-| write | POST | `/projects/:projectId/requirements` | `requirement_created` | app | `api.js:2918` |
-| write | PATCH | `/projects/:projectId/requirements/batch` | `requirements_batch_updated` | — | `api.js:2968` |
-| write | PATCH | `/projects/:projectId/requirements/:requirementId` | `requirement_updated` | app | `api.js:3017` |
-| read | GET | `/projects/:projectId/requirements/hierarchy` | — | delivery-os | `api.js:3085` |
-| admin | POST | `/projects/:projectId/requirements/hierarchy/repair` | `requirement_hierarchy_repaired` | — | `api.js:3126` |
-| admin | POST | `/projects/:projectId/requirements/hierarchy/repair/revert` | `requirement_hierarchy_repair_reverted` | — | `api.js:3157` |
-| admin | POST | `/projects/:projectId/requirements/hierarchy/drop` | `requirement_hierarchy_dropped` | — | `api.js:3193` |
-| write | POST | `/projects/:projectId/requirements/hierarchy/create` | `requirement_hierarchy_created` | — | `api.js:3234` |
-| write | POST | `/projects/:projectId/requirements/:requirementId/renumber` | `requirement_renumbered` | — | `api.js:3273` |
-| write | POST | `/projects/:projectId/requirements/:requirementId/hierarchy/unlink` | `requirement_hierarchy_unlinked` | — | `api.js:3308` |
-| write | PATCH | `/projects/:projectId/requirements/:requirementId/hierarchy` | `requirement_hierarchy_moved` | delivery-os | `api.js:3345` |
-| admin | DELETE | `/projects/:projectId/requirements/:requirementId` | `requirement_deleted` | app | `api.js:3394` |
-| admin | DELETE | `/projects/:projectId/requirements` | `requirements_cleared` | app | `api.js:3450` |
-| write | POST | `/projects/:projectId/roadmap/sync-from-phases` | `roadmap_synced_from_phases` | delivery-os | `api.js:3661` |
-| write | PATCH | `/projects/:projectId/roadmap/phases/:phaseId` | `roadmap_phase_updated` | delivery-os | `api.js:3694` |
-| write | POST | `/projects/:projectId/trace-links/sync` | **nothing** | delivery-os | `lib/delivery-os.js:4617` |
-| read | GET | `/projects/:projectId/impact-reports/:reportId/markdown` | — | delivery-os | `lib/delivery-os.js:5224` |
+| propose | POST | `/projects/:projectId/build-prompt` | `ai_prompt_generated` | app | `api.js:2632` |
+| write | POST | `/projects/:projectId/import-ai` | `ai_requirements_imported` | app | `api.js:2665` |
+| write | POST | `/projects/:projectId/import-requirement-changes` | `requirement_change_set_imported` | app, minutes | `api.js:2705` |
+| write | POST | `/projects/:projectId/requirements` | `requirement_created` | app | `api.js:2746` |
+| write | PATCH | `/projects/:projectId/requirements/batch` | `requirements_batch_updated` | — | `api.js:2796` |
+| write | PATCH | `/projects/:projectId/requirements/:requirementId` | `requirement_updated` | app | `api.js:2845` |
+| read | GET | `/projects/:projectId/requirements/hierarchy` | — | — | `api.js:2913` |
+| admin | POST | `/projects/:projectId/requirements/hierarchy/repair` | `requirement_hierarchy_repaired` | — | `api.js:2954` |
+| admin | POST | `/projects/:projectId/requirements/hierarchy/repair/revert` | `requirement_hierarchy_repair_reverted` | — | `api.js:2985` |
+| admin | POST | `/projects/:projectId/requirements/hierarchy/drop` | `requirement_hierarchy_dropped` | — | `api.js:3021` |
+| write | POST | `/projects/:projectId/requirements/hierarchy/create` | `requirement_hierarchy_created` | — | `api.js:3062` |
+| write | POST | `/projects/:projectId/requirements/:requirementId/renumber` | `requirement_renumbered` | — | `api.js:3101` |
+| write | POST | `/projects/:projectId/requirements/:requirementId/hierarchy/unlink` | `requirement_hierarchy_unlinked` | — | `api.js:3136` |
+| write | PATCH | `/projects/:projectId/requirements/:requirementId/hierarchy` | `requirement_hierarchy_moved` | — | `api.js:3173` |
+| admin | DELETE | `/projects/:projectId/requirements/:requirementId` | `requirement_deleted` | app | `api.js:3222` |
+| admin | DELETE | `/projects/:projectId/requirements` | `requirements_cleared` | app | `api.js:3278` |
+| write | POST | `/projects/:projectId/roadmap/sync-from-phases` | `roadmap_synced_from_phases` | — | `api.js:3489` |
+| write | PATCH | `/projects/:projectId/roadmap/phases/:phaseId` | `roadmap_phase_updated` | — | `api.js:3522` |
 
-### Tasks, decisions and questions (36)
+### Tasks, decisions and questions (33)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
-| write | POST | `/projects/:projectId/questions` | `clarification_question_created` | app | `api.js:3501` |
-| write | PATCH | `/projects/:projectId/questions/:questionId` | `clarification_question_updated` | app | `api.js:3555` |
-| admin | DELETE | `/projects/:projectId/questions/:questionId` | `clarification_question_deleted` | app | `api.js:3606` |
+| write | POST | `/projects/:projectId/questions` | `clarification_question_created` | app | `api.js:3329` |
+| write | PATCH | `/projects/:projectId/questions/:questionId` | `clarification_question_updated` | app | `api.js:3383` |
+| admin | DELETE | `/projects/:projectId/questions/:questionId` | `clarification_question_deleted` | app | `api.js:3434` |
 | read | GET | `/:projectId/decisions-log` | — | decisions | `lib/epic-routes.js:124` |
+| read | GET | `/projects/:projectId/work-items/meta` | — | work-items | `lib/work-items-routes.js:434` |
+| read | GET | `/projects/:projectId/work-items` | — | — | `lib/work-items-routes.js:456` |
+| read | GET | `/projects/:projectId/work-items/relevant` | — | app | `lib/work-items-routes.js:480` |
+| read | GET | `/projects/:projectId/work-items/suggestions` | — | work-items | `lib/work-items-routes.js:491` |
+| propose | POST | `/projects/:projectId/work-items/suggestions/evaluate` | `task_suggestions_evaluated` | — | `lib/work-items-routes.js:497` |
+| write | POST | `/projects/:projectId/work-items/suggestions/:suggestionId/prepare` | **nothing** | work-items | `lib/work-items-routes.js:515` |
+| write | POST | `/projects/:projectId/work-items/suggestions/:suggestionId/dismiss` | **nothing** | work-items | `lib/work-items-routes.js:520` |
+| write | PATCH | `/projects/:projectId/work-items/batch` | **nothing** | work-items | `lib/work-items-routes.js:533` |
+| write | PATCH | `/projects/:projectId/work-items/automations` | **nothing** | — | `lib/work-items-routes.js:553` |
+| write | POST | `/projects/:projectId/work-items/notifications/:notificationId/read` | **nothing** | work-items | `lib/work-items-routes.js:559` |
+| read | GET | `/projects/:projectId/work-items/:workItemId` | — | — | `lib/work-items-routes.js:674` |
+| write | POST | `/projects/:projectId/work-items` | `work_item_created` | — | `lib/work-items-routes.js:779` |
+| write | PATCH | `/projects/:projectId/work-items/:workItemId` | `work_item_updated` | — | `lib/work-items-routes.js:835` |
+| propose | POST | `/projects/:projectId/work-items/:workItemId/manual-output/bundle/preview` | **nothing** | work-items | `lib/work-items-routes.js:920` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/manual-output/bundle` | `work_item_bundle_submitted` | work-items | `lib/work-items-routes.js:929` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/review-bundle` | `work_item_bundle_review_*` | work-items | `lib/work-items-routes.js:953` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/execution-settings` | **nothing** | work-items | `lib/work-items-routes.js:1002` |
+| propose | POST | `/projects/:projectId/work-items/:workItemId/manual-output/preview` | **nothing** | work-items | `lib/work-items-routes.js:1044` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/manual-output` | `work_item_manual_output_submitted` | work-items | `lib/work-items-routes.js:1057` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/review` | `work_item_review_*` | delivery-os, work-items | `lib/work-items-routes.js:1099` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/assume-human` | **nothing** | work-items | `lib/work-items-routes.js:1234` |
+| admin | DELETE | `/projects/:projectId/work-items/:workItemId` | `work_item_deleted` | — | `lib/work-items-routes.js:1252` |
+| write | POST | `/projects/:projectId/work-item-tombstones/:tombstoneId/restore` | `work_item_tombstone_restored` | — | `lib/work-items-routes.js:1297` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/updates` | `work_item_update_posted` | — | `lib/work-items-routes.js:1319` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/decisions` | `work_item_decision_proposed` | — | `lib/work-items-routes.js:1374` |
+| write | POST | `/projects/:projectId/work-items/:workItemId/decisions/:updateId` | (name computed) | — | `lib/work-items-routes.js:1420` |
+| write | PATCH | `/projects/:projectId/work-items/:workItemId/updates/:updateId` | `work_item_update_edited` | — | `lib/work-items-routes.js:1458` |
+| write | POST | `/projects/:projectId/work-items/sync-from-plan` | `work_items_synced_from_plan` | — | `lib/work-items-routes.js:1508` |
 | write | POST | `/projects/:projectId/work-items/:workItemId/split` | `work_item_split` | workspace | `lib/workspace-routes.js:789` |
-| read | GET | `/projects/:projectId/work-items/meta` | — | work-items | `lib/work-items-routes.js:436` |
-| read | GET | `/projects/:projectId/work-items` | — | client-portal, delivery-os | `lib/work-items-routes.js:458` |
-| read | GET | `/projects/:projectId/work-items/relevant` | — | app, delivery-os | `lib/work-items-routes.js:482` |
-| read | GET | `/projects/:projectId/work-items/suggestions` | — | work-items | `lib/work-items-routes.js:493` |
-| propose | POST | `/projects/:projectId/work-items/suggestions/evaluate` | `task_suggestions_evaluated` | — | `lib/work-items-routes.js:499` |
-| write | POST | `/projects/:projectId/work-items/suggestions/:suggestionId/prepare` | **nothing** | work-items | `lib/work-items-routes.js:517` |
-| write | POST | `/projects/:projectId/work-items/suggestions/:suggestionId/dismiss` | **nothing** | work-items | `lib/work-items-routes.js:522` |
-| write | PATCH | `/projects/:projectId/work-items/batch` | **nothing** | work-items | `lib/work-items-routes.js:535` |
-| write | PATCH | `/projects/:projectId/work-items/automations` | **nothing** | — | `lib/work-items-routes.js:555` |
-| write | POST | `/projects/:projectId/work-items/notifications/:notificationId/read` | **nothing** | work-items | `lib/work-items-routes.js:561` |
-| propose | POST | `/projects/:projectId/work-items/stage-transitions/preview` | **nothing** | delivery-os | `lib/work-items-routes.js:590` |
-| write | POST | `/projects/:projectId/work-items/stage-transitions/requests` | `stage_transition_request_created` | delivery-os | `lib/work-items-routes.js:597` |
-| write | POST | `/projects/:projectId/work-items/idea-augment/requests` | `idea_augment_request_created` | delivery-os | `lib/work-items-routes.js:611` |
-| read | GET | `/projects/:projectId/work-items/:workItemId` | — | client-portal, delivery-os | `lib/work-items-routes.js:731` |
-| write | POST | `/projects/:projectId/work-items` | `work_item_created` | client-portal, delivery-os | `lib/work-items-routes.js:836` |
-| write | PATCH | `/projects/:projectId/work-items/:workItemId` | `work_item_updated` | client-portal, delivery-os | `lib/work-items-routes.js:892` |
-| propose | POST | `/projects/:projectId/work-items/:workItemId/manual-output/bundle/preview` | **nothing** | work-items | `lib/work-items-routes.js:977` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/manual-output/bundle` | `work_item_bundle_submitted` | work-items | `lib/work-items-routes.js:986` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/review-bundle` | `work_item_bundle_review_*` | work-items | `lib/work-items-routes.js:1010` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/execution-settings` | **nothing** | work-items | `lib/work-items-routes.js:1059` |
-| propose | POST | `/projects/:projectId/work-items/:workItemId/manual-output/preview` | **nothing** | work-items | `lib/work-items-routes.js:1101` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/manual-output` | `work_item_manual_output_submitted` | work-items | `lib/work-items-routes.js:1114` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/review` | `work_item_review_*` | delivery-os, work-items | `lib/work-items-routes.js:1156` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/assume-human` | **nothing** | work-items | `lib/work-items-routes.js:1291` |
-| admin | DELETE | `/projects/:projectId/work-items/:workItemId` | `work_item_deleted` | client-portal, delivery-os | `lib/work-items-routes.js:1309` |
-| write | POST | `/projects/:projectId/work-item-tombstones/:tombstoneId/restore` | `work_item_tombstone_restored` | — | `lib/work-items-routes.js:1354` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/updates` | `work_item_update_posted` | — | `lib/work-items-routes.js:1376` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/decisions` | `work_item_decision_proposed` | — | `lib/work-items-routes.js:1431` |
-| write | POST | `/projects/:projectId/work-items/:workItemId/decisions/:updateId` | (name computed) | — | `lib/work-items-routes.js:1477` |
-| write | PATCH | `/projects/:projectId/work-items/:workItemId/updates/:updateId` | `work_item_update_edited` | — | `lib/work-items-routes.js:1515` |
-| write | POST | `/projects/:projectId/work-items/sync-from-plan` | `work_items_synced_from_plan` | — | `lib/work-items-routes.js:1565` |
 
 ### Intenção, vision, epics, mockups, intake (25)
 
@@ -397,15 +389,15 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | write | POST | `/:projectId/epics/:epicId/features` | `epic_feature_attached` | — | `lib/epic-routes.js:188` |
 | write | POST | `/:projectId/engineering/feature` | (name computed) | app | `lib/engineering-state-routes.js:47` |
 | read | GET | `/:projectId/engineering/entities` | — | — | `lib/engineering-state-routes.js:69` |
-| read | GET | `/:projectId/engineering/graph` | — | engineering-state | `lib/engineering-state-routes.js:88` |
-| read | GET | `/:projectId/engineering/change-sets` | — | engineering-state | `lib/engineering-state-routes.js:99` |
+| read | GET | `/:projectId/engineering/graph` | — | — | `lib/engineering-state-routes.js:88` |
+| read | GET | `/:projectId/engineering/change-sets` | — | — | `lib/engineering-state-routes.js:99` |
 | write | POST | `/:projectId/engineering/external-references` | `engineering_external_reference_added` | — | `lib/engineering-state-routes.js:104` |
 | admin | DELETE | `/:projectId/engineering/external-references/:referenceId` | `engineering_external_reference_removed` | — | `lib/engineering-state-routes.js:144` |
-| write | POST | `/:projectId/engineering/change-sets` | `engineering_change_set_proposed` | engineering-state | `lib/engineering-state-routes.js:179` |
-| write | POST | `/:projectId/engineering/change-sets/:changeSetId/review` | `engineering_change_set_reviewed` | engineering-state | `lib/engineering-state-routes.js:220` |
-| write | POST | `/:projectId/engineering/change-sets/:changeSetId/apply` | `engineering_change_set_applied` | engineering-state | `lib/engineering-state-routes.js:269` |
+| write | POST | `/:projectId/engineering/change-sets` | `engineering_change_set_proposed` | — | `lib/engineering-state-routes.js:179` |
+| write | POST | `/:projectId/engineering/change-sets/:changeSetId/review` | `engineering_change_set_reviewed` | — | `lib/engineering-state-routes.js:220` |
+| write | POST | `/:projectId/engineering/change-sets/:changeSetId/apply` | `engineering_change_set_applied` | — | `lib/engineering-state-routes.js:269` |
 | read | GET | `/:projectId/engineering/impact` | — | — | `lib/engineering-state-routes.js:320` |
-| read | GET | `/:projectId/engineering/diagnostics` | — | engineering-state | `lib/engineering-state-routes.js:331` |
+| read | GET | `/:projectId/engineering/diagnostics` | — | — | `lib/engineering-state-routes.js:331` |
 | read | GET | `/:projectId/intake` | — | intake | `lib/intake-routes.js:14` |
 | write | PATCH | `/:projectId/intake` | `intake_answered` | intake | `lib/intake-routes.js:29` |
 | read | GET | `/:projectId/mockups` | — | camada0 | `lib/mockup-routes.js:104` |
@@ -419,34 +411,34 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
-| write | POST | `/projects/:projectId/artifacts` | (name computed) | delivery-os, documents | `api.js:1860` |
-| write | POST | `/projects/:projectId/source-text` | `project_source_text_updated` | app | `api.js:2115` |
-| write | POST | `/projects/:projectId/meeting-minutes` | `meeting_minutes_added` | app, minutes | `api.js:2145` |
-| propose | POST | `/projects/:projectId/meeting-minutes/propagation-plan` | **nothing** | minutes | `api.js:2193` |
-| propose | POST | `/projects/:projectId/meeting-minutes/propagation-prompt` | `meeting_minute_propagation_prompt` | — | `api.js:2215` |
-| propose | POST | `/projects/:projectId/meeting-minutes/:minuteId/classify-prompt` | **nothing** | minutes | `api.js:2275` |
-| write | POST | `/projects/:projectId/meeting-minutes/:minuteId/classify` | `meeting_minute_classified` | minutes | `api.js:2292` |
-| write | POST | `/projects/:projectId/implementation` | `implementation_updated` | delivery-os | `api.js:2333` |
-| propose | POST | `/projects/:projectId/build-minutes-prompt` | `minutes_prompt_generated` | app, minutes | `api.js:2396` |
-| write | POST | `/projects/:projectId/documents/upload` | `project_document_uploaded` | app | `api.js:2468` |
-| read | GET | `/projects/:projectId/documents` | — | — | `api.js:2542` |
-| read | GET | `/projects/:projectId/documents/:documentId` | — | — | `api.js:2557` |
-| read | GET | `/projects/:projectId/documents/:documentId/download` | — | — | `api.js:2587` |
-| write | POST | `/projects/:projectId/documents/text` | `project_document_created` | — | `api.js:2611` |
-| write | PATCH | `/projects/:projectId/documents/:documentId` | `project_document_updated` | — | `api.js:2654` |
-| read | GET | `/projects/:projectId/prompt-runs/:runId` | — | delivery-os | `api.js:2693` |
-| write | PATCH | `/projects/:projectId/prompt-runs/:runId` | `prompt_run_updated` | delivery-os | `api.js:2730` |
-| write | PATCH | `/projects/:projectId/information-entries/:entryId` | `information_entry_updated` | — | `api.js:2769` |
-| read | GET | `/projects/:projectId/proposal-config` | — | proposal-configurator | `api.js:3740` |
-| read | GET | `/projects/:projectId/generated/:genId/:format` | — | — | `api.js:3748` |
-| admin | DELETE | `/projects/:projectId/generated/:genId` | `proposal_bundle_deleted` | — | `api.js:3795` |
-| write | POST | `/projects/:projectId/generate` | `proposal_bundle_generated` | app, proposal-configurator | `api.js:3856` |
-| write | PATCH | `/projects/:projectId/meeting-minutes/:minuteId` | `meeting_minutes_moved` | app, minutes | `lib/delivery-os.js:4687` |
-| write | POST | `/projects/:projectId/prompt-runs` | **nothing** | delivery-os | `lib/delivery-os.js:4717` |
-| write | POST | `/projects/:projectId/prompt-runs/:runId/apply` | **nothing** | delivery-os | `lib/delivery-os.js:4859` |
-| write | POST | `/projects/:projectId/prompt-runs/:runId/alternative` | **nothing** | delivery-os | `lib/delivery-os.js:4925` |
+| write | POST | `/projects/:projectId/artifacts` | (name computed) | documents | `api.js:1805` |
+| write | POST | `/projects/:projectId/source-text` | `project_source_text_updated` | app | `api.js:1943` |
+| write | POST | `/projects/:projectId/meeting-minutes` | `meeting_minutes_added` | app, minutes | `api.js:1973` |
+| propose | POST | `/projects/:projectId/meeting-minutes/propagation-plan` | **nothing** | minutes | `api.js:2021` |
+| propose | POST | `/projects/:projectId/meeting-minutes/propagation-prompt` | `meeting_minute_propagation_prompt` | — | `api.js:2043` |
+| propose | POST | `/projects/:projectId/meeting-minutes/:minuteId/classify-prompt` | **nothing** | minutes | `api.js:2103` |
+| write | POST | `/projects/:projectId/meeting-minutes/:minuteId/classify` | `meeting_minute_classified` | minutes | `api.js:2120` |
+| write | POST | `/projects/:projectId/implementation` | `implementation_updated` | — | `api.js:2161` |
+| propose | POST | `/projects/:projectId/build-minutes-prompt` | `minutes_prompt_generated` | app, minutes | `api.js:2224` |
+| write | POST | `/projects/:projectId/documents/upload` | `project_document_uploaded` | app | `api.js:2296` |
+| read | GET | `/projects/:projectId/documents` | — | — | `api.js:2370` |
+| read | GET | `/projects/:projectId/documents/:documentId` | — | — | `api.js:2385` |
+| read | GET | `/projects/:projectId/documents/:documentId/download` | — | — | `api.js:2415` |
+| write | POST | `/projects/:projectId/documents/text` | `project_document_created` | — | `api.js:2439` |
+| write | PATCH | `/projects/:projectId/documents/:documentId` | `project_document_updated` | — | `api.js:2482` |
+| read | GET | `/projects/:projectId/prompt-runs/:runId` | — | — | `api.js:2521` |
+| write | PATCH | `/projects/:projectId/prompt-runs/:runId` | `prompt_run_updated` | — | `api.js:2558` |
+| write | PATCH | `/projects/:projectId/information-entries/:entryId` | `information_entry_updated` | — | `api.js:2597` |
+| read | GET | `/projects/:projectId/proposal-config` | — | proposal-configurator | `api.js:3568` |
+| read | GET | `/projects/:projectId/generated/:genId/:format` | — | — | `api.js:3576` |
+| admin | DELETE | `/projects/:projectId/generated/:genId` | `proposal_bundle_deleted` | — | `api.js:3623` |
+| write | POST | `/projects/:projectId/generate` | `proposal_bundle_generated` | app, proposal-configurator | `api.js:3684` |
+| write | PATCH | `/projects/:projectId/meeting-minutes/:minuteId` | `meeting_minutes_moved` | app, minutes | `lib/delivery-os.js:4240` |
+| write | POST | `/projects/:projectId/prompt-runs` | **nothing** | — | `lib/delivery-os.js:4270` |
+| write | POST | `/projects/:projectId/prompt-runs/:runId/apply` | **nothing** | delivery-os | `lib/delivery-os.js:4412` |
+| write | POST | `/projects/:projectId/prompt-runs/:runId/alternative` | **nothing** | delivery-os | `lib/delivery-os.js:4478` |
 
-### Projects and overview (53)
+### Projects and overview (27)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
@@ -455,48 +447,22 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | read | GET | `/projects/:projectId/tasks/:taskId` | — | — | `api.js:1081` |
 | read | GET | `/projects/:projectId/tasks/requests/:requestId/plan` | — | — | `api.js:1082` |
 | read | GET | `/projects` | — | app | `api.js:1418` |
-| read | GET | `/resume` | — | delivery-os, resume | `api.js:1430` |
+| read | GET | `/resume` | — | resume | `api.js:1430` |
 | write | POST | `/projects` | `project_created` | app | `api.js:1448` |
 | read | GET | `/projects/:projectId` | — | app | `api.js:1543` |
 | write | PATCH | `/projects/:projectId` | `project_updated` | app | `api.js:1653` |
-| read | GET | `/projects/:projectId/activity` | — | app | `api.js:3640` |
-| read | GET | `/projects/:projectId/decisions` | — | — | `lib/delivery-os-platform.js:448` |
-| write | POST | `/projects/:projectId/decisions` | (name computed) | — | `lib/delivery-os-platform.js:453` |
-| write | PATCH | `/projects/:projectId/decisions/:decisionId` | **nothing** | — | `lib/delivery-os-platform.js:472` |
-| admin | DELETE | `/projects/:projectId/decisions/:decisionId` | **nothing** | — | `lib/delivery-os-platform.js:504` |
-| write | POST | `/projects/:projectId/decisions/promote` | (name computed) | minutes | `lib/delivery-os-platform.js:519` |
-| read | GET | `/projects/:projectId/since-last-visit` | — | — | `lib/delivery-os-platform.js:536` |
-| write | POST | `/projects/:projectId/record-visit` | **nothing** | — | `lib/delivery-os-platform.js:541` |
-| read | GET | `/projects/:projectId/flow-health` | — | delivery-os-platform | `lib/delivery-os-platform.js:556` |
-| write | POST | `/projects/:projectId/gate-check` | **nothing** | delivery-os-platform | `lib/delivery-os-platform.js:560` |
-| read | GET | `/projects/:projectId/change-requests` | — | delivery-os-platform | `lib/delivery-os-platform.js:589` |
-| write | POST | `/projects/:projectId/change-requests` | (name computed) | delivery-os-platform | `lib/delivery-os-platform.js:593` |
-| write | PATCH | `/projects/:projectId/change-requests/:crId` | **nothing** | delivery-os-platform | `lib/delivery-os-platform.js:613` |
-| read | GET | `/projects/:projectId/client-portal` | — | client-portal | `lib/delivery-os-platform.js:643` |
-| write | PATCH | `/projects/:projectId/stages/:stageId/summary` | (name computed) | — | `lib/delivery-os-platform.js:650` |
-| write | POST | `/projects/:projectId/client-approvals` | (name computed) | work-items | `lib/delivery-os-platform.js:674` |
-| read | GET | `/projects/:projectId/integrations` | — | — | `lib/delivery-os-platform.js:723` |
-| write | POST | `/projects/:projectId/integrations/mappings` | **nothing** | — | `lib/delivery-os-platform.js:731` |
-| write | POST | `/projects/:projectId/integrations/sync` | **nothing** | delivery-os-platform | `lib/delivery-os-platform.js:749` |
-| write | POST | `/markdown/render` | **nothing** | delivery-os, documents | `lib/delivery-os.js:4228` |
-| read | GET | `/projects/:projectId/capabilities` | — | — | `lib/delivery-os.js:4255` |
-| write | POST | `/projects/:projectId/capabilities` | `capabilities_updated` | — | `lib/delivery-os.js:4263` |
-| write | POST | `/projects/:projectId/add-information` | `information_added` | delivery-os | `lib/delivery-os.js:4283` |
-| read | GET | `/projects/:projectId/human-reviews` | — | — | `lib/delivery-os.js:4339` |
-| write | POST | `/projects/:projectId/human-reviews/:reviewId/enrich` | **nothing** | delivery-os | `lib/delivery-os.js:4344` |
-| write | POST | `/projects/:projectId/human-reviews/:reviewId/resolve` | `human_review_approved` | delivery-os, work-items | `lib/delivery-os.js:4371` |
-| write | POST | `/projects/:projectId/stages/:stageId/approve` | **nothing** | — | `lib/delivery-os.js:4531` |
-| write | PATCH | `/projects/:projectId/stages/:stageId` | **nothing** | — | `lib/delivery-os.js:4560` |
-| write | POST | `/projects/:projectId/snapshots` | **nothing** | — | `lib/delivery-os.js:4577` |
-| write | POST | `/projects/:projectId/snapshots/:snapshotId/restore` | **nothing** | delivery-os | `lib/delivery-os.js:4597` |
-| write | POST | `/projects/:projectId/relink-phases` | `phase_links_reapplied` | delivery-os | `lib/delivery-os.js:4637` |
-| read | GET | `/projects/:projectId/onion/:nodeType/:nodeId` | — | — | `lib/delivery-os.js:5206` |
-| write | POST | `/projects/:projectId/execution-plans` | **nothing** | delivery-os, minutes | `lib/delivery-os.js:5234` |
-| read | GET | `/projects/:projectId/execution-plans/:planId/prompt-pack` | — | delivery-os | `lib/delivery-os.js:5299` |
-| read | GET | `/projects/:projectId/execution-plans/:planId` | — | delivery-os, minutes | `lib/delivery-os.js:5319` |
-| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/prompt-run` | **nothing** | — | `lib/delivery-os.js:5326` |
-| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/submit` | `execution_task_submitted` | — | `lib/delivery-os.js:5394` |
-| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/revert` | `execution_task_reverted` | — | `lib/delivery-os.js:5560` |
+| read | GET | `/projects/:projectId/activity` | — | app | `api.js:3468` |
+| write | POST | `/projects/:projectId/decisions/promote` | (name computed) | minutes | `lib/delivery-os-platform.js:379` |
+| write | POST | `/projects/:projectId/client-approvals` | (name computed) | work-items | `lib/delivery-os-platform.js:396` |
+| write | POST | `/markdown/render` | **nothing** | delivery-os, documents | `lib/delivery-os.js:4042` |
+| write | POST | `/projects/:projectId/human-reviews/:reviewId/enrich` | **nothing** | delivery-os | `lib/delivery-os.js:4053` |
+| write | POST | `/projects/:projectId/human-reviews/:reviewId/resolve` | `human_review_approved` | delivery-os, work-items | `lib/delivery-os.js:4080` |
+| write | POST | `/projects/:projectId/execution-plans` | **nothing** | minutes | `lib/delivery-os.js:4761` |
+| read | GET | `/projects/:projectId/execution-plans/:planId/prompt-pack` | — | delivery-os | `lib/delivery-os.js:4826` |
+| read | GET | `/projects/:projectId/execution-plans/:planId` | — | minutes | `lib/delivery-os.js:4846` |
+| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/prompt-run` | **nothing** | — | `lib/delivery-os.js:4853` |
+| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/submit` | `execution_task_submitted` | — | `lib/delivery-os.js:4921` |
+| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/revert` | `execution_task_reverted` | — | `lib/delivery-os.js:5087` |
 | admin | GET | `/llm-provider/settings` | — | platform-settings | `lib/llm-provider-routes.js:10` |
 | admin | PATCH | `/llm-provider/settings/:providerId` | **nothing** | platform-settings | `lib/llm-provider-routes.js:19` |
 | admin | POST | `/llm-provider/settings/:providerId/verify` | **nothing** | platform-settings | `lib/llm-provider-routes.js:37` |

@@ -207,10 +207,11 @@ configuration time to execution time — worse, not better.
 
 ## Linha de produção (production line)
 The nine-stage Delivery OS pipeline (Ideia → Descoberta → Requisitos → Arquitectura →
-Roteiro → Implementação → Validação → Entrega → Operação) IS the **Entrega tab** —
-not a separate new page. Entrega opens on the dashboard (stage-dot strip, current
-activity, and — partner/admin only — the Execução panel and Tarefas recentes);
-clicking a stage dot drills into that stage's human-readable detail page.
+Roteiro → Implementação → Validação → Entrega → Operação). Its page (the Entrega tab,
+later «Linha de Entrega») was retired on 2026-12-08: Resumo shows where the project
+stands, Artefactos holds what it is written in, and the project definition sits on
+Intenção. The Execução panel went with it while the persona chain is on hold; the
+orchestration API stays, so a new panel can be built on it.
 
 ## Artefactos (was "Documentos")
 Broadened concept: anything uploaded or generated for the project — imported source

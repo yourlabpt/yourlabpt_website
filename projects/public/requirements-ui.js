@@ -150,7 +150,7 @@
     condition: 'O gatilho, o estado ou a falha de que esta regra depende. Só aparece nas formas que precisam de um.',
     need: 'Necessidade do stakeholder (formato «As a… I need…»).',
     module: 'Área principal da arquitetura responsável por implementar este requisito.',
-    phase: 'Momento da Linha de Entrega em que este requisito será tratado.',
+    phase: 'Fase de entrega em que este requisito será tratado.',
     status: 'Estado actual de validação ou implementação do requisito.',
     priority: 'Prioridade relativa para planeamento e implementação.',
     submodule: 'Sub-área ou componente dentro do módulo.',

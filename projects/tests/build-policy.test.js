@@ -114,7 +114,7 @@ test('the gate is wired, and it is the only thing the intake blocks', () => {
   assert.doesNotMatch(read('public', 'delivery-os-ui.js'), /IntakeUI/);
   const page = read('public', 'index.html');
   assert.ok(page.indexOf('id="pdosIntake"') > page.indexOf('data-panel="camada0"'));
-  assert.ok(page.indexOf('id="pdosIntake"') < page.indexOf('data-panel="deliveryos"'));
+  assert.ok(!page.includes('data-panel="deliveryos"'));
 
   // Each question shows why it is asked — that is the point of the whole panel.
   const intakeUi = read('public', 'intake-ui.js');

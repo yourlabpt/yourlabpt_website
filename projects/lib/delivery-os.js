@@ -1371,110 +1371,6 @@ function mergeTraceLinks(existing, derived) {
   return merged;
 }
 
-/**
- * Deterministic, human-readable coverage report describing how requirements,
- * architecture and development connect to the ideia/descoberta upstream and the
- * monitorização downstream. Used as a reviewable log when re-applying links.
- */
-function buildPhaseLinkReport(project, { previousLinkCount = 0, currentLinkCount = 0 } = {}) {
-  const phaseContent = getPhaseContent();
-  const requirements = ensureArray(project.requirements);
-  const capabilities = ensureArray(project.capabilities);
-  const clusters = ensureArray(project.requirementClusters);
-  const artifacts = ensureArray(project.artifacts);
-
-  const linkedToCapability = new Set();
-  for (const cap of capabilities) {
-    for (const id of ensureArray(cap.requirementIds)) linkedToCapability.add(id);
-  }
-  for (const clu of clusters) {
-    for (const id of ensureArray(clu.requirementIds)) linkedToCapability.add(id);
-  }
-
-  const linkedToArtifact = new Set();
-  const archArtifacts = [];
-  for (const art of artifacts) {
-    const reqIds = ensureArray(art.relatedRequirementIds);
-    for (const id of reqIds) linkedToArtifact.add(id);
-    if (['architecture', 'diagram', 'data_model', 'api_spec'].includes(String(art.type || ''))) {
-      archArtifacts.push(art);
-    }
-  }
-
-  const orphans = requirements.filter((r) => !linkedToCapability.has(r.id) && !linkedToArtifact.has(r.id));
-  const withoutDownstream = requirements.filter((r) => !linkedToArtifact.has(r.id));
-
-  const byStage = {};
-  for (const r of requirements) {
-    const sid = phaseContent.resolveRequirementStageId(r);
-    byStage[sid] = (byStage[sid] || 0) + 1;
-  }
-
-  const added = Math.max(0, currentLinkCount - previousLinkCount);
-  const ts = nowIso();
-  const lines = [];
-  lines.push(`# Log de ligações entre fases`);
-  lines.push('');
-  lines.push(`Gerado automaticamente em ${ts} por código determinístico (sem IA).`);
-  lines.push('');
-  lines.push(`## Resumo`);
-  lines.push(`- Requisitos no projeto: **${requirements.length}**`);
-  lines.push(`- Ligações de rastreabilidade totais: **${currentLinkCount}** (${added} nova(s) nesta execução)`);
-  lines.push(`- Requisitos ligados a uma funcionalidade/ideia: **${linkedToCapability.size}/${requirements.length}**`);
-  lines.push(`- Requisitos com arquitetura/desenvolvimento associado: **${linkedToArtifact.size}/${requirements.length}**`);
-  lines.push(`- Artefactos de arquitetura/diagramas: **${archArtifacts.length}**`);
-  lines.push('');
-  lines.push(`## Distribuição de requisitos por fase`);
-  const stageOrder = ['idea', 'discovery', 'requirements', 'architecture', 'implementation', 'testing', 'deployment', 'handover', 'monitoring', 'validation', 'delivery', 'roadmap'];
-  const sortedStages = Object.keys(byStage).sort((a, b) => {
-    const ia = stageOrder.indexOf(a);
-    const ib = stageOrder.indexOf(b);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
-  if (sortedStages.length) {
-    for (const sid of sortedStages) lines.push(`- ${sid}: ${byStage[sid]}`);
-  } else {
-    lines.push('- (sem requisitos)');
-  }
-  lines.push('');
-  lines.push(`## A rever`);
-  if (orphans.length) {
-    lines.push(`### Requisitos sem ligação a ideia nem a arquitetura (${orphans.length})`);
-    for (const r of orphans.slice(0, 40)) {
-      lines.push(`- \`${r.id}\` — ${textOr(r.title, r.shall || r.need || 'sem título')}`);
-    }
-    if (orphans.length > 40) lines.push(`- … e mais ${orphans.length - 40}.`);
-  } else {
-    lines.push(`- Todos os requisitos estão ligados a, pelo menos, uma funcionalidade ou artefacto.`);
-  }
-  lines.push('');
-  if (withoutDownstream.length) {
-    lines.push(`### Requisitos ainda sem arquitetura/desenvolvimento (${withoutDownstream.length})`);
-    for (const r of withoutDownstream.slice(0, 40)) {
-      lines.push(`- \`${r.id}\` — ${textOr(r.title, r.shall || r.need || 'sem título')}`);
-    }
-    if (withoutDownstream.length > 40) lines.push(`- … e mais ${withoutDownstream.length - 40}.`);
-  }
-  lines.push('');
-  lines.push(`> Reveja este log e aprove para registar que a rastreabilidade entre ideia → requisitos → arquitetura → desenvolvimento → monitorização foi reaplicada.`);
-
-  const markdown = lines.join('\n');
-  const summary = `Ligações reaplicadas: ${currentLinkCount} ligações (${added} nova(s)). ${linkedToCapability.size}/${requirements.length} requisitos ligados a funcionalidades, ${linkedToArtifact.size}/${requirements.length} com arquitetura. ${orphans.length} requisito(s) por rever.`;
-
-  return {
-    markdown,
-    summary,
-    stats: {
-      requirements: requirements.length,
-      totalLinks: currentLinkCount,
-      addedLinks: added,
-      linkedToCapability: linkedToCapability.size,
-      linkedToArtifact: linkedToArtifact.size,
-      orphans: orphans.length,
-    },
-  };
-}
-
 function buildContextPack(project, options = {}) {
   const { stageId, capabilityId, maxRequirements = 30 } = options;
   const cap = capabilityId ? ensureArray(project.capabilities).find((c) => c.id === capabilityId) : null;
@@ -2446,56 +2342,6 @@ function buildArchitectureTaskPlanForRuntime(project, capabilityId, moduleTag, o
       role: t.role,
     })),
   };
-}
-
-function mergeArchitecturePartials(partials) {
-  const merged = {
-    architectureSummary: '',
-    architectureMermaid: '',
-    architectureObjects: [],
-    dataEntities: [],
-    apiEndpoints: [],
-    modules: [],
-    diagramArtifacts: [],
-    risks: [],
-    artifacts: [],
-    openQuestions: [],
-    assumptions: [],
-    validationNotes: [],
-  };
-  const seenDiagram = new Set();
-  const pushUniqueStrings = (arr, src) => {
-    for (const v of ensureArray(src).map(String)) {
-      if (v && !arr.includes(v)) arr.push(v);
-    }
-  };
-  const objKey = (arr, item, key) => {
-    const k = String(item?.[key] || item?.name || item?.title || '').toLowerCase();
-    if (!k || arr.some((e) => String(e?.[key] || e?.name || e?.title || '').toLowerCase() === k)) return;
-    arr.push(item);
-  };
-
-  for (const parsed of ensureArray(partials)) {
-    if (!parsed || typeof parsed !== 'object') continue;
-    if (parsed.architectureSummary) merged.architectureSummary = textOr(parsed.architectureSummary);
-    for (const d of ensureArray(parsed.diagramArtifacts)) {
-      const key = `${textOr(d.type)}::${textOr(d.title)}`;
-      if (seenDiagram.has(key)) continue;
-      seenDiagram.add(key);
-      merged.diagramArtifacts.push(d);
-    }
-    for (const o of ensureArray(parsed.architectureObjects)) objKey(merged.architectureObjects, o, 'name');
-    for (const e of ensureArray(parsed.dataEntities)) objKey(merged.dataEntities, e, 'name');
-    for (const a of ensureArray(parsed.apiEndpoints)) objKey(merged.apiEndpoints, a, 'path');
-    pushUniqueStrings(merged.openQuestions, parsed.openQuestions);
-    pushUniqueStrings(merged.assumptions, parsed.assumptions);
-    pushUniqueStrings(merged.risks, parsed.risks);
-  }
-
-  if (!merged.architectureSummary && merged.diagramArtifacts.length) {
-    merged.architectureSummary = `Pacote com ${merged.diagramArtifacts.length} diagrama(s) consolidado(s).`;
-  }
-  return merged;
 }
 
 function buildArchitectureContextPack(project, capabilityId, moduleTag) {
@@ -3666,16 +3512,6 @@ function normalizeReqTitleKey(value) {
     .trim();
 }
 
-function nextRequirementId(project, type) {
-  const prefix = type === 'stakeholder' ? 'SR' : type === 'functional' ? 'FR' : 'REQ';
-  let max = 0;
-  ensureArray(project.requirements).forEach((r) => {
-    const m = String(r.id || '').match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
-    if (m) max = Math.max(max, parseInt(m[1], 10));
-  });
-  return `${prefix}-${max + 1}`;
-}
-
 /**
  * Normalise requirement lists from agent JSON — supports both legacy keys
  * (stakeholderRequirements / technicalRequirements) and unified `requirements`.
@@ -4141,11 +3977,6 @@ function upsertHumanReviewFromPromptRun(project, run, parsed, rawOutput) {
   return { payload, review, actionable: true };
 }
 
-function syncHumanReviewFromPromptRun(project, run, parsed, rawOutput) {
-  const result = upsertHumanReviewFromPromptRun(project, run, parsed, rawOutput);
-  return result.payload;
-}
-
 function cloneForSnapshot(value) {
   if (value === undefined) return undefined;
   return JSON.parse(JSON.stringify(value));
@@ -4185,23 +4016,6 @@ function createProjectSnapshot(project, label, userId, stageId) {
   });
 }
 
-function exportImpactReportMarkdown(report, project) {
-  const lines = [
-    `# Impact Report`,
-    ``,
-    `**Projecto:** ${project.name}`,
-    `**Origem:** ${report.sourceType} / ${report.sourceId}`,
-    `**Gerado:** ${report.createdAt}`,
-    ``,
-    `## Nós afectados (${ensureArray(report.impactedNodes).length})`,
-    ...ensureArray(report.impactedNodes).map((n) => `- ${n.nodeType}: ${n.nodeId}`),
-    ``,
-    `## Resumo`,
-    textOr(report.summary),
-  ];
-  return lines.join('\n');
-}
-
 function registerDeliveryOsRoutes(app, deps) {
   const {
     authMiddleware,
@@ -4234,111 +4048,6 @@ function registerDeliveryOsRoutes(app, deps) {
     } catch (error) {
       return res.status(500).json({ message: error.message });
     }
-  });
-
-  app.get('/api/projects/config/delivery-os', authMiddleware, async (req, res) => {
-    return res.json({
-      moduleTags: MODULE_TAGS,
-      traceNodeTypes: TRACE_NODE_TYPES,
-      informationTypes: INFORMATION_TYPES,
-      agentTypes: AGENT_TYPES,
-      onionLayers: ONION_LAYERS,
-      stageFocus: STAGE_FOCUS,
-      stageNextHint: STAGE_NEXT_HINT,
-      stageOrder: STAGE_ORDER,
-      stageTransitionAgents: STAGE_TRANSITION_AGENTS,
-      platformConcepts: PLATFORM_CONCEPTS,
-      stageConceptKeys: STAGE_CONCEPT_KEYS,
-    });
-  });
-
-  app.get('/api/projects/projects/:projectId/capabilities', authMiddleware, loadProjectForUser, async (req, res) => {
-    const p = req.loadedProject;
-    return res.json({
-      capabilities: ensureArray(p.capabilities).map(normalizeCapability),
-      requirementClusters: ensureArray(p.requirementClusters).map(normalizeCluster),
-    });
-  });
-
-  app.post('/api/projects/projects/:projectId/capabilities', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const projectId = req.params.projectId;
-      const body = req.body || {};
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        if (body.capabilities) project.capabilities = ensureArray(body.capabilities).map(normalizeCapability);
-        if (body.requirementClusters) project.requirementClusters = ensureArray(body.requirementClusters).map(normalizeCluster);
-        project.updatedAt = nowIso();
-        appendActivity(store, { actorUserId: req.auth.user.id, projectId, action: 'capabilities_updated', details: {} });
-      });
-      const store = await readStore();
-      const updated = store.projects.find((e) => e.id === projectId);
-      return res.json({ project: sanitizeProject(updated, req.auth.user) });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/add-information', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const projectId = req.params.projectId;
-      const body = req.body || {};
-      const entry = normalizeInformationEntry({
-        ...body,
-        createdBy: req.auth.user.id,
-      });
-
-      let review = null;
-      if (entry.analyzeWithAgent) {
-        review = normalizeHumanReview({
-          type: 'information_classification',
-          title: `Nova informação: ${entry.type}`,
-          summaryMarkdown: `Informação recebida para classificação na fase ${entry.stageId}.`,
-          bodyMarkdown: entry.bodyMarkdown,
-          sourceType: 'information_entry',
-          sourceId: entry.id,
-          status: 'awaiting_output',
-          readingTimeMinutes: Math.max(1, Math.ceil(entry.bodyMarkdown.length / 800)),
-        });
-      }
-
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        project.informationEntries = ensureArray(project.informationEntries);
-        project.informationEntries.unshift(entry);
-        if (entry.type === 'meeting_minutes') {
-          project.meetingMinutes = normalizeMeetingMinutes(project.meetingMinutes);
-          project.meetingMinutes.unshift({
-            id: `min_${crypto.randomUUID().slice(0, 8)}`,
-            meetingDate: nowIso().slice(0, 10),
-            rawText: entry.bodyMarkdown,
-            bodyMarkdown: entry.bodyMarkdown,
-            createdAt: nowIso(),
-            createdBy: req.auth.user.id,
-          });
-        }
-        if (review) {
-          review.sourceId = entry.id;
-          project.humanReviews = ensureArray(project.humanReviews);
-          project.humanReviews.unshift(review);
-        }
-        project.updatedAt = nowIso();
-        appendActivity(store, { actorUserId: req.auth.user.id, projectId, action: 'information_added', details: { type: entry.type } });
-      });
-
-      const store = await readStore();
-      const updated = store.projects.find((e) => e.id === projectId);
-      return res.json({ project: sanitizeProject(updated, req.auth.user), entry, review });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.get('/api/projects/projects/:projectId/human-reviews', authMiddleware, loadProjectForUser, async (req, res) => {
-    const reviews = ensureArray(req.loadedProject.humanReviews).map(normalizeHumanReview);
-    return res.json({ reviews });
   });
 
   app.post('/api/projects/projects/:projectId/human-reviews/:reviewId/enrich', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
@@ -4522,162 +4231,6 @@ function registerDeliveryOsRoutes(app, deps) {
         project: sanitizeProject(updated, req.auth.user),
         rollback: Boolean(rollbackProject),
         repromptRun,
-      });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/stages/:stageId/approve', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const { projectId, stageId } = req.params;
-      const notes = textOr(req.body?.notes);
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        project.stages = ensureArray(project.stages).map((s) => {
-          if (s.id !== stageId) return s;
-          return { ...s, status: 'approved' };
-        });
-        project.approvals = normalizeApprovals(project.approvals);
-        project.approvals.unshift({
-          id: `appr_${crypto.randomUUID().slice(0, 8)}`,
-          stageId,
-          status: 'approved',
-          notes,
-          approvedAt: nowIso(),
-          approvedBy: req.auth.user.id,
-        });
-        project.updatedAt = nowIso();
-      });
-      const store = await readStore();
-      return res.json({ project: sanitizeProject(store.projects.find((e) => e.id === projectId), req.auth.user) });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.patch('/api/projects/projects/:projectId/stages/:stageId', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const { projectId, stageId } = req.params;
-      const { status } = req.body || {};
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        project.stages = ensureArray(project.stages).map((s) => (s.id === stageId ? { ...s, status: textOr(status, s.status) } : s));
-        project.updatedAt = nowIso();
-      });
-      const store = await readStore();
-      return res.json({ project: sanitizeProject(store.projects.find((e) => e.id === projectId), req.auth.user) });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/snapshots', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const projectId = req.params.projectId;
-      const label = textOr(req.body?.label, `Snapshot ${nowIso().slice(0, 10)}`);
-      let snapshot = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        snapshot = createProjectSnapshot(project, label, req.auth.user.id, req.body?.stageId);
-        project.versionSnapshots = ensureArray(project.versionSnapshots);
-        project.versionSnapshots.unshift(snapshot);
-        project.versionSnapshots = project.versionSnapshots.slice(0, 30);
-        project.updatedAt = nowIso();
-      });
-      return res.json({ snapshot });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/snapshots/:snapshotId/restore', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const { projectId, snapshotId } = req.params;
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        const snap = ensureArray(project.versionSnapshots).find((s) => s.id === snapshotId);
-        const data = resolveSnapshotData
-          ? await resolveSnapshotData(project, snapshotId)
-          : snap?.snapshotData;
-        if (!data || !Object.keys(data).length) throw new Error('Snapshot nao encontrado.');
-        require('./project-audit').restoreProjectFromSnapshot(project, data);
-      });
-      const store = await readStore();
-      return res.json({ project: sanitizeProject(store.projects.find((e) => e.id === projectId), req.auth.user) });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/trace-links/sync', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const projectId = req.params.projectId;
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        const derived = autoDeriveTraceLinks(project);
-        project.traceLinks = mergeTraceLinks(project.traceLinks, derived);
-        project.updatedAt = nowIso();
-      });
-      const store = await readStore();
-      const updated = store.projects.find((e) => e.id === projectId);
-      return res.json({
-        traceLinks: normalizeTraceLinks(updated.traceLinks, updated.requirements, updated.artifacts),
-      });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  app.post('/api/projects/projects/:projectId/relink-phases', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
-    try {
-      const projectId = req.params.projectId;
-      let report = null;
-      let document = null;
-      let review = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((e) => e.id === projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-
-        const previousLinkCount = ensureArray(project.traceLinks).length;
-        const derived = autoDeriveTraceLinks(project);
-        project.traceLinks = mergeTraceLinks(project.traceLinks, derived);
-        const currentLinkCount = ensureArray(project.traceLinks).length;
-
-        report = buildPhaseLinkReport(project, { previousLinkCount, currentLinkCount });
-
-        document = phaseContent.normalizeProjectDocument({
-          title: `Log de ligações — ${nowIso().slice(0, 16).replace('T', ' ')}`,
-          contentMarkdown: report.markdown,
-          docType: 'log',
-          deliveryStageId: 'monitoring',
-          origin: 'system',
-          contentType: 'text/markdown',
-          uploadedBy: req.auth.user.id,
-          uploadedAt: nowIso(),
-        });
-        project.documents = ensureArray(project.documents);
-        project.documents.unshift(document);
-
-        project.updatedAt = nowIso();
-        appendActivity(store, {
-          actorUserId: req.auth.user.id,
-          projectId,
-          action: 'phase_links_reapplied',
-          details: { documentId: document.id, ...report.stats },
-        });
-      });
-      const store = await readStore();
-      const updated = store.projects.find((e) => e.id === projectId);
-      return res.json({
-        project: sanitizeProject(updated, req.auth.user),
-        report,
-        documentId: document?.id,
       });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -5203,32 +4756,6 @@ function registerDeliveryOsRoutes(app, deps) {
     }
   });
 
-  app.get('/api/projects/projects/:projectId/onion/:nodeType/:nodeId', authMiddleware, loadProjectForUser, async (req, res) => {
-    const project = req.loadedProject;
-    const { nodeType, nodeId } = req.params;
-    const layers = [];
-    const links = ensureArray(project.traceLinks);
-
-    const walkUp = (type, id, depth = 0) => {
-      if (depth > 12) return;
-      layers.unshift({ nodeType: type, nodeId: id, depth });
-      links.filter((l) => l.targetType === type && l.targetId === id).forEach((l) => {
-        walkUp(l.sourceType, l.sourceId, depth + 1);
-      });
-    };
-    walkUp(nodeType, nodeId);
-
-    return res.json({ layers, onionLayers: ONION_LAYERS });
-  });
-
-  app.get('/api/projects/projects/:projectId/impact-reports/:reportId/markdown', authMiddleware, loadProjectForUser, async (req, res) => {
-    const report = ensureArray(req.loadedProject.impactReports).find((r) => r.id === req.params.reportId);
-    if (!report) return res.status(404).json({ message: 'Report nao encontrado.' });
-    const md = exportImpactReportMarkdown(report, req.loadedProject);
-    return res.json({ markdown: md, html: renderMarkdownToHtml(md) });
-  });
-
-
   const executionPlans = require('./execution-plans');
 
   app.post('/api/projects/projects/:projectId/execution-plans', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
@@ -5685,7 +5212,6 @@ module.exports = {
   buildArchitectureTaskPlan,
   buildArchitectureTaskPlanForRuntime,
   buildArchitectureDiagramTaskPrompt,
-  mergeArchitecturePartials,
   applyArchitectureTaskPlanBudget,
   buildCapabilityRequirementsPrompt,
   buildStageTransitionPrompt,
@@ -5700,7 +5226,6 @@ module.exports = {
   applyArchitecturePack,
   parseAgentJsonOutput,
   normalizeJsonInput,
-  syncHumanReviewFromPromptRun,
   upsertHumanReviewFromPromptRun,
   isActionableReviewForPanel,
   migrateHumanReviewsOnLoad,

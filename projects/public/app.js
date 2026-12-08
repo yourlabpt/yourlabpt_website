@@ -165,8 +165,7 @@ function persistNavigationState(overrides = {}) {
   if (projectId) params.set('project', projectId);
   else params.delete('project');
   params.set('tab', tab);
-  if (tab === 'deliveryos' && stage) params.set('stage', stage);
-  else params.delete('stage');
+  params.delete('stage');
   const query = params.toString();
   const currentTaskPath = readTaskPath();
   const pathname = tab === 'tarefas' && projectId
@@ -636,9 +635,6 @@ function applyProjectPatch(project, options = {}) {
     renderProjectDetails(options.skipTab ? { skipTab: true } : {});
   } else if (options.renderTab !== false) {
     renderActiveTab(project, tab);
-  }
-  if ((tab === 'deliveryos' || state.activeTab === 'deliveryos') && options.renderDelivery !== false) {
-    window.PdosUI?.renderAll?.(project);
   }
 }
 
@@ -1621,13 +1617,6 @@ function renderActiveTab(project, tabId) {
     case 'gerar':
       renderGenerated(project);
       break;
-    case 'deliveryos':
-      window.PdosUI?.renderAll?.(project);
-      // Must run every time this tab becomes active, not only when a project is
-      // first loaded (loadProjectById) — otherwise a plain tab switch leaves the
-      // dashboard stale/empty while PdosUI's heavy content underneath is rebuilt.
-      window.ClientPortalUI?.refresh?.(project);
-      break;
     case 'tarefas':
       window.WorkItemsUI?.open?.(project);
       break;
@@ -1834,7 +1823,6 @@ function renderProjectOverview(project) {
   const problem = String(vision.problemMarkdown || '').trim();
   const users = Array.isArray(vision.targetUsers) ? vision.targetUsers.filter(Boolean) : [];
   const openQuestions = (project.clarificationQuestions || []).filter((question) => !['resolved'].includes(String(question.status || 'open'))).length;
-  const currentStageId = state.deliverySelectedStageId || 'idea';
   const statusLabels = { active: 'Ativo', on_hold: 'Em espera', done: 'Concluído' };
 
   container.innerHTML = `
@@ -1848,7 +1836,6 @@ function renderProjectOverview(project) {
       </header>
       <div class="project-overview-links">
         <button type="button" class="btn tiny ghost" data-overview-tab="definicoes">Editar configurações →</button>
-        <button type="button" class="btn tiny ghost" data-overview-stage="${escapeHtml(currentStageId)}">Abrir linha de entrega: ${escapeHtml(stageLabel(currentStageId))} →</button>
       </div>
       ${idea ? `<section><h4>Ideia principal</h4><p class="overview-preserve-lines">${escapeHtml(shortText(idea, 900))}</p></section>` : ''}
       ${problem ? `<section><h4>O problema</h4><p class="overview-preserve-lines">${escapeHtml(shortText(problem, 700))}</p></section>` : ''}
@@ -1860,12 +1847,6 @@ function renderProjectOverview(project) {
 
   container.querySelectorAll('[data-overview-tab]').forEach((button) => {
     button.addEventListener('click', () => switchToTab(button.dataset.overviewTab));
-  });
-  container.querySelectorAll('[data-overview-stage]').forEach((button) => {
-    button.addEventListener('click', () => {
-      state.deliverySelectedStageId = button.dataset.overviewStage || 'idea';
-      switchToTab('deliveryos');
-    });
   });
 }
 
@@ -2296,7 +2277,7 @@ async function saveImplementationPhases() {
     implPhasesEditing = false;
     implPhasesDraft = null;
     clearProjectCache(project.id);
-    applyProjectPatch(res.project, { tab: 'fases', renderDelivery: state.activeTab === 'deliveryos' });
+    applyProjectPatch(res.project, { tab: 'fases' });
     window.RequirementsUI?.populateAddRequirementPhase?.(state.selectedProject);
     let msg = 'Fases atualizadas.';
     if (res.requirementsPhaseRenamed) {
@@ -2550,7 +2531,6 @@ function renderImplementationPlan(project) {
             <button type="button" class="btn tiny ghost" data-edit-phases>Editar fases</button>
           ` : '')}
       </div>
-      ${!implPhasesEditing && phaseDefs.length ? `<p class="ip-muted">Ao guardar, o <button type="button" class="btn link inline-link-btn" data-goto-tab="deliveryos" data-set-stage="roadmap">roadmap</button> na Linha de Entrega é criado ou actualizado automaticamente.</p>` : ''}
       ${implPhasesEditing
         ? buildImplementationPhasesEditorHtml()
         : (phaseDefs.length ? `
@@ -2907,10 +2887,6 @@ async function loadProjectById(projectId, options = {}) {
   if (!getSelectedRequirement(state.selectedProject)) {
     state.selectedRequirementId = state.selectedProject?.requirements?.[0]?.id || null;
   }
-  const deepLink = window.DeliveryOsPlatform?.readUrlDeepLink?.() || {};
-  if (deepLink.stage) {
-    state.deliverySelectedStageId = deepLink.stage;
-  }
   renderProjects();
   renderProjectDetails({ skipTab: true });
   if (options.switchTab !== false) {
@@ -2924,8 +2900,6 @@ async function loadProjectById(projectId, options = {}) {
   if (state.activeTab === 'atividade') {
     await loadActivity();
   }
-  window.DeliveryOsPlatform?.refreshPlatformUi?.(state.selectedProject);
-  window.ClientPortalUI?.refresh?.(state.selectedProject);
   scheduleWorkItemsMetaFetch(state.selectedProjectId);
   persistNavigationState();
 }
@@ -3195,7 +3169,7 @@ async function loadActivity() {
         const res = await apiRequest(`/projects/${project.id}/audit-log/${btn.dataset.revertAudit}/revert`, { method: 'POST', body: {} });
         state.selectedProject = res.project;
         showToast('Acção revertida');
-        applyProjectPatch(res.project, { tab: state.activeTab, renderDelivery: state.activeTab === 'deliveryos' });
+        applyProjectPatch(res.project, { tab: state.activeTab });
         if (state.activeTab === 'atividade') await loadActivity();
       } catch (err) {
         showToast(err.message, 'error');
@@ -3283,7 +3257,6 @@ async function bootstrapAppAfterLogin() {
   applyReadOnlyChrome();
   renderUsersPanel();
   window.PdosUI?.wirePdosEvents();
-  window.PdosUI?.wireTraceEvents();
   initNavRail();
   switchToTab(state.selectedProject || !isNavPageRequiresProject(state.activeTab) ? state.activeTab : defaultLandingTab());
   window.HelpUI?.openFirstUse?.(state.user);
@@ -3333,8 +3306,7 @@ async function handleCreateProject(event) {
     showToast('Projeto criado com sucesso.', 'ok');
     event.target.reset();
     await loadProjects(payload.project.id);
-    state.deliverySelectedStageId = 'idea';
-    switchToTab('deliveryos');
+    switchToTab('projeto');
   } catch (error) {
     showToast(error.message, 'error');
   }
@@ -4089,9 +4061,6 @@ function wireEvents() {
       const stageId = gotoBtn.getAttribute('data-set-stage');
       if (stageId) state.deliverySelectedStageId = stageId;
       switchToTab(tabId);
-      if (state.selectedProject && window.PdosUI?.renderAll) {
-        window.PdosUI.renderAll(state.selectedProject);
-      }
       return;
     }
     const reqLink = event.target.closest('[data-goto-requirement]');

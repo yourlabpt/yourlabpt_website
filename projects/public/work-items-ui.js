@@ -1600,11 +1600,6 @@
               <input class="ado-meta-control" type="date" name="scheduledEnd"
                 value="${escapeHtml((item.scheduledEnd || '').slice(0, 10))}" ${editable ? '' : 'readonly'} />
             </label>
-            ${item.origin === 'agent' && item.executionPlanId ? `
-              <div class="ado-meta-field ado-meta-field-action">
-                <button type="button" class="ado-meta-action" data-ado-open-delivery>Abrir em Entrega</button>
-              </div>
-            ` : ''}
           </div>
         </div>
 
@@ -2199,10 +2194,6 @@
         return;
       }
 
-      if (event.target.closest('[data-ado-open-delivery]')) {
-        window.switchToTab?.('deliveryos');
-        return;
-      }
 
       const openChild = event.target.closest('[data-ado-open-child]');
       if (openChild) { await openEditor(project, openChild.dataset.adoOpenChild); return; }

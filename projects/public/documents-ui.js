@@ -125,13 +125,11 @@
             <span class="chip accent">${ai.length} IA</span>
           </div>
           <div class="pdos-header-actions" role="group">
-            <button type="button" class="btn pdos-header-btn" id="docsGoDeliveryBtn">Linha de Entrega</button>
             <button type="button" class="btn primary pdos-header-btn" id="docsUploadJumpBtn">Carregar ficheiro</button>
           </div>
         </div>
       </div>
     `;
-    $('docsGoDeliveryBtn')?.addEventListener('click', () => switchToTab?.('deliveryos'));
     $('docsUploadJumpBtn')?.addEventListener('click', () => {
       docUiState.activeView = 'uploads';
       renderDocumentsPage(project);
@@ -287,19 +285,15 @@
     if (meta) {
       meta.textContent = items.length
         ? `${items.length} artefacto(s) — clique em «Ler» para conteúdo completo.`
-        : 'Sem artefactos IA. Corra agentes na Linha de Entrega.';
+        : 'Sem artefactos IA.';
     }
 
     if (!items.length) {
       feed.innerHTML = `
         <article class="pdos-card pdos-card-empty grid-span-all">
           <p>Sem resultados da IA${scoped ? ' nesta fase' : ''}.</p>
-          <div class="pdos-card-actions">
-            <button type="button" class="btn tiny primary" id="docsEmptyGoDelivery">Ir para Entrega</button>
-          </div>
         </article>
       `;
-      $('docsEmptyGoDelivery')?.addEventListener('click', () => switchToTab?.('deliveryos'));
       return;
     }
 

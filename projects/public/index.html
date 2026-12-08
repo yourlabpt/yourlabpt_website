@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects – YourLab</title>
-  <link rel="stylesheet" href="/projects/static/styles.css?v=106" />
+  <link rel="stylesheet" href="/projects/static/styles.css?v=107" />
   <link rel="stylesheet" href="/projects/static/ios.css?v=23" />
 </head>
 <body>
@@ -537,170 +537,6 @@
               </section>
             </div>
 
-            <!-- TAB: DELIVERY OS -->
-            <div class="tab-panel hidden" data-panel="deliveryos">
-              <section class="panel section-panel pdos-shell" id="pdosShell">
-                <div id="pdosProjectHeader" class="pdos-project-header"></div>
-
-                <div id="pdosClientPortal" class="pdos-client-portal" aria-label="Linha de produção"></div>
-
-                <details class="pdos-secondary-panel" id="pdosTechnicalDetail">
-                  <summary>Módulos</summary>
-                  <div class="pdos-module-block">
-                    <span class="pdos-section-label">Módulo técnico</span>
-                    <nav id="pdosModuleNav" class="pdos-module-nav" aria-label="Módulos técnicos do projecto"></nav>
-                  </div>
-                </details>
-
-                <details class="pdos-secondary-panel" id="pdosDeliveryFeed">
-                  <summary>Trabalho desta fase</summary>
-                  <div id="pdosCardFeed" class="pdos-card-feed"></div>
-                </details>
-
-                <details class="pdos-secondary-panel engineering-state-panel hidden" id="engineeringStatePanel">
-                  <summary>Engenharia estruturada <span id="engineeringStateBadge" class="badge badge-gray">shadow</span></summary>
-                  <div class="engineering-state-toolbar">
-                    <small id="engineeringStateSummary">A carregar estado de engenharia…</small>
-                    <button type="button" class="btn tiny" id="engineeringStateRefresh">↺ Actualizar</button>
-                  </div>
-                  <div id="engineeringStateDiagnostics" class="engineering-state-diagnostics"></div>
-                  <div class="engineering-state-columns">
-                    <section><h4>Entidades e relações</h4><div id="engineeringEntityList" class="simple-list"></div></section>
-                    <section><h4>Alterações propostas</h4><div id="engineeringChangeSetList" class="simple-list"></div></section>
-                  </div>
-                </details>
-
-                <div class="pdos-secondary-area">
-                  <details class="pdos-secondary-panel">
-                    <summary>Resumo e ferramentas desta fase</summary>
-                    <div id="pdosPhaseWorkspace" class="pdos-phase-workspace" aria-label="Painel contextual da fase"></div>
-                  </details>
-                  <details class="pdos-secondary-panel pdos-health-details">
-                    <summary>Indicadores de acompanhamento</summary>
-                    <div id="pdosFlowHealth" class="pdos-flow-health hidden" aria-label="Saúde do fluxo de entrega"></div>
-                  </details>
-                </div>
-
-                <details class="collapsible mt-12 pdos-advanced-trace hidden" id="pdosAdvancedTrace">
-                  <summary>Mapa de ligações (rastreabilidade avançada)</summary>
-                  <div class="delivery-os-head mt-8">
-                    <div class="actions-row">
-                      <button class="btn tiny" id="refreshTraceMapBtn">↺ Actualizar mapa</button>
-                      <button type="button" class="btn tiny ghost" data-goto-tab="definicoes">Nível de detalhe em Definições</button>
-                    </div>
-                  </div>
-                  <div id="deliveryOsLayout" class="delivery-os-layout mt-12">
-                    <div id="deliveryFeedPanel" class="delivery-feed-panel">
-                      <div class="panel-header">
-                        <h4 id="deliveryFeedTitle">Feed</h4>
-                        <small id="deliveryFeedMeta">0 items</small>
-                      </div>
-                      <div id="deliverySelectedTrail" class="delivery-selected-trail"></div>
-                      <div id="deliveryFeedRail" class="delivery-feed-rail"></div>
-                    </div>
-                    <div id="deliveryMapPanel" class="delivery-map-panel">
-                      <div class="panel-header"><h4 id="deliveryMapTitle">Map</h4></div>
-                      <div id="deliveryFocusCard" class="delivery-focus-card empty"></div>
-                      <div class="delivery-map-section">
-                        <div class="section-title">Upstream</div>
-                        <div id="deliveryMapUpstream" class="delivery-map-links"></div>
-                      </div>
-                      <div class="delivery-map-section">
-                        <div class="section-title">Downstream</div>
-                        <div id="deliveryMapDownstream" class="delivery-map-links"></div>
-                      </div>
-                    </div>
-                  </div>
-                  <details class="collapsible mt-12" id="deliveryComposer">
-                    <summary>Composer rápido</summary>
-                    <div class="delivery-composer-grid">
-                    <article class="read-card">
-                      <h4>Adicionar Artefacto</h4>
-                      <form id="addArtifactForm" class="form-grid compact">
-                        <label>Tipo
-                          <select id="artifactType"></select>
-                        </label>
-                        <label>Nome<input id="artifactName" required /></label>
-                        <label>Stage
-                          <select id="artifactStageId"></select>
-                        </label>
-                        <label>Status
-                          <select id="artifactStatus">
-                            <option value="draft">draft</option>
-                            <option value="in_progress">in_progress</option>
-                            <option value="pending_review">pending_review</option>
-                            <option value="approved">approved</option>
-                            <option value="deprecated">deprecated</option>
-                          </select>
-                        </label>
-                        <label class="full">Related Requirement IDs<input id="artifactRelatedIds" placeholder="FR-01, STK-01" /></label>
-                        <label class="full">Descrição<textarea id="artifactDescription" rows="2"></textarea></label>
-                        <button class="btn primary" type="submit">Guardar Artefacto</button>
-                      </form>
-                      <div id="artifactsList" class="simple-list mt-8"></div>
-                    </article>
-
-                    <article class="read-card">
-                      <h4>Criar Trace Link</h4>
-                      <form id="addTraceLinkForm" class="form-grid compact">
-                        <label>Source Type
-                          <select id="traceSourceType">
-                            <option value="requirement">requirement</option>
-                            <option value="artifact">artifact</option>
-                            <option value="capability">Funcionalidade do produto</option>
-                            <option value="cluster">Grupo de requisitos</option>
-                            <option value="client_request">client_request</option>
-                            <option value="business_objective">business_objective</option>
-                            <option value="stakeholder_requirement">stakeholder_requirement</option>
-                            <option value="technical_requirement">technical_requirement</option>
-                          </select>
-                        </label>
-                        <label>Source ID<input id="traceSourceId" required placeholder="FR-01 ou art_xxx" /></label>
-                        <label>Relationship
-                          <select id="traceRelationshipType"></select>
-                        </label>
-                        <label>Target Type
-                          <select id="traceTargetType">
-                            <option value="requirement">requirement</option>
-                            <option value="artifact">artifact</option>
-                            <option value="capability">Funcionalidade do produto</option>
-                            <option value="cluster">Grupo de requisitos</option>
-                            <option value="architecture_object">architecture_object</option>
-                            <option value="api_endpoint">api_endpoint</option>
-                            <option value="test_case">test_case</option>
-                            <option value="deliverable">deliverable</option>
-                            <option value="monitoring_signal">monitoring_signal</option>
-                          </select>
-                        </label>
-                        <label>Target ID<input id="traceTargetId" required placeholder="TR-01 ou art_xxx" /></label>
-                        <label>Confidence (0..1)<input id="traceConfidence" type="number" min="0" max="1" step="0.1" value="0.8" /></label>
-                        <label class="checkline"><input id="traceValidatedByHuman" type="checkbox" /> Validated by human</label>
-                        <button class="btn primary" type="submit">Guardar Trace Link</button>
-                      </form>
-                      <div id="traceLinksList" class="simple-list mt-8"></div>
-                    </article>
-
-                    <article class="read-card">
-                      <h4>Impact Report</h4>
-                      <form id="generateImpactForm" class="form-grid compact">
-                        <label>Source Type
-                          <select id="impactSourceType">
-                            <option value="requirement">requirement</option>
-                            <option value="artifact">artifact</option>
-                          </select>
-                        </label>
-                        <label>Source ID<input id="impactSourceId" required placeholder="FR-01 ou art_xxx" /></label>
-                        <label class="checkline"><input id="impactIncludeUpstream" type="checkbox" /> Include upstream</label>
-                        <button class="btn primary" type="submit">Gerar Impacto</button>
-                      </form>
-                      <div id="impactReportsList" class="simple-list mt-8"></div>
-                    </article>
-                  </div>
-                </details>
-                </details>
-              </section>
-            </div>
-
             <!-- TAB: ATIVIDADE -->
             <div class="tab-panel hidden" data-panel="atividade">
               <section class="panel section-panel">
@@ -1067,249 +903,6 @@
     </div>
   </div>
 
-  <!-- Stage Transition Picker -->
-  <div id="pdosTransitionModal" class="pdos-modal hidden">
-    <div class="pdos-modal-backdrop" data-close-transition></div>
-    <div class="pdos-modal-panel pdos-modal-wide pdos-transition-config-panel">
-      <div class="pdos-agent-panel-head"><div><h3 id="pdosTransitionTitle">Configurar transição</h3><p id="pdosTransitionDesc" class="muted-text"></p></div><button type="button" class="btn tiny ghost" data-close-transition>Fechar</button></div>
-      <form id="pdosTransitionConfigForm" class="pdos-transition-config-form">
-        <div class="pdos-transition-direction" role="radiogroup" aria-label="Direção da transição">
-          <label><input type="radio" name="transitionDirection" value="forward" checked> <span id="pdosTransitionForwardLabel">Avançar</span></label>
-          <label><input type="radio" name="transitionDirection" value="backward"> <span id="pdosTransitionBackwardLabel">Retroceder</span></label>
-        </div>
-        <div class="pdos-agent-brief">
-          <label>O que pretende gerar?<textarea id="pdosTransitionRequest" rows="3" required></textarea></label>
-          <label>Resultado esperado<input id="pdosTransitionOutcome" type="text" required /></label>
-        </div>
-        <details class="ado-advanced-details pdos-transition-advanced">
-          <summary>Opções avançadas (modelo, tokens, pesquisa web)</summary>
-          <div class="pdos-agent-config-grid">
-            <label>Perfil do modelo<select id="pdosTransitionModelProfile"><option value="small">small</option><option value="medium">medium</option><option value="large">large</option><option value="long_context">long_context</option></select></label>
-            <label>Input alvo / tarefa<input type="number" id="pdosTransitionInputTokens" min="1000" max="200000" step="1000" /></label>
-            <label>Output alvo / tarefa<input type="number" id="pdosTransitionOutputTokens" min="500" max="50000" step="500" /></label>
-            <label>Tokens máximos (0 = sem limite)<input type="number" id="pdosTransitionMaxTokens" min="0" step="5000" /></label>
-            <label>Tempo máximo (0 = sem limite)<input type="number" id="pdosTransitionMaxMinutes" min="0" step="5" /></label>
-            <label>Subtarefas máximas<input type="number" id="pdosTransitionMaxSubtasks" min="2" max="24" step="1" /></label>
-          </div>
-          <div class="pdos-transition-options">
-            <label class="checkline"><input type="checkbox" id="pdosTransitionWebSearch" /> Permitir pesquisa web</label>
-            <label>Regeneração<select id="pdosTransitionRegeneration"><option value="affected">Apenas trabalho afectado</option><option value="full">Transição completa</option></select></label>
-          </div>
-        </details>
-        <p id="pdosTransitionChangeSummary" class="pdos-transition-change-summary" role="status"></p>
-      <div id="pdosTransitionPlanWrap" class="pdos-agent-plan-wrap hidden">
-        <p class="pdos-agent-plan-heading" id="pdosTransitionPlanHeading">Subtarefas previstas</p>
-        <ol id="pdosTransitionPlanList" class="pdos-agent-plan-list"></ol>
-      </div>
-        <details id="pdosTransitionDiffWrap" class="ado-advanced-details hidden"><summary>Ver diferenças do pedido</summary><pre id="pdosTransitionPromptDiff"></pre></details>
-        <div class="actions-row pdos-agent-config-actions"><button type="submit" class="btn primary" id="pdosTransitionCreateRequest">Criar pedido e tarefas</button><button type="button" class="btn ghost" data-close-transition>Cancelar</button></div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Add Information Modal -->
-  <div id="pdosAddInfoModal" class="pdos-modal hidden">
-    <div class="pdos-modal-backdrop"></div>
-    <div class="pdos-modal-panel">
-      <h3>+ Adicionar informação</h3>
-      <form id="pdosAddInfoForm" class="form-grid compact">
-        <label>Tipo
-          <select id="addInfoType">
-            <option value="free_text">Texto livre</option>
-            <option value="meeting_minutes">Ata de reunião</option>
-            <option value="client_feedback">Feedback do cliente</option>
-            <option value="new_requirement">Novo requisito</option>
-            <option value="requirement_change">Alteração de requisito</option>
-            <option value="functional_diagram">Diagrama funcional</option>
-            <option value="technical_document">Documento técnico</option>
-            <option value="ai_response">Resposta de outro modelo AI</option>
-            <option value="bug_incident">Bug / incidente</option>
-            <option value="improvement_idea">Ideia de melhoria</option>
-            <option value="audio_meeting">Áudio de reunião (transcrição)</option>
-          </select>
-        </label>
-        <label>Fase destino
-          <select id="addInfoStage">
-            <option value="idea">Idea</option>
-            <option value="discovery">Discovery</option>
-            <option value="requirements" selected>Requirements</option>
-            <option value="architecture">Architecture</option>
-            <option value="roadmap">Roadmap</option>
-            <option value="implementation">Implementation</option>
-            <option value="validation">Validation</option>
-            <option value="delivery">Delivery</option>
-            <option value="operations">Operations</option>
-          </select>
-        </label>
-        <label class="full">Conteúdo (markdown)
-          <textarea id="addInfoBody" rows="8" placeholder="Cole texto, ata, diagrama mermaid, etc."></textarea>
-        </label>
-        <label class="checkline full"><input id="addInfoAnalyze" type="checkbox" /> Pedir ao agente para analisar</label>
-        <div class="actions-row full">
-          <button class="btn primary" type="submit">Guardar</button>
-          <button class="btn ghost" type="button" id="pdosAddInfoCancel">Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- YourLab Agent — configurar antes de executar -->
-  <div id="pdosAgentConfigModal" class="pdos-modal pdos-agent-config-modal hidden">
-    <div class="pdos-modal-backdrop" data-close-agent-config></div>
-    <div class="pdos-modal-panel pdos-modal-wide">
-      <div class="pdos-agent-panel-head">
-        <h3 id="pdosAgentConfigTitle">Configurar YourLab Agent</h3>
-        <button type="button" class="btn tiny ghost" data-close-agent-config aria-label="Fechar">Fechar</button>
-      </div>
-      <p id="pdosAgentConfigDesc" class="muted-text">Defina orçamento e opções antes de iniciar a execução.</p>
-      <p id="pdosAgentConfigHealth" class="pdos-agent-config-health hidden" role="status"></p>
-
-      <form id="pdosAgentConfigForm" class="pdos-agent-config-form">
-        <div class="pdos-agent-brief">
-          <label>O que pretende delegar?
-            <textarea id="pdosAgentCfgRequest" rows="3" placeholder="Descreva o trabalho que o agente deve realizar…"></textarea>
-          </label>
-          <label>Que resultado espera?
-            <input id="pdosAgentCfgOutcome" type="text" placeholder="Ex.: requisitos revistos e prontos para aprovação" />
-          </label>
-        </div>
-        <details class="pdos-agent-advanced">
-          <summary>Configuração avançada</summary>
-        <div class="pdos-agent-config-grid">
-          <label>Perfil do modelo
-            <select id="pdosAgentCfgModelProfile">
-              <option value="small">small</option>
-              <option value="medium" selected>medium</option>
-              <option value="large">large</option>
-              <option value="long_context">long_context</option>
-            </select>
-          </label>
-          <label>Input alvo / tarefa
-            <input type="number" id="pdosAgentCfgInputTokens" min="1000" max="200000" step="1000" />
-          </label>
-          <label>Output alvo / tarefa
-            <input type="number" id="pdosAgentCfgOutputTokens" min="500" max="50000" step="500" />
-          </label>
-          <label>Tokens máximos (0 = sem limite)
-            <input type="number" id="pdosAgentCfgMaxTokens" min="0" step="5000" required />
-          </label>
-          <label>Tempo máximo (0 = sem limite)
-            <input type="number" id="pdosAgentCfgMaxMinutes" min="0" step="5" required />
-          </label>
-          <label>Sub-tarefas máximas
-            <input type="number" id="pdosAgentCfgMaxSubtasks" min="1" max="24" step="1" required />
-          </label>
-        </div>
-        <label class="checkline">
-          <input type="checkbox" id="pdosAgentCfgWebSearch" />
-          Permitir pesquisa web durante a execução
-        </label>
-        </details>
-
-        <section id="pdosAgentConfigPlanWrap" class="pdos-agent-plan-wrap hidden">
-          <h4 class="pdos-agent-plan-heading">Plano de execução</h4>
-          <p id="pdosAgentConfigPlanSummary" class="muted-text"></p>
-          <ol id="pdosAgentConfigPlanList" class="pdos-agent-plan-list"></ol>
-        </section>
-
-        <div class="actions-row pdos-agent-config-actions">
-          <button type="submit" class="btn primary" id="pdosAgentConfigRun">Executar YourLab Agent</button>
-          <button type="button" class="btn" id="pdosAgentConfigManual">Ver prompt (modo manual)</button>
-          <button type="button" class="btn ghost" data-close-agent-config>Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Manual task prompts (diagram plan) -->
-  <div id="pdosAgentManualTasksModal" class="pdos-modal hidden">
-    <div class="pdos-modal-backdrop" data-close-manual-tasks></div>
-    <div class="pdos-modal-panel pdos-modal-wide">
-      <div class="pdos-agent-panel-head">
-        <h3>Prompts por tarefa (modo manual)</h3>
-        <button type="button" class="btn tiny ghost" data-close-manual-tasks>Fechar</button>
-      </div>
-      <p class="muted-text">Cada tarefa gera um diagrama ou consolida o pacote. Abra o prompt, execute externamente e cole no workbench.</p>
-      <div id="pdosAgentManualTasksList" class="pdos-agent-manual-tasks"></div>
-    </div>
-  </div>
-
-  <!-- Continue paused agent (extend budget) -->
-  <div id="pdosAgentContinueModal" class="pdos-modal hidden">
-    <div class="pdos-modal-backdrop" data-close-continue-modal></div>
-    <div class="pdos-modal-panel">
-      <h3>Continuar execução</h3>
-      <p id="pdosAgentContinueReason" class="muted-text"></p>
-      <form id="pdosAgentContinueForm" class="pdos-agent-config-form">
-        <div class="pdos-agent-config-grid">
-          <label>Tokens adicionais
-            <input type="number" id="pdosAgentContinueTokens" min="5000" step="5000" value="30000" />
-          </label>
-          <label>Minutos adicionais
-            <input type="number" id="pdosAgentContinueMinutes" min="5" step="5" value="15" />
-          </label>
-        </div>
-        <div class="actions-row pdos-agent-config-actions">
-          <button type="submit" class="btn primary">Continuar execução</button>
-          <button type="button" class="btn" id="pdosAgentFinishPartial">Concluir parcial</button>
-          <button type="button" class="btn ghost" data-close-continue-modal>Cancelar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- YourLab Agent — painel único de execução -->
-  <div id="pdosYourlabAgentPanel" class="pdos-modal hidden">
-    <div class="pdos-modal-backdrop" data-close-agent-panel></div>
-    <div class="pdos-modal-panel pdos-modal-wide">
-      <div class="pdos-agent-panel-head">
-        <h3>YourLab Agent</h3>
-        <button type="button" class="btn tiny ghost" data-close-agent-panel aria-label="Fechar">Fechar</button>
-      </div>
-
-      <section id="pdosAgentRuntimeLive" class="pdos-agent-runtime" aria-live="polite">
-        <div class="pdos-agent-runtime-head">
-          <div>
-            <strong id="pdosAgentRuntimeTitle">—</strong>
-            <span id="pdosAgentRuntimeStatus" class="pdos-agent-runtime-badge">—</span>
-          </div>
-          <div class="pdos-agent-runtime-actions">
-            <button type="button" class="btn tiny ghost hidden" id="pdosAgentRuntimeReconnect">Tentar ligar</button>
-            <button type="button" class="btn tiny primary hidden" id="pdosAgentRuntimeRerun">Repetir</button>
-            <button type="button" class="btn tiny primary hidden" id="pdosAgentRuntimeResume">Continuar</button>
-            <button type="button" class="btn tiny danger hidden" id="pdosAgentRuntimeCancel">Parar</button>
-            <button type="button" class="btn tiny ghost hidden" id="pdosAgentRuntimeDismiss">Remover</button>
-          </div>
-        </div>
-        <div id="pdosAgentRuntimeProgress" class="pdos-agent-runtime-progress muted-text">Sem execução activa.</div>
-        <div class="pdos-agent-runtime-meter hidden" id="pdosAgentRuntimeMeter">
-          <div class="pdos-agent-runtime-meter-fill" id="pdosAgentRuntimeMeterFill"></div>
-        </div>
-        <p id="pdosAgentRuntimeError" class="pdos-agent-runtime-error hidden"></p>
-      </section>
-
-      <section id="pdosAgentPlanWrap" class="pdos-agent-plan-wrap hidden">
-        <h4 class="pdos-agent-plan-heading">Plano da execução</h4>
-        <ol id="pdosAgentPlanList" class="pdos-agent-plan-list"></ol>
-      </section>
-
-      <section id="pdosAgentSubtasksWrap" class="pdos-agent-subtasks-wrap hidden">
-        <h4 class="pdos-agent-subtasks-title">Sub-tarefas</h4>
-        <ol id="pdosAgentSubtasksList" class="pdos-agent-subtasks-list"></ol>
-      </section>
-
-      <details id="pdosAgentRuntimeLogWrap" class="collapsible pdos-agent-log-wrap">
-        <summary>Registo desta execução</summary>
-        <ol id="pdosAgentRuntimeLog" class="pdos-agent-runtime-log"></ol>
-      </details>
-
-      <details id="pdosAgentRuntimeHistoryWrap" class="collapsible">
-        <summary>Histórico de execuções</summary>
-        <div id="pdosAgentRuntimeHistory" class="pdos-agent-runtime-history muted-text">Sem execuções anteriores.</div>
-      </details>
-    </div>
-  </div>
-
   <!-- Prompt Workbench (modo manual / fallback) -->
   <div id="pdosPromptWorkbench" class="pdos-modal hidden">
     <div class="pdos-modal-backdrop"></div>
@@ -1420,24 +1013,21 @@
   <script src="/projects/static/mermaid-loader.js?v=2" defer></script>
   <script src="/projects/static/phase-content-client.js?v=3" defer></script>
   <script src="/projects/static/phase-sync-client.js?v=1" defer></script>
-  <script src="/projects/static/help-ui.js?v=5" defer></script>
+  <script src="/projects/static/help-ui.js?v=6" defer></script>
   <script src="/projects/static/proposal-downloads-ui.js?v=5" defer></script>
   <script src="/projects/static/proposal-configurator-ui.js?v=3" defer></script>
   <script src="/projects/static/ios-icons.js?v=2" defer></script>
-  <script src="/projects/static/app.js?v=68" defer></script>
+  <script src="/projects/static/app.js?v=70" defer></script>
   <script src="/projects/static/requirements-map-ui.js?v=14" defer></script>
-  <script src="/projects/static/requirements-ui.js?v=18" defer></script>
-  <script src="/projects/static/documents-ui.js?v=5" defer></script>
-  <script src="/projects/static/minutes-ui.js?v=4" defer></script>
-  <script src="/projects/static/delivery-os-ui.js?v=79" defer></script>
-  <script src="/projects/static/engineering-state-ui.js?v=3" defer></script>
+  <script src="/projects/static/requirements-ui.js?v=19" defer></script>
+  <script src="/projects/static/documents-ui.js?v=7" defer></script>
+  <script src="/projects/static/minutes-ui.js?v=6" defer></script>
+  <script src="/projects/static/delivery-os-ui.js?v=80" defer></script>
   <script src="/projects/static/work-items-markdown.js?v=3" defer></script>
-  <script src="/projects/static/work-items-ui.js?v=40" defer></script>
+  <script src="/projects/static/work-items-ui.js?v=41" defer></script>
   <script src="/projects/static/agents-admin-ui.js?v=7" defer></script>
   <script src="/projects/static/platform-settings-ui.js?v=3" defer></script>
   <script src="/projects/static/project-repository-ui.js?v=4" defer></script>
-  <script src="/projects/static/delivery-os-platform-ui.js?v=6" defer></script>
-  <script src="/projects/static/client-portal-ui.js?v=11" defer></script>
   <script src="/projects/static/resume-ui.js?v=4" defer></script>
   <script src="/projects/static/artefact-views.js?v=5" defer></script>
   <script src="/projects/static/workspace-ui.js?v=27" defer></script>
@@ -1447,7 +1037,7 @@
   <script src="/projects/static/project-home-ui.js?v=6" defer></script>
   <script src="/projects/static/account-ui.js?v=4" defer></script>
   <script src="/projects/static/google-signin-ui.js?v=1" defer></script>
-  <script src="/projects/static/intake-ui.js?v=3" defer></script>
+  <script src="/projects/static/intake-ui.js?v=4" defer></script>
   <script src="/projects/static/camada0-ui.js?v=2" defer></script>
   <script src="/projects/static/plano-ui.js?v=1" defer></script>
   <script src="/projects/static/decisions-ui.js?v=1" defer></script>

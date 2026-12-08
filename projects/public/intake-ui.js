@@ -129,8 +129,6 @@
     state.data = { ...state.data, answers: payload.answers, missingRequired: payload.missingRequired };
     window.showToast?.('Respostas guardadas.', 'ok');
     paint();
-    // The gate may have just lifted, so the production line has to be re-read.
-    window.ClientPortalUI?.refresh?.(window.state?.selectedProject, { force: true });
   }
 
   // Typing must not repaint: it would rebuild the field and lose the caret.

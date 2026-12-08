@@ -9,8 +9,6 @@ const taskSuggestions = require('./task-suggestions');
 const agentRequests = require('./agent-requests');
 const deliveryOs = require('./delivery-os');
 const stageTransitions = require('./stage-transition-requests');
-const ideaAugmentRequests = require('./idea-augment-requests');
-const agentPlatformSettings = require('./agent-platform-settings');
 const agentPersonas = require('./agent-personas');
 const agentCodeCommit = require('./agent-code-commit');
 const gitRepositories = require('./git-repositories');
@@ -579,61 +577,6 @@ function registerWorkItemRoutes(app, deps) {
       return tasks.length ? agentRequests.requestSummary(request, tasks) : null;
     }).filter(Boolean);
     return res.json({ agentRequests: requests });
-  });
-
-  app.get('/api/projects/projects/:projectId/work-items/stage-transitions/config', authMiddleware, loadProjectLiteForUser, requireProjectEditor, (req, res) => {
-    const { fromStageId, toStageId, direction = 'forward' } = req.query || {};
-    const saved = stageTransitions.getConfig(req.loadedProject, fromStageId, toStageId, direction);
-    return res.json({ config: saved || { key: stageTransitions.transitionKey(fromStageId, toStageId, direction), version: 0, values: stageTransitions.defaultConfig({}) } });
-  });
-
-  app.post('/api/projects/projects/:projectId/work-items/stage-transitions/preview', authMiddleware, loadProjectLiteForUser, requireProjectEditor, (req, res) => {
-    try {
-      const preview = stageTransitions.buildPreview(req.loadedProject, req.body || {}, { deliveryOs });
-      return res.json({ preview: safeTransitionPreview(preview) });
-    } catch (error) { return res.status(400).json({ message: error.message }); }
-  });
-
-  app.post('/api/projects/projects/:projectId/work-items/stage-transitions/requests', authMiddleware, loadProjectLiteForUser, requireProjectEditor, async (req, res) => {
-    try {
-      let result = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((entry) => entry.id === req.params.projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        result = stageTransitions.createRequest(project, req.body || {}, { actorUserId: req.auth.user.id, nowIso, deliveryOs });
-        project.updatedAt = nowIso();
-        appendActivity(store, { actorUserId: req.auth.user.id, projectId: project.id, action: 'stage_transition_request_created', details: { agentRequestId: result.request.id, parentTaskId: result.request.parentTaskId, transitionKey: result.request.transitionKey, regenerationMode: result.request.regenerationMode } });
-      });
-      return res.status(result.created ? 201 : 200).json({ agentRequest: result.request, workItems: result.tasks, parentTaskId: result.request.parentTaskId, preview: safeTransitionPreview(result.preview) });
-    } catch (error) { return res.status(400).json({ message: error.message }); }
-  });
-
-  app.post('/api/projects/projects/:projectId/work-items/idea-augment/requests', authMiddleware, loadProjectLiteForUser, requireProjectEditor, async (req, res) => {
-    try {
-      let result = null;
-      await updateStore(async (store) => {
-        const project = store.projects.find((entry) => entry.id === req.params.projectId);
-        if (!project) throw new Error('Projeto nao encontrado.');
-        result = ideaAugmentRequests.createRequest(project, req.body || {}, {
-          actorUserId: req.auth.user.id,
-          nowIso,
-          deliveryOs,
-        });
-        project.updatedAt = nowIso();
-        appendActivity(store, {
-          actorUserId: req.auth.user.id,
-          projectId: project.id,
-          action: 'idea_augment_request_created',
-          details: { agentRequestId: result.request.id, workItemId: result.tasks?.[0]?.id || '' },
-        });
-      });
-      return res.status(result.created ? 201 : 200).json({
-        agentRequest: result.request,
-        workItems: result.tasks,
-        workItemId: result.tasks?.[0]?.id || '',
-        created: result.created,
-      });
-    } catch (error) { return res.status(400).json({ message: error.message }); }
   });
 
   app.get('/api/projects/projects/:projectId/work-items/agent-requests/:requestId', authMiddleware, loadProjectLiteForUser, (req, res) => {
