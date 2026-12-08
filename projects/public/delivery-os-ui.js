@@ -5070,7 +5070,6 @@
     renderModuleNav();
     $('projectAgentCockpit')?.classList.add('hidden');
     renderCardFeed(project);
-    window.DiagramsUI?.renderShell?.(project);
     const flowEl = document.getElementById('pdosFlowHealth');
     if (flowEl && !window.DeliveryOsPlatform?.isClientRole?.()) {
       flowEl.classList.remove('hidden');
@@ -5079,7 +5078,6 @@
     // entry point as the rest of it. Leaving this to the caller meant that whichever
     // route happened to trigger the render decided whether the dashboard appeared.
     window.ClientPortalUI?.refresh?.(project);
-    window.IntakeUI?.render?.(project);
   }
 
   function renderSnapshotsList(project) {

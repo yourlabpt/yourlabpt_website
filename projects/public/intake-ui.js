@@ -1,8 +1,8 @@
 /**
  * The questions that define a project.
  *
- * Placed on Entregas, next to where an unanswered question blocks the work, rather than
- * on a screen of its own — the fix belongs beside the problem. Each question shows why
+ * Placed on Intenção, under the mockup: both say what the project is, and an
+ * unanswered required question refuses an Execução. Each question shows why
  * it is being asked: a question whose purpose you cannot see gets a throwaway answer,
  * and a throwaway answer is exactly what sends an agent off building the wrong thing.
  */
@@ -59,6 +59,8 @@
     if (!host || !shell) return;
     if (state.loading && !state.data) { host.innerHTML = '<p class="muted-text">A carregar…</p>'; return; }
     if (!state.data) { shell.hidden = true; return; }
+    // Open while something required is missing: that is the moment it needs reading.
+    if (shell.hidden && state.data.missingRequired.length) shell.open = true;
     shell.hidden = false;
 
     const { questions, groupOrder, missingRequired } = state.data;

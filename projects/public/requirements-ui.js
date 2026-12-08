@@ -521,9 +521,6 @@
     const priority = escapeHtml(req.priority || 'medium');
     const locked = !canEdit();
     const draggable = !locked && !['capability', 'vmap', 'implmap'].includes(reqUiState.groupMode);
-    const diagramCount = window.DiagramsUI?.diagramsForRequirement?.(project, req.id)?.length
-      || (req.linkedDiagramIds || []).length
-      || 0;
     const grp = reqUiState.groupingIndex?.get(String(req.id));
     let capBadge = '';
     if (grp && grp.capabilityName) {
@@ -570,7 +567,7 @@
           ${stkBadge}
           ${capBadge}
           ${sourceBadge}
-          <small class="req-card-meta">${status} · ${priority}${diagramCount ? ` · <span class="req-diagram-badge" title="${diagramCount} diagrama(s) ligado(s)">${diagramCount} diag</span>` : ''}</small>
+          <small class="req-card-meta">${status} · ${priority}</small>
         </button>
         ${relatedChips}
       </article>
@@ -873,7 +870,6 @@
       <label class="full">${helperLabel('Critérios de aceitação (Measure)', 'measure')}<textarea id="modalReqMeasure" rows="2"></textarea></label>
       <label class="full">${helperLabel('Dependências / IDs relacionados', 'related')}<textarea id="modalReqRelatedIds" rows="2"></textarea></label>
       <label class="full">${helperLabel('Notas', 'notes')}<textarea id="modalReqNotes" rows="2"></textarea></label>
-      ${window.DiagramsUI?.renderRequirementDiagramLinks?.(project, reqId) || ''}
     `;
 
     $('modalReqStatus').value = req.status || 'draft';

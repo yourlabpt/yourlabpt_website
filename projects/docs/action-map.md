@@ -1,6 +1,6 @@
 # Action map: what people and the platform do (for an MCP)
 
-Read from the code on 2026-12-07, after commit `3bbd198`. It has two parts: a review of
+Read from the code on 2026-12-07 (route tables regenerated after the old diagram registry was removed). It has two parts: a review of
 how the AI-assisted build loop holds together, and a map of every action, by a person or by
 the platform itself, with the MCP surface that should come out of it. The route tables at
 the end are generated from the source (method, path, what the Log records, which screen
@@ -41,21 +41,17 @@ artefact once its code has moved on.
 
 ### Still open, ordered by how much it confuses a person
 
-1. **Two homes for diagrams.** `lib/diagrams.js` keeps its own diagram registry, with versions,
-   approve, reject, rollback and render: 15 routes. It sits beside the `yourlab/diagrams/*.mmd`
-   files that Artefactos and the studio edit. Its only screen is the old Linha de Entrega, and
-   no one can open that page: `app.js:3052` redirects the tab to Resumo. Its code
-   (`delivery-os-ui.js`, `diagrams-ui.js`) still loads and still re-renders out of sight from
-   four places. Some routes from that era are still live, called from screens people can open:
-   `decisions/promote` from Atas, `client-approvals` and `human-reviews/:id/resolve` from
-   Tarefas. 33 routes are called only from the hidden screens, and 78 are called from no
-   screen at all (heuristic; scripts and tests may still use some). **Decide before the MCP:**
-   retire the old registry, or say which half is canonical.
-2. **The project definition (intake) can't be reached.** The form renders only inside
-   the hidden Linha de Entrega panel (`public/index.html:533`, mounted only from
-   `delivery-os-ui.js:5082`). No screen a person can open links to it, yet the platform still
-   counts each unanswered required question as a readiness gap for an Execução
-   (`lib/orchestration-routes.js:43`). Personas read those answers.
+1. **Two homes for diagrams: resolved.** The old registry's screen (`diagrams-ui.js`),
+   its 15 routes, and the two modules only they used (`diagram-context.js`,
+   `diagram-renderer.js`) are gone. The `diagramArtifacts` field stays: approved mockups are
+   recorded there, and the persona chain fingerprints it. When a project's `yourlab/` folder
+   is created, its Mermaid diagrams move in as `yourlab/diagrams/*.mmd`, like phases and
+   requirements already do (City Pass has 12; one PlantUML diagram stays in the data). The
+   rest of the hidden Linha de Entrega page is still there: 28 routes are called only from
+   it, and 68 from no screen at all (heuristic). Retiring the page is the next cleanup.
+2. **Project definition (intake): resolved.** It now sits on *Mais → Intenção*, under the
+   mockup, and opens by itself while a required answer is missing. When an Execução is
+   refused, the refusal says where to answer.
 3. **Two doors to the same data.** *Mais → Intenção* and *Artefactos → Intenção*.
    *Mais → Editor de requisitos* and *Artefactos → Requisitos*, kept in step by a push to
    `openspec/specs/` 1.5 s after every edit (`lib/workspace-io.js` `schedulePush`). They're
@@ -66,8 +62,8 @@ artefact once its code has moved on.
    a to-do it's noise. Option: once the change is saved, note the edit run on the review task.
 5. **The Log is unreadable.** It prints the raw action name and its JSON
    (`public/app.js:3181`). The catalogue in §3 can supply a Portuguese label for each action.
-6. **36 changing routes record nothing in the Log.** Among them: batch task edits, `assume-human`, task
-   execution settings, stage approve/patch, snapshots and restore, diagram render/rollback,
+6. **31 changing routes record nothing in the Log.** Among them: batch task edits, `assume-human`, task
+   execution settings, stage approve/patch, snapshots and restore,
    prompt-run apply, integrations sync. A step an agent takes must be traceable, so every
    route the MCP exposes has to log. The v1 set in §4 already does (`ai.outcome` records to the
    prompt registry).
@@ -93,7 +89,7 @@ HTML, and it can add questions and documents but never delete.
 | **Artefactos → AI steps** | Fills artefacts from the code, step by step | `POST …/ai-steps`, `POST …/ai-steps/run`, `GET/POST …/survey` | One task per step (`ai_steps_created`). Saving a step's proposal completes that task |
 | **Artefactos → tests and code** | Tests from requirements, code from tests | `POST …/packs/tests_from_artefacts·code_from_tests`, `POST …/repository/tests·code` | `tests_written` / `code_written`, then `sync_back` |
 | **Tarefas** | Creates, edits and moves tasks, comments, proposes and rules on decisions, splits a task, reviews an agent's output, takes over from an agent | `…/work-items*` (36 routes), `POST …/work-items/:id/split` | A ruled decision is frozen. Accepting one opens the next hop (`nextHop`). Agent runs post their progress to the task feed |
-| **Intenção** | Iterates a mockup and gives a verdict | `…/mockups*` | `mockup_session_started`, `mockup_iterated` |
+| **Intenção** | Iterates a mockup and gives a verdict; answers the project definition (intake) | `…/mockups*`, `GET/PATCH /:id/intake` | `mockup_session_started`, `mockup_iterated`, `intake_answered` |
 | **Editor de requisitos** | CRUD on requirements, the V-cycle hierarchy, renumbering | `…/requirements*` | Pushes the changed specs to `openspec/specs/` 1.5 s after the last edit (`requirements_pushed`) |
 | **Decisões** | Reads what was decided since the last visit | `GET /:id/decisions-log` | — (the "seen" mark is kept in `localStorage`) |
 | **Documentos** | Uploads, pastes text, downloads | `…/documents*` | `project_document_*` |
@@ -101,7 +97,7 @@ HTML, and it can add questions and documents but never delete.
 | **Gerar** | Configures and generates a commercial proposal or a technical package | `GET …/proposal-config`, `POST …/generate`, `GET/DELETE …/generated/*` | `proposal_bundle_generated` |
 | **Atas** | Adds a meeting minute, classifies it, plans the propagation, promotes a decision | `…/meeting-minutes*`, `POST …/decisions/promote`, `POST …/import-requirement-changes` | `meeting_minutes_added`, `meeting_minute_classified`, `requirement_change_set_imported` |
 | **Log** | Reads the activity, reverts an audited change | `GET …/activity`, `GET …/audit-log`, `POST …/audit-log/:id/revert` | `audit_reverted` |
-| **Definições do projecto** | Links or creates the repository, sets the local path, adds members (the intake form is unreachable, §1.2) | `…/repository*`, `…/members*`, `…/intake` | `repository_*`, `project_member_*`, `intake_answered` |
+| **Definições do projecto** | Links or creates the repository, sets the local path, adds members | `…/repository*`, `…/members*`, `…/intake` | `repository_*`, `project_member_*`, `intake_answered` |
 | **Definições da plataforma** (super admin) | Git provider, LLM provider, Google sign-in, agent platform, users, prompt versions | `/git-provider/*`, `/llm-provider/*`, `/auth/google/settings`, `/agent-platform/settings`, `/users*`, `/prompt-packs/*` | Most of these record nothing |
 
 ## 3. What the platform does by itself
@@ -175,7 +171,7 @@ token).
 
 1. **A durable personal token.** Today's sessions live in memory. Store the token hashed in
    `platform.db`, scoped read, propose or write, and revocable from Conta.
-2. **One answer to §1.1 (two diagram homes) and §1.3 (two doors).** The MCP exposes only
+2. **One answer to §1.3 (two doors).** The MCP exposes only
    `yourlab/` and `openspec/` files, never the old registry or the old editor.
 3. **Where it runs.** A `/api/projects/mcp` route on the same server (Streamable HTTP), like
    Digitu's `…/mcp`. Each tool calls the existing route over loopback with the person's
@@ -190,13 +186,12 @@ nothing but a note), **write** (changes project state), **admin** (accounts, pro
 deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists the
 `activity` action(s) the handler writes. **nothing** marks a change the Log doesn't see.
 
-281 routes · read 72 · write 128 · admin 39 · runtime 23 · propose 19 · 36 write routes record nothing in the Log
+266 routes · read 68 · admin 39 · write 117 · propose 19 · runtime 23 · 31 write routes record nothing in the Log
 
-### Account and access (20)
+### Account and access (18)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
-| read | GET | `/config/gate-outcomes` | — | — | `lib/delivery-os-platform.js:769` |
 | read | GET | `/version` | — | — | `api.js:1084` |
 | read | GET | `/config` | — | app, delivery-os | `api.js:1100` |
 | admin | POST | `/auth/login` | **nothing** | app | `api.js:1158` |
@@ -211,8 +206,7 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | admin | PATCH | `/users/:userId` | `user_updated` | app | `api.js:1334` |
 | admin | POST | `/projects/:projectId/members` | `project_member_assigned` | app | `api.js:2040` |
 | admin | DELETE | `/projects/:projectId/members/:userId` | `project_member_removed` | app | `api.js:2085` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/versions` | **nothing** | — | `lib/diagrams.js:727` |
-| read | GET | `/projects/:projectId/diagrams/:diagramId/versions/compare` | — | — | `lib/diagrams.js:745` |
+| read | GET | `/config/gate-outcomes` | — | — | `lib/delivery-os-platform.js:769` |
 | read | GET | `/config/delivery-os` | — | — | `lib/delivery-os.js:4239` |
 | admin | POST | `/prompt-packs/:packId/versions` | **nothing** | prompt-packs | `lib/workspace-routes.js:759` |
 | read | GET | `/projects/:projectId/work-items/stage-transitions/config` | — | delivery-os | `lib/work-items-routes.js:584` |
@@ -221,6 +215,12 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
+| runtime | POST | `/agent-connectors/pair` | **nothing** | — | `lib/agent-connector-routes.js:114` |
+| runtime | POST | `/agent-connectors/heartbeat` | **nothing** | — | `lib/agent-connector-routes.js:140` |
+| runtime | POST | `/agent-connectors/claim` | **nothing** | — | `lib/agent-connector-routes.js:158` |
+| runtime | POST | `/agent-connectors/dispatches/:dispatchId/ack` | **nothing** | — | `lib/agent-connector-routes.js:190` |
+| runtime | POST | `/agent-connectors/dispatches/:dispatchId/sync` | **nothing** | — | `lib/agent-connector-routes.js:207` |
+| runtime | POST | `/agent-connectors/dispatches/:dispatchId/result` | **nothing** | — | `lib/agent-connector-routes.js:247` |
 | runtime | GET | `/projects/:projectId/work-items/:workItemId/agent-context` | — | — | `lib/agent-runtime-routes.js:486` |
 | runtime | GET | `/projects/:projectId/knowledge-references` | `agent_runtime_bundle_submitted`, `agent_runtime_output_submitted` | — | `lib/agent-runtime-routes.js:501` |
 | runtime | POST | `/agent-runs/prepare` | **nothing** | delivery-os | `lib/agent-runtime-routes.js:1014` |
@@ -241,12 +241,6 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | runtime | GET | `/agent-runs/recent` | — | agents-admin | `lib/agent-runtime-routes.js:2627` |
 | runtime | GET | `/agent-runs/health` | — | agents-admin, delivery-os, platform-settings, work-items | `lib/agent-runtime-routes.js:2661` |
 | runtime | POST | `/agent-runs/:runId/retry` | `agent_dispatch_retry_queued` | delivery-os | `lib/agent-runtime-routes.js:2682` |
-| runtime | POST | `/agent-connectors/pair` | **nothing** | — | `lib/agent-connector-routes.js:114` |
-| runtime | POST | `/agent-connectors/heartbeat` | **nothing** | — | `lib/agent-connector-routes.js:140` |
-| runtime | POST | `/agent-connectors/claim` | **nothing** | — | `lib/agent-connector-routes.js:158` |
-| runtime | POST | `/agent-connectors/dispatches/:dispatchId/ack` | **nothing** | — | `lib/agent-connector-routes.js:190` |
-| runtime | POST | `/agent-connectors/dispatches/:dispatchId/sync` | **nothing** | — | `lib/agent-connector-routes.js:207` |
-| runtime | POST | `/agent-connectors/dispatches/:dispatchId/result` | **nothing** | — | `lib/agent-connector-routes.js:247` |
 | write | POST | `/projects/:projectId/agent-jobs` | **nothing** | delivery-os | `lib/delivery-os.js:4958` |
 | write | POST | `/projects/:projectId/agent-jobs/:jobId/chunks/:index` | **nothing** | delivery-os | `lib/delivery-os.js:5009` |
 | write | POST | `/projects/:projectId/agent-jobs/:jobId/refresh-reconcile` | **nothing** | delivery-os | `lib/delivery-os.js:5066` |
@@ -295,12 +289,6 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
-| read | GET | `/:projectId/openspec` | — | — | `lib/openspec-routes.js:50` |
-| write | POST | `/:projectId/openspec/initialize` | `openspec_initialized` | — | `lib/openspec-routes.js:63` |
-| write | POST | `/:projectId/openspec/push` | `openspec_pushed` | — | `lib/openspec-routes.js:88` |
-| write | POST | `/:projectId/openspec/pull` | `openspec_pulled` | — | `lib/openspec-routes.js:114` |
-| write | POST | `/:projectId/openspec/changes` | `openspec_change_proposed` | — | `lib/openspec-routes.js:178` |
-| read | GET | `/:projectId/openspec/preview` | — | — | `lib/openspec-routes.js:215` |
 | admin | GET | `/git-provider/settings` | — | platform-settings | `lib/git-routes.js:37` |
 | admin | PATCH | `/git-provider/settings` | **nothing** | platform-settings | `lib/git-routes.js:46` |
 | admin | POST | `/git-provider/verify` | **nothing** | platform-settings | `lib/git-routes.js:63` |
@@ -313,6 +301,12 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | admin | POST | `/:projectId/repository/create` | `repository_created` | project-repository | `lib/git-routes.js:237` |
 | write | PATCH | `/:projectId/repository` | `repository_local_path_set` | project-repository | `lib/git-routes.js:277` |
 | admin | DELETE | `/:projectId/repository` | `repository_unlinked` | project-repository | `lib/git-routes.js:303` |
+| read | GET | `/:projectId/openspec` | — | — | `lib/openspec-routes.js:50` |
+| write | POST | `/:projectId/openspec/initialize` | `openspec_initialized` | — | `lib/openspec-routes.js:63` |
+| write | POST | `/:projectId/openspec/push` | `openspec_pushed` | — | `lib/openspec-routes.js:88` |
+| write | POST | `/:projectId/openspec/pull` | `openspec_pulled` | — | `lib/openspec-routes.js:114` |
+| write | POST | `/:projectId/openspec/changes` | `openspec_change_proposed` | — | `lib/openspec-routes.js:178` |
+| read | GET | `/:projectId/openspec/preview` | — | — | `lib/openspec-routes.js:215` |
 | read | GET | `/:projectId/survey` | — | client-portal, workspace | `lib/survey-routes.js:26` |
 | propose | POST | `/:projectId/survey` | `repository_surveyed` | client-portal, workspace | `lib/survey-routes.js:37` |
 | write | POST | `/:projectId/repository/tests` | `tests_written` | workspace | `lib/workspace-routes.js:467` |
@@ -320,7 +314,7 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | read | GET | `/:projectId/repository/file` | — | artefact-studio | `lib/workspace-routes.js:677` |
 | write | POST | `/:projectId/repository/code-from-artefact` | `code_written` | artefact-studio | `lib/workspace-routes.js:696` |
 
-### Requirements (26)
+### Requirements (25)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
@@ -347,7 +341,6 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | admin | DELETE | `/projects/:projectId/requirements` | `requirements_cleared` | app | `api.js:3450` |
 | write | POST | `/projects/:projectId/roadmap/sync-from-phases` | `roadmap_synced_from_phases` | delivery-os | `api.js:3661` |
 | write | PATCH | `/projects/:projectId/roadmap/phases/:phaseId` | `roadmap_phase_updated` | delivery-os | `api.js:3694` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/link-requirements` | `diagram_requirements_linked` | — | `lib/diagrams.js:600` |
 | write | POST | `/projects/:projectId/trace-links/sync` | **nothing** | delivery-os | `lib/delivery-os.js:4617` |
 | read | GET | `/projects/:projectId/impact-reports/:reportId/markdown` | — | delivery-os | `lib/delivery-os.js:5224` |
 
@@ -396,6 +389,12 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
+| propose | POST | `/projects/:projectId/idea-guidance` | **nothing** | — | `api.js:1765` |
+| read | GET | `/:projectId/epics` | — | plano | `lib/epic-routes.js:61` |
+| write | PATCH | `/:projectId/vision` | `vision_updated` | plano | `lib/epic-routes.js:82` |
+| write | POST | `/:projectId/epics` | `epic_created` | plano | `lib/epic-routes.js:133` |
+| write | PATCH | `/:projectId/epics/:epicId` | `epic_updated` | plano | `lib/epic-routes.js:160` |
+| write | POST | `/:projectId/epics/:epicId/features` | `epic_feature_attached` | — | `lib/epic-routes.js:188` |
 | write | POST | `/:projectId/engineering/feature` | (name computed) | app | `lib/engineering-state-routes.js:47` |
 | read | GET | `/:projectId/engineering/entities` | — | — | `lib/engineering-state-routes.js:69` |
 | read | GET | `/:projectId/engineering/graph` | — | engineering-state | `lib/engineering-state-routes.js:88` |
@@ -407,22 +406,16 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | write | POST | `/:projectId/engineering/change-sets/:changeSetId/apply` | `engineering_change_set_applied` | engineering-state | `lib/engineering-state-routes.js:269` |
 | read | GET | `/:projectId/engineering/impact` | — | — | `lib/engineering-state-routes.js:320` |
 | read | GET | `/:projectId/engineering/diagnostics` | — | engineering-state | `lib/engineering-state-routes.js:331` |
-| propose | POST | `/projects/:projectId/idea-guidance` | **nothing** | — | `api.js:1765` |
-| read | GET | `/:projectId/epics` | — | plano | `lib/epic-routes.js:61` |
-| write | PATCH | `/:projectId/vision` | `vision_updated` | plano | `lib/epic-routes.js:82` |
-| write | POST | `/:projectId/epics` | `epic_created` | plano | `lib/epic-routes.js:133` |
-| write | PATCH | `/:projectId/epics/:epicId` | `epic_updated` | plano | `lib/epic-routes.js:160` |
-| write | POST | `/:projectId/epics/:epicId/features` | `epic_feature_attached` | — | `lib/epic-routes.js:188` |
+| read | GET | `/:projectId/intake` | — | intake | `lib/intake-routes.js:14` |
+| write | PATCH | `/:projectId/intake` | `intake_answered` | intake | `lib/intake-routes.js:29` |
 | read | GET | `/:projectId/mockups` | — | camada0 | `lib/mockup-routes.js:104` |
 | write | POST | `/:projectId/mockups` | `mockup_session_started` | camada0 | `lib/mockup-routes.js:109` |
 | propose | POST | `/:projectId/mockups/:sessionId/iterate` | `mockup_iterated`, `ai_run` | camada0 | `lib/mockup-routes.js:145` |
 | write | POST | `/:projectId/mockups/:sessionId/verdict` | `mockup_*`, `workspace_file_saved` | camada0 | `lib/mockup-routes.js:222` |
 | write | POST | `/:projectId/mockups/:sessionId/:iterationId/ticket` | **nothing** | camada0 | `lib/mockup-routes.js:280` |
 | read | GET | `/:projectId/mockups/:sessionId/:iterationId/render` | — | — | `lib/mockup-routes.js:298` |
-| read | GET | `/:projectId/intake` | — | intake | `lib/intake-routes.js:14` |
-| write | PATCH | `/:projectId/intake` | `intake_answered` | intake | `lib/intake-routes.js:29` |
 
-### Meetings, documents, proposals (27)
+### Meetings, documents, proposals (26)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
@@ -448,16 +441,25 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | read | GET | `/projects/:projectId/generated/:genId/:format` | — | — | `api.js:3748` |
 | admin | DELETE | `/projects/:projectId/generated/:genId` | `proposal_bundle_deleted` | — | `api.js:3795` |
 | write | POST | `/projects/:projectId/generate` | `proposal_bundle_generated` | app, proposal-configurator | `api.js:3856` |
-| write | POST | `/projects/:projectId/diagrams/generate` | **nothing** | — | `lib/diagrams.js:774` |
 | write | PATCH | `/projects/:projectId/meeting-minutes/:minuteId` | `meeting_minutes_moved` | app, minutes | `lib/delivery-os.js:4687` |
 | write | POST | `/projects/:projectId/prompt-runs` | **nothing** | delivery-os | `lib/delivery-os.js:4717` |
 | write | POST | `/projects/:projectId/prompt-runs/:runId/apply` | **nothing** | delivery-os | `lib/delivery-os.js:4859` |
 | write | POST | `/projects/:projectId/prompt-runs/:runId/alternative` | **nothing** | delivery-os | `lib/delivery-os.js:4925` |
 
-### Projects and overview (64)
+### Projects and overview (53)
 
 | Tier | Method | Route | Recorded as | Screen (UI file) | Code |
 |---|---|---|---|---|---|
+| read | GET | `/projects` | — | app | `api.js:1069` |
+| read | GET | `/projects/:projectId/tasks` | — | — | `api.js:1080` |
+| read | GET | `/projects/:projectId/tasks/:taskId` | — | — | `api.js:1081` |
+| read | GET | `/projects/:projectId/tasks/requests/:requestId/plan` | — | — | `api.js:1082` |
+| read | GET | `/projects` | — | app | `api.js:1418` |
+| read | GET | `/resume` | — | delivery-os, resume | `api.js:1430` |
+| write | POST | `/projects` | `project_created` | app | `api.js:1448` |
+| read | GET | `/projects/:projectId` | — | app | `api.js:1543` |
+| write | PATCH | `/projects/:projectId` | `project_updated` | app | `api.js:1653` |
+| read | GET | `/projects/:projectId/activity` | — | app | `api.js:3640` |
 | read | GET | `/projects/:projectId/decisions` | — | — | `lib/delivery-os-platform.js:448` |
 | write | POST | `/projects/:projectId/decisions` | (name computed) | — | `lib/delivery-os-platform.js:453` |
 | write | PATCH | `/projects/:projectId/decisions/:decisionId` | **nothing** | — | `lib/delivery-os-platform.js:472` |
@@ -476,31 +478,6 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | read | GET | `/projects/:projectId/integrations` | — | — | `lib/delivery-os-platform.js:723` |
 | write | POST | `/projects/:projectId/integrations/mappings` | **nothing** | — | `lib/delivery-os-platform.js:731` |
 | write | POST | `/projects/:projectId/integrations/sync` | **nothing** | delivery-os-platform | `lib/delivery-os-platform.js:749` |
-| read | GET | `/projects` | — | app | `api.js:1069` |
-| read | GET | `/projects/:projectId/tasks` | — | — | `api.js:1080` |
-| read | GET | `/projects/:projectId/tasks/:taskId` | — | — | `api.js:1081` |
-| read | GET | `/projects/:projectId/tasks/requests/:requestId/plan` | — | — | `api.js:1082` |
-| read | GET | `/projects` | — | app | `api.js:1418` |
-| read | GET | `/resume` | — | delivery-os, resume | `api.js:1430` |
-| write | POST | `/projects` | `project_created` | app | `api.js:1448` |
-| read | GET | `/projects/:projectId` | — | app | `api.js:1543` |
-| write | PATCH | `/projects/:projectId` | `project_updated` | app | `api.js:1653` |
-| read | GET | `/projects/:projectId/activity` | — | app | `api.js:3640` |
-| read | GET | `/diagrams/registry` | — | diagrams | `lib/diagrams.js:544` |
-| read | GET | `/projects/:projectId/diagrams` | — | diagrams | `lib/diagrams.js:552` |
-| write | POST | `/projects/:projectId/diagrams` | `diagram_created` | diagrams | `lib/diagrams.js:564` |
-| read | GET | `/projects/:projectId/diagrams/:diagramId` | — | diagrams | `lib/diagrams.js:589` |
-| write | PATCH | `/projects/:projectId/diagrams/:diagramId` | `diagram_updated` | diagrams | `lib/diagrams.js:632` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/validate` | **nothing** | — | `lib/diagrams.js:662` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/render` | **nothing** | — | `lib/diagrams.js:681` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/approve` | `diagram_approved` | — | `lib/diagrams.js:693` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/reject` | `diagram_rejected` | — | `lib/diagrams.js:710` |
-| write | POST | `/projects/:projectId/diagrams/:diagramId/rollback` | **nothing** | — | `lib/diagrams.js:759` |
-| write | POST | `/projects/:projectId/diagrams/jobs/:jobId/import` | `diagram_ai_imported` | — | `lib/diagrams.js:815` |
-| admin | GET | `/llm-provider/settings` | — | platform-settings | `lib/llm-provider-routes.js:10` |
-| admin | PATCH | `/llm-provider/settings/:providerId` | **nothing** | platform-settings | `lib/llm-provider-routes.js:19` |
-| admin | POST | `/llm-provider/settings/:providerId/verify` | **nothing** | platform-settings | `lib/llm-provider-routes.js:37` |
-| admin | POST | `/llm-provider/settings/:providerId/disconnect` | **nothing** | platform-settings | `lib/llm-provider-routes.js:56` |
 | write | POST | `/markdown/render` | **nothing** | delivery-os, documents | `lib/delivery-os.js:4228` |
 | read | GET | `/projects/:projectId/capabilities` | — | — | `lib/delivery-os.js:4255` |
 | write | POST | `/projects/:projectId/capabilities` | `capabilities_updated` | — | `lib/delivery-os.js:4263` |
@@ -514,11 +491,15 @@ deletes) and **runtime** (the agent runtime's own surface). "Recorded as" lists 
 | write | POST | `/projects/:projectId/snapshots/:snapshotId/restore` | **nothing** | delivery-os | `lib/delivery-os.js:4597` |
 | write | POST | `/projects/:projectId/relink-phases` | `phase_links_reapplied` | delivery-os | `lib/delivery-os.js:4637` |
 | read | GET | `/projects/:projectId/onion/:nodeType/:nodeId` | — | — | `lib/delivery-os.js:5206` |
-| write | POST | `/projects/:projectId/execution-plans` | **nothing** | delivery-os, minutes | `lib/delivery-os.js:5235` |
-| read | GET | `/projects/:projectId/execution-plans/:planId/prompt-pack` | — | delivery-os | `lib/delivery-os.js:5300` |
-| read | GET | `/projects/:projectId/execution-plans/:planId` | — | delivery-os, minutes | `lib/delivery-os.js:5320` |
-| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/prompt-run` | **nothing** | — | `lib/delivery-os.js:5327` |
-| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/submit` | `execution_task_submitted` | — | `lib/delivery-os.js:5395` |
-| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/revert` | `execution_task_reverted` | — | `lib/delivery-os.js:5561` |
+| write | POST | `/projects/:projectId/execution-plans` | **nothing** | delivery-os, minutes | `lib/delivery-os.js:5234` |
+| read | GET | `/projects/:projectId/execution-plans/:planId/prompt-pack` | — | delivery-os | `lib/delivery-os.js:5299` |
+| read | GET | `/projects/:projectId/execution-plans/:planId` | — | delivery-os, minutes | `lib/delivery-os.js:5319` |
+| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/prompt-run` | **nothing** | — | `lib/delivery-os.js:5326` |
+| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/submit` | `execution_task_submitted` | — | `lib/delivery-os.js:5394` |
+| write | POST | `/projects/:projectId/execution-plans/:planId/tasks/:taskId/revert` | `execution_task_reverted` | — | `lib/delivery-os.js:5560` |
+| admin | GET | `/llm-provider/settings` | — | platform-settings | `lib/llm-provider-routes.js:10` |
+| admin | PATCH | `/llm-provider/settings/:providerId` | **nothing** | platform-settings | `lib/llm-provider-routes.js:19` |
+| admin | POST | `/llm-provider/settings/:providerId/verify` | **nothing** | platform-settings | `lib/llm-provider-routes.js:37` |
+| admin | POST | `/llm-provider/settings/:providerId/disconnect` | **nothing** | platform-settings | `lib/llm-provider-routes.js:56` |
 | read | GET | `/projects/:projectId/audit-log` | — | — | `lib/project-audit.js:156` |
 | write | POST | `/projects/:projectId/audit-log/:auditId/revert` | `audit_reverted` | app | `lib/project-audit.js:161` |

@@ -108,9 +108,13 @@ test('the gate is wired, and it is the only thing the intake blocks', () => {
   assert.match(intakeRoutes, /Merge rather than replace/);
   assert.match(intakeRoutes, /Perguntas desconhecidas/);
 
-  // The panel renders from the same entry point as the rest of the page.
-  const deliveryUi = read('public', 'delivery-os-ui.js');
-  assert.match(deliveryUi, /window\.IntakeUI\?\.render\?\.\(project\);/);
+  // The panel renders on Intenção, a page people can open, and only there.
+  const appUi = read('public', 'app.js');
+  assert.match(appUi, /case 'camada0':[^]*?window\.IntakeUI\?\.render\?\.\(project\);[^]*?break;/);
+  assert.doesNotMatch(read('public', 'delivery-os-ui.js'), /IntakeUI/);
+  const page = read('public', 'index.html');
+  assert.ok(page.indexOf('id="pdosIntake"') > page.indexOf('data-panel="camada0"'));
+  assert.ok(page.indexOf('id="pdosIntake"') < page.indexOf('data-panel="deliveryos"'));
 
   // Each question shows why it is asked — that is the point of the whole panel.
   const intakeUi = read('public', 'intake-ui.js');

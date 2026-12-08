@@ -1605,6 +1605,7 @@ function renderActiveTab(project, tabId) {
       break;
     case 'camada0':
       window.Camada0UI?.render?.(project.id);
+      window.IntakeUI?.render?.(project);
       break;
     case 'plano':
       // The repository's yourlab/ files, listed and editable.

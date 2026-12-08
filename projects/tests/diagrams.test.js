@@ -6,9 +6,7 @@ const validation = require('../lib/diagram-validation');
 const {
   normalizeDiagramArtifact,
   createDiagramArtifact,
-  approveDiagram,
   normalizeProjectDiagramFields,
-  compareDiagramVersions,
 } = require('../lib/diagrams');
 
 function mockProject(overrides = {}) {
@@ -102,7 +100,7 @@ describe('AI output validation', () => {
   });
 });
 
-describe('diagram CRUD and approval', () => {
+describe('diagram artifacts', () => {
   it('creates diagram artifact in architecture phase', () => {
     const project = mockProject();
     normalizeProjectDiagramFields(project);
@@ -117,69 +115,6 @@ describe('diagram CRUD and approval', () => {
     assert.equal(diagram.phase, 'architecture');
     assert.equal(project.diagramArtifacts.length, 1);
     assert.equal(project.diagramVersions.length, 1);
-  });
-
-  it('blocks approval when validation invalid', () => {
-    const project = mockProject();
-    const diagram = createDiagramArtifact(project, {
-      title: 'Bad',
-      type: 'sequence',
-      notation: 'mermaid',
-      sourceText: '',
-      linkedRequirementIds: ['FR-01'],
-    }, 'usr_1');
-    assert.throws(
-      () => approveDiagram(project, diagram.id, 'usr_1', 'ok'),
-      /validação/i,
-    );
-  });
-
-  it('approves valid diagram with traceability', () => {
-    const project = mockProject();
-    const diagram = createDiagramArtifact(project, {
-      title: 'Flow',
-      type: 'sequence',
-      notation: 'mermaid',
-      sourceText: 'sequenceDiagram\n  A->>B: ok',
-      linkedRequirementIds: ['FR-01'],
-      status: 'needs_review',
-    }, 'usr_1');
-    const approved = approveDiagram(project, diagram.id, 'usr_1', 'LGTM');
-    assert.equal(approved.status, 'approved');
-    assert.ok(approved.approvedAt);
-  });
-
-  it('creates version on update path via versions list', () => {
-    const project = mockProject();
-    const diagram = createDiagramArtifact(project, {
-      title: 'V1',
-      type: 'erd',
-      notation: 'mermaid',
-      sourceText: 'erDiagram\n  A ||--o{ B : rel',
-      linkedRequirementIds: ['FR-01'],
-    }, 'usr_1');
-    project.diagramVersions.unshift({
-      id: 'dv1',
-      diagramArtifactId: diagram.id,
-      version: 1,
-      sourceText: diagram.sourceText,
-      metadata: {},
-      createdAt: new Date().toISOString(),
-      createdBy: 'usr_1',
-      changeSummary: 'v1',
-    });
-    project.diagramVersions.unshift({
-      id: 'dv2',
-      diagramArtifactId: diagram.id,
-      version: 2,
-      sourceText: 'erDiagram\n  A ||--|| B : rel',
-      metadata: {},
-      createdAt: new Date().toISOString(),
-      createdBy: 'usr_1',
-      changeSummary: 'v2',
-    });
-    const diff = compareDiagramVersions(project, diagram.id, 1, 2);
-    assert.ok(diff.sourceDiff.some((l) => l.type === 'changed' || l.type === 'same'));
   });
 });
 

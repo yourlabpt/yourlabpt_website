@@ -5228,7 +5228,6 @@ function registerDeliveryOsRoutes(app, deps) {
     return res.json({ markdown: md, html: renderMarkdownToHtml(md) });
   });
 
-  require('./diagrams').registerDiagramRoutes(app, deps);
 
   const executionPlans = require('./execution-plans');
 

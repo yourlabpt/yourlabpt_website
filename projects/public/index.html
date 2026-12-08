@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects – YourLab</title>
-  <link rel="stylesheet" href="/projects/static/styles.css?v=105" />
+  <link rel="stylesheet" href="/projects/static/styles.css?v=106" />
   <link rel="stylesheet" href="/projects/static/ios.css?v=23" />
 </head>
 <body>
@@ -527,6 +527,14 @@
                 </div>
                 <div id="camada0Panel" class="mt-12"></div>
               </section>
+              <!-- The questions every Execução needs answered: personas read them, and a
+                   missing required answer refuses the run. -->
+              <section class="panel section-panel mt-12">
+                <details class="pdos-secondary-panel" id="pdosIntake" hidden>
+                  <summary>Definição do projecto <span id="pdosIntakeSummary" class="pdos-intake-summary"></span></summary>
+                  <div id="pdosIntakeBody" class="mt-8"></div>
+                </details>
+              </section>
             </div>
 
             <!-- TAB: DELIVERY OS -->
@@ -536,17 +544,12 @@
 
                 <div id="pdosClientPortal" class="pdos-client-portal" aria-label="Linha de produção"></div>
 
-                <details class="pdos-secondary-panel" id="pdosIntake" hidden>
-                  <summary>Definição do projecto <span id="pdosIntakeSummary" class="pdos-intake-summary"></span></summary>
-                  <div id="pdosIntakeBody" class="mt-8"></div>
-                </details>
                 <details class="pdos-secondary-panel" id="pdosTechnicalDetail">
-                  <summary>Módulos e diagramas</summary>
+                  <summary>Módulos</summary>
                   <div class="pdos-module-block">
                     <span class="pdos-section-label">Módulo técnico</span>
                     <nav id="pdosModuleNav" class="pdos-module-nav" aria-label="Módulos técnicos do projecto"></nav>
                   </div>
-                  <div id="pdosDiagramsShell" class="pdos-diagrams-shell hidden" aria-label="Diagramas de arquitectura"></div>
                 </details>
 
                 <details class="pdos-secondary-panel" id="pdosDeliveryFeed">
@@ -1421,13 +1424,12 @@
   <script src="/projects/static/proposal-downloads-ui.js?v=5" defer></script>
   <script src="/projects/static/proposal-configurator-ui.js?v=3" defer></script>
   <script src="/projects/static/ios-icons.js?v=2" defer></script>
-  <script src="/projects/static/app.js?v=67" defer></script>
+  <script src="/projects/static/app.js?v=68" defer></script>
   <script src="/projects/static/requirements-map-ui.js?v=14" defer></script>
-  <script src="/projects/static/requirements-ui.js?v=17" defer></script>
+  <script src="/projects/static/requirements-ui.js?v=18" defer></script>
   <script src="/projects/static/documents-ui.js?v=5" defer></script>
   <script src="/projects/static/minutes-ui.js?v=4" defer></script>
-  <script src="/projects/static/diagrams-ui.js?v=8" defer></script>
-  <script src="/projects/static/delivery-os-ui.js?v=78" defer></script>
+  <script src="/projects/static/delivery-os-ui.js?v=79" defer></script>
   <script src="/projects/static/engineering-state-ui.js?v=3" defer></script>
   <script src="/projects/static/work-items-markdown.js?v=3" defer></script>
   <script src="/projects/static/work-items-ui.js?v=40" defer></script>
@@ -1445,7 +1447,7 @@
   <script src="/projects/static/project-home-ui.js?v=6" defer></script>
   <script src="/projects/static/account-ui.js?v=4" defer></script>
   <script src="/projects/static/google-signin-ui.js?v=1" defer></script>
-  <script src="/projects/static/intake-ui.js?v=2" defer></script>
+  <script src="/projects/static/intake-ui.js?v=3" defer></script>
   <script src="/projects/static/camada0-ui.js?v=2" defer></script>
   <script src="/projects/static/plano-ui.js?v=1" defer></script>
   <script src="/projects/static/decisions-ui.js?v=1" defer></script>

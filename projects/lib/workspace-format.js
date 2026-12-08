@@ -805,6 +805,20 @@ function skeletonFiles(project = {}, { existing = new Set(), survey = null, requ
     }));
   });
 
+  // Diagrams drawn on the platform before yourlab/ existed move in with the folder, like
+  // the phases above. Mermaid only (these files are Mermaid); approved mockups go to mockup/.
+  const taken = new Set(files.map((file) => file.path));
+  for (const diagram of project.diagramArtifacts || []) {
+    const source = clean(diagram.sourceText);
+    if (diagram.notation !== 'mermaid' || !source || diagram.kind === 'mockup') continue;
+    const title = clean(diagram.title) || 'Diagrama';
+    const slug = openspecFormat.slugify(title).slice(0, 40).replace(/-+$/, '') || 'diagrama';
+    let filePath = `${ROOT}/diagrams/${slug}.mmd`;
+    for (let n = 2; taken.has(filePath); n += 1) filePath = `${ROOT}/diagrams/${slug}-${n}.mmd`;
+    taken.add(filePath);
+    add(filePath, `%% title: ${title}\n${source}\n`);
+  }
+
   return files.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 

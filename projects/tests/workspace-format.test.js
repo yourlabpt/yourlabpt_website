@@ -391,3 +391,23 @@ test('without a manifest description the purpose comes from the README, and a pl
   const fromPlatform = format.readWorkspace(format.skeletonFiles({ name: 'X', description: 'Escrito por uma pessoa.' }, { survey: SURVEY }));
   assert.equal(fromPlatform.project.purpose, 'Escrito por uma pessoa.');
 });
+
+test('diagrams drawn on the platform move into yourlab/diagrams/ with the folder', () => {
+  const project = {
+    name: 'City Pass',
+    diagramArtifacts: [
+      { title: 'CityPass — Fluxo compra', notation: 'mermaid', sourceText: 'sequenceDiagram\n  A->>B: compra' },
+      { title: 'CityPass — Fluxo compra', notation: 'mermaid', sourceText: 'flowchart TD\n  a --> b' },
+      { title: 'Containers', notation: 'plantuml', sourceText: '@startuml\n@enduml' },
+      { title: 'Mockup aprovado', kind: 'mockup', notation: 'mermaid', sourceText: 'flowchart TD\n  x' },
+      { title: 'Vazio', notation: 'mermaid', sourceText: '' },
+    ],
+  };
+  const diagrams = format.skeletonFiles(project).filter((f) => f.path.startsWith('yourlab/diagrams/'));
+  assert.deepEqual(diagrams.map((f) => f.path), ['yourlab/diagrams/citypass-fluxo-compra-2.mmd', 'yourlab/diagrams/citypass-fluxo-compra.mmd']);
+  const snapshot = format.readWorkspace(diagrams);
+  assert.deepEqual(snapshot.diagrams.map((d) => [d.title, d.kind]).sort(), [['CityPass — Fluxo compra', 'fluxo'], ['CityPass — Fluxo compra', 'sequencia']]);
+  // A diagram already in the repository is never overwritten.
+  const again = format.skeletonFiles(project, { existing: new Set(['yourlab/diagrams/citypass-fluxo-compra.mmd']) });
+  assert.ok(!again.some((f) => f.path === 'yourlab/diagrams/citypass-fluxo-compra.mmd'));
+});

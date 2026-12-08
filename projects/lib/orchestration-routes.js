@@ -48,7 +48,7 @@ function readinessGaps(project) {
   if (missing.length) {
     gaps.push({
       reason: 'intake',
-      message: `Faltam ${missing.length} resposta(s) que definem o projecto. Sem elas os agentes trabalham sobre suposicoes.`,
+      message: `Faltam ${missing.length} resposta(s) que definem o projecto. Sem elas os agentes trabalham sobre suposicoes. Responda em Mais → Intenção, Definição do projecto.`,
       questions: missing,
     });
   }
