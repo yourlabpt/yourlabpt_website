@@ -283,6 +283,8 @@
       })).join('')) : ''}`;
   }
 
+  const TYPE_LABELS = { ideia: 'Ideia', resgate: 'Resgate', consolidacao: 'Consolidação', interno: 'Interno' };
+
   function paintProjects() {
     const list = Array.isArray(state.projects) ? state.projects : [];
 
@@ -350,7 +352,7 @@
           <span class="ios-tile is-large">${escapeHtml(initials(project.name))}</span>
           <span class="ios-row-main">
             <span class="ios-row-title">${escapeHtml(project.name)}</span>
-            <span class="ios-row-sub">${escapeHtml(project.clientName || '—')}</span>
+            <span class="ios-row-sub">${escapeHtml([project.clientName, TYPE_LABELS[project.projectType]].filter(Boolean).join(' · ') || '—')}</span>
             ${stageText(stage) ? `<span class="ios-row-sub ios-mobile-only">${escapeHtml(stageText(stage))}</span>` : ''}
           </span>
           <span class="ios-project-stage">${stageBar(stage)}${stageText(stage) ? `<span class="ios-row-sub">${escapeHtml(stageText(stage))}</span>` : ''}</span>

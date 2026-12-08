@@ -16,6 +16,7 @@ function buildIndexEntry(project) {
     name: project.name,
     clientName: project.clientName,
     projectType: project.projectType || '',
+    repositoryFullName: project.repository?.fullName || '',
     description: project.description || '',
     status: project.status || 'active',
     proposalCode: project.proposalCode || '',
@@ -106,6 +107,7 @@ function createSplitStoreLayer({
     if (index) return index;
     if (await fileExists(indexPath)) {
       index = await readJson(indexPath);
+      await reconcileIndexWithFiles(index);
       return index;
     }
     if (await fileExists(storePath)) {
@@ -120,6 +122,51 @@ function createSplitStoreLayer({
       projects: [],
     };
     return index;
+  }
+
+  /**
+   * The index is tracked in git and a deploy resets it, while a project made on the server
+   * keeps its own file. Every project file therefore counts: one missing from the index is
+   * put back, and entries from before repositoryFullName existed get it filled in.
+   */
+  async function reconcileIndexWithFiles(idx) {
+    idx.projects = ensureArray(idx.projects);
+    let names = [];
+    try {
+      names = await fs.readdir(projectsDir);
+    } catch {
+      return;
+    }
+    const known = new Map(idx.projects.map((entry) => [entry.id, entry]));
+    const recovered = [];
+    let changed = false;
+    for (const name of names.filter((n) => /^prj_[a-zA-Z0-9_-]+\.json$/.test(n)).sort()) {
+      const id = name.slice(0, -'.json'.length);
+      const entry = known.get(id);
+      if (entry && 'repositoryFullName' in entry) continue;
+      let project;
+      try {
+        project = await readJson(path.join(projectsDir, name));
+      } catch (error) {
+        console.error(`Projecto ${name} ilegivel:`, error.message);
+        continue;
+      }
+      if (!project?.id) continue;
+      const existing = entry || known.get(project.id);
+      if (existing) {
+        if ('repositoryFullName' in existing) continue;
+        existing.repositoryFullName = project.repository?.fullName || '';
+      } else {
+        idx.projects.push(buildIndexEntry(project));
+        recovered.push(project.name || project.id);
+      }
+      changed = true;
+    }
+    if (!changed) return;
+    idx.meta = idx.meta || {};
+    idx.meta.updatedAt = nowIso();
+    await writeJson(indexPath, idx, { compact: true });
+    if (recovered.length) console.log(`Projectos recuperados para o indice: ${recovered.join(', ')}`);
   }
 
   async function readProjectBlob(projectId) {

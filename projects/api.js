@@ -1487,15 +1487,11 @@ function registerRequirementsPlatform(app, options) {
     }
   });
 
-  app.post('/api/projects/projects', authMiddleware, requireRole('super_admin'), async (req, res) => {
-    try {
-      const body = req.body || {};
+  // One way to make a project, whether typed in Novo projecto or found in a repository.
+  async function createProject(body, user, extra = {}) {
       const name = String(body.name || '').trim();
       const clientName = String(body.clientName || '').trim();
-
-      if (!name) {
-        return res.status(400).json({ message: 'name e obrigatorio.' });
-      }
+      if (!name) throw new Error('name e obrigatorio.');
 
       const newProject = {
         id: `prj_${crypto.randomUUID()}`,
@@ -1512,7 +1508,7 @@ function registerRequirementsPlatform(app, options) {
         language: String(body.language || 'pt-PT'),
         createdAt: nowIso(),
         updatedAt: nowIso(),
-        createdBy: req.auth.user.id,
+        createdBy: user.id,
         members: [],
         summary: defaultSummary(),
         assumptions: [],
@@ -1563,21 +1559,27 @@ function registerRequirementsPlatform(app, options) {
         projectVisits: {},
         gateFindings: [],
         auditLog: [],
+        ...extra,
       };
 
       await updateStore(async (store) => {
         store.projects.push(newProject);
         appendActivity(store, {
-          actorUserId: req.auth.user.id,
+          actorUserId: user.id,
           projectId: newProject.id,
           action: 'project_created',
-          details: { name: newProject.name, clientName: newProject.clientName },
+          details: { name: newProject.name, clientName: newProject.clientName, repository: newProject.repository?.fullName || undefined },
         });
       });
 
       const store = await readStore();
       const created = store.projects.find((entry) => entry.id === newProject.id);
-      return res.json({ project: sanitizeProject(created, req.auth.user) });
+      return sanitizeProject(created, user);
+  }
+
+  app.post('/api/projects/projects', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    try {
+      return res.json({ project: await createProject(req.body || {}, req.auth.user) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -3988,6 +3990,8 @@ function registerRequirementsPlatform(app, options) {
     updateStore,
     appendActivity,
     dataDir,
+    createProject,
+    listProjectIndex: async () => (await storeLayer.loadIndex()).projects || [],
   });
 
   registerLlmProviderRoutes(app, {

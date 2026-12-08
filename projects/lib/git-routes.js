@@ -8,6 +8,8 @@ const gitSettings = require('./git-provider-settings');
 const githubOauth = require('./github-oauth');
 const gitRepositories = require('./git-repositories');
 const { createGitProviderClient, parseRepositoryRef } = require('./git-provider-client');
+const workspaceFormat = require('./workspace-format');
+const { normalizeProjectType } = require('./project-payload');
 
 function text(value, fallback = '') {
   const result = value === null || value === undefined ? '' : String(value).trim();
@@ -22,6 +24,8 @@ function registerGitRoutes(app, deps) {
     updateStore,
     appendActivity,
     dataDir,
+    createProject,
+    listProjectIndex,
   } = deps;
 
   async function clientFromSettings() {
@@ -165,6 +169,65 @@ function registerGitRoutes(app, deps) {
       const client = await clientFromSettings();
       const repositories = await client.listRepositories({ search: req.query?.q || '' });
       return res.json({ repositories });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** What a repository's yourlab/project.md says about itself, or null when it has none. */
+  async function readRepositoryProject(client, repo) {
+    const content = await client.readFile(repo.owner, repo.name, 'yourlab/project.md', repo.defaultBranch);
+    if (!content) return null;
+    const project = workspaceFormat.readWorkspace([{ path: 'yourlab/project.md', content }]).project || {};
+    return {
+      name: text(project.name, repo.name),
+      clientName: text(project.client),
+      projectType: normalizeProjectType(project.type),
+      description: text(project.purpose),
+    };
+  }
+
+  // Repositories that already document a project (yourlab/project.md on their main branch)
+  // but have no project here yet. No provider connected → nothing to suggest.
+  app.get('/api/projects/repository-suggestions', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    try {
+      const settings = await gitSettings.readGitProviderSettings(dataDir);
+      if (!settings.token?.data) return res.json({ suggestions: [] });
+      const client = await clientFromSettings();
+      const linked = new Set((await listProjectIndex()).map((entry) => text(entry.repositoryFullName).toLowerCase()).filter(Boolean));
+      const repositories = (await client.listRepositories()).filter((repo) => !linked.has(repo.fullName.toLowerCase()));
+      const suggestions = [];
+      // ponytail: 8 at a time over at most 100 repos; page the listing if an account outgrows it.
+      for (let i = 0; i < repositories.length; i += 8) {
+        const batch = repositories.slice(i, i + 8);
+        const found = await Promise.all(batch.map((repo) => readRepositoryProject(client, repo).catch(() => null)));
+        found.forEach((project, j) => {
+          if (project) suggestions.push({ repository: batch[j].fullName, url: batch[j].url, ...project });
+        });
+      }
+      return res.json({ suggestions });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  // One click: the project comes from the repository, linked to it, with whatever it says.
+  app.post('/api/projects/projects/from-repository', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    try {
+      const ref = parseRepositoryRef(req.body?.repository);
+      if (!ref) return res.status(400).json({ message: 'Indique o repositorio como "dono/nome".' });
+      const settings = await gitSettings.readGitProviderSettings(dataDir);
+      const client = await clientFromSettings();
+      const remote = await client.getRepository(ref.owner, ref.name);
+      const linked = (await listProjectIndex()).some((entry) => text(entry.repositoryFullName).toLowerCase() === remote.fullName.toLowerCase());
+      if (linked) return res.status(409).json({ message: 'Este repositorio ja tem um projecto.' });
+      const found = (await readRepositoryProject(client, remote)) || { name: remote.name, description: text(remote.description) };
+      const repository = gitRepositories.buildProjectRepository(remote, {
+        actorUserId: req.auth?.user?.id || '',
+        workspaceRoot: settings.workspaceRoot,
+      });
+      const project = await createProject(found, req.auth.user, { repository });
+      return res.json({ project });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
