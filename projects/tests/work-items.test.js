@@ -1438,3 +1438,48 @@ describe('idea page sync', () => {
     assert.equal(projectData.assumptions.includes('Existe procura por transcrição bidirecional'), true);
   });
 });
+
+describe('a task change reaches every page', () => {
+  it('moves project.updatedAt when the tasks change, and only then', () => {
+    const data = { id: 'p1', updatedAt: 'before', workItems: [] };
+    workItems.setWorkItems(data, [task({ id: 't1' })]);
+    assert.notEqual(data.updatedAt, 'before');
+    data.updatedAt = 'same';
+    workItems.setWorkItems(data, workItems.getWorkItems(data));
+    assert.equal(data.updatedAt, 'same');
+  });
+
+  it('removes a parent with its subtasks only when asked', async () => {
+    const data = { id: 'p1', members: [{ userId: 'editor', role: 'partner' }], workItems: [] };
+    workItems.setWorkItems(data, [task({ id: 'parent' }), task({ id: 'child', parentTaskId: 'parent' }), task({ id: 'other' })]);
+    const routes = new Map();
+    const app = {};
+    for (const method of ['get', 'post', 'patch', 'delete']) app[method] = (path, ...handlers) => routes.set(`${method}:${path}`, handlers);
+    registerWorkItemRoutes(app, {
+      authMiddleware: (req, res, next) => next(),
+      requireProjectEditor: (req, res, next) => next(),
+      ensureProjectLoadedLite: async () => data,
+      canAccessProject: () => true,
+      updateStore: async (mutate) => mutate({ projects: [data], users: [] }),
+      appendActivity: () => {},
+      agentConnectionMode: 'remote_pull', runtime: null,
+      ensureArray: (value) => Array.isArray(value) ? value : [],
+      nowIso: () => new Date().toISOString(),
+      normalizeRequirementRecord: (value) => value,
+    });
+    const handlers = routes.get('delete:/api/projects/projects/:projectId/work-items/:workItemId');
+    const call = async (query) => {
+      const out = { code: 200 };
+      await runHandlers(handlers, { params: { projectId: 'p1', workItemId: 'parent' }, query, body: {}, auth: { user: { id: 'editor', role: 'partner' } } },
+        { status(code) { out.code = code; return this; }, json(payload) { out.body = payload; return payload; } });
+      return out;
+    };
+
+    assert.equal((await call({})).code, 400);
+    const ok = await call({ withSubtasks: '1' });
+    assert.equal(ok.code, 200);
+    assert.deepEqual(ok.body.removedIds.sort(), ['child', 'parent']);
+    assert.deepEqual(workItems.getWorkItems(data).map((item) => item.id), ['other']);
+    assert.equal(workItems.getWorkItemTombstones(data).length, 2);
+  });
+});

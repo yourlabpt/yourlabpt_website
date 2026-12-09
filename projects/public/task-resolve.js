@@ -35,6 +35,8 @@
     if (!result.files.length) return `<p class="ado-section-hint">${esc(result.summary || 'A IA não propôs alterações.')}</p>`;
     return `
       ${result.summary ? `<p class="ado-section-hint">${esc(result.summary)}</p>` : ''}
+      ${window.ArtefactViews?.decisionsBlock?.(result.decisions) || ''}
+      ${result.refused ? `<div class="av-archify-error"><strong>O Archify ainda recusa:</strong><pre>${esc(result.refused)}</pre></div>` : ''}
       ${result.files.map((file) => `
         <details class="ado-advanced-details" open>
           <summary><code>${esc(file.path)}</code>${file.exists ? '' : ' · novo'}</summary>
@@ -78,10 +80,12 @@
     try {
       const response = await window.apiRequest(`${base(taskId)}/resolve/apply`, {
         method: 'POST',
-        body: { files: files.map((file) => ({ path: file.path, content: file.content })) },
+        body: { files: files.map((file) => ({ path: file.path, content: file.content })), decisions: proposals.get(taskId)?.result?.decisions || [] },
       });
       proposals.delete(taskId);
-      window.showToast?.(`Escrito no repositório: ${response.written.length} ficheiro(s). Tarefa concluída.`, 'ok');
+      window.showToast?.(response.decisions
+        ? `Escrito: ${response.written.length} ficheiro(s). ${response.decisions} decisão(ões) da IA esperam a sua revisão na tarefa.`
+        : `Escrito no repositório: ${response.written.length} ficheiro(s). Tarefa concluída.`, 'ok');
       if (window.state?.selectedProject) window.WorkItemsUI?.open?.(window.state.selectedProject);
     } catch (error) {
       window.showToast?.(error.message, 'error');

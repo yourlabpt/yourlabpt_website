@@ -44,6 +44,7 @@ function fromTasks(project) {
       if (!decision) continue;
       out.push({
         id: update.id,
+        updateId: update.id,
         source: 'task',
         workItemId: item.id,
         taskTitle: item.title,

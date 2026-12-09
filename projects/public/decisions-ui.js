@@ -52,21 +52,28 @@
   function entryRow(entry, unread) {
     const status = STATUS[entry.status] || { badge: 'badge-gray', label: entry.status };
     const origin = entry.source === 'task'
-      ? `<button type="button" class="link-button" data-dec-open="${escapeHtml(entry.workItemId)}">${escapeHtml(entry.taskTitle || 'tarefa')}</button>`
+      ? `<button type="button" class="btn tiny" data-dec-open="${escapeHtml(entry.workItemId)}">Abrir a tarefa «${escapeHtml(entry.taskTitle || 'tarefa')}»</button>`
       : `<span class="muted-text">fase ${escapeHtml(entry.stageId || '—')}</span>`;
 
-    const moved = entry.artifact
-      ? `<span class="dec-artifact">${escapeHtml(entry.artifact)}</span> mudou`
-      : '';
-    const doubt = (entry.affects || []).length
-      ? ` · põe em causa <span class="dec-artifact">${(entry.affects || []).map(escapeHtml).join('</span>, <span class="dec-artifact">')}</span>`
+    // An AI decision is a choice it made while writing; a person's is a change that put something in doubt.
+    const files = (list) => (list || []).map((file) => `<span class="dec-artifact">${escapeHtml(file)}</span>`).join(', ');
+    const others = (entry.affects || []).filter((file) => file !== entry.artifact);
+    const moved = entry.changedBy === 'agent'
+      ? `Decisão da IA${entry.artifact ? ` ao escrever ${files([entry.artifact])}` : ''}${others.length ? ` · toca em ${files(others)}` : ''}`
+      : entry.artifact ? `${files([entry.artifact])} mudou` : '';
+    const doubt = entry.changedBy !== 'agent' && others.length ? ` · põe em causa ${files(others)}` : '';
+    // Ruled here, where the decisions are read; the task keeps the record.
+    const rule = entry.source === 'task' && entry.status === 'proposed' && entry.updateId
+      ? `<div class="dec-rule">
+          <button type="button" class="btn tiny primary" data-dec-rule="1" data-task="${escapeHtml(entry.workItemId)}" data-update="${escapeHtml(entry.updateId)}">Aceitar</button>
+          <button type="button" class="btn tiny" data-dec-rule="0" data-task="${escapeHtml(entry.workItemId)}" data-update="${escapeHtml(entry.updateId)}">Rejeitar</button>
+        </div>`
       : '';
 
     return `
       <article class="dec-row${unread ? ' is-unread' : ''}">
         <div class="dec-head">
           <span class="section-badge ${status.badge}">${escapeHtml(status.label)}</span>
-          ${Number.isInteger(entry.camada) ? `<span class="dec-camada">Camada ${entry.camada}</span>` : ''}
           <span class="muted-text">${escapeHtml(when(entry.decidedAt || entry.raisedAt))}</span>
         </div>
         <p class="dec-proposal">${escapeHtml(entry.proposal)}</p>
@@ -74,6 +81,7 @@
         ${entry.rationale ? `<p class="muted-text dec-why">${escapeHtml(entry.rationale)}</p>` : ''}
         ${(entry.opened || []).length ? `<p class="dec-opened">${escapeHtml(entry.openedWhy)} <strong>${
   (entry.opened || []).map(escapeHtml).join(', ')}</strong> pode ter de rever.</p>` : ''}
+        ${rule}
         <p class="muted-text dec-meta">${origin}${
   entry.decidedBy ? ` · decidida por ${escapeHtml(entry.decidedBy)}` : ''}</p>
       </article>`;
@@ -141,8 +149,17 @@
     const filter = target.getAttribute?.('data-dec-filter');
     if (filter) { state.filter = filter; paint(); return; }
 
-    const open = target.getAttribute?.('data-dec-open');
-    if (open) window.switchToTab?.('tarefas', { workItemId: open });
+    const open = target.closest('[data-dec-open]')?.getAttribute('data-dec-open');
+    if (open) { window.switchToTab?.('tarefas', { workItemId: open }); return; }
+
+    const rule = target.closest('[data-dec-rule]');
+    if (rule && !rule.disabled) {
+      rule.disabled = true;
+      const accepted = rule.dataset.decRule === '1';
+      api(`/projects/${encodeURIComponent(state.projectId)}/work-items/${encodeURIComponent(rule.dataset.task)}/decisions/${encodeURIComponent(rule.dataset.update)}`, { method: 'POST', body: { accepted } })
+        .then(() => { window.showToast?.(accepted ? 'Decisão aceite.' : 'Decisão rejeitada.', 'ok'); return load(state.projectId); })
+        .catch((error) => { rule.disabled = false; window.showToast?.(error.message, 'error'); });
+    }
   });
 
   window.DecisionsUI = { render: load, refresh: load, unreadCount };

@@ -35,6 +35,8 @@ const artefactEdit = require('../public/artefact-edit');
 const archifyDiagram = require('../public/archify-diagram');
 const archify = require('./archify');
 const gitLocal = require('./git-local');
+const artefactHistory = require('./artefact-history');
+const ArtefactLine = require('../public/artefact-line');
 const { buildScope } = require('./agent-code-commit');
 const { promptDiff } = require('./work-snapshot');
 const { RENDER_HEADERS } = require('./mockup-routes');
@@ -284,12 +286,118 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
+  /**
+   * An older Mermaid diagram as Archify JSON, by rule (public/archify-mermaid.js), no AI.
+   * Archify checks it; when the chosen type cannot hold the diagram (too many columns, too
+   * wide), it comes back as Arquitectura, which lays itself out, and says so. Never writes.
+   */
+  app.post('/api/projects/:projectId/archify/from-mermaid', authMiddleware, loadProjectForUser, async (req, res) => {
+    try {
+      const filePath = String(req.body?.path || '');
+      let source = typeof req.body?.content === 'string' ? req.body.content : null;
+      if (source === null) {
+        if (!/^yourlab\/diagrams\/[a-z0-9-]+\.mmd$/.test(filePath)) return res.status(400).json({ message: 'Escolha um diagrama .mmd de yourlab/diagrams/.' });
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        if (!repository) return noRepository(res);
+        source = await workspaceIo.readFile(dataDir, repository, filePath);
+      }
+      const converted = await archify.fromMermaid(source, String(req.body?.type || ''));
+      return res.status(converted.content ? 200 : 422).json(converted.content ? converted : { message: converted.message });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
   app.post('/api/projects/:projectId/workspace/preview', authMiddleware, loadProjectForUser, (req, res) => {
     const filePath = String(req.body?.path || '');
     const content = String(req.body?.content ?? '');
     if (!workspaceFormat.isWritablePath(filePath)) return res.status(400).json({ message: 'Ficheiro fora do formato yourlab/. Ver GUIDE.md.' });
     if (content.length > 200000) return res.status(413).json({ message: 'Texto grande de mais para pré-visualizar.' });
     return res.json(workspaceFormat.pieceOf(filePath, content, { capabilities: capabilitiesOf(req.loadedProject) }));
+  });
+
+  /* ------------------------------------------------------------ versions of an artefact */
+
+  /**
+   * Approves the artefact as it is now: one more row in yourlab/versions.md (vN), committed
+   * like any save. What comes next on the line (public/artefact-line.js) builds from it.
+   */
+  app.post('/api/projects/:projectId/workspace/approve', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const filePath = String(req.body?.path || '');
+      if (!workspaceFormat.isWritablePath(filePath)) return res.status(400).json({ message: 'Só artefactos de yourlab/ e openspec/specs/ se aprovam.' });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      const content = await reader.readFile(filePath);
+      if (!content.trim()) return res.status(400).json({ message: 'O ficheiro está vazio ou ainda não foi guardado.' });
+      const existing = await reader.readFile(workspaceFormat.VERSIONS_PATH).catch(() => '');
+      const approvals = workspaceFormat.readVersions(workspaceFormat.VERSIONS_PATH, existing, () => {}).filter((entry) => entry.file === filePath);
+      const sha = workspaceFormat.fileSha(content);
+      const last = approvals[approvals.length - 1];
+      // The same text approved again is a confirmation: an earlier step moved, and this still holds.
+      const confirm = req.body?.confirm === true;
+      if (last && last.sha === sha && !confirm) return res.status(409).json({ message: `Esta versão já está aprovada (v${last.version}).` });
+      const [latest] = await artefactHistory.history(repository, filePath, { remoteClient, limit: 1 }).catch(() => []);
+      const entry = {
+        file: filePath,
+        version: (last?.version || 0) + 1,
+        sha,
+        commit: latest?.sha ? latest.sha.slice(0, 7) : '',
+        at: `${new Date().toISOString().slice(0, 16)}Z`,
+        by: req.auth.user.name || req.auth.user.email || '',
+        note: String(req.body?.note || '').slice(0, 200) || (confirm && last?.sha === sha ? `Confirmada (igual à v${last.version}) depois de um passo anterior mudar.` : ''),
+      };
+      const written = await workspaceIo.writeFiles(dataDir, repository, [{ path: workspaceFormat.VERSIONS_PATH, content: workspaceFormat.appendVersion(existing, entry) }], `aprovar: ${filePath} v${entry.version}`);
+      const workspace = await readAndStore(req.params.projectId, repository, req.auth.user.id, () => ({
+        action: 'artefact_approved',
+        details: { path: filePath, version: entry.version, sha },
+      }));
+      return res.json({ approval: entry, workspace: forViewer(workspace, req.auth.user), git: written.git || null });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** Every revision of one artefact (git), newest first, with its approved versions marked. */
+  app.get('/api/projects/:projectId/workspace/history', authMiddleware, loadProjectForUser, async (req, res) => {
+    try {
+      const filePath = String(req.query?.path || '');
+      if (!workspaceFormat.isReadablePath(filePath)) return res.status(400).json({ message: 'Ficheiro fora do formato yourlab/.' });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const revisions = await artefactHistory.history(repository, filePath, { remoteClient, limit: 60 });
+      const approvals = ArtefactLine.approvalsOf(req.loadedProject.workspace?.snapshot, filePath);
+      for (const revision of revisions) {
+        const approved = approvals.filter((entry) => entry.commit && revision.sha.startsWith(entry.commit));
+        if (approved.length) revision.versions = approved.map((entry) => entry.version);
+      }
+      return res.json({ path: filePath, revisions, approvals });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** One revision: its text, drawn as the artefact it is, and what changed since. */
+  app.get('/api/projects/:projectId/workspace/version', authMiddleware, loadProjectForUser, async (req, res) => {
+    try {
+      const filePath = String(req.query?.path || '');
+      const sha = String(req.query?.sha || '');
+      if (!workspaceFormat.isReadablePath(filePath)) return res.status(400).json({ message: 'Ficheiro fora do formato yourlab/.' });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const [content, current] = await Promise.all([
+        artefactHistory.versionAt(repository, filePath, sha, { remoteClient }),
+        workspaceIo.readFile(dataDir, repository, filePath),
+      ]);
+      return res.json({
+        path: filePath, sha, content,
+        view: workspaceFormat.isWritablePath(filePath) ? workspaceFormat.pieceOf(filePath, content, { capabilities: capabilitiesOf(req.loadedProject) }) : null,
+        diffToCurrent: promptDiff(content, current),
+      });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
   });
 
   // A new artefact, from the GUIDE.md shapes. Nothing is written: it opens as a draft.
@@ -409,6 +517,10 @@ function registerWorkspaceRoutes(app, deps) {
         });
       }
 
+      // A draft the AI wrote comes with its decisions: they go on the review task this save left.
+      if (task?.id && Array.isArray(req.body?.decisions) && req.body.decisions.length) {
+        await recordAiDecisions(req.params.projectId, task.id, req.auth.user.id, req.body.decisions, [filePath]);
+      }
       return res.json({ workspace: forViewer(workspace, req.auth.user), sha: workspaceFormat.fileSha(content), changeRequest, written: written.source, branch: written.branch || '', git: written.git || null, task, diff: draft?.diff || '' });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -432,6 +544,8 @@ function registerWorkspaceRoutes(app, deps) {
       // The part of a diagram the person tapped: the source line(s) the change is about.
       // An Archify part comes as its JSON and the lines touching it, so it gets more room.
       part: String(req.body?.part || '').slice(0, 2500),
+      // The Archify type a conversion writes, when the person chose one.
+      type: String(req.body?.type || '').slice(0, 20),
     };
     let current = '';
     if (promptPacks.PACKS[req.params.packId]?.needsFile) {
@@ -728,6 +842,38 @@ function registerWorkspaceRoutes(app, deps) {
     return saved;
   }
 
+  /**
+   * What the AI decided on its own, on the task as proposed decisions: each waits for a
+   * person to accept or reject it (Tarefas, Decisões). Returns how many were recorded.
+   */
+  async function recordAiDecisions(projectId, taskId, actorUserId, rawDecisions, files = []) {
+    const decisions = promptPacks.decisionsOf({ decisions: rawDecisions });
+    if (!taskId || !decisions.length) return 0;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0) return;
+      const now = new Date().toISOString();
+      let item = list[index];
+      for (const entry of decisions) {
+        const result = workItems.addWorkItemDecision(item, {
+          // What the AI wrote, and what its choice touches.
+          artifact: files[0] || entry.affects[0] || '',
+          affects: entry.affects,
+          proposal: entry.decision,
+          rationale: entry.why,
+          changedBy: 'agent',
+        }, { actorUserId, nowIso: () => now });
+        item = result.item;
+        appendActivity(store, { projectId, actorUserId, action: 'work_item_decision_proposed', details: { workItemId: taskId, updateId: result.update.id, artifact: result.update.decision.artifact } });
+      }
+      list[index] = { ...item, status: 'waiting_review', updatedAt: now, updatedBy: actorUserId };
+      workItems.setWorkItems(target, list);
+    });
+    return decisions.length;
+  }
+
   /** Everything needed to do a task elsewhere (Claude, through the MCP): read here, as «Resolver com IA» reads it. */
   app.get('/api/projects/:projectId/work-items/:workItemId/context', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
@@ -741,6 +887,8 @@ function registerWorkspaceRoutes(app, deps) {
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
+        // Fixed by the engineers (yourlab/versions.md): change only through a decision.
+        approved: ArtefactLine.approvedArtefacts(project.workspace?.snapshot),
         rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json é do Archify: tem de passar o esquema do seu tipo (veja archify), e a plataforma recusa-o se o Archify não o conseguir desenhar.',
         // A diagram the task touches comes with Archify's rules for its type, as «Resolver com IA» gets them.
         archify: Object.fromEntries(artefacts.filter((file) => archifyDiagram.isPath(file.path)).map((file) => {
@@ -758,7 +906,7 @@ function registerWorkspaceRoutes(app, deps) {
     const project = req.loadedProject;
     const task = workItems.findWorkItem(project, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-    await noteOnTask(project.id, task.id, req.auth.user.id, '**Enviada ao Claude** (MCP da YourLab).', 'in_progress');
+    await noteOnTask(project.id, task.id, req.auth.user.id, 'Enviada ao Claude (MCP da YourLab).', 'in_progress');
     return res.json({ prompt: `Com o MCP yourlab: resolve a tarefa ${task.id} do projecto «${project.name}» («${task.title}»).` });
   });
 
@@ -769,7 +917,7 @@ function registerWorkspaceRoutes(app, deps) {
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     const via = req.auth.viaAccessKey ? 'pelo Claude' : '';
-    const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `**Resolvida${via ? ` ${via}` : ''}** — ${summary}`, 'completed');
+    const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `Resolvida${via ? ` ${via}` : ''} — ${summary}`, 'completed');
     return res.json({ task: saved });
   });
 
@@ -790,7 +938,7 @@ function registerWorkspaceRoutes(app, deps) {
         file.diff = promptDiff(before, file.content);
       }
       await recordAiRun(project.id, req.auth.user.id, { title: 'Resolver tarefa', target: outcome.result.files.map((file) => file.path).join(', '), outcome, taskId: task.id });
-      return res.json({ files: outcome.result.files, summary: outcome.result.summary, dropped: outcome.dropped, costUsd: outcome.costUsd, model: outcome.model });
+      return res.json({ files: outcome.result.files, summary: outcome.result.summary, decisions: outcome.result.decisions || [], refused: outcome.result.refused || '', dropped: outcome.dropped, costUsd: outcome.costUsd, model: outcome.model });
     } catch (error) {
       return res.status(502).json({ message: error.message });
     }
@@ -820,8 +968,17 @@ function registerWorkspaceRoutes(app, deps) {
         await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'workspace_file_saved', details: { paths, source: written.source } }));
       }
       if (paths.some((filePath) => !workspaceFormat.isWritablePath(filePath))) codeMaps.delete(project.id);
-      const saved = await noteOnTask(project.id, task.id, req.auth.user.id, `**Resolvida${req.auth.viaAccessKey ? ' pelo Claude' : ''}** — escrito: ${paths.map((filePath) => `\`${filePath}\``).join(', ')}`, 'completed');
-      return res.json({ written: paths, task: saved, source: written.source, git: written.git || null });
+      // The AI's own decisions wait for a person: the task stays in review until they are ruled on.
+      const decisions = promptPacks.decisionsOf({ decisions: req.body?.decisions });
+      let saved = await noteOnTask(project.id, task.id, req.auth.user.id, [
+        `Resolvida${req.auth.viaAccessKey ? ' pelo Claude' : ' com IA'} — escrito: ${paths.join(', ')}`,
+        decisions.length ? `\n${decisions.length === 1 ? 'Uma decisão da IA espera' : `${decisions.length} decisões da IA esperam`} a sua revisão (abaixo, ou em Decisões).` : '',
+      ].join(''), decisions.length ? 'waiting_review' : 'completed');
+      if (decisions.length) {
+        await recordAiDecisions(project.id, task.id, req.auth.user.id, decisions, paths);
+        saved = workItems.findWorkItem(await loadProject(project.id), task.id) || saved;
+      }
+      return res.json({ written: paths, task: saved, decisions: decisions.length, source: written.source, git: written.git || null });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -911,7 +1068,8 @@ function registerWorkspaceRoutes(app, deps) {
           details: { files: result.files.map((file) => file.path), artefact: artefactPath, source: written.source },
         });
       });
-      return res.json({ written: result.files.map((file) => file.path), git: written.git || null, branch: written.branch || '', source: written.source });
+      const decided = await recordAiDecisions(req.params.projectId, String(req.body?.taskId || ''), req.auth.user.id, req.body?.decisions, result.files.map((file) => file.path));
+      return res.json({ written: result.files.map((file) => file.path), decisions: decided, git: written.git || null, branch: written.branch || '', source: written.source });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

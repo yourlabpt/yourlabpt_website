@@ -14,9 +14,11 @@ async function recordAiRun({ updateStore, appendActivity }, projectId, actorUser
   const summary = String(outcome?.result?.summary || outcome?.summary || '').slice(0, 400);
   const body = [
     request && `Pedido: ${request}`,
-    target && `Alvo: \`${target}\``,
+    target && `Alvo: ${target}`,
     `Modelo: ${outcome?.model || '—'} · custo: $${(Number(outcome?.costUsd) || 0).toFixed(4)}`,
     summary && `Resposta: ${summary}`,
+    // What the AI chose on its own; recorded as decisions only once the work is written.
+    (outcome?.result?.decisions || []).length && `Decisões da IA:\n${outcome.result.decisions.map((entry) => `- ${entry.decision}${entry.why ? ` — ${entry.why}` : ''}`).join('\n')}`,
   ].filter(Boolean).join('\n\n');
   let recorded = null;
   await updateStore(async (store) => {
@@ -26,7 +28,7 @@ async function recordAiRun({ updateStore, appendActivity }, projectId, actorUser
     const list = workItems.getWorkItems(project);
     const index = taskId ? list.findIndex((entry) => entry.id === taskId) : -1;
     if (index >= 0) {
-      list[index] = workItems.addWorkItemUpdate(list[index], `**IA · ${title}**\n\n${body}`, { actorUserId, nowIso: () => now });
+      list[index] = workItems.addWorkItemUpdate(list[index], `IA · ${title}\n\n${body}`, { actorUserId, nowIso: () => now });
       recorded = list[index].id;
     } else {
       const record = workItems.normalizeWorkItem({

@@ -20,3 +20,8 @@ Hard rules:
   contradicts or adds.
 - Return whole files, never a diff. File names lowercase, words joined with `-`.
 - For `project.md` use `type: resgate`, unless the facts say otherwise.
+- Every choice the request did not fix — a name, a structure, a library, a field, a
+  folder — is a decision: list it in `decisions` (what, why, the files it touches). A
+  person rules on each one; an unlisted choice is a hidden one.
+- Artefacts listed as «Aprovados» are fixed: the engineers set them. Never change one to
+  make your work fit; if one must change, leave it as it is and say so in `decisions`.

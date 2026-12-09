@@ -1690,8 +1690,10 @@
    */
   function renderDecision(entry, decision) {
     const [badgeClass, label] = DECISION_STATUS[decision.status] || ['badge-gray', decision.status];
-    const affects = decision.affects.length
-      ? `<p class="ado-decision-line"><span>Põe em causa</span> ${decision.affects.map((a) => `<code>${escapeHtml(a)}</code>`).join(' ')}</p>`
+    // An AI's decision is a choice it made while writing: it touches files rather than putting them in doubt.
+    const others = decision.affects.filter((path) => path !== decision.artifact);
+    const affects = others.length
+      ? `<p class="ado-decision-line"><span>${decision.changedBy === 'human' ? 'Põe em causa' : 'Toca em'}</span> ${others.map((a) => `<code>${escapeHtml(a)}</code>`).join(' ')}</p>`
       : '';
     const decided = decision.status !== 'proposed'
       ? `<p class="muted-text">${escapeHtml(label)} por ${userLabel(decision.decidedBy)} · ${escapeHtml(formatWhen(decision.decidedAt))}</p>`
@@ -1701,7 +1703,7 @@
         <div class="ado-decision-head">
           <span class="section-badge ${badgeClass}">${escapeHtml(label)}</span>
           <span class="muted-text">
-            ${decision.changedBy === 'human' ? 'a partir de uma alteração sua' : 'a partir de uma alteração de um agente'}
+            ${decision.changedBy === 'human' ? 'a partir de uma alteração sua' : 'decisão da IA ao escrever'}
             ${decision.artifact ? ` em <code>${escapeHtml(decision.artifact)}</code>` : ''}
           </span>
         </div>
@@ -2459,15 +2461,20 @@
       }
 
       if (event.target.closest('[data-ado-delete]') && state.detail?.id && state.detail.id !== '__new__') {
+        const subtasks = Number(state.detail.childTaskCount) || state.items.filter((item) => item.parentTaskId === state.detail.id).length;
+        const question = subtasks
+          ? `Remover esta tarefa e as suas ${subtasks} subtarefa(s)?`
+          : 'Remover esta tarefa?';
         if (!window.confirm(state.detail.origin === 'agent'
-          ? 'Remover esta tarefa? A plataforma também cancelará a execução ligada no Agent Runtime.'
-          : 'Remover esta tarefa?')) return;
+          ? `${question} A plataforma também cancelará a execução ligada no Agent Runtime.`
+          : question)) return;
         try {
           const payload = await apiRequest(
-            `/projects/${encodeURIComponent(project.id)}/work-items/${encodeURIComponent(state.detail.id)}`,
+            `/projects/${encodeURIComponent(project.id)}/work-items/${encodeURIComponent(state.detail.id)}${subtasks ? '?withSubtasks=1' : ''}`,
             { method: 'DELETE' },
           );
-          state.items = state.items.filter((item) => item.id !== state.detail.id);
+          const removed = new Set(payload.removedIds || [state.detail.id]);
+          state.items = state.items.filter((item) => !removed.has(item.id));
           leaveEditorMode();
           refreshBoardView();
           fetchMeta(project.id);

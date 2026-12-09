@@ -139,3 +139,153 @@ test('a clone\'s origin becomes a credential-free web address, pinned to HEAD', 
   assert.equal((await gitLocal.originAndHead(dir)).linkMode, 'local-only');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+/* ------------------------------------------------------------ Mermaid → Archify, by rule */
+
+const ArchifyMermaid = require('../public/archify-mermaid');
+const ArchifyEditor = require('../public/archify-editor');
+
+const MERMAID = {
+  // The nested-subgraph architecture an AI conversion refused (workflow/column-capacity).
+  arquitetura: `%% title: Arquitetura (uma instalação por cliente)
+flowchart TD
+  subgraph Utilizadores
+    G[Gerente]
+    D[Donos]
+  end
+  subgraph Servidor["Servidor do cliente"]
+    C[Caddy / túnel Cloudflare]
+    subgraph App["Contentor app"]
+      FE[Next.js frontend]
+      subgraph BE["NestJS backend"]
+        X1[auth, utilizadores, auditoria]
+        X2[faturação diária e gorjetas]
+      end
+    end
+    DB[(PostgreSQL)]
+  end
+  G & D -->|HTTPS| C
+  C --> FE -->|API REST| X1 --> X2
+  BE -->|SQL| DB
+%% code: FE = frontend`,
+  processo: `flowchart LR
+  A([Pede férias]) --> B{Aprovado?}
+  B -- sim --> C[Marca no calendário]
+  B -- não --> D[Avisa o funcionário]`,
+  c4: `C4Container
+  Person(u, "Utilizador", "Quem usa")
+  System_Boundary(s, "Sistema") {
+    Container(web, "Web", "HTML, JS", "O que se vê")
+    ContainerDb(db, "Base", "SQLite", "Guarda")
+  }
+  Rel(u, web, "Abre", "HTTPS")
+  Rel(web, db, "Lê e grava", "SQL")`,
+  sequencia: `sequenceDiagram
+  actor U as Utilizador
+  participant A as API
+  U->>A: pede
+  A-->>U: devolve`,
+  estados: `stateDiagram-v2
+  [*] --> Novo
+  Novo --> EmCurso : aceite
+  EmCurso --> Feito : entregue
+  Feito --> [*]`,
+  entidades: `erDiagram
+  CLIENTE ||--o{ ENCOMENDA : faz
+  CLIENTE {
+    int id PK
+  }
+  ENCOMENDA {
+    int id PK
+    int cliente_id FK
+  }`,
+};
+
+test('Mermaid becomes an Archify diagram without AI, and Archify draws it', async () => {
+  const cases = [['arquitetura', 'architecture'], ['processo', 'workflow'], ['processo', 'lifecycle'], ['c4', 'architecture'], ['sequencia', 'sequence'], ['estados', 'lifecycle'], ['entidades', 'erd']];
+  for (const [name, type] of cases) {
+    const { diagram } = ArchifyMermaid.convert(MERMAID[name], type);
+    const drawn = await archify.render(JSON.stringify(diagram));
+    assert.equal(drawn.ok, true, `${name} → ${type}: ${archify.problemsOf(drawn.diagnostics)}`);
+  }
+  const arch = ArchifyMermaid.convert(MERMAID.arquitetura, 'architecture').diagram;
+  assert.equal(arch.meta.title, 'Arquitetura (uma instalação por cliente)');
+  assert.deepEqual(arch.components.find((part) => part.id === 'fe').sources, [{ path: 'frontend', label: 'código' }]);
+  assert.equal(arch.components.find((part) => part.id === 'db').type, 'database');
+  assert.ok(arch.connections.some((link) => link.from === 'g' && link.to === 'c' && link.label === 'HTTPS'));
+  assert.ok(arch.boundaries.some((boundary) => boundary.label === 'Servidor do cliente' && boundary.wraps.includes('x2')));
+  assert.throws(() => ArchifyMermaid.convert('flowchart LR\n  a-->b-->c-->d-->e-->f-->g-->h', 'workflow'), /6 colunas/);
+  assert.deepEqual(ArchifyMermaid.targets('gantt\n  a :a, 2026-01-01, 3d'), []);
+});
+
+test('the diagram editor adds, links and removes parts and Archify still draws every type', async () => {
+  for (const type of ArchifyDiagram.TYPES) {
+    let text = ArchifyDiagram.template(type.id, 'Teste');
+    text = ArchifyEditor.edit(text, { op: 'title', value: 'Mudado' });
+    text = ArchifyEditor.edit(text, { op: 'addPart', label: 'Nova peça' });
+    const spec = ArchifyEditor.SPEC[type.id];
+    const parts = JSON.parse(text)[spec.parts];
+    assert.equal(parts[parts.length - 1][spec.label || 'label'], 'Nova peça', type.id);
+    if (spec.links) text = ArchifyEditor.edit(text, { op: 'addLink' });
+    const drawn = await archify.render(text);
+    assert.equal(drawn.ok, true, `${type.id}: ${archify.problemsOf(drawn.diagnostics)}`);
+    const removed = ArchifyEditor.edit(text, { op: 'removePart', id: parts[parts.length - 1].id });
+    const after = JSON.parse(removed);
+    assert.equal(after[spec.parts].length, parts.length - 1, type.id);
+    if (spec.links) assert.ok(after[spec.links].every((link) => link.from !== parts[parts.length - 1].id && link.to !== parts[parts.length - 1].id), type.id);
+    assert.equal(after.meta.title, 'Mudado');
+  }
+});
+
+test('a type that cannot hold the diagram falls back to an architecture, and says why', async () => {
+  const fell = await archify.fromMermaid('flowchart LR\n  a-->b-->c-->d-->e-->f-->g-->h', 'workflow');
+  assert.equal(fell.ok, true);
+  assert.equal(fell.type, 'architecture');
+  assert.equal(fell.requestedType, 'workflow');
+  assert.match(fell.notes[0], /6 colunas/);
+  const kept = await archify.fromMermaid(MERMAID.processo, 'workflow');
+  assert.equal(kept.type, 'workflow');
+  assert.deepEqual(kept.notes, []);
+  assert.match((await archify.fromMermaid('gantt\n  a :a, 2026-01-01, 3d', '')).message, /conversão automática/);
+});
+
+test('what changed is drawn by Archify as its change review, for every type, and never saved', async () => {
+  for (const type of ArchifyDiagram.TYPES) {
+    const spec = ArchifyEditor.SPEC[type.id];
+    const before = ArchifyDiagram.template(type.id, 'Teste');
+    const list = JSON.parse(before)[spec.parts];
+    let after = ArchifyEditor.edit(before, { op: 'addPart', label: 'Nova peça' });
+    if (spec.links) after = ArchifyEditor.edit(after, { op: 'addLink' });
+    after = ArchifyEditor.edit(after, { op: 'part', id: list[0].id, field: 'label', value: 'Renomeada' });
+    after = ArchifyEditor.edit(after, { op: 'removePart', id: list[list.length - 1].id });
+    const review = ArchifyDiagram.review(before, after);
+    const states = review.changes.map((change) => change.state);
+    assert.ok(states.includes('added') && states.includes('modified') && states.includes('removed'), `${type.id}: ${states}`);
+    const drawn = await archify.render(review.text);
+    assert.equal(drawn.ok, true, `${type.id}: ${archify.problemsOf(drawn.diagnostics)}`);
+    assert.match(drawn.html, /data-change="added"/, type.id);
+    assert.doesNotMatch(ArchifyDiagram.withoutMarks(review.text), /"change"/, type.id);
+  }
+  assert.equal(ArchifyDiagram.review(ArchifyDiagram.template('tree', 'A'), ArchifyDiagram.template('tree', 'A')), null);
+});
+
+test('layers: a part opens into another diagram and a diagram names the one above it', async () => {
+  let text = ArchifyDiagram.template('architecture', 'Contentores');
+  text = ArchifyEditor.edit(text, { op: 'part', id: 'api', field: 'drill', value: 'componentes-api.html', label: 'Componentes da API' });
+  text = ArchifyEditor.edit(text, { op: 'parentHref', value: 'contexto.html' });
+  const diagram = JSON.parse(text);
+  assert.deepEqual(diagram.components.find((part) => part.id === 'api').drilldowns, [{ href: 'componentes-api.html', label: 'Componentes da API' }]);
+  assert.equal(diagram.meta.parentHref, 'contexto.html');
+  assert.deepEqual(ArchifyDiagram.childrenOf(text), ['yourlab/diagrams/componentes-api.json']);
+  const drawn = await archify.render(text);
+  assert.equal(drawn.ok, true, archify.problemsOf(drawn.diagnostics));
+  assert.match(drawn.html, /data-node-drilldowns=/);
+  // Types Archify gives no layers to are left alone.
+  const tree = ArchifyDiagram.template('tree', 'Árvore');
+  assert.equal(ArchifyEditor.edit(tree, { op: 'parentHref', value: 'contexto.html' }), tree);
+  assert.equal(ArchifyDiagram.layerOf('yourlab/diagrams/contexto.json'), 1);
+  assert.equal(ArchifyDiagram.layerOf('yourlab/diagrams/contentores.json'), 2);
+  assert.equal(ArchifyDiagram.layerOf('yourlab/diagrams/modulos.json', 'Módulos do código'), 3);
+  assert.equal(ArchifyDiagram.layerOf('yourlab/diagrams/x.json', 'Encomendas', 'erd'), 4);
+  assert.equal(ArchifyDiagram.fileOfHref('contentores.html?from=contexto.html#focus=api'), 'yourlab/diagrams/contentores.json');
+});

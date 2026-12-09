@@ -1255,7 +1255,23 @@ function registerWorkItemRoutes(app, deps) {
       const workItemId = req.params.workItemId;
       const loadedItem = workItems.findWorkItem(req.loadedProject, workItemId);
       if (!loadedItem) throw new Error('Tarefa nao encontrada.');
-      const cancellation = await cancelLinkedExecution(req.loadedProject, loadedItem);
+      // ?withSubtasks=1 removes the whole branch; without it a parent with subtasks is refused.
+      const withSubtasks = req.query.withSubtasks === '1';
+      const branchIds = (list) => {
+        const ids = new Set([workItemId]);
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const item of list) if (item.parentTaskId && ids.has(item.parentTaskId) && !ids.has(item.id)) { ids.add(item.id); grew = true; }
+        }
+        return ids;
+      };
+      const loadedList = workItems.getWorkItems(req.loadedProject);
+      const loadedIds = branchIds(loadedList);
+      const loadedBranch = withSubtasks ? loadedList.filter((item) => loadedIds.has(item.id)) : [loadedItem];
+      const cancellations = new Map();
+      for (const item of loadedBranch) cancellations.set(item.id, await cancelLinkedExecution(req.loadedProject, item));
+      const cancellation = cancellations.get(workItemId);
+      let removedIds = new Set([workItemId]);
 
       await updateStore(async (store) => {
         const project = store.projects.find((entry) => entry.id === projectId);
@@ -1264,15 +1280,20 @@ function registerWorkItemRoutes(app, deps) {
         const list = workItems.getWorkItems(project);
         const existing = list.find((item) => item.id === workItemId);
         if (!existing) throw new Error('Tarefa nao encontrada.');
-        if (list.some((item) => item.parentTaskId === workItemId)) throw new Error('Remova ou reatribua as subtarefas antes de remover a tarefa-pai.');
+        if (!withSubtasks && list.some((item) => item.parentTaskId === workItemId)) throw new Error('Remova ou reatribua as subtarefas antes de remover a tarefa-pai.');
 
-        const tombstone = workItems.addWorkItemTombstone(project, existing, {
-          deletedAt: nowIso(),
-          deletedBy: req.auth.user.id,
-          reason: textOr(req.body?.reason, 'deleted_from_tasks'),
-        });
-        markLinkedExecutionCancelled(project, existing, cancellation, req.auth.user.id, nowIso());
-        workItems.setWorkItems(project, list.filter((item) => item.id !== workItemId));
+        removedIds = withSubtasks ? branchIds(list) : new Set([workItemId]);
+        let tombstone = null;
+        for (const item of list.filter((entry) => removedIds.has(entry.id))) {
+          const stone = workItems.addWorkItemTombstone(project, item, {
+            deletedAt: nowIso(),
+            deletedBy: req.auth.user.id,
+            reason: textOr(req.body?.reason, 'deleted_from_tasks'),
+          });
+          if (item.id === workItemId) tombstone = stone;
+          markLinkedExecutionCancelled(project, item, cancellations.get(item.id) || { status: 'not_linked' }, req.auth.user.id, nowIso());
+        }
+        workItems.setWorkItems(project, list.filter((item) => !removedIds.has(item.id)));
         project.updatedAt = nowIso();
 
         appendActivity(store, {
@@ -1281,6 +1302,7 @@ function registerWorkItemRoutes(app, deps) {
           action: 'work_item_deleted',
           details: {
             workItemId,
+            removedSubtaskIds: [...removedIds].filter((id) => id !== workItemId),
             tombstoneId: tombstone?.id || '',
             agentCancellationStatus: cancellation.status,
             dispatchId: cancellation.dispatchId || '',
@@ -1288,7 +1310,7 @@ function registerWorkItemRoutes(app, deps) {
         });
       });
 
-      return res.json({ ok: true, cancellation });
+      return res.json({ ok: true, cancellation, removedIds: [...removedIds] });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

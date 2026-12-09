@@ -736,6 +736,8 @@ textarea {
   border-left: 2px solid transparent;
 }
 
+.dec-rule { display: flex; gap: 8px; margin: 6px 0; }
+
 .dec-row:last-child {
   border-bottom: 0;
 }

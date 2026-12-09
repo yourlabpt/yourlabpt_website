@@ -132,4 +132,22 @@ async function originAndHead(root) {
   return { url, revision: head.out.toLowerCase(), provider, linkMode: provider ? 'web' : 'local-only' };
 }
 
-module.exports = { isRepo, status, pull, commitAndPush, lastChange, originAndHead };
+/** The commits that touched one file, newest first (follows renames). */
+async function log(root, relative, limit = 50) {
+  if (!isRepo(root)) return [];
+  const result = await run(root, ['log', '--follow', `-n${Math.min(200, Math.max(1, limit))}`, '--format=%H%x1f%an%x1f%aI%x1f%s', '--', relative]);
+  if (!result.ok || !result.out) return [];
+  return result.out.split('\n').map((line) => {
+    const [sha, author, committedAt, message] = line.split('\x1f');
+    return { sha, author, committedAt, message };
+  }).filter((entry) => /^[0-9a-f]{40}$/.test(entry.sha));
+}
+
+/** One file as it was in one commit; '' when it did not exist there. */
+async function show(root, sha, relative) {
+  if (!isRepo(root) || !/^[0-9a-f]{7,40}$/i.test(String(sha))) return '';
+  const result = await run(root, ['show', `${sha}:${relative}`]);
+  return result.ok ? result.out : '';
+}
+
+module.exports = { isRepo, status, pull, commitAndPush, lastChange, originAndHead, log, show };

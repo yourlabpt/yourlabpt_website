@@ -1,0 +1,66 @@
+/**
+ * Slow requests answered later. A call to the model can take minutes (a whole Archify
+ * diagram, a repair round); Cloudflare cuts any request at 100 s (524). For the routes
+ * that wait on the model, a browser that sends `X-Prefer-Async: 1` gets `202 { jobId }`
+ * at once; the route runs exactly as before, its answer is kept here, and
+ * `GET /api/projects/jobs/:jobId` returns it — same status, same body.
+ *
+ * The routes themselves do not change: their `res.status()/json()/send()` are captured.
+ * Callers that do not send the header get the old synchronous answer.
+ */
+const crypto = require('crypto');
+
+// The routes that wait on the model.
+const SLOW = [
+  /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
+  /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
+  /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/resolve$/,
+];
+const KEEP_DONE_MS = 15 * 60 * 1000;
+const MAX_RUNNING_MS = 15 * 60 * 1000;
+const MAX_JOBS = 200;
+
+const jobs = new Map();
+
+function sweep(now = Date.now()) {
+  for (const [id, job] of jobs) {
+    if ((job.status === 'done' && now - job.doneAt > KEEP_DONE_MS) || now - job.startedAt > MAX_RUNNING_MS) jobs.delete(id);
+  }
+  while (jobs.size > MAX_JOBS) jobs.delete(jobs.keys().next().value);
+}
+
+/** Express middleware: put it before the routes it covers. */
+function asyncJobs(req, res, next) {
+  if (req.method !== 'POST' || req.get('X-Prefer-Async') !== '1' || !SLOW.some((pattern) => pattern.test(req.path))) return next();
+  sweep();
+  const job = { id: `job_${crypto.randomBytes(18).toString('base64url')}`, status: 'running', startedAt: Date.now(), doneAt: 0, httpStatus: 0, body: null, userId: '' };
+  jobs.set(job.id, job);
+  res.status(202).json({ jobId: job.id });
+
+  // From here on the route's answer goes to the job, not to the (already answered) request.
+  let code = 200;
+  const finish = (body) => {
+    if (job.status === 'done') return res;
+    Object.assign(job, { status: 'done', doneAt: Date.now(), httpStatus: code, body, userId: req.auth?.user?.id || '' });
+    return res;
+  };
+  res.status = (value) => { code = Number(value) || 200; return res; };
+  res.json = (body) => finish(body);
+  res.send = (body) => finish(typeof body === 'string' ? { message: body } : body);
+  res.sendStatus = (value) => { code = Number(value) || 200; return finish(null); };
+  next();
+}
+
+/** GET /api/projects/jobs/:jobId — the answer once it exists; only to the person who asked. */
+function registerJobRoutes(app, { authMiddleware }) {
+  app.get('/api/projects/jobs/:jobId', authMiddleware, (req, res) => {
+    const job = jobs.get(String(req.params.jobId || ''));
+    if (!job) return res.status(404).json({ message: 'Este pedido já não existe (expirou ou o servidor reiniciou). Peça de novo.' });
+    if (job.status !== 'done') return res.json({ status: 'running', seconds: Math.round((Date.now() - job.startedAt) / 1000) });
+    // The route ran its own auth: a job that ended in 401/403 has no owner, and says so.
+    if (job.userId && job.userId !== req.auth.user.id) return res.status(404).json({ message: 'Pedido desconhecido.' });
+    return res.json({ status: 'done', httpStatus: job.httpStatus, body: job.body });
+  });
+}
+
+module.exports = { asyncJobs, registerJobRoutes, SLOW, _jobs: jobs };

@@ -283,5 +283,173 @@
     });
   }
 
-  return { PATH, TYPES, TYPE, isPath, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules };
+  /**
+   * Which Archify type a Mermaid diagram should become — a suggestion; the person picks.
+   * Archify's own router: a flowchart is a workflow when it is a process (decisions,
+   * steps), an architecture when it maps parts (services, apps, stores). The `%% kind:`
+   * line wins, then what the title says, then the shapes the diagram uses.
+   */
+  const KIND_TYPE = {
+    contexto: 'architecture', contentores: 'architecture', componentes: 'architecture', implantacao: 'architecture',
+    sequencia: 'sequence', fluxo: 'workflow', jornada: 'workflow', dados: 'dataflow', estados: 'lifecycle',
+    classes: 'class', arvore: 'tree', cronologia: 'timeline', entidades: 'erd',
+  };
+  function suggestType(source, title = '') {
+    const text = String(source || '');
+    const kind = text.match(/^\s*%%\s*kind:\s*([a-z]+)/m)?.[1];
+    const first = text.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('%%')) || '';
+    const named = `${title} ${text.match(/^\s*%%\s*title:\s*(.+)$/m)?.[1] || ''}`.toLowerCase();
+    if (/^sequenceDiagram/.test(first)) return 'sequence';
+    if (/^stateDiagram/.test(first)) return 'lifecycle';
+    if (/^erDiagram/.test(first)) return 'erd';
+    if (/^classDiagram/.test(first)) return 'class';
+    if (/^mindmap/.test(first)) return 'tree';
+    if (/^(gantt|timeline)/.test(first)) return 'timeline';
+    if (/^C4/.test(first)) return 'architecture';
+    if (KIND_TYPE[kind] && kind !== 'fluxo') return KIND_TYPE[kind];
+    if (/arquitet|architect|contentor|container|component|infra|deploy|implanta|c4\b|stack|integra|actor|ator|stakeholder/.test(named)) return 'architecture';
+    if (/dados|data ?flow|pipeline|etl/.test(named) && !/modelo de dados|data model/.test(named)) return 'dataflow';
+    if (/estado|lifecycle|ciclo de vida/.test(named)) return 'lifecycle';
+    if (/mapa de|scope|âmbito|ambito|hierarq|árvore|arvore/.test(named)) return 'tree';
+    // A flowchart with decisions is a process; one with stores and no decisions is a map of parts.
+    const decisions = /\w+\s*\{[^}]+\}/.test(text);
+    const stores = /\[\(|\(\[|\[\[/.test(text);
+    if (decisions) return 'workflow';
+    if (stores) return 'architecture';
+    return 'workflow';
+  }
+
+  /* ------------------------------------------------------------ what changed, drawn by Archify */
+
+  // Field names a person reads in «O que mudou».
+  const FIELD_WORDS = {
+    label: 'nome', title: 'nome', name: 'nome', type: 'tipo', sublabel: 'detalhe', explanation: 'explicação', sources: 'ligação ao código',
+    drilldowns: 'camada abaixo', lane: 'raia', col: 'coluna', stage: 'etapa', row: 'linha', parent: 'dentro de', attributes: 'campos',
+    from: 'origem', to: 'destino', variant: 'estilo', y: 'ordem', kind: 'tipo', fromCardinality: 'cardinalidade', toCardinality: 'cardinalidade',
+  };
+  const linkKey = (link) => link.id || `${link.from}->${link.to}`;
+  const bare = (item) => { const { change, ...rest } = item || {}; void change; return rest; };
+  const nameOf = (item) => String(item?.label || item?.title || item?.name || item?.id || '');
+
+  /**
+   * Archify's change review of `after` against `before`: every part and line marked added or
+   * modified, and what `before` had that is gone drawn as a ghost (removed). Archify then
+   * subdues everything else, so the change reads first. `changes` says the same in words.
+   * Null when the two draw the same thing.
+   */
+  function review(beforeText, afterText) {
+    const before = parse(beforeText).diagram;
+    const after = parse(afterText).diagram;
+    if (!after || !TYPE[after.diagram_type]) return null;
+    const type = TYPE[after.diagram_type];
+    const merged = JSON.parse(JSON.stringify(after));
+    const changes = [];
+    const old = before && before.diagram_type === after.diagram_type ? before : {};
+    const partsBefore = new Map((old[type.parts] || []).filter((item) => item?.id).map((item) => [item.id, bare(item)]));
+    const partsNow = merged[type.parts] || [];
+    for (const item of partsNow) {
+      delete item.change;
+      const was = partsBefore.get(item.id);
+      if (!was) { item.change = 'added'; changes.push({ state: 'added', what: 'parte', label: nameOf(item) }); continue; }
+      const fields = [...new Set([...Object.keys(was), ...Object.keys(item)])].filter((key) => key !== 'change' && JSON.stringify(was[key]) !== JSON.stringify(item[key]));
+      if (!fields.length) continue;
+      item.change = 'modified';
+      const renamed = ['label', 'title', 'name'].find((key) => fields.includes(key));
+      changes.push({ state: 'modified', what: 'parte', label: nameOf(item), detail: [...new Set(fields.map((key) => FIELD_WORDS[key] || key))].join(', '), from: renamed ? nameOf(was) : '' });
+    }
+    const present = new Set(partsNow.map((item) => item.id));
+    const lanes = new Set((merged.lanes || []).map((lane) => lane.id));
+    for (const [id, was] of partsBefore) {
+      if (present.has(id)) continue;
+      changes.push({ state: 'removed', what: 'parte', label: nameOf(was) });
+      // A ghost needs somewhere to stand: its lane, its stage, its parent still there.
+      if (was.lane && !lanes.has(was.lane)) continue;
+      if (Number.isInteger(was.stage) && was.stage >= (merged.stages || []).length) continue;
+      const ghost = { ...was, change: 'removed' };
+      if (ghost.parent && !present.has(ghost.parent)) delete ghost.parent;
+      partsNow.push(ghost);
+      present.add(id);
+    }
+    if (type.links) {
+      const linksBefore = new Map((old[type.links] || []).map((link) => [linkKey(link), bare(link)]));
+      const linksNow = merged[type.links] || [];
+      const name = (id) => nameOf(partsNow.find((item) => item.id === id)) || id;
+      for (const link of linksNow) {
+        delete link.change;
+        const was = linksBefore.get(linkKey(link));
+        if (!was) { link.change = 'added'; changes.push({ state: 'added', what: 'ligação', label: `${name(link.from)} → ${name(link.to)}${link.label ? ` («${link.label}»)` : ''}` }); continue; }
+        if (JSON.stringify(was) !== JSON.stringify(bare(link))) {
+          link.change = 'modified';
+          changes.push({ state: 'modified', what: 'ligação', label: `${name(link.from)} → ${name(link.to)}`, detail: was.label !== link.label ? `texto: «${was.label || '—'}» → «${link.label || '—'}»` : 'alterada' });
+        }
+      }
+      const kept = new Set(linksNow.map(linkKey));
+      for (const [key, was] of linksBefore) {
+        if (kept.has(key)) continue;
+        changes.push({ state: 'removed', what: 'ligação', label: `${name(was.from)} → ${name(was.to)}` });
+        if (present.has(was.from) && present.has(was.to)) linksNow.push({ ...was, change: 'removed' });
+      }
+      merged[type.links] = linksNow;
+    }
+    merged[type.parts] = partsNow;
+    if (JSON.stringify(old.meta?.title || '') !== JSON.stringify(after.meta?.title || '') && before) changes.unshift({ state: 'modified', what: 'título', label: String(after.meta?.title || ''), from: String(old.meta?.title || '') });
+    return changes.length ? { text: stringify(merged), changes } : null;
+  }
+
+  /** A diagram as it is written to the file: no change marks (those are only for the review). */
+  function withoutMarks(text) {
+    const read = parse(text);
+    if (!read.diagram) return text;
+    let touched = false;
+    for (const value of Object.values(read.diagram)) {
+      if (!Array.isArray(value)) continue;
+      for (const item of value) if (item && typeof item === 'object' && 'change' in item) { delete item.change; touched = true; }
+    }
+    return touched ? stringify(read.diagram) : text;
+  }
+
+  /* ------------------------------------------------------------ layers: up and down */
+
+  // The C4 zoom levels, which is how a person moves between our diagrams: the whole system
+  // and who uses it, the pieces that run, the modules inside one, then the code itself.
+  const LAYERS = [
+    { level: 1, label: 'Contexto', question: 'Quem usa o sistema e com quem ele fala.' },
+    { level: 2, label: 'Contentores', question: 'As peças que correm: app, API, base de dados.' },
+    { level: 3, label: 'Componentes e processos', question: 'Os módulos de uma peça e os processos que a atravessam.' },
+    { level: 4, label: 'Código e dados', question: 'Tabelas, classes, a árvore do código.' },
+  ];
+  const LEVEL_TYPE = { architecture: 2, workflow: 3, sequence: 3, dataflow: 3, lifecycle: 3, timeline: 3, waterfall: 3, erd: 4, class: 4, tree: 4 };
+
+  /** A diagram's layer, from its name and title first (contexto, contentores…), then its type. */
+  function layerOf(file, title = '', type = '') {
+    const words = `${String(file).split('/').pop()} ${title}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/context/.test(words)) return 1;
+    if (/contentor|container|implanta|deploy|infra|arquitet|architect|instala/.test(words)) return 2;
+    if (/component|modul|fluxo|workflow|sequenc|estado|processo|jornada/.test(words)) return 3;
+    if (/codigo|code|class|erd|entidade|tabela|base de dados|dados|arvore/.test(words)) return 4;
+    return LEVEL_TYPE[type] || 2;
+  }
+
+  // Archify links diagrams as sibling pages (`contentores.html`); here each is a .json file.
+  const hrefOf = (file) => `${String(file).split('/').pop().replace(/\.json$/, '')}.html`;
+  const fileOfHref = (href) => {
+    const name = String(href || '').split(/[?#]/)[0].split('/').pop().replace(/\.html$/, '');
+    return /^[a-z0-9-]+$/.test(name) ? `yourlab/diagrams/${name}.json` : '';
+  };
+
+  /** The diagrams the parts of `text` open into (their drilldowns), as files. */
+  function childrenOf(text) {
+    const read = parse(text);
+    const out = new Set();
+    for (const value of Object.values(read.diagram || {})) {
+      if (!Array.isArray(value)) continue;
+      for (const item of value) for (const target of [].concat(item?.drilldowns || [], item?.href ? [{ href: item.href }] : [])) { const file = fileOfHref(target.href); if (file) out.add(file); }
+    }
+    return [...out];
+  }
+
+  return {
+    PATH, TYPES, TYPE, LAYERS, isPath, suggestType, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules,
+    review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf,
+  };
 }));

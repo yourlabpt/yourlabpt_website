@@ -2271,6 +2271,36 @@ body.av-stage-open { overflow: hidden; }
 .av-toolbar .btn.tiny { height: 28px; padding: 0 10px; font-size: 12px; }
 .av-toolbar-sep { width: 1px; height: 20px; align-self: center; background: var(--line-2); margin: 0 4px; }
 
+/* The line of artefacts (public/artefact-line.js): Objetivos → … → Mockup. */
+.av-line { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius-card); background: var(--surface); }
+.av-line-steps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.av-line-step button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.av-line-step button:hover { background: var(--surface-2); }
+.av-line-n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 10px; background: var(--surface-3); font-size: 11px; font-weight: 700; }
+.av-line-label { font-weight: 600; font-size: 13px; }
+.av-line-state { font-size: 12px; color: var(--muted); }
+.av-line-step.is-approved .av-line-n { background: var(--ok); color: #fff; }
+.av-line-step.is-changed .av-line-state, .av-line-step.is-draft .av-line-state { color: var(--warn); }
+.av-line-step.is-review .av-line-state { color: var(--danger); }
+.av-line-step.is-next button { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.av-line-step.is-missing button { opacity: 0.7; }
+.av-line-next { margin: 0; }
+@media (max-width: 900px) { .av-line-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.av-version-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; }
+.av-approve { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.av-approve .ios-input { flex: 1; min-width: 220px; }
+.av-versions { display: flex; flex-direction: column; gap: 10px; }
+.av-versions-head { display: flex; align-items: center; justify-content: space-between; }
+.av-versions-list { max-height: 320px; overflow: auto; }
+.av-version-picked { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+
+/* What the AI decided on its own, with its proposal (ArtefactViews.decisionsBlock). */
+.av-decisions { padding: 10px 14px; border-radius: var(--radius-control); background: var(--surface-2); border-left: 3px solid var(--accent); font-size: 13px; }
+.av-decisions ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.av-decisions li { display: flex; flex-direction: column; gap: 2px; }
+.av-decisions small { color: var(--muted); }
+
 /* An Archify diagram: Archify's own page in a frame (public/archify-view.js). */
 .av-archify-wrap { display: flex; flex-direction: column; gap: 8px; }
 .av-archify { position: relative; display: flex; flex-direction: column; gap: 8px; }
@@ -2281,7 +2311,88 @@ body.av-stage-open { overflow: hidden; }
 .av-archify-error ul { margin: 6px 0 0; padding-left: 18px; }
 .av-archify-error pre { margin: 6px 0 0; white-space: pre-wrap; font-size: 12px; }
 .av-archify-warn { margin: 0; font-size: 12px; color: var(--muted); }
-.av-mermaid-note { display: flex; align-items: center; gap: 8px; }
+.av-mermaid-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.av-mermaid-note select { width: auto; min-width: 160px; }
+.av-archify-error { text-align: left; }
+
+/* Artefactos uses the whole screen: a diagram or a document gets the width there is. */
+#planoWorkspace.ios-page { max-width: none; }
+.av-archify-wrap .av-archify-frame { height: max(520px, calc(100vh - 300px)); }
+
+/* The YourLab diagram editor (public/archify-editor.js): the form beside Archify's drawing,
+   the drawing taking the larger share and the screen's height. */
+.av-edit.is-archify { grid-template-columns: minmax(340px, 2fr) minmax(0, 3fr); }
+.av-edit-live.is-archify { position: sticky; top: 12px; padding: 0; overflow: hidden; max-height: none; height: max(520px, calc(100vh - 160px)); }
+.av-edit-live.is-archify > [data-ax-live], .av-edit-live.is-archify .av-archify { height: 100%; }
+.av-edit.is-archify .av-edit-text { max-height: calc(100vh - 160px); overflow: auto; padding-right: 4px; }
+.ax { display: flex; flex-direction: column; gap: 14px; }
+.ax-title { display: flex; flex-direction: column; gap: 4px; }
+.ax-sec { display: flex; flex-direction: column; gap: 6px; }
+.ax-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ax-head h3 { margin: 0; }
+.ax-rows { display: flex; flex-direction: column; gap: 6px; }
+.ax-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border-radius: var(--radius-control); border: 1px solid transparent; }
+.ax-part { background: var(--surface-2); }
+.ax-part.is-selected { border-color: var(--accent-gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-gold) 20%, transparent); }
+.ax-row .ios-input { height: 32px; font-size: 13px; padding: 0 8px; min-width: 0; }
+.ax-row select.ios-input { width: auto; max-width: 160px; }
+.ax-grow { flex: 1 1 140px; }
+.ax-narrow { max-width: 80px; }
+.ax-sub { flex: 1 1 100%; }
+.ax-x { flex: none; }
+.ax-arrow { color: var(--muted); }
+.ax-json summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
+.ax-json .ios-editor-text { min-height: 40vh; }
+.ax-drill { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ax-drill select.ios-input { flex: 1; max-width: none; }
+
+/* Layers: the C4 zoom levels as one strip, ↑ and ↓ at its ends. */
+.ax-layers { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-card); background: var(--surface-2); overflow-x: auto; }
+.ax-layer-list { display: flex; align-items: stretch; gap: 6px; margin: 0; padding: 0; list-style: none; flex: 1; min-width: 0; }
+.ax-layer { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px; border-radius: var(--radius-control); min-width: 0; }
+.ax-layer.is-here { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.ax-layer-sep { align-self: center; color: var(--muted-2); }
+.ax-layer-name { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.ax-layer-items { display: flex; flex-wrap: wrap; gap: 4px; }
+.ax-chip { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.ax-chip:hover { border-color: var(--accent-gold); }
+.ax-chip.is-current { background: var(--accent-gold); border-color: var(--accent-gold); color: #1a1a1a; font-weight: 600; cursor: default; }
+.ax-chip.is-child { border-style: dashed; border-color: var(--accent-gold); }
+.ax-none { font-size: 12px; color: var(--muted-2); }
+.ax-layer-hint { margin: 4px 2px 0; font-size: 12px; color: var(--muted); }
+
+/* What changed: the list beside Archify's change review. */
+.ax-changes { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-control); background: var(--accent-soft); }
+.ax-show { flex: none; }
+.ax-change-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ax-change { display: flex; gap: 8px; align-items: baseline; }
+.ax-change b { flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 9px; font-size: 13px; color: #fff; }
+.ax-change.is-added b { background: #2f9e6b; }
+.ax-change.is-modified b { background: #c58a12; }
+.ax-change.is-removed b { background: #c0453a; }
+.ax-change em { color: var(--muted); }
+.ax-changes .ios-footnote { margin: 0; }
+
+/* The stage, on an Archify diagram: the drawing takes the screen; «Editar» opens the form beside it. */
+.av-stage-body.is-archify { background: var(--bg-2); }
+.av-stage-ax { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 16px; }
+.av-stage-ax .ax-layers { background: var(--surface); }
+.av-stage-ax-frame { flex: 1; min-height: 0; display: flex; }
+.av-stage-ax-frame > [data-ax-live] { flex: 1; min-width: 0; height: 100%; }
+.av-stage-ax-frame .av-archify-frame.is-tall { border-radius: var(--radius-card); }
+.av-stage-ax-side { width: min(480px, 40vw); flex: none; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; border-left: 1px solid var(--line); background: var(--surface); }
+.av-stage-ax-side .av-edit-bar { margin-top: auto; }
+
+@media (max-width: 900px) {
+  .av-stage-body.is-archify { flex-direction: column; }
+  .av-stage-ax-side { width: auto; max-height: 50vh; border-left: 0; border-top: 1px solid var(--line); }
+  .ax-layer-list { flex-wrap: wrap; }
+}
+@media (max-width: 900px) {
+  .av-edit.is-archify { grid-template-columns: minmax(0, 1fr); }
+  .av-edit.is-archify .av-edit-text { max-height: none; }
+  .av-edit-live.is-archify { position: static; height: 70vh; }
+}
 .st-canvas.st-archify { cursor: default; touch-action: auto; user-select: auto; display: flex; }
 .st-archify-host { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .st-archify-host > .av-archify-error { margin: 12px; }

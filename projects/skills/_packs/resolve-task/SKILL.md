@@ -20,3 +20,8 @@ Hard rules:
   `summary` what is missing (a file, a decision, an answer from the client).
 - If the files already do what the task asks, return no files and say so.
 - Portuguese (pt-PT) for `summary`, one or two sentences a non-programmer understands.
+- Every choice the request did not fix — a name, a structure, a library, a field, a
+  folder — is a decision: list it in `decisions` (what, why, the files it touches). A
+  person rules on each one; an unlisted choice is a hidden one.
+- Artefacts listed as «Aprovados» are fixed: the engineers set them. Never change one to
+  make your work fit; if one must change, leave it as it is and say so in `decisions`.

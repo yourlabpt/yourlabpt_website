@@ -19,3 +19,8 @@ Hard rules:
   `diagram`. Keep every id, every `sources` entry and every part the request does not
   touch; only fields the schema names. Archify draws it before a person sees it.
 - If the request makes no sense for this file, return it unchanged and say why in `summary`.
+- Every choice the request did not fix — a name, a structure, a library, a field, a
+  folder — is a decision: list it in `decisions` (what, why, the files it touches). A
+  person rules on each one; an unlisted choice is a hidden one.
+- Artefacts listed as «Aprovados» are fixed: the engineers set them. Never change one to
+  make your work fit; if one must change, leave it as it is and say so in `decisions`.

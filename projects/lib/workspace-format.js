@@ -55,6 +55,8 @@ const PATHS = {
   diagram: /^yourlab\/diagrams\/[a-z0-9-]+\.(mmd|json)$/,
   workflow: /^yourlab\/workflows\/[a-z0-9-]+\.md$/,
   mockup: /^yourlab\/mockup\/[a-z0-9-]+\.html$/,
+  // The approved versions of every artefact: written by the platform, read by everyone.
+  versions: /^yourlab\/versions\.md$/,
   spec: /^openspec\/specs\/([^/]+)\/spec\.md$/,
 };
 
@@ -278,6 +280,43 @@ function readDiagram(file, content, note) {
   return { file, title: clean(titleMatch?.[1]) || humanize(baseName(file)), format: 'mermaid', kind: kind?.id || '', kindLabel: kind?.label || '', source: String(content).trim() };
 }
 
+/* ------------------------------------------------------------------ versions.md */
+
+const VERSIONS_PATH = `${ROOT}/versions.md`;
+const VERSIONS_HEAD = `# Versões aprovadas
+
+Cada linha é uma versão de um artefacto que uma pessoa aprovou. A plataforma escreve-as
+quando se carrega em «Aprovar esta versão»: não as altere à mão. O que vem a seguir na
+linha dos artefactos (GUIDE.md) parte das versões aprovadas.
+
+| Artefacto | Versão | Conteúdo | Commit | Data | Por | Nota |
+|---|---|---|---|---|---|---|
+`;
+
+/** One row per approval: { file, version, sha, commit, at, by, note }. */
+function readVersions(file, content, note) {
+  const out = [];
+  for (const [index, line] of linesOf(content).entries()) {
+    const text = line.trim();
+    if (!text.startsWith('|') || /^\|\s*:?-{2,}/.test(text) || /^\|\s*Artefacto\s*\|/i.test(text)) continue;
+    const [artefact = '', version = '', sha = '', commit = '', at = '', by = '', remark = ''] = text.replace(/^\||\|$/g, '').split('|').map(clean);
+    const number = Number(String(version).replace(/^v/i, ''));
+    if (!artefact || !number || !/^[0-9a-f]{8,64}$/i.test(sha)) {
+      note(file, index + 1, 'warning', 'Linha de versão ilegível: | ficheiro | vN | conteúdo | commit | data | por | nota |.');
+      continue;
+    }
+    out.push({ file: artefact.replace(/^`|`$/g, ''), version: number, sha: sha.toLowerCase(), commit: commit.replace(/^`|`$/g, ''), at, by, note: remark });
+  }
+  return out;
+}
+
+/** versions.md with one more row. Table cells never carry a `|` or a line break. */
+function appendVersion(content, entry) {
+  const cell = (value) => String(value ?? '').replace(/\s*[|\n\r]+\s*/g, ' ').trim();
+  const base = String(content || '').trim() ? String(content).replace(/\s*$/, '\n') : VERSIONS_HEAD;
+  return `${base}| ${cell(entry.file)} | v${entry.version} | ${cell(entry.sha)} | ${cell(entry.commit)} | ${cell(entry.at)} | ${cell(entry.by)} | ${cell(entry.note)} |\n`;
+}
+
 function readDatabase(file, content, note) {
   const { sections } = sectionsOf(linesOf(content), 0, 2);
   const entities = sections.map((section) => {
@@ -362,10 +401,10 @@ function kindOf(filePath) {
   return '';
 }
 
-/** The one file the platform owns; a person edits everything else. */
+/** The files the platform owns (the guide, the approvals); a person edits everything else. */
 function isWritablePath(filePath) {
   const kind = kindOf(filePath);
-  return Boolean(kind) && kind !== 'guide';
+  return Boolean(kind) && kind !== 'guide' && kind !== 'versions';
 }
 
 /** Whether a path is one the platform reads — used to decide what to fetch at all. */
@@ -403,6 +442,7 @@ function readWorkspace(files = []) {
     mockup: { entry: '', screens: [] },
     requirements: [],
     files: [],
+    approvals: [],
     findings,
     contentHash: '',
   };
@@ -436,6 +476,7 @@ function readWorkspace(files = []) {
     else if (kind === 'workflow') snapshot.workflows.push(readWorkflow(filePath, content, note));
     else if (kind === 'mockup') snapshot.mockup.screens.push(readMockupScreen(filePath, content, note));
     else if (kind === 'spec') snapshot.requirements.push(readSpec(filePath, content, note));
+    else if (kind === 'versions') snapshot.approvals = readVersions(filePath, content, note);
   }
 
   const hasFolder = snapshot.files.some((file) => file.path.startsWith(`${ROOT}/`));
@@ -843,6 +884,9 @@ function skeletonFiles(project = {}, { existing = new Set(), survey = null, requ
 }
 
 module.exports = {
+  VERSIONS_PATH,
+  readVersions,
+  appendVersion,
   ROOT,
   SPEC_PREFIX,
   GUIDE_PATH,

@@ -151,7 +151,10 @@
   // the list in the order of the page. A mockup gets its screens as a rail and a device
   // width; everything else gets its formatted view, larger.
   const DEVICES = { phone: ['Telemóvel', 390], tablet: ['Tablet', 834], full: ['Ecrã', 0] };
-  const stage = { open: false, items: [], index: 0, screen: '', device: 'full', rail: true, views: new Map(), mockupBase: '' };
+  // `files`: each artefact's saved text and sha, so a diagram can be edited and saved here.
+  // `edit`: the editing drawer is open; `last`: what the last save here did (for «O que mais muda?»).
+  const stage = { open: false, items: [], index: 0, screen: '', device: 'full', rail: true, views: new Map(), mockupBase: '', files: new Map(), edit: false, axShow: null, last: null, saving: false };
+  let stageEditor = null;
 
   function stageItems(snap) {
     const items = [];
@@ -194,11 +197,26 @@
     if (document.fullscreenElement) document.exitFullscreen?.();
   }
 
+  /** A diagram's text in the stage: the unsaved draft if there is one, else the saved file. */
+  function stageText(target) {
+    const draft = readDraft(target);
+    return draft === null ? stage.files.get(target)?.content || '' : draft;
+  }
+
+  function stageGo(target) {
+    const index = stage.items.findIndex((item) => item.target === target);
+    if (index < 0) return;
+    Object.assign(stage, { index, screen: '', last: null, axShow: null });
+    paintStage();
+  }
+
   function stageMove(delta) {
     const next = stage.index + delta;
     if (next < 0 || next >= stage.items.length) return;
     stage.index = next;
     stage.screen = '';
+    stage.last = null;
+    stage.axShow = null;
     paintStage();
   }
 
@@ -227,6 +245,7 @@
     const pending = (async () => {
       if (target === '@requisitos') return { overview: true };
       const file = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/file?path=${encodeURIComponent(target)}`);
+      stage.files.set(target, { content: file.content, sha: file.sha });
       return file.view;
     })();
     stage.views.set(target, pending);
@@ -251,6 +270,7 @@
     const screens = stageScreens();
     const file = stageScreenFile();
     const current = screens.find((entry) => entry.file === file);
+    const isDiagram = isArchifyFile(item.target);
     host.innerHTML = `
       <header class="av-stage-head">
         <button type="button" class="btn ios-round" data-stage="close" aria-label="Fechar">${icon('close', 18)}</button>
@@ -265,10 +285,23 @@
         <span class="av-stage-count">${stage.index + 1} / ${total}</span>
         <button type="button" class="btn ios-round" data-stage="prev" ${stage.index === 0 ? 'disabled' : ''} aria-label="Anterior">${icon('chevronLeft', 18)}</button>
         <button type="button" class="btn ios-round" data-stage="next" ${stage.index === total - 1 ? 'disabled' : ''} aria-label="Seguinte">${icon('chevronRight', 18)}</button>
+        ${isDiagram && canSync() ? `<button type="button" class="btn ${stage.edit ? 'primary' : ''}" data-stage="edit" title="Acrescentar, ligar e mudar partes aqui mesmo">${stage.edit ? 'Fechar edição' : 'Editar'}</button>` : ''}
         <button type="button" class="btn" data-stage="fullscreen" title="Ocupar o ecrã todo">${document.fullscreenElement ? 'Sair do ecrã inteiro' : 'Ecrã inteiro'}</button>
       </header>
-      <div class="av-stage-body ${isMockup ? 'is-mockup' : ''}">
-        ${isMockup ? `
+      <div class="av-stage-body ${isMockup ? 'is-mockup' : ''} ${isDiagram ? 'is-archify' : ''}">
+        ${isDiagram ? `
+          <div class="av-stage-ax">
+            <div id="stageLayers"></div>
+            <div class="av-stage-ax-frame" id="stageAxFrame"><p class="av-empty">A ler…</p></div>
+          </div>
+          ${stage.edit ? `
+            <aside class="av-stage-ax-side" aria-label="Editar o diagrama">
+              <div id="stageAxChanges"></div>
+              <div id="stageAxEditor"></div>
+              <div id="stageAxAfter"></div>
+              <div class="av-edit-bar" id="stageAxBar"></div>
+            </aside>` : ''}`
+    : isMockup ? `
           ${screens.length > 1 && stage.rail ? `<nav class="av-stage-rail" aria-label="Ecrãs"><div class="ios-list">${screens.map((screen) => `
             <button type="button" class="ios-row ${screen.file === file ? 'is-selected' : ''}" data-stage-screen="${esc(screen.file)}">
               <span class="ios-row-main"><span class="ios-row-title">${esc(screen.title)}</span><span class="ios-row-sub">${esc(screen.file)}</span></span>
@@ -281,7 +314,12 @@
     : '<div class="av-stage-doc" id="artefactStageDoc"><p class="av-empty">A ler…</p></div>'}
       </div>
       <p class="av-stage-hint">← → artefacto anterior / seguinte${screens.length > 1 ? ' · ↑ ↓ ecrã' : ''} · Esc fecha</p>`;
-    if (!isMockup) {
+    if (isDiagram) {
+      const seq = stage.index;
+      stageView(item.target)
+        .then(() => { if (stage.open && stage.index === seq) paintStageDiagram({ editor: true }); })
+        .catch((error) => { const frame = document.getElementById('stageAxFrame'); if (frame) frame.innerHTML = `<p class="av-empty">${esc(error.message)}</p>`; });
+    } else if (!isMockup) {
       const seq = stage.index;
       stageView(item.target).then((view) => {
         if (!stage.open || stage.index !== seq) return;
@@ -299,6 +337,89 @@
     // The next one is read while this one is being shown.
     for (const neighbour of [stage.items[stage.index + 1], stage.items[stage.index - 1]]) {
       if (neighbour && !neighbour.target.startsWith('yourlab/mockup/')) stageView(neighbour.target).catch(() => {});
+    }
+  }
+
+  /**
+   * An Archify diagram on the stage: the layers, Archify's drawing filling the screen and,
+   * with «Editar», the same form as in Artefactos beside it — what changed, then Guardar,
+   * then «O que mais muda?». `editor` re-creates the form (only when the diagram changes).
+   */
+  function paintStageDiagram({ editor = false } = {}) {
+    const target = stageCurrent()?.target;
+    const saved = stage.files.get(target);
+    if (!saved) return;
+    const text = stageText(target);
+    const review = reviewOf(saved.content, text);
+    const showing = review ? (stage.axShow || 'changes') : 'result';
+    const layers = document.getElementById('stageLayers');
+    if (layers) layers.innerHTML = layersBar(target, text);
+    const frame = document.getElementById('stageAxFrame');
+    if (frame) {
+      if (!frame.querySelector('[data-ax-live]')) frame.innerHTML = '<div data-ax-live></div>';
+      window.ArchifyView?.mount(frame.querySelector('[data-ax-live]'), {
+        projectId: state.projectId, path: target, content: showing === 'changes' ? review.text : text, tall: true,
+        onPart: (part) => { if (part.kind === 'node') stageEditor?.select(part.id); }, onDrill: handleDrill,
+      });
+    }
+    if (!stage.edit) return;
+    const changes = document.getElementById('stageAxChanges');
+    if (changes) changes.innerHTML = `${window.ArtefactViews.decisionsBlock(aiDecisions.get(target))}${changesCard(review, showing, 'data-stage-show')}`;
+    const host = document.getElementById('stageAxEditor');
+    if (host && (editor || !stageEditor)) {
+      stageEditor = window.ArchifyEditor?.mount(host, {
+        getText: () => stageText(target),
+        onChange(next) { writeDraft(target, next); clearTimeout(stage.timer); stage.timer = setTimeout(() => paintStageDiagram(), 300); paintStageBar(); },
+        diagrams: diagramLinks(target),
+      }) || null;
+    }
+    const after = document.getElementById('stageAxAfter');
+    if (after) after.innerHTML = stage.last?.path === target ? impactCard(stage.last, 'data-stage="impact"') : '';
+    paintStageBar();
+  }
+
+  function paintStageBar() {
+    const bar = document.getElementById('stageAxBar');
+    const target = stageCurrent()?.target;
+    if (!bar || !target) return;
+    const dirty = readDraft(target) !== null && readDraft(target) !== stage.files.get(target)?.content;
+    bar.innerHTML = `
+      <span class="ios-footnote">${dirty ? DIRTY_NOTE : 'Sem alterações.'}</span>
+      <button type="button" class="btn" data-stage="discard" ${dirty ? '' : 'disabled'}>Descartar</button>
+      <button type="button" class="btn primary" data-stage="save" ${dirty && !stage.saving ? '' : 'disabled'}>${stage.saving ? 'A guardar…' : 'Guardar'}</button>`;
+  }
+
+  /** Guardar from the stage: the same write as in Artefactos (a review task, the AI's decisions). */
+  async function saveStageDiagram() {
+    const target = stageCurrent()?.target;
+    const saved = stage.files.get(target);
+    const draft = readDraft(target);
+    if (!saved || draft === null || stage.saving) return;
+    stage.saving = true;
+    paintStageBar();
+    try {
+      const content = AD().withoutMarks(draft);
+      const decisions = aiDecisions.get(target) || [];
+      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/file`, {
+        method: 'PUT', body: { path: target, content, previousSha: saved.sha, decisions },
+      });
+      aiDecisions.delete(target);
+      writeDraft(target, null);
+      stage.files.set(target, { content, sha: response.sha || saved.sha });
+      stage.views.delete(target);
+      drift.data = null;
+      state.data = { ...(state.data || {}), hasRepository: true, workspace: response.workspace };
+      stage.last = { path: target, diff: response.diff || '', task: response.task || null, ai: null, running: false };
+      stage.axShow = null;
+      window.showToast?.(response.task ? `${whereWritten(response)} Tarefa criada em Tarefas.` : whereWritten(response), 'ok');
+      if (response.task) window.ResumeUI?.refresh?.();
+      notifyOthers();
+      if (view.sel === target) select(target);
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    } finally {
+      stage.saving = false;
+      paintStageDiagram({ editor: true });
     }
   }
 
@@ -563,6 +684,14 @@
       <p class="ios-footnote av-type-hint" data-ws-type-hint>${esc(first.question)}</p>`;
   }
 
+  /** A file's place on the line, in the list: vN when approved, else what waits. */
+  function lineBadge(snap, target) {
+    const entry = target.startsWith('@') ? null : stateOf(snap, target);
+    // A draft is the default: only what says a version or asks for a look is shown.
+    if (!entry || entry.state === 'missing' || entry.state === 'draft') return '';
+    return kit().badge(LINE_TONE[entry.state], entry.state === 'approved' ? `v${entry.version}` : LINE_WORD[entry.state]);
+  }
+
   function artefactList(snap) {
     return GROUPS.map((group) => `
       <section class="ios-section av-group">
@@ -581,7 +710,7 @@
           ${groupRows(group, snap).map((row) => `
             <button type="button" class="ios-row ${row.target === view.sel ? 'is-selected' : ''} ${row.missing ? 'is-muted' : ''}" data-ws-file="${esc(row.target)}">
               <span class="ios-row-main"><span class="ios-row-title">${esc(row.title)}</span></span>
-              ${readDraft(row.target) !== null && !row.target.startsWith('@') ? kit().badge('amber', 'não guardado') : (row.badge || '')}
+              ${readDraft(row.target) !== null && !row.target.startsWith('@') ? kit().badge('amber', 'não guardado') : (row.badge || lineBadge(snap, row.target))}
               ${row.sub ? `<span class="ios-row-meta">${esc(row.sub)}</span>` : ''}
               ${icon('chevron', 14, 'ios-chevron')}
             </button>`).join('')}
@@ -593,10 +722,11 @@
 
   async function select(target) {
     if (!target) return;
+    if (versions.path !== target) Object.assign(versions, { open: false, picked: null, approveOpen: false });
     const keepNew = target === view.newPath;
     Object.assign(view, {
       sel: target, mode: 'view', loading: false, content: '', sha: '', saved: null, live: null,
-      aiNote: null, ask: { open: false, running: false }, isNew: keepNew && !hasFile(target), showDiff: false,
+      aiNote: null, convertNote: '', axShow: null, ask: { open: false, running: false }, isNew: keepNew && !hasFile(target), showDiff: false,
     });
     if (!keepNew) view.newPath = '';
     if (target.startsWith('@') || view.isNew) {
@@ -628,6 +758,8 @@
   /** The formatted view of the draft, read on the server like everything else. */
   function previewDraft() {
     clearTimeout(previewTimer);
+    // An Archify diagram needs no formatted view: Archify draws the draft itself (paintLive).
+    if (isArchifyFile()) { previewTimer = setTimeout(paintLive, 300); return; }
     previewTimer = setTimeout(async () => {
       const seq = ++view.previewSeq;
       const target = view.sel;
@@ -643,8 +775,145 @@
     }, 350);
   }
 
+  const isArchifyFile = (filePath = view.sel) => Boolean(window.ArchifyDiagram?.isPath(filePath));
+  let axEditor = null;
+  let axWriting = false;
+
+  /** The form editor of an Archify draft (public/archify-editor.js); it writes the JSON. */
+  function mountArchifyEditor() {
+    const host = document.getElementById('archifyEditor');
+    if (!host || !window.ArchifyEditor) { axEditor = null; return; }
+    axEditor = window.ArchifyEditor.mount(host, {
+      getText: currentText,
+      onChange(text) {
+        const field = document.getElementById('artefactText');
+        if (!field) return;
+        field.value = text;
+        axWriting = true;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        axWriting = false;
+      },
+      diagrams: diagramLinks(view.sel),
+    });
+  }
+
+  /* ------------------------------------------------------------ diagram layers: up and down */
+
+  const AD = () => window.ArchifyDiagram;
+
+  /** The project's diagrams, each with its layer (the C4 zoom level it shows). */
+  function diagramLayers() {
+    return (snapshot()?.diagrams || []).map((entry) => ({
+      file: entry.file, title: entry.title || titleOf(entry.file), archify: /\.json$/.test(entry.file), level: AD().layerOf(entry.file, entry.title, entry.kind),
+    }));
+  }
+
+  /** The other Archify diagrams a part can open into, as Archify names them (`x.html`). */
+  function diagramLinks(except) {
+    return diagramLayers().filter((entry) => entry.archify && entry.file !== except).map((entry) => ({ href: AD().hrefOf(entry.file), label: entry.title }));
+  }
+
+  /**
+   * Where a diagram sits and where up and down go from it. Up: the diagram it names as its
+   * parent, else the nearest one a layer above. Down: the diagrams its parts open into,
+   * else the ones a layer below.
+   */
+  function layerMoves(file, text) {
+    const all = diagramLayers();
+    const exists = (target) => all.some((entry) => entry.file === target);
+    const level = all.find((entry) => entry.file === file)?.level || AD().layerOf(file);
+    const declared = AD().fileOfHref(AD().parse(text).diagram?.meta?.parentHref || '');
+    const above = all.filter((entry) => entry.level < level).sort((a, b) => b.level - a.level)[0]?.file || '';
+    const children = AD().childrenOf(text).filter(exists);
+    const nextLevel = Math.min(...all.filter((entry) => entry.level > level).map((entry) => entry.level));
+    const below = all.filter((entry) => entry.level === nextLevel).map((entry) => entry.file);
+    return { level, up: exists(declared) ? declared : above, down: children.length ? children : below, linked: children };
+  }
+
+  /** The layers as one strip: ↑, each layer and its diagrams, ↓. Moving keeps the page you are on. */
+  function layersBar(file, text) {
+    const all = diagramLayers();
+    if (all.length < 2) return '';
+    const moves = layerMoves(file, text);
+    const layer = AD().LAYERS.find((entry) => entry.level === moves.level);
+    return `
+      <nav class="ax-layers" aria-label="Camadas do sistema">
+        <button type="button" class="btn tiny" data-ax-go="${esc(moves.up)}" ${moves.up ? '' : 'disabled'} title="${moves.up ? `Subir para ${esc(titleOf(moves.up))}` : 'Já está na camada de cima'}">↑ Subir</button>
+        <ol class="ax-layer-list">
+          ${AD().LAYERS.map((entry) => {
+    const here = all.filter((item) => item.level === entry.level);
+    return `
+            <li class="ax-layer ${entry.level === moves.level ? 'is-here' : ''}" title="${esc(entry.question)}">
+              <span class="ax-layer-name">${entry.level} · ${esc(entry.label)}</span>
+              <span class="ax-layer-items">${here.map((item) => `<button type="button" class="ax-chip ${item.file === file ? 'is-current' : ''} ${moves.linked.includes(item.file) ? 'is-child' : ''}" data-ax-go="${esc(item.file)}">${moves.linked.includes(item.file) ? '↘ ' : ''}${esc(item.title)}${item.archify ? '' : ' · Mermaid'}</button>`).join('') || '<span class="ax-none">—</span>'}</span>
+            </li>`;
+  }).join('<li class="ax-layer-sep" aria-hidden="true">›</li>')}
+        </ol>
+        <button type="button" class="btn tiny" data-ax-go="${esc(moves.down[0] || '')}" ${moves.down.length ? '' : 'disabled'} title="${moves.down.length ? `Descer para ${esc(titleOf(moves.down[0]))}` : 'Não há camada abaixo'}">↓ Descer</button>
+      </nav>
+      <p class="ax-layer-hint">${esc(layer?.question || '')}${moves.linked.length ? ' Duplo clique numa parte com ↘ abre a camada de dentro dela.' : ''}</p>`;
+  }
+
+  function goToDiagram(file) {
+    if (!file) return;
+    if (!hasFile(file)) { window.showToast?.('Esse diagrama ainda não existe no repositório.', 'error'); return; }
+    if (stage.open) stageGo(file);
+    else select(file);
+  }
+
+  // Archify's own drill-down (double click, the part's passport, its Back control) lands here.
+  function handleDrill({ kind, file }) {
+    const current = stage.open ? stageCurrent()?.target : view.sel;
+    const text = stage.open ? stageText(current) : currentText();
+    goToDiagram(kind === 'up' ? layerMoves(current, text).up : file);
+  }
+  if (window.ArchifyView) window.ArchifyView.onDrill = handleDrill;
+
+  /* ------------------------------------------------------------ what changed, in the drawing and in words */
+
+  /** «O que mudou»: the list, and the switch between the result and Archify's change review. */
+  function changesCard(review, showing, attr) {
+    if (!review) return '';
+    const glyph = { added: '+', modified: '~', removed: '−' };
+    return `
+      <section class="ax-changes">
+        <header class="ax-head">
+          <h3 class="av-label">O que mudou · ${review.changes.length}</h3>
+          <div class="ios-segmented ax-show" role="tablist">
+            <button type="button" class="ios-segment ${showing === 'changes' ? 'is-active' : ''}" ${attr}="changes">Alterações</button>
+            <button type="button" class="ios-segment ${showing === 'result' ? 'is-active' : ''}" ${attr}="result">Resultado</button>
+          </div>
+        </header>
+        <ul class="ax-change-list">${review.changes.map((change) => `
+          <li class="ax-change is-${change.state}"><b>${glyph[change.state]}</b> <span>${esc(change.what)} <strong>${esc(change.label)}</strong>${change.from ? ` <em>(era «${esc(change.from)}»)</em>` : ''}${change.detail ? ` — ${esc(change.detail)}` : ''}</span></li>`).join('')}
+        </ul>
+        <p class="ios-footnote">Por guardar. Em «Alterações» o desenho mostra o que entra (+), muda (~) e sai (−, a tracejado); o resto fica esbatido.</p>
+      </section>`;
+  }
+
+  function reviewOf(savedText, draftText) {
+    return savedText && draftText !== savedText ? AD().review(savedText, draftText) : null;
+  }
+
   function paintLive() {
     const live = document.getElementById('artefactLive');
+    if (live && isArchifyFile()) {
+      // One frame kept across edits: Archify's page swaps in place and keeps its look.
+      let host = live.querySelector('[data-ax-live]');
+      if (!host) { live.innerHTML = '<div data-ax-live></div>'; host = live.querySelector('[data-ax-live]'); }
+      const text = currentText();
+      const review = view.isNew ? null : reviewOf(view.content, text);
+      const showing = review ? (view.axShow || 'changes') : 'result';
+      const changes = document.getElementById('archifyChanges');
+      if (changes) changes.innerHTML = changesCard(review, showing, 'data-ax-show');
+      const layers = document.getElementById('archifyLayers');
+      if (layers) layers.innerHTML = layersBar(view.sel, text);
+      window.ArchifyView?.mount(host, {
+        projectId: state.projectId, path: view.sel, content: showing === 'changes' ? review.text : text, tall: true,
+        onPart: (part) => { if (part.kind === 'node') axEditor?.select(part.id); }, onDrill: handleDrill,
+      });
+      return;
+    }
     if (live) {
       const diagram = view.live?.kind === 'diagram';
       live.innerHTML = view.live ? window.ArtefactViews.render(view.live, { capabilities: capabilities(), hideFindings: !diagram }) : '<p class="av-empty">A preparar a vista…</p>';
@@ -658,8 +927,16 @@
 
   /* ------------------------------------------------------------ editing and saving */
 
-  function startEdit() {
+  async function startEdit() {
     if (!canSync() || view.sel.startsWith('@')) return;
+    // A Mermaid diagram is edited as the Archify diagram it becomes, converted by rule.
+    if (/^yourlab\/diagrams\/[a-z0-9-]+\.mmd$/.test(view.sel) && window.ArchifyMermaid?.targets(view.content).length) {
+      const json = view.sel.replace(/\.mmd$/, '.json');
+      if (hasFile(json)) { await select(json); startEdit(); return; }
+      const form = document.querySelector('[data-ws-convert-form]');
+      convertToArchify(view.sel, form?.querySelector('select')?.value || '', form?.querySelector('button') || document.createElement('button'));
+      return;
+    }
     view.mode = 'edit';
     view.live = view.saved;
     paintArtefactos();
@@ -682,16 +959,27 @@
   }
 
   /** Writes `content` as the open artefact. The editor and the requirement form both end here. */
+  // What the AI decided while writing a draft, per file: it goes with the save, onto the review task.
+  const aiDecisions = new Map();
+  function addAiDecisions(filePath, decisions) {
+    if (!Array.isArray(decisions) || !decisions.length) return;
+    aiDecisions.set(filePath, [...(aiDecisions.get(filePath) || []), ...decisions].slice(0, 12));
+  }
+
   async function saveContent(content) {
     if (!view.sel || view.saving) return;
     const target = view.sel;
+    // Change marks are for reviewing a version, never for the file.
+    if (isArchifyFile(target)) content = AD().withoutMarks(content);
     view.saving = true;
     paintArtefactos();
     try {
+      const decisions = aiDecisions.get(target) || [];
       const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/file`, {
         method: 'PUT',
-        body: { path: target, content, previousSha: view.isNew ? '' : view.sha },
+        body: { path: target, content, previousSha: view.isNew ? '' : view.sha, decisions },
       });
+      aiDecisions.delete(target);
       writeDraft(target, null);
       drift.data = null;
       if (view.aiRunId) { reportOutcome(view.aiRunId, 'accepted'); view.aiRunId = ''; }
@@ -699,7 +987,7 @@
       view.lastEdit = { path: target, diff: response.diff || '', task: response.task || null, ai: null, running: false };
       view.newPath = '';
       const where = whereWritten(response);
-      window.showToast?.(response.task ? `${where} Tarefa criada em Tarefas.` : where, response.git && response.git.committed && !response.git.pushed ? 'warn' : 'ok');
+      window.showToast?.(response.task ? `${where} Tarefa criada em Tarefas${decisions.length ? `, com ${decisions.length} decisão(ões) da IA para rever` : ''}.` : where, response.git && response.git.committed && !response.git.pushed ? 'warn' : 'ok');
       if (response.task) window.ResumeUI?.refresh?.();
       view.saving = false;
       notifyOthers();
@@ -790,8 +1078,10 @@
   function editPane() {
     const text = currentText();
     const dirty = text !== view.content || view.isNew;
+    if (isArchifyFile()) return archifyEditPane(text, dirty);
     return `
       ${view.aiNote ? `<div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta da IA — reveja e Guardar.</strong> ${esc(view.aiNote)}</span></div>${window.ArtefactViews.promptFold({ prompt: view.aiPrompt, promptVersion: view.aiVersion })}` : ''}
+      ${window.ArtefactViews.decisionsBlock(aiDecisions.get(view.sel))}
       <div class="ios-segmented av-seg" role="tablist">
         <button type="button" class="ios-segment ${view.pane === 'text' ? 'is-active' : ''}" data-ws-pane="text">Texto</button>
         <button type="button" class="ios-segment ${view.pane === 'view' ? 'is-active' : ''}" data-ws-pane="view">Vista</button>
@@ -803,6 +1093,35 @@
           <div id="artefactFindings">${view.live?.kind === 'diagram' ? '' : window.ArtefactViews.findingsBanner(view.live?.findings || [])}</div>
         </div>
         <div class="av-edit-live" id="artefactLive"></div>
+      </div>
+      <div class="av-edit-bar">
+        <span class="ios-footnote" id="artefactDirty">${dirty ? DIRTY_NOTE : 'Sem alterações.'}</span>
+        <button type="button" class="btn" data-ws-action="cancel">${dirty ? 'Descartar' : 'Fechar'}</button>
+        <button type="button" class="btn primary" data-ws-action="save" ${view.saving || !dirty ? 'disabled' : ''}>${view.saving ? 'A guardar…' : 'Guardar'}</button>
+      </div>`;
+  }
+
+  /** An Archify diagram: the form on the left, Archify's drawing on the right, JSON folded. */
+  function archifyEditPane(text, dirty) {
+    return `
+      ${view.aiNote ? `<div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta da IA — reveja e Guardar.</strong> ${esc(view.aiNote)}</span></div>` : ''}
+      ${view.convertNote ? `<div class="av-ai-note">${icon('check', 16)}<span><strong>Já em Archify — reveja e Guardar.</strong> ${esc(view.convertNote)}</span></div>` : ''}
+      ${window.ArtefactViews.decisionsBlock(aiDecisions.get(view.sel))}
+      <div class="ios-segmented av-seg" role="tablist">
+        <button type="button" class="ios-segment ${view.pane === 'text' ? 'is-active' : ''}" data-ws-pane="text">Editar</button>
+        <button type="button" class="ios-segment ${view.pane === 'view' ? 'is-active' : ''}" data-ws-pane="view">Desenho</button>
+      </div>
+      <div id="archifyLayers"></div>
+      <div class="av-edit is-archify" data-pane="${view.pane}">
+        <div class="av-edit-text">
+          <div id="archifyChanges"></div>
+          <div id="archifyEditor"></div>
+          <details class="ax-json" ${view.axJson ? 'open' : ''} data-ax-json>
+            <summary>JSON (para quem o prefere)</summary>
+            <textarea id="artefactText" class="ios-editor-text" spellcheck="false">${esc(text)}</textarea>
+          </details>
+        </div>
+        <div class="av-edit-live is-archify" id="artefactLive"></div>
       </div>
       <div class="av-edit-bar">
         <span class="ios-footnote" id="artefactDirty">${dirty ? DIRTY_NOTE : 'Sem alterações.'}</span>
@@ -970,6 +1289,7 @@
         view.ask = { open: true, running: false, text: request };
       } else {
         writeDraft(target, outcome.result.file.content);
+        addAiDecisions(target, outcome.result.decisions);
         Object.assign(view, { mode: 'edit', live: outcome.result.file.view, aiNote: outcome.result.summary || 'Alteração proposta.', aiRunId: outcome.runId || '', aiPrompt: outcome.prompt || '', aiVersion: outcome.promptVersion || '', ask: { open: false, running: false } });
       }
     } catch (error) {
@@ -981,39 +1301,47 @@
   }
 
   /**
-   * An older Mermaid diagram rewritten by the AI as an Archify diagram (pack
-   * archify_from_mermaid), checked by Archify. It opens as a new .json draft beside the
-   * .mmd: nothing is written until Guardar, and the .mmd stays until someone removes it.
+   * An older Mermaid diagram as an Archify diagram, by rule (public/archify-mermaid.js), no
+   * AI, checked by Archify on the server. It opens as a new .json draft beside the .mmd:
+   * nothing is written until Guardar, and the .mmd stays until someone removes it.
    */
-  async function convertToArchify(mermaidPath, button) {
+  async function convertToArchify(mermaidPath, type, button) {
     if (!mermaidPath || button.disabled) return;
     const target = mermaidPath.replace(/\.mmd$/, '.json');
     if (hasFile(target) && !window.confirm(`${target} já existe. Converter de novo e substituir o rascunho desse ficheiro? (Só muda ao Guardar.)`)) return;
     button.disabled = true;
     button.textContent = 'A converter…';
     try {
-      const outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/packs/archify_from_mermaid`, { method: 'POST', body: { path: mermaidPath } });
-      const file = outcome.result?.file;
-      if (!file) throw new Error(outcome.result?.summary || 'A IA não devolveu um diagrama.');
-      if (outcome.result.refused) window.showToast?.('O Archify ainda aponta problemas: veja-os no desenho antes de guardar.', 'warn');
-      writeDraft(file.path, file.content);
-      if (!hasFile(file.path)) view.newPath = file.path;
-      await select(file.path);
-      Object.assign(view, { mode: 'edit', aiNote: outcome.result.summary || 'Convertido para Archify.', aiRunId: outcome.runId || '', aiPrompt: outcome.prompt || '', aiVersion: outcome.promptVersion || '' });
+      // A Mermaid draft open in the editor converts as it is now, not as saved.
+      const draft = view.sel === mermaidPath && view.mode === 'edit' ? currentText() : null;
+      const outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/archify/from-mermaid`, {
+        method: 'POST', body: { path: mermaidPath, type, ...(draft !== null ? { content: draft } : {}) },
+      });
+      if (!outcome.ok) window.showToast?.('O Archify ainda aponta problemas: veja-os no desenho antes de guardar.', 'warn');
+      writeDraft(target, outcome.content);
+      if (!hasFile(target)) view.newPath = target;
+      await select(target);
+      Object.assign(view, { mode: 'edit', aiNote: null });
+      view.convertNote = [`Convertido de ${mermaidPath.split('/').pop()}.`, ...(outcome.notes || [])].join(' ');
       paintArtefactos();
     } catch (error) {
       window.showToast?.(error.message, 'error');
       button.disabled = false;
-      button.textContent = 'Converter para Archify';
+      button.textContent = 'Converter';
     }
   }
 
   /* ------------------------------------------------------------ after a save: impact */
 
   function impactPane() {
-    const k = kit();
     const last = view.lastEdit;
     if (!last || last.path !== view.sel || view.mode !== 'view') return '';
+    return impactCard(last, 'data-ws-action="impact"');
+  }
+
+  /** What a save did and, on request, what else it puts in doubt (pack «impact»). */
+  function impactCard(last, action) {
+    const k = kit();
     const result = last.ai?.result;
     const rows = result ? [
       ...result.artefacts.map((entry) => `
@@ -1031,7 +1359,7 @@
             <span class="ios-card-title">Guardado</span>
             <span class="ios-row-sub">${last.task ? `Tarefa criada: ${esc(last.task.title)}` : 'Sem tarefa: o texto não mudou.'}</span>
           </span>
-          ${last.diff && canSync() ? `<button type="button" class="btn" data-ws-action="impact" ${last.running ? 'disabled' : ''}>${last.running ? 'A analisar…' : (result ? 'Analisar de novo' : 'O que mais muda?')}</button>` : ''}
+          ${last.diff && canSync() ? `<button type="button" class="btn" ${action} ${last.running ? 'disabled' : ''}>${last.running ? 'A analisar…' : (result ? 'Analisar de novo' : 'O que mais muda?')}</button>` : ''}
         </div>
         ${result ? `
           ${result.summary ? `<p class="ios-card-body">${esc(result.summary)}</p>` : ''}
@@ -1039,11 +1367,10 @@
       </section>`;
   }
 
-  async function runImpact() {
-    const last = view.lastEdit;
+  async function runImpact(last = view.lastEdit, repaint = paintArtefactos) {
     if (!last?.diff || last.running) return;
     last.running = true;
-    paintArtefactos();
+    repaint();
     try {
       last.ai = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/packs/impact`, {
         method: 'POST',
@@ -1053,7 +1380,7 @@
       window.showToast?.(error.message, 'error');
     } finally {
       last.running = false;
-      paintArtefactos();
+      repaint();
     }
   }
 
@@ -1208,6 +1535,16 @@
     if (view.mode === 'view' && !view.loading && (view.content || target === '@requisitos') && !proposalShown(target)) {
       actions.push(`<button type="button" class="btn" data-ws-action="present" title="Ecrã inteiro, para mostrar ao cliente">${icon('image', 15)}Apresentar</button>`);
     }
+    // Versions: every revision from git; approval fixes one for the next steps to build on.
+    if (isFile && view.mode === 'view' && !view.loading && view.content && !proposalShown(target)) {
+      const entry = stateOf(snapshot(), target);
+      if (canSync() && entry && entry.state !== 'approved' && !versions.approveOpen) {
+        // Approving is the next step on the line: it is the one primary action here.
+        for (let index = 0; index < actions.length; index += 1) actions[index] = actions[index].replace('class="btn primary"', 'class="btn"');
+        actions.unshift(`<button type="button" class="btn primary" data-ws-action="approve-open" title="Fixa esta versão: os passos seguintes e a IA partem dela">${icon('check', 15)}Aprovar${entry.state === 'review' ? ' de novo' : ''}</button>`);
+      }
+      actions.push(`<button type="button" class="btn" data-ws-action="versions" title="Todas as versões deste ficheiro (git)">${icon('clock', 15)}Versões</button>`);
+    }
     return `
       <header class="av-viewer-head">
         <button type="button" class="av-back" data-ws-action="back">${icon('chevronLeft', 18)}Artefactos</button>
@@ -1215,8 +1552,9 @@
           <h2>${esc(titleOf(target))}</h2>
           <p>${esc(isFile ? target : '')}</p>
         </div>
-        <div class="av-viewer-actions">${generated ? k.badge('amber', 'gerado · por rever') : ''}${actions.join('')}</div>
+        <div class="av-viewer-actions">${generated && !['approved', 'review'].includes(stateOf(snapshot(), target)?.state) ? k.badge('amber', 'gerado · por rever') : ''}${actions.join('')}</div>
       </header>
+      ${isFile ? versionLine(snapshot()) : ''}
       ${view.ask.open ? `
         <form class="av-ask" data-ws-ask-form>
           <input class="ios-input" data-ws-ask-text placeholder="O que mudar, numa frase — ex.: acrescenta um risco sobre RGPD" value="${esc(view.ask.text || '')}" ${view.ask.running ? 'disabled' : ''} autocomplete="off" />
@@ -1243,6 +1581,7 @@
     }
     if (view.mode === 'edit') return editPane();
     if (view.loading) return '<p class="av-empty">A ler…</p>';
+    if (versions.open && versions.path === target) return versionsPane();
     const specHere = /^openspec\//.test(target) ? `${syncCard()}${codeCard()}${testsCard()}` : '';
     if (!view.content) {
       return `
@@ -1253,7 +1592,8 @@
         </div>
         ${stepsBlock(target)}`;
     }
-    return `${specHere}${impactPane()}${window.ArtefactViews.render(view.saved, { ...opts, editable: canSync() })}${stepsBlock(target)}`;
+    const layers = /^yourlab\/diagrams\//.test(target) ? layersBar(target, view.content) : '';
+    return `${specHere}${impactPane()}${layers}${window.ArtefactViews.render(view.saved, { ...opts, editable: canSync() })}${stepsBlock(target)}`;
   }
 
   /* ------------------------------------------------------------ what no longer matches the code */
@@ -1301,6 +1641,165 @@
       </section>`;
   }
 
+  /* ------------------------------------------------------------ the line, versions, approvals */
+
+  const LINE_WORD = { missing: 'por fazer', draft: 'rascunho', changed: 'alterado', review: 'por rever', approved: 'aprovado' };
+  const LINE_TONE = { missing: 'gray', draft: 'gray', changed: 'amber', review: 'red', approved: 'green' };
+  // The open file's versions (git) and the one picked to look at.
+  const versions = { path: '', open: false, loading: false, list: [], error: '', picked: null, approving: false, approveOpen: false };
+
+  function lineOf(snap) { return window.ArtefactLine && snap ? window.ArtefactLine.buildLine(snap) : null; }
+  function stateOf(snap, filePath) {
+    return lineOf(snap)?.steps.flatMap((step) => step.files).find((entry) => entry.file === filePath) || null;
+  }
+
+  /**
+   * Objetivos → … → Mockup: where each step stands and which comes next. Engineers set and
+   * approve; the AI builds from what is approved (public/artefact-line.js).
+   */
+  function lineCard(snap) {
+    const line = lineOf(snap);
+    if (!line) return '';
+    const next = line.steps.find((step) => step.key === line.next);
+    const hint = !next ? 'Todos os passos estão aprovados: a IA constrói o código a partir deles, e cada mudança volta a passar por aqui.'
+      : next.state === 'missing' ? `Escreva-o (ou peça à IA) e aprove-o: os passos seguintes apoiam-se nele.`
+        : next.state === 'review' ? 'Um passo anterior mudou depois da aprovação: reveja e aprove de novo.'
+          : next.state === 'changed' ? 'Foi alterado depois da última aprovação: reveja a alteração e aprove a nova versão.'
+            : 'Reveja-o e aprove-o: a IA só constrói a partir de versões aprovadas.';
+    return `
+      <section class="av-line" aria-label="Linha dos artefactos">
+        <ol class="av-line-steps">
+          ${line.steps.map((step, index) => {
+    const single = step.files.length === 1 ? step.files[0] : null;
+    const word = step.state === 'approved' && single ? `v${single.version}` : LINE_WORD[step.state];
+    return `
+            <li class="av-line-step is-${step.state} ${line.next === step.key ? 'is-next' : ''}">
+              <button type="button" data-ws-line="${esc(step.key)}" title="${esc(step.question)}">
+                <span class="av-line-n">${step.state === 'approved' ? icon('check', 12) : index + 1}</span>
+                <span class="av-line-label">${esc(step.label)}</span>
+                <span class="av-line-state">${esc(word)}${step.files.length > 1 ? ` · ${step.files.length}` : ''}</span>
+              </button>
+            </li>`;
+  }).join('')}
+        </ol>
+        <p class="ios-footnote av-line-next">${next ? `<strong>A seguir: ${esc(next.label)}</strong> — ${esc(next.question)} ` : ''}${esc(hint)}</p>
+      </section>`;
+  }
+
+  /** The step's first file that needs a person, else its first file, else its group. */
+  function openLineStep(key) {
+    const step = lineOf(snapshot())?.steps.find((entry) => entry.key === key);
+    if (!step) return;
+    // The most urgent first: what is in doubt, then what waits for approval, then drafts.
+    const urgency = { review: 0, changed: 1, draft: 2, approved: 3 };
+    const pick = [...step.files].sort((a, b) => urgency[a.state] - urgency[b.state])[0];
+    if (pick) { select(pick.file); return; }
+    const group = { objetivos: 'yourlab/project.md', requisitos: '@group:spec', arquitectura: '@group:diagram', dados: 'yourlab/database.md', workflows: '@group:workflow', fases: '@group:phase', mockup: '@group:mockup' }[key];
+    if (group) select(group);
+  }
+
+  /** The approval line under the title: which version this is, and what waits. */
+  function versionLine(snap) {
+    const entry = stateOf(snap, view.sel);
+    if (!entry || view.mode !== 'view') return '';
+    const k = kit();
+    const badge = entry.state === 'approved' ? k.badge('green', `v${entry.version} aprovada`)
+      : entry.state === 'review' ? k.badge('red', `v${entry.version} · por rever`)
+        : entry.state === 'changed' ? k.badge('amber', `alterado desde a v${entry.version}`)
+          : k.badge('gray', 'rascunho');
+    const when = entry.approvedAt ? ` · aprovada ${esc(String(entry.approvedAt).replace('T', ' ').replace('Z', ''))}${entry.by ? ` por ${esc(entry.by)}` : ''}` : '';
+    return `
+      <div class="av-version-line">
+        ${badge}<span class="ios-footnote">${esc(entry.why)}${when}</span>
+        ${versions.approveOpen && canSync() ? `
+          <form class="av-approve" data-ws-approve-form>
+            <input class="ios-input" name="note" placeholder="Nota da aprovação (opcional) — ex.: fechado com o cliente" autocomplete="off" />
+            <button type="submit" class="btn primary" ${versions.approving ? 'disabled' : ''}>${versions.approving ? 'A aprovar…' : entry.state === 'review' ? `Confirmar como v${(entry.version || 0) + 1}` : `Aprovar v${(entry.version || 0) + 1}`}</button>
+            <button type="button" class="btn" data-ws-action="approve-cancel">Cancelar</button>
+          </form>` : ''}
+      </div>`;
+  }
+
+  async function approve(note) {
+    if (versions.approving) return;
+    versions.approving = true;
+    paintArtefactos();
+    try {
+      const confirm = stateOf(snapshot(), view.sel)?.state === 'review';
+      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/approve`, { method: 'POST', body: { path: view.sel, note, confirm } });
+      state.data = { ...(state.data || {}), workspace: response.workspace };
+      versions.approveOpen = false;
+      versions.list = [];
+      window.showToast?.(`v${response.approval.version} aprovada. Os passos seguintes da linha apoiam-se nela.`, 'ok');
+      notifyOthers();
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    } finally {
+      versions.approving = false;
+      paintArtefactos();
+    }
+  }
+
+  async function openVersions() {
+    Object.assign(versions, { path: view.sel, open: true, loading: true, list: [], error: '', picked: null });
+    paintArtefactos();
+    try {
+      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/history?path=${encodeURIComponent(view.sel)}`);
+      if (versions.path !== view.sel) return;
+      versions.list = response.revisions || [];
+    } catch (error) {
+      versions.error = error.message;
+    } finally {
+      versions.loading = false;
+      paintArtefactos();
+    }
+  }
+
+  async function pickVersion(sha) {
+    versions.picked = { sha, loading: true };
+    paintArtefactos();
+    try {
+      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/version?path=${encodeURIComponent(versions.path)}&sha=${encodeURIComponent(sha)}`);
+      versions.picked = { sha, ...response };
+    } catch (error) {
+      versions.picked = { sha, error: error.message };
+    }
+    paintArtefactos();
+  }
+
+  /** Every revision of the open file (git), approved ones marked; one opens drawn, with its diff. */
+  function versionsPane() {
+    const k = kit();
+    const picked = versions.picked;
+    const rows = versions.list.map((revision, index) => `
+      <button type="button" class="ios-row ${picked?.sha === revision.sha ? 'is-selected' : ''}" data-ws-version="${esc(revision.sha)}">
+        <span class="ios-row-main">
+          <span class="ios-row-title">${esc(revision.message || '(sem mensagem)')}</span>
+          <span class="ios-row-sub">${esc(String(revision.committedAt || '').slice(0, 16).replace('T', ' '))} · ${esc(revision.author || '')} · <code>${esc(revision.sha.slice(0, 7))}</code></span>
+        </span>
+        ${(revision.versions || []).map((number) => k.badge('green', `v${number}`)).join('')}${index === 0 ? k.badge('gray', 'actual') : ''}
+      </button>`).join('');
+    return `
+      <section class="av-versions">
+        <div class="av-versions-head">
+          <h3 class="av-label">Versões · ${versions.list.length}</h3>
+          <button type="button" class="btn" data-ws-action="versions-close">Fechar</button>
+        </div>
+        <p class="ios-footnote">Cada linha é um commit que mudou este ficheiro. As marcadas com vN foram aprovadas (yourlab/versions.md).</p>
+        ${versions.loading ? '<p class="av-empty">A ler o histórico…</p>' : versions.error ? `<p class="av-empty">${esc(versions.error)}</p>` : rows ? `<div class="ios-list av-versions-list">${rows}</div>` : '<p class="av-empty">Sem histórico no git para este ficheiro.</p>'}
+        ${picked ? `
+          <div class="av-version-picked">
+            ${picked.loading ? '<p class="av-empty">A ler esta versão…</p>' : picked.error ? `<p class="av-empty">${esc(picked.error)}</p>` : `
+              ${picked.diffToCurrent ? `<div class="ios-card-actions">
+                <button type="button" class="btn primary" data-ws-action="version-restore">Repor como rascunho</button>
+                <span class="ios-footnote">Abre esta versão para editar; só muda no repositório ao Guardar (e fica como mais uma versão).</span>
+              </div>` : ''}
+              ${picked.diffToCurrent ? `<details class="ios-fold"><summary>O que mudou daqui até agora</summary><pre class="ios-code">${esc(picked.diffToCurrent)}</pre></details>` : '<p class="ios-footnote">Igual à versão actual.</p>'}
+              ${picked.view ? window.ArtefactViews.render(picked.view, { capabilities: capabilities() }) : `<pre class="ios-code">${esc(picked.content || '')}</pre>`}`}
+          </div>` : ''}
+      </section>`;
+  }
+
   function progressLine() {
     const list = state.data?.aiSteps || [];
     if (!canSync() || !list.length) return '';
@@ -1342,6 +1841,7 @@
     const caret = field ? [field.selectionStart, field.selectionEnd, field.scrollTop] : null;
     host.innerHTML = `
       ${head}
+      ${lineCard(snap)}
       ${progressLine()}
       ${driftCard()}
       <div class="av-layout ${view.sel ? 'has-selection' : ''}">
@@ -1350,6 +1850,7 @@
       </div>`;
     const again = document.getElementById('artefactText');
     if (again && caret) { [again.selectionStart, again.selectionEnd, again.scrollTop] = caret; }
+    if (view.mode === 'edit' && isArchifyFile()) mountArchifyEditor();
     if (view.mode === 'edit') paintLive();
     window.ArtefactViews.hydrate(host.querySelector('.av-viewer-body'));
   }
@@ -1714,6 +2215,19 @@
       else if (name === 'step-write') writeStep();
       else if (name === 'step-discard') { reportOutcome(steps.outcome?.runId, 'discarded'); steps.outcome = null; paintArtefactos(); }
       else if (name === 'step-diff') { view.showDiff = !view.showDiff; paintArtefactos(); }
+      else if (name === 'approve-open') { versions.approveOpen = true; paintArtefactos(); document.querySelector('[data-ws-approve-form] input')?.focus(); }
+      else if (name === 'approve-cancel') { versions.approveOpen = false; paintArtefactos(); }
+      else if (name === 'versions') openVersions();
+      else if (name === 'versions-close') { Object.assign(versions, { open: false, picked: null }); paintArtefactos(); }
+      else if (name === 'version-restore') {
+        const picked = versions.picked;
+        if (picked?.content !== undefined) {
+          writeDraft(versions.path, picked.content);
+          Object.assign(versions, { open: false, picked: null });
+          startEdit();
+          window.showToast?.(`Versão ${picked.sha.slice(0, 7)} aberta como rascunho. Guardar torna-a a versão actual.`, 'ok');
+        }
+      }
       else if (name === 'edit') startEdit();
       else if (name === 'studio') window.ArtefactStudio?.open(view.sel);
       else if (name === 'ask') { view.ask = { open: true, running: false }; paintArtefactos(); document.querySelector('[data-ws-ask-text]')?.focus(); }
@@ -1724,8 +2238,19 @@
       else if (name === 'present') openStage(view.sel, { screen: view.sel.startsWith('yourlab/mockup/') ? view.sel.split('/').pop() : '' });
       return;
     }
-    const convert = target?.closest?.('[data-ws-convert]');
-    if (convert) { convertToArchify(convert.dataset.wsConvert, convert); return; }
+    const lineStep = target?.closest?.('[data-ws-line]');
+    if (lineStep) {
+      // From Resumo the step opens in Artefactos, where it is written and approved.
+      if (!document.getElementById('planoWorkspace')?.offsetParent) {
+        window.switchToTab?.('plano');
+        setTimeout(() => openLineStep(lineStep.dataset.wsLine), 400);
+      } else {
+        openLineStep(lineStep.dataset.wsLine);
+      }
+      return;
+    }
+    const versionRow = target?.closest?.('[data-ws-version]');
+    if (versionRow) { pickVersion(versionRow.dataset.wsVersion); return; }
     const snippet = target?.closest?.('[data-ws-snippet]');
     if (snippet) { insertSnippet(Number(snippet.dataset.wsSnippet)); return; }
     const toggle = target?.closest?.('[data-av-toggle]');
@@ -1760,6 +2285,13 @@
       else if (target === reqForm) closeReqForm();
       return;
     }
+    const layerGo = target?.closest?.('[data-ax-go]');
+    if (layerGo) { goToDiagram(layerGo.dataset.axGo); return; }
+    const show = target?.closest?.('[data-ax-show], [data-stage-show]');
+    if (show) {
+      if (show.dataset.stageShow) { stage.axShow = show.dataset.stageShow; paintStageDiagram(); } else { view.axShow = show.dataset.axShow; paintLive(); }
+      return;
+    }
     const stageBtn = target?.closest?.('[data-stage], [data-stage-device], [data-stage-screen]');
     if (stageBtn && stage.open) {
       const action = stageBtn.dataset.stage;
@@ -1767,6 +2299,10 @@
       else if (action === 'prev') stageMove(-1);
       else if (action === 'next') stageMove(1);
       else if (action === 'rail') { stage.rail = !stage.rail; paintStage(); }
+      else if (action === 'edit') { stage.edit = !stage.edit; paintStage(); }
+      else if (action === 'save') saveStageDiagram();
+      else if (action === 'discard') { writeDraft(stageCurrent()?.target, null); stage.axShow = null; paintStageDiagram({ editor: true }); }
+      else if (action === 'impact') runImpact(stage.last, () => paintStageDiagram());
       else if (action === 'fullscreen') {
         const host = document.getElementById('artefactStage');
         (document.fullscreenElement ? document.exitFullscreen() : host?.requestFullscreen?.())?.finally?.(paintStage);
@@ -1805,6 +2341,18 @@
   });
 
   document.addEventListener('submit', (event) => {
+    const approveForm = event.target?.closest?.('[data-ws-approve-form]');
+    if (approveForm) {
+      event.preventDefault();
+      approve(String(approveForm.querySelector('input[name="note"]')?.value || '').trim());
+      return;
+    }
+    const convertForm = event.target?.closest?.('[data-ws-convert-form]');
+    if (convertForm) {
+      event.preventDefault();
+      convertToArchify(convertForm.dataset.wsConvertForm, convertForm.querySelector('select[name="type"]')?.value || '', convertForm.querySelector('button'));
+      return;
+    }
     const reqForm = event.target?.closest?.('[data-req-form]');
     if (reqForm) { event.preventDefault(); submitReqForm(reqForm); return; }
     const addForm = event.target?.closest?.('[data-ws-add-form]');
@@ -1898,8 +2446,13 @@
     if (cancel) cancel.textContent = dirty ? 'Descartar' : 'Fechar';
     const note = document.getElementById('artefactDirty');
     if (note) note.textContent = dirty ? DIRTY_NOTE : 'Sem alterações.';
+    if (!axWriting && isArchifyFile()) axEditor?.refresh();
     previewDraft();
   });
+
+  document.addEventListener('toggle', (event) => {
+    if (event.target?.matches?.('[data-ax-json]')) view.axJson = event.target.open;
+  }, true);
 
 
   window.WorkspaceUI = {
@@ -1909,6 +2462,11 @@
     forProject,
     stageOf,
     statusCard,
+    // Resumo shows the same line: where the project stands, step by step.
+    lineCard: (project) => {
+      const snap = forProject(project?.id);
+      return snap?.initialized ? lineCard(snap) : '';
+    },
     renderArtefactos,
     renderRequisitos: (project) => { renderArtefactos(project); select('@requisitos'); },
     openArtefact,
@@ -1924,6 +2482,7 @@
         return { text: draft === null ? view.content : draft, saved: view.content };
       },
       setDraft: (path, value) => writeDraft(path, value),
+      addDecisions: (path, decisions) => addAiDecisions(path, decisions),
       save: (path, text) => (view.sel === path ? saveContent(text) : Promise.resolve(null)),
       // The review task the last save left: what runs because of that save is noted on it.
       savedTaskId: (path) => (view.lastEdit?.path === path ? view.lastEdit.task?.id || '' : ''),

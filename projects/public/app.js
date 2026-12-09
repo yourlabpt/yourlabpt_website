@@ -473,6 +473,8 @@ async function apiRequest(path, { method = 'GET', body, isForm = false } = {}) {
   if (!isForm) {
     headers['Content-Type'] = 'application/json';
   }
+  // A call that waits on the model answers later (lib/async-jobs.js); others ignore this.
+  if (method === 'POST') headers['X-Prefer-Async'] = '1';
 
   const response = await fetch(`${API}${path}`, {
     method,
@@ -500,7 +502,61 @@ async function apiRequest(path, { method = 'GET', body, isForm = false } = {}) {
     throw error;
   }
 
-  return payload;
+  const result = response.status === 202 && payload?.jobId ? await awaitJob(payload.jobId) : payload;
+  if (method !== 'GET') noteProjectWrite(path);
+  return result;
+}
+
+/**
+ * Pages read a project through three copies: the ETag'd one in sessionStorage, Resumo's
+ * /resume read, and state.selectedProject. A write anywhere drops all three, so a task
+ * changed or removed on one page is not still there on the next. Paths name the project
+ * as /projects/:id/… or /:id/….
+ */
+let projectWriteTimer = null;
+function noteProjectWrite(path) {
+  const id = state.selectedProject?.id;
+  if (!id) return;
+  const encoded = encodeURIComponent(id);
+  if (!path.startsWith(`/projects/${encoded}`) && !path.startsWith(`/${encoded}/`)) return;
+  clearProjectCache(id);
+  window.ResumeUI?.invalidate?.();
+  if (!/\/work-items?\b/.test(path)) return;
+  // Tasks change in bursts (save, then status, then a note): read the project once after.
+  clearTimeout(projectWriteTimer);
+  projectWriteTimer = setTimeout(async () => {
+    if (state.selectedProject?.id !== id) return;
+    // Quietly: redrawing the open page would throw away what the person is typing.
+    const hierarchy = state.requirementsHierarchy;
+    await refreshSelectedProject({ projectId: id, renderList: false, renderTab: false }).catch(() => null);
+    if (state.selectedProject?.id === id) state.requirementsHierarchy = hierarchy;
+    refreshNavBadges().catch(() => {});
+    // Resumo and Hoje only read, so they can be drawn again at once.
+    if (state.activeTab === 'projeto' || state.activeTab === 'hoje') window.ResumeUI?.load?.();
+  }, 300);
+}
+
+/**
+ * The answer of a call that runs on the server for as long as it needs (the model can take
+ * minutes; Cloudflare would cut the request at 100 s). Asked for every 2 s, then 4 s.
+ */
+async function awaitJob(jobId) {
+  const started = Date.now();
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, Date.now() - started < 60000 ? 2000 : 4000));
+    const job = await apiRequest(`/jobs/${encodeURIComponent(jobId)}`);
+    if (job?.status !== 'done') {
+      if (Date.now() - started > 15 * 60 * 1000) throw new Error('O pedido demorou mais de 15 minutos. Tente de novo.');
+      continue;
+    }
+    if (job.httpStatus >= 400) {
+      const error = new Error(job.body?.message || `Erro HTTP ${job.httpStatus}`);
+      error.status = job.httpStatus;
+      error.payload = job.body;
+      throw error;
+    }
+    return job.body;
+  }
 }
 
 function projectCacheStorageKey(projectId) {

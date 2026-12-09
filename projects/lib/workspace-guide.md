@@ -20,7 +20,8 @@ yourlab/
 ├── diagrams/name.json       one diagram per file, in Archify's format (older ones: name.mmd, Mermaid)
 ├── database.md              entities and their fields
 ├── workflows/name.md        one workflow per file
-└── mockup/name.html         static screens; mockup/index.html is the first one
+├── mockup/name.html         static screens; mockup/index.html is the first one
+└── versions.md              approved versions of every artefact (platform-written)
 openspec/specs/<capability>/spec.md   requirements, in OpenSpec format
 ```
 
@@ -41,9 +42,10 @@ lowercase, with words separated by `-`.
 These files describe the code, and the code does what these files say. Neither is
 allowed to drift. Every change, by a person or by any AI, follows the same rules.
 
-**The links.** A diagram node points at the folder that implements it with
-`%% code: Node = src/folder`; a workflow does it with `- Código: src/folder`. Those two
-lines are the only bridge between drawings and code. Keep them when you edit.
+**The links.** A part of an Archify diagram points at the folder that implements it with
+`"sources": [{ "path": "src/folder" }]` (an older Mermaid node: `%% code: Node = src/folder`);
+a workflow does it with `- Código: src/folder`. Those are the only bridge between
+drawings and code. Keep them when you edit.
 
 **After you change code** (in the same commit):
 
@@ -74,6 +76,35 @@ what it lists, or say in the commit message why not.
 
 **Commit messages.** Artefact-only commits start with `yourlab:`. Code commits name the
 artefacts they updated, or say `artefactos por actualizar` when they did not.
+
+## The line: objectives first, code last
+
+Engineers set the objectives and the architecture; an AI builds from what they approved.
+So the artefacts are written in an order, and each step is reviewed and approved before
+the next one leans on it:
+
+1. **Objetivos** — `project.md` (purpose, context, risks)
+2. **Requisitos** — `openspec/specs/*/spec.md`
+3. **Arquitectura** — `diagrams/*` (except the data model)
+4. **Dados** — `database.md`, or a `diagrams/*.json` of type `erd`
+5. **Workflows** — `workflows/*`
+6. **Fases** — `phases/*`
+7. **Mockup** — `mockup/*`
+8. **Código** — built from the approved steps
+
+**Versions.** Every save is a git commit: that is the revision history. An *approved
+version* (v1, v2, …) is one revision a person fixed, recorded as a row of
+`versions.md` (artefact, version, content hash, commit, date, who, note). The platform
+writes that file when someone presses «Aprovar»; never edit it by hand.
+
+**States.** A file is a *rascunho* until approved; *aprovado* while its text is an
+approved version; *alterado* once edited after its approval (the change waits for a new
+approval); *por rever* when an earlier step was approved again or changed after it.
+
+**For an AI:** approved artefacts are fixed. Build from them; never change one to make
+your work fit. When one must change, leave it and say so as a decision — what, why,
+which files — and a person rules on it. Every choice the request did not fix is a
+decision too: list them all with your change.
 
 ## project.md
 

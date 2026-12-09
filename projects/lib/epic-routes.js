@@ -56,7 +56,7 @@ function approvedSessions(project) {
 }
 
 function registerEpicRoutes(app, deps) {
-  const { authMiddleware, loadProjectForUser, requireProjectEditor, updateStore, appendActivity, nowIso } = deps;
+  const { authMiddleware, loadProjectForUser, requireProjectEditor, updateStore, appendActivity, nowIso, userNames } = deps;
 
   app.get('/api/projects/:projectId/epics', authMiddleware, loadProjectForUser, async (req, res) => {
     const project = req.loadedProject;
@@ -124,6 +124,8 @@ function registerEpicRoutes(app, deps) {
   app.get('/api/projects/:projectId/decisions-log', authMiddleware, loadProjectForUser, async (req, res) => {
     const project = req.loadedProject;
     const entries = decisionsLog.collect(project);
+    const names = userNames ? await userNames().catch(() => new Map()) : new Map();
+    for (const entry of entries) if (names.get(entry.decidedBy)) entry.decidedBy = names.get(entry.decidedBy);
     return res.json({
       entries,
       ...decisionsLog.summarise(entries, String(req.query?.since || '')),

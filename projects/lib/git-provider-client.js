@@ -236,11 +236,12 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
       }));
     },
 
-    async listCommits(owner, name, { branch = '', limit = 20 } = {}) {
+    async listCommits(owner, name, { branch = '', limit = 20, path: filePath = '' } = {}) {
       const perPage = Math.min(100, Math.max(1, Number(limit) || 20));
+      const onlyPath = filePath ? `&path=${encodeURIComponent(filePath)}` : '';
       const raw = providerId === 'github'
-        ? await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?per_page=${perPage}${branch ? `&sha=${encodeURIComponent(branch)}` : ''}`)
-        : await request(`/projects/${encodedProjectPath(owner, name)}/repository/commits?per_page=${perPage}${branch ? `&ref_name=${encodeURIComponent(branch)}` : ''}`);
+        ? await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?per_page=${perPage}${branch ? `&sha=${encodeURIComponent(branch)}` : ''}${onlyPath}`)
+        : await request(`/projects/${encodedProjectPath(owner, name)}/repository/commits?per_page=${perPage}${branch ? `&ref_name=${encodeURIComponent(branch)}` : ''}${onlyPath}`);
       return (Array.isArray(raw) ? raw : []).map((commit) => (providerId === 'github'
         ? {
           sha: text(commit?.sha),

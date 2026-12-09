@@ -182,6 +182,7 @@
     host.classList.toggle('ios-home-client', client);
     host.innerHTML = `
       ${header(project, entry, stage)}
+      ${window.WorkspaceUI?.lineCard?.(project) || ''}
       <div class="ios-home-aside">
         <div class="ios-home-col">
           ${client ? '' : attention(entry)}

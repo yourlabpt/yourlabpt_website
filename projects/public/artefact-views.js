@@ -152,8 +152,21 @@
           <div data-av-archify="${esc(piece.file)}" data-av-archify-source="${esc(piece.source)}"></div>
         </div>`;
     }
+    // The type is the engineer's call; Archify's router suggests one (public/archify-diagram.js),
+    // among the types the converter can write from this Mermaid (public/archify-mermaid.js).
+    const A = window.ArchifyDiagram;
+    const possible = window.ArchifyMermaid?.targets(piece.source) || [];
+    if (!possible.length) return `${mermaidBlock(piece.source)}<p class="ios-footnote">Diagrama antigo, em Mermaid. Este tipo ainda não tem conversão automática para o Archify.</p>`;
+    const routed = A ? A.suggestType(piece.source, piece.title) : 'architecture';
+    const suggested = possible.includes(routed) ? routed : possible[0];
     return `${mermaidBlock(piece.source)}
-      <p class="ios-footnote av-mermaid-note">Diagrama antigo, em Mermaid. <button type="button" class="btn tiny" data-ws-convert="${esc(piece.file)}">Converter para Archify</button></p>`;
+      <form class="av-mermaid-note" data-ws-convert-form="${esc(piece.file)}">
+        <span class="ios-footnote">Diagrama antigo, em Mermaid. Passar para o Archify (na hora, sem IA) como</span>
+        <select class="ios-input" name="type" aria-label="Tipo de diagrama no Archify">
+          ${(A?.TYPES || []).filter((type) => possible.includes(type.id)).map((type) => `<option value="${esc(type.id)}" ${type.id === suggested ? 'selected' : ''} title="${esc(type.question)}">${esc(type.label)}${type.id === suggested ? ' (sugerido)' : ''}</option>`).join('')}
+        </select>
+        <button type="submit" class="btn tiny primary">Converter</button>
+      </form>`;
   }
 
   function mermaidId(name) {
@@ -314,6 +327,19 @@
       <p class="ios-footnote">O tipo vem da linha <code>&lt;!-- yourlab: type=… --&gt;</code> de cada requisito. Sem ela, fica em Não Definido.</p>`;
   }
 
+  /**
+   * What the AI decided on its own, shown with its proposal. Once the work is written each
+   * one waits on the task for a person to accept or reject it.
+   */
+  function decisionsBlock(decisions) {
+    if (!Array.isArray(decisions) || !decisions.length) return '';
+    return `
+      <div class="av-decisions">
+        <strong>${decisions.length === 1 ? 'Uma decisão da IA' : `${decisions.length} decisões da IA`} — ficam na tarefa para aceitar ou rejeitar</strong>
+        <ul>${decisions.map((entry) => `<li><span>${esc(entry.decision)}</span>${entry.why ? `<small>${esc(entry.why)}</small>` : ''}${entry.affects?.length ? `<small>${entry.affects.map((path) => `<code>${esc(path)}</code>`).join(' ')}</small>` : ''}</li>`).join('')}</ul>
+      </div>`;
+  }
+
   function findingsBanner(findings) {
     if (!findings?.length) return '';
     const errors = findings.filter((finding) => finding.level === 'error').length;
@@ -424,6 +450,7 @@
 
   window.ArtefactViews = {
     promptFold,
+    decisionsBlock,
     render,
     hydrate,
     erDiagramFrom,

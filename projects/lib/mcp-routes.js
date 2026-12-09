@@ -18,6 +18,7 @@ const INSTRUCTIONS = [
   'Para resolver uma tarefa: ler_tarefa (traz a tarefa, os artefactos e o código ligado, e onde se pode escrever) → faça a alteração →',
   'escrever_ficheiros (a plataforma escreve no repositório e fecha a tarefa) ou, se alterou o repositório local você mesmo, concluir_tarefa com um resumo.',
   'Artefactos mantêm o formato de yourlab/GUIDE.md. Código só nas pastas que ler_tarefa indica.',
+  'Os artefactos aprovados (ler_tarefa → approved) foram fixados pelos engenheiros: não os mude; se um tiver de mudar, diga-o em decisoes.',
 ].join(' ');
 
 const projectArg = { type: 'string', description: 'Id do projecto (prj_…) ou o nome, como em listar_projectos.' };
@@ -50,7 +51,7 @@ const TOOLS = [
   },
   {
     name: 'escrever_ficheiros',
-    description: 'Escreve ficheiros inteiros no repositório (commit no ramo principal) e fecha a tarefa. Só artefactos do projecto e código nas pastas que ler_tarefa indica.',
+    description: 'Escreve ficheiros inteiros no repositório (commit no ramo principal) e fecha a tarefa. Só artefactos do projecto e código nas pastas que ler_tarefa indica. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,6 +60,11 @@ const TOOLS = [
         ficheiros: {
           type: 'array',
           items: { type: 'object', properties: { caminho: { type: 'string' }, conteudo: { type: 'string' } }, required: ['caminho', 'conteudo'] },
+        },
+        decisoes: {
+          type: 'array',
+          description: 'As escolhas que a tarefa não fixava (um nome, uma estrutura, uma biblioteca, um campo). [] se nenhuma.',
+          items: { type: 'object', properties: { decisao: { type: 'string' }, porque: { type: 'string' }, afecta: { type: 'array', items: { type: 'string' } } }, required: ['decisao'] },
         },
       },
       required: ['projeto', 'tarefa', 'ficheiros'],
@@ -117,7 +123,8 @@ function registerMcpRoutes(app, { authMiddleware }) {
     async escrever_ficheiros(req, args) {
       const id = await projectId(req, args.projeto);
       const files = (Array.isArray(args.ficheiros) ? args.ficheiros : []).map((file) => ({ path: file.caminho, content: file.conteudo }));
-      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/resolve/apply`, { files });
+      const decisions = (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta }));
+      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/resolve/apply`, { files, decisions });
       return { written: result.written, taskStatus: result.task?.status || '' };
     },
     async concluir_tarefa(req, args) {

@@ -125,7 +125,8 @@
     window.WorkspaceUI.reportOutcome(change.outcome?.runId, accept ? 'accepted' : 'discarded');
     st.change = null;
     st.part = null;
-    if (accept) edit(change.content, { keepSelection: false }); else paint();
+    // Accepted: the AI's decisions go with the next Guardar, onto the review task it leaves.
+    if (accept) { ws().addDecisions?.(st.path, change.outcome?.result?.decisions); edit(change.content, { keepSelection: false }); } else paint();
   }
 
   async function afterSave(diff) {
@@ -241,7 +242,7 @@
     try {
       const response = await api('/repository/code-from-artefact', {
         method: 'POST',
-        body: { path: st.path, nodeId: st.proposal.nodeId || '', files: outcome.result.files.map(({ path, content }) => ({ path, content })) },
+        body: { path: st.path, nodeId: st.proposal.nodeId || '', files: outcome.result.files.map(({ path, content }) => ({ path, content })), taskId: outcome.taskId || '', decisions: outcome.result.decisions || [] },
       });
       const git = response.git;
       window.showToast?.(git?.pushed ? `Código escrito e enviado (${git.commit}).`
@@ -353,6 +354,7 @@
     return `
       <div class="st-proposal">
         <div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta · por rever.</strong> ${esc(outcome.result?.summary || '')}</span></div>
+        ${window.ArtefactViews.decisionsBlock(outcome.result?.decisions)}
         ${window.ArtefactViews.promptFold(outcome)}
         ${files.length ? files.map((file) => `
           <details class="ios-fold" open>
@@ -464,12 +466,16 @@
       </section>`;
   }
 
-  /** Which parts the AI's version added or changed (marked on Archify's drawing), and any refusal. */
+  /**
+   * What the AI's version changed, in words: each part or line added (+), changed (~) or
+   * removed (−) — the same marks Archify draws in its change review — and any refusal.
+   */
   function archifyChangeNote(change) {
-    const parts = A().parts(A().parse(change.content).diagram || {});
-    const labels = change.marks.map((id) => parts.find((part) => part.id === id)?.label || id);
+    const review = A().review(change.before, change.content);
+    const glyph = { added: '+', modified: '~', removed: '−' };
     return `
-      ${labels.length ? `<p class="ios-footnote">Alterado ou novo (marcado no desenho): ${labels.slice(0, 10).map((label) => `<code>${esc(label)}</code>`).join(' ')}</p>` : ''}
+      ${review ? `<ul class="ax-change-list">${review.changes.slice(0, 14).map((item) => `<li class="ax-change is-${item.state}"><b>${glyph[item.state]}</b> <span>${esc(item.what)} <strong>${esc(item.label)}</strong>${item.from ? ` <em>(era «${esc(item.from)}»)</em>` : ''}${item.detail ? ` — ${esc(item.detail)}` : ''}</span></li>`).join('')}</ul>
+      <p class="ios-footnote">No desenho: o que entra (+), muda (~) e sai (−, a tracejado); o resto fica esbatido.</p>` : '<p class="ios-footnote">A IA não mudou nada no desenho.</p>'}
       ${change.outcome.result.refused ? `<div class="av-archify-error"><strong>O Archify ainda recusa:</strong><pre>${esc(change.outcome.result.refused)}</pre></div>` : ''}
       ${change.outcome.result.repaired ? '<p class="ios-footnote">A primeira versão foi recusada pelo Archify e corrigida pela IA.</p>' : ''}`;
   }
@@ -482,6 +488,7 @@
       <section class="st-block st-change">
         <div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta · marcada no desenho.</strong> ${esc(change.outcome.result.summary || '')}</span></div>
         ${isArchify() ? archifyChangeNote(change) : change.marks.filter((word) => !change.before.includes(word)).length ? `<p class="ios-footnote">Novo: ${change.marks.filter((word) => !change.before.includes(word)).slice(0, 8).map((word) => `<code>${esc(word)}</code>`).join(' ')}</p>` : ''}
+        ${window.ArtefactViews.decisionsBlock(change.outcome.result.decisions)}
         ${window.ArtefactViews.promptFold(change.outcome)}
         <div class="ios-card-actions">
           <button type="button" class="btn primary" data-st="accept-change">Aceitar</button>
@@ -733,8 +740,9 @@
     if (!host) return false;
     const content = code
       ? A().fromModules(st.map?.modules || [], 'O código, lido dos imports', (st.map?.edges || []).map((edge) => ({ from: edge.from, to: edge.to, label: edge.count > 1 ? `importa · ${edge.count}` : 'importa' })))
-      : st.change?.content || st.text;
-    const marks = draw && st.change?.content ? st.change.marks : [];
+      // The AI's version is drawn as Archify's change review of it against the current text.
+      : (st.change?.content ? A().review(st.change.before, st.change.content)?.text || st.change.content : st.text);
+    const marks = [];
     const key = `${content}\u0000${marks.join(',')}`;
     if (host.dataset.key === key) return true;
     host.dataset.key = key;

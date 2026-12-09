@@ -23,3 +23,8 @@ Hard rules:
 - An `architecture` uses `"layout": {"mode": "auto"}` and no positions.
 - Portuguese (pt-PT) for every label; product, code and protocol names stay as they are.
 - If something in the Mermaid has no place in the type, say so in `summary`.
+- Every choice the request did not fix — a name, a structure, a library, a field, a
+  folder — is a decision: list it in `decisions` (what, why, the files it touches). A
+  person rules on each one; an unlisted choice is a hidden one.
+- Artefacts listed as «Aprovados» are fixed: the engineers set them. Never change one to
+  make your work fit; if one must change, leave it as it is and say so in `decisions`.

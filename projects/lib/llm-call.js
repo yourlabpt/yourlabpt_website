@@ -19,7 +19,7 @@ function costOf(model, usage) {
   return (input * seed.pricing.inputPer1M + output * seed.pricing.outputPer1M) / 1e6;
 }
 
-async function complete({ dataDir, prompt, maxTokens = 4000, fetchImpl = fetch }) {
+async function complete({ dataDir, prompt, maxTokens = 4000, timeoutMs = TIMEOUT_MS, fetchImpl = fetch }) {
   const credential = await llmProviderSettings.resolveProviderCredential(dataDir, 'deepinfra');
   if (!credential) {
     return { error: 'Falta a chave da DeepInfra. Adicione-a em Definições da plataforma → IA.', status: 409 };
@@ -34,17 +34,19 @@ async function complete({ dataDir, prompt, maxTokens = 4000, fetchImpl = fetch }
       max_tokens: maxTokens,
       temperature: 0.2,
     }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
-    // Never echo an auth failure body — it can carry the key back.
-    throw new Error(response.status === 401 || response.status === 403
-      ? `DeepInfra rejeitou a chave (${response.status}).`
-      : `DeepInfra respondeu ${response.status}.`);
+    // Never echo an auth failure body — it can carry the key back. Anything else says why.
+    if (response.status === 401 || response.status === 403) throw new Error(`DeepInfra rejeitou a chave (${response.status}).`);
+    const reason = await response.json().then((body) => body?.error?.message || body?.detail?.error || body?.detail || '').catch(() => '');
+    throw new Error(`DeepInfra respondeu ${response.status}${reason ? `: ${String(reason).slice(0, 300)}` : ''}.`);
   }
   const body = await response.json();
   return {
     text: String(body?.choices?.[0]?.message?.content || ''),
+    // 'length' means the answer was cut at max_tokens.
+    finishReason: String(body?.choices?.[0]?.finish_reason || ''),
     usage: body?.usage || null,
     costUsd: costOf(credential.model, body?.usage),
     model: credential.model,

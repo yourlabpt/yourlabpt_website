@@ -415,6 +415,8 @@
   window.ResumeUI = {
     render: () => load(),
     refresh: () => load({ force: true }),
+    // A write elsewhere (app.js noteProjectWrite): the next open reads again.
+    invalidate: () => { state.loadedAt = 0; },
     load,
     entryFor,
     renderHoje: () => { paintHoje(); load(); },

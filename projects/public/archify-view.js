@@ -23,6 +23,16 @@
 html.setAttribute('data-theme',c.theme);if(c.embed)html.setAttribute('data-embed','true');
 if(c.marks.length){var s=document.createElement('style');var sel=c.marks.map(function(id){return '[data-node-id="'+String(id).replace(/["\\\\]/g,'')+'"]'}).join(',');
 s.textContent=sel+'{filter:drop-shadow(0 0 5px #d4a72c) drop-shadow(0 0 2px #d4a72c)}';document.head.appendChild(s);}
+function post(m){m.source=c.source;parent.postMessage(m,'*');}
+function file(h){var m=String(h||'').match(/([A-Za-z0-9][A-Za-z0-9._-]*[.]html)/);return m?m[1]:'';}
+function first(n){try{var l=JSON.parse(n.getAttribute('data-node-drilldowns')||'[]');return l[0]&&l[0].href||'';}catch(_){return '';}}
+function stop(e){e.preventDefault();e.stopImmediatePropagation();}
+window.addEventListener('click',function(e){var t=e.target&&e.target.closest;if(!t)return;
+var a=e.target.closest('a[data-archify-drilldown],a.semantic-passport-drilldown');
+if(a){stop(e);post({kind:'drill',href:file(a.getAttribute('data-archify-authored-href')||a.getAttribute('href'))});return;}
+if(e.target.closest('.parent-back-bar button')){stop(e);post({kind:'up'});return;}
+var n=e.target.closest('[data-node-drilldowns]');if(n&&(e.ctrlKey||e.metaKey)){stop(e);post({kind:'drill',href:file(first(n))});}},true);
+window.addEventListener('dblclick',function(e){var n=e.target&&e.target.closest?e.target.closest('[data-node-drilldowns]'):null;if(!n)return;stop(e);post({kind:'drill',href:file(first(n))});},true);
 document.addEventListener('click',function(e){var t=e.target&&e.target.closest?e.target.closest('[data-node-id],[data-edge-id]'):null;if(!t)return;
 var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.nodeId,label:d.nodeLabel||d.nodeId}
 :{source:c.source,kind:'edge',id:d.edgeId||'',from:d.edgeFrom||'',to:d.edgeTo||'',label:d.edgeLabel||''},'*');},true);})();</script>`;
@@ -56,7 +66,7 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
    * gets { kind, id, label } when a part is tapped. A refusal keeps the last drawing,
    * dimmed, with Archify's diagnostics beside it.
    */
-  async function mount(host, { projectId, path = '', content = null, marks = [], embed = false, onPart = null, tall = false } = {}) {
+  async function mount(host, { projectId, path = '', content = null, marks = [], embed = false, onPart = null, onDrill = null, tall = false } = {}) {
     if (!host || !projectId) return null;
     const seq = String(Date.now() + Math.random());
     host.dataset.archifySeq = seq;
@@ -88,7 +98,7 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
     const warnings = (result.diagnostics || []).filter((entry) => entry.severity === 'warning' && /^repository-evidence\//.test(entry.code));
     host.querySelector('.av-archify-warn')?.remove();
     if (warnings.length) host.insertAdjacentHTML('beforeend', `<p class="av-archify-warn">${esc(warnings.map((entry) => entry.message).join(' · '))}</p>`);
-    frame.addEventListener('load', () => frames.set(frame.contentWindow, { onPart }), { once: true });
+    frame.addEventListener('load', () => frames.set(frame.contentWindow, { onPart, onDrill }), { once: true });
     return result;
   }
 
@@ -96,8 +106,15 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
     const data = event.data;
     if (!data || data.source !== SOURCE) return;
     const entry = frames.get(event.source);
+    // A part opening into another diagram (Archify's drilldowns), or its Back control.
+    if (data.kind === 'drill' || data.kind === 'up') {
+      const handler = entry?.onDrill || window.ArchifyView.onDrill;
+      handler?.({ kind: data.kind, file: data.kind === 'drill' ? window.ArchifyDiagram?.fileOfHref(data.href) || '' : '' });
+      return;
+    }
     if (entry?.onPart) entry.onPart({ kind: data.kind, id: String(data.id || ''), label: String(data.label || ''), from: data.from || '', to: data.to || '' });
   });
 
-  window.ArchifyView = { mount };
+  // `onDrill` is the page's default for frames mounted without one (artefact views).
+  window.ArchifyView = { mount, onDrill: null };
 })();

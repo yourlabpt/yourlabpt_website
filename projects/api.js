@@ -12,6 +12,7 @@ const projectAudit = require('./lib/project-audit');
 const { createSplitStoreLayer, projectFileName } = require('./lib/split-store');
 const projectPayload = require('./lib/project-payload');
 const accessKeys = require('./lib/access-keys');
+const { asyncJobs, registerJobRoutes } = require('./lib/async-jobs');
 const projectResume = require('./lib/project-resume');
 const buildPolicies = require('./lib/build-policies');
 const blobStore = require('./lib/blob-store');
@@ -1078,6 +1079,9 @@ function registerRequirementsPlatform(app, options) {
       return res.status(500).json({ message: error.message });
     }
   }
+
+  // The model's routes answer later when asked to (lib/async-jobs.js): before any route.
+  app.use(asyncJobs);
 
   app.get('/projects', (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -4023,6 +4027,8 @@ function registerRequirementsPlatform(app, options) {
   });
 
   registerEpicRoutes(app, {
+    // Names for the people who ruled on decisions; ids are not for reading.
+    userNames: async () => new Map(((await readStore()).users || []).map((user) => [user.id, user.name || user.email || ''])),
     authMiddleware,
     loadProjectForUser,
     requireProjectEditor,
@@ -4041,6 +4047,7 @@ function registerRequirementsPlatform(app, options) {
   });
 
   // The project's documented artifacts, read from its repository's yourlab/ folder.
+  registerJobRoutes(app, { authMiddleware });
   registerMcpRoutes(app, { authMiddleware });
 
   registerWorkspaceRoutes(app, {

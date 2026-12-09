@@ -664,7 +664,14 @@ function deriveParentStatuses(items) {
 }
 function normalizeWorkItems(list, options = {}) { return deriveParentStatuses(ensureArray(list).map((entry) => normalizeWorkItem(entry, options))); }
 function getWorkItems(project) { return normalizeWorkItems(project?.workItems, { project }); }
-function setWorkItems(project, items) { project.workItems = normalizeWorkItems(items, { project }); return project.workItems; }
+function setWorkItems(project, items) {
+  const next = normalizeWorkItems(items, { project });
+  // The project's ETag and the server's payload cache key on updatedAt: a task change that
+  // leaves it alone is served as «304 not modified» and every other page keeps the old task.
+  if (JSON.stringify(next) !== JSON.stringify(project.workItems || [])) project.updatedAt = new Date().toISOString();
+  project.workItems = next;
+  return project.workItems;
+}
 function findWorkItem(project, id) { return getWorkItems(project).find((item) => item.id === id) || null; }
 function sourceRefKey(ref) { return ref ? `${textOr(ref.type)}:${textOr(ref.id)}` : ''; }
 function findBySourceRef(items, ref) {

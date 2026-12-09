@@ -241,4 +241,28 @@ async function checkFiles(files) {
   return out;
 }
 
-module.exports = { TYPES, VENDOR, parse, render, prepared, partsOf, diagnosticsOf, promptNote, problemsOf, checkFiles };
+/**
+ * A Mermaid text as an Archify diagram, by rule (public/archify-mermaid.js), checked by
+ * Archify. When the chosen type cannot hold it (too many columns, too wide), a flow or C4
+ * diagram comes back as an architecture, which lays itself out, with a note saying why.
+ * `{ ok, type, requestedType, content, diagnostics, notes }`, or `{ message }` when nothing fits.
+ */
+async function fromMermaid(source, wantedType = '') {
+  const archifyMermaid = require('../public/archify-mermaid');
+  const archifyDiagram = require('../public/archify-diagram');
+  const wanted = wantedType || archifyMermaid.targets(source)[0] || 'architecture';
+  const tries = [...new Set([wanted, ...(['flow', 'c4'].includes(archifyMermaid.kindOf(source)) ? ['architecture'] : [])])];
+  const refusals = [];
+  for (const type of tries) {
+    let converted;
+    try { converted = archifyMermaid.convert(source, type); } catch (error) { refusals.push(error.message); continue; }
+    const content = archifyDiagram.stringify(converted.diagram);
+    const drawn = await render(content);
+    if (!drawn.ok && type !== tries[tries.length - 1]) { refusals.push(problemsOf(drawn.diagnostics).split('\n')[0].replace(/^- /, '')); continue; }
+    const why = refusals[0] ? `Como «${wanted}» não dava (${refusals[0]}), ficou como arquitectura.` : '';
+    return { ok: drawn.ok, type, requestedType: wanted, content, diagnostics: drawn.diagnostics, notes: [...(why ? [why] : []), ...converted.notes] };
+  }
+  return { message: refusals.join('\n') || 'Não foi possível converter este diagrama.' };
+}
+
+module.exports = { TYPES, VENDOR, parse, render, fromMermaid, prepared, partsOf, diagnosticsOf, promptNote, problemsOf, checkFiles };

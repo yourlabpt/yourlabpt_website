@@ -49,7 +49,19 @@ artefact once its code has moved on.
    requirements already do (City Pass has 12; one PlantUML diagram stays in the data). The
    rest of the Linha de Entrega page was retired the next day (item 3). Since 2026-12-09 a
    new diagram is Archify's (`yourlab/diagrams/*.json`, drawn by `vendor/archify`); each
-   `.mmd` offers «Converter para Archify».
+   `.mmd` offers «Converter para Archify». The conversion is by rule, no AI
+   (`public/archify-mermaid.js`: flowchart, C4, sequence, state, ER); a type that cannot hold
+   the diagram falls back to architecture (`lib/archify.js fromMermaid`). Editing a `.mmd`
+   converts it first, and an Archify diagram is edited in a form — parts, links, lanes,
+   stages — beside Archify's drawing (`public/archify-editor.js`); the JSON stays one click
+   away. The `archify_from_mermaid` AI pack remains for the MCP but the page no longer uses it.
+   Diagrams sit in layers (C4 zoom: contexto › contentores › componentes e processos › código
+   e dados, `ArchifyDiagram.layerOf`); a strip above each one goes ↑/↓, a part «abre em»
+   another diagram (Archify `drilldowns`, double click in the drawing) and a diagram names
+   the one above (`meta.parentHref`). Unsaved changes — the AI's or a person's — are drawn as
+   Archify's change review (+ ~ −, the rest subdued; `ArchifyDiagram.review`) with the same
+   list in words and the AI's decisions; marks never reach the file. «Apresentar» on a
+   diagram fills the screen and its «Editar» drawer saves and asks «O que mais muda?».
 2. **Project definition (intake): resolved.** It now sits on *Mais → Intenção*, under the
    mockup, and opens by itself while a required answer is missing. When an Execução is
    refused, the refusal says where to answer.
