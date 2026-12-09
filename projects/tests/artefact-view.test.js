@@ -32,7 +32,7 @@ test('a feature without Requisitos has no capability (not a default one)', () =>
 });
 
 test('every template reads back with no errors, and never overwrites a file', () => {
-  const paths = ['yourlab/phases/01-mvp.md', 'yourlab/phases/03-x.md', 'yourlab/diagrams/modulos.mmd'];
+  const paths = ['yourlab/phases/01-mvp.md', 'yourlab/phases/03-x.md', 'yourlab/diagrams/modulos.json'];
   const phase = format.templateFor('phase', 'Mapa e roteiros', paths);
   assert.equal(phase.path, 'yourlab/phases/04-mapa-e-roteiros.md');
   for (const kind of ['phase', 'diagram', 'workflow', 'mockup', 'spec', 'ideas', 'questions', 'database']) {

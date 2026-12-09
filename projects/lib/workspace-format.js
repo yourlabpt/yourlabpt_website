@@ -22,6 +22,7 @@ const path = require('path');
 const crypto = require('crypto');
 const openspecFormat = require('./openspec-format');
 const diagramKinds = require('./diagram-kinds');
+const archifyDiagram = require('../public/archify-diagram');
 const { promptDiff } = require('./work-snapshot');
 
 const ROOT = 'yourlab';
@@ -50,7 +51,8 @@ const PATHS = {
   questions: /^yourlab\/questions\.md$/,
   database: /^yourlab\/database\.md$/,
   phase: /^yourlab\/phases\/(\d{2})-[a-z0-9-]+\.md$/,
-  diagram: /^yourlab\/diagrams\/[a-z0-9-]+\.mmd$/,
+  // A diagram is Archify JSON (.json, drawn by Archify) or, for the older ones, Mermaid (.mmd).
+  diagram: /^yourlab\/diagrams\/[a-z0-9-]+\.(mmd|json)$/,
   workflow: /^yourlab\/workflows\/[a-z0-9-]+\.md$/,
   mockup: /^yourlab\/mockup\/[a-z0-9-]+\.html$/,
   spec: /^openspec\/specs\/([^/]+)\/spec\.md$/,
@@ -247,7 +249,23 @@ function readPhase(file, content, note) {
 
 const MERMAID_START = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|C4Context|C4Container|C4Component|C4Dynamic|C4Deployment|quadrantChart|gitGraph)\b/;
 
+/** An Archify diagram: its type, title and parts. Archify's own checks run when it draws. */
+function readArchifyDiagram(file, content, note) {
+  const read = archifyDiagram.parse(content);
+  if (!read.diagram) note(file, 1, 'error', `${read.error} Um diagrama .json é o formato do Archify (veja GUIDE.md).`);
+  else if (!read.type) note(file, 1, 'error', `diagram_type deve ser um de: ${archifyDiagram.TYPES.map((type) => type.id).join(', ')}.`);
+  else if (!clean(read.diagram.meta?.title)) note(file, 1, 'warning', 'Sem título: escreva-o em meta.title, a dizer o tipo e o âmbito.');
+  const title = clean(read.diagram?.meta?.title) || humanize(baseName(file).replace(/\.json$/, ''));
+  return {
+    file, title, format: 'archify',
+    kind: read.type?.id || '', kindLabel: read.type?.label || '',
+    parts: read.diagram && read.type ? archifyDiagram.parts(read.diagram).length : 0,
+    source: String(content).trim(),
+  };
+}
+
 function readDiagram(file, content, note) {
+  if (file.endsWith('.json')) return readArchifyDiagram(file, content, note);
   const lines = linesOf(content);
   // `%% title:` wins; an older file may name itself on its first bare `%%` line.
   const titled = lines.find((line) => /^%%\s*title:/i.test(line.trim()));
@@ -257,7 +275,7 @@ function readDiagram(file, content, note) {
   if (!MERMAID_START.test(firstStatement)) note(file, 1, 'warning', 'Não parece Mermaid: a primeira linha deve ser flowchart, sequenceDiagram, erDiagram…');
   for (const finding of diagramKinds.check(content)) note(file, finding.line, finding.level, finding.message);
   const kind = diagramKinds.kindOf(content);
-  return { file, title: clean(titleMatch?.[1]) || humanize(baseName(file)), kind: kind?.id || '', kindLabel: kind?.label || '', source: String(content).trim() };
+  return { file, title: clean(titleMatch?.[1]) || humanize(baseName(file)), format: 'mermaid', kind: kind?.id || '', kindLabel: kind?.label || '', source: String(content).trim() };
 }
 
 function readDatabase(file, content, note) {
@@ -650,6 +668,17 @@ function pieceOf(filePath, content, { capabilities = [] } = {}) {
  * A new file, or a new section for a file that holds many, written the way GUIDE.md says.
  * `append` means the content goes at the end of the existing file instead of a new one.
  */
+// The Mermaid kinds (lib/diagram-kinds.js) map onto Archify's types; C4's levels are all
+// an Archify architecture, told apart by the title.
+const ARCHIFY_TYPE_OF_KIND = {
+  contexto: 'architecture', contentores: 'architecture', componentes: 'architecture', implantacao: 'architecture',
+  sequencia: 'sequence', fluxo: 'workflow', jornada: 'workflow', dados: 'dataflow', estados: 'lifecycle',
+  classes: 'class', arvore: 'tree', cronologia: 'timeline',
+};
+function archifyTypeFor(kind) {
+  return archifyDiagram.TYPE[kind] ? kind : ARCHIFY_TYPE_OF_KIND[kind] || 'architecture';
+}
+
 function templateFor(kind, name, existingPaths = [], diagramKind = '') {
   const title = clean(name);
   if (!title) throw new Error('Dê um nome.');
@@ -669,7 +698,8 @@ function templateFor(kind, name, existingPaths = [], diagramKind = '') {
       deliverables: ['O que o cliente recebe'],
     }));
   }
-  if (kind === 'diagram') return fresh(`${ROOT}/diagrams/${slug}.mmd`, diagramKinds.template(diagramKind || 'fluxo', title));
+  // A new diagram is Archify's. The older Mermaid kinds still name the question it answers.
+  if (kind === 'diagram') return fresh(`${ROOT}/diagrams/${slug}.json`, archifyDiagram.template(archifyTypeFor(diagramKind), title));
   if (kind === 'workflow') return fresh(`${ROOT}/workflows/${slug}.md`, `# ${title}
 1. Primeiro passo.
 2. Segundo passo.
@@ -734,22 +764,6 @@ function surveyContext(survey) {
   return lines.join('\n');
 }
 
-/** The top-level modules as a Mermaid flowchart; nesting becomes the only edges. */
-function modulesDiagram(modules) {
-  const names = modules.map((entry) => entry.name);
-  const id = (name) => `m${names.indexOf(name)}`;
-  const lines = ['%% title: Módulos', '%% kind: componentes', `%% ${GENERATED_MARK}`, 'flowchart TD'];
-  for (const entry of modules) lines.push(`  ${id(entry.name)}["${entry.name.replace(/"/g, "'")} · ${entry.files} ficheiros"]`);
-  for (const entry of modules) {
-    const parent = entry.name.includes('/') ? entry.name.slice(0, entry.name.lastIndexOf('/')) : '';
-    if (parent && names.includes(parent)) lines.push(`  ${id(parent)} --> ${id(entry.name)}`);
-  }
-  // Each node already points at its folder: the constitution's bridge, from day one.
-  lines.push('');
-  for (const entry of modules) lines.push(`%% code: ${id(entry.name)} = ${entry.name}`);
-  return `${lines.join('\n')}\n`;
-}
-
 /**
  * The files that start a project's folder, from what the platform already holds.
  * With a survey of existing code, the gaps are filled from the code instead: the
@@ -782,7 +796,13 @@ function skeletonFiles(project = {}, { existing = new Set(), survey = null, requ
       context: [clean(project.context), surveyContext(survey)].filter(Boolean).join('\n\n'),
     });
     add(`${ROOT}/project.md`, projectMd.replace('---\n\n## Propósito', `---\n\n<!-- ${GENERATED_MARK} -->\n\n## Propósito`));
-    if (survey.modules?.length) add(`${ROOT}/diagrams/modulos.mmd`, modulesDiagram(survey.modules));
+    // Each part already points at its folder (Archify's `sources`): the bridge from day one.
+    if (survey.modules?.length) {
+      const nesting = survey.modules
+        .map((entry) => ({ from: entry.name.slice(0, entry.name.lastIndexOf('/')), to: entry.name, label: 'contém' }))
+        .filter((edge) => edge.from);
+      add(`${ROOT}/diagrams/modulos.json`, archifyDiagram.fromModules(survey.modules, 'Módulos do código', nesting, GENERATED_MARK));
+    }
   } else {
     add(`${ROOT}/project.md`, serializeProject(project));
   }

@@ -51,6 +51,7 @@ test('the runner sends the active version and says which one it used', async () 
 test('every pack says, in words, what its cut and its change carry', () => {
   for (const [id, pack] of Object.entries(packs.PACKS)) {
     assert.ok(pack.describe?.slice && pack.describe?.change, id);
-    assert.ok(pack.contract.includes('JSON'), id);
+    const contract = typeof pack.contract === 'function' ? pack.contract({ input: { path: '' } }) : pack.contract;
+    assert.ok(contract.includes('JSON'), id);
   }
 });

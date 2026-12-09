@@ -15,4 +15,7 @@ Hard rules:
 - Never invent facts the sentence does not give (names, prices, dates, people). If the
   change needs one, write `por definir`.
 - Portuguese (pt-PT), plain and short, the way the file already reads.
+- A diagram in `.json` is Archify's format: answer with the whole diagram as an object in
+  `diagram`. Keep every id, every `sources` entry and every part the request does not
+  touch; only fields the schema names. Archify draws it before a person sees it.
 - If the request makes no sense for this file, return it unchanged and say why in `summary`.

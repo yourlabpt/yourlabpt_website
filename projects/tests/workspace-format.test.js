@@ -366,7 +366,7 @@ const SURVEY = {
 
 test('a project that already has code starts from what the survey found, marked for review', () => {
   const files = format.skeletonFiles({ name: 'City Pass', clientName: 'Impakta' }, { survey: SURVEY });
-  assert.deepEqual(files.map((f) => f.path), ['AGENTS.md', 'CLAUDE.md', 'yourlab/GUIDE.md', 'yourlab/diagrams/modulos.mmd', 'yourlab/project.md']);
+  assert.deepEqual(files.map((f) => f.path), ['AGENTS.md', 'CLAUDE.md', 'yourlab/GUIDE.md', 'yourlab/diagrams/modulos.json', 'yourlab/project.md']);
 
   const projectMd = files.find((f) => f.path === 'yourlab/project.md').content;
   assert.match(projectMd, /<!-- gerado do código, por rever -->/);
@@ -377,11 +377,14 @@ test('a project that already has code starts from what the survey found, marked 
   assert.equal(snapshot.project.purpose, 'Cupões de desconto para restaurantes.');
   assert.match(snapshot.project.context, /Rotas: \/api\/coupons, \/api\/login/);
   assert.match(snapshot.project.context, /Pacotes: express, pg/);
-  // Nesting in the folders is the only edge drawn; nothing else is inferred.
+  // An Archify architecture: one part per folder, linked to it; nesting is the only line drawn.
   const diagram = snapshot.diagrams[0];
-  assert.equal(diagram.title, 'Módulos');
-  assert.match(diagram.source, /m0 --> m1/);
-  assert.doesNotMatch(diagram.source, /m0 --> m2/);
+  assert.equal(diagram.format, 'archify');
+  assert.equal(diagram.title, 'Módulos do código');
+  const drawn = JSON.parse(diagram.source);
+  assert.equal(drawn.meta.subtitle, 'gerado do código, por rever');
+  assert.deepEqual(drawn.components.map((part) => part.sources[0].path), ['src', 'src/routes', 'migrations']);
+  assert.deepEqual(drawn.connections.map((line) => `${line.from}>${line.to}`), ['src>src-routes']);
   assert.equal(snapshot.findings.filter((f) => f.level !== 'info').length, 0);
 });
 

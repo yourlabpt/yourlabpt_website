@@ -8,6 +8,7 @@
  *
  * Code links, the bridge between a drawing and the repository:
  *   diagram   %% code: NodeId = src/auth        (one line per node)
+ *   Archify   "sources": [{ "path": "src/auth" }] on the part (public/archify-diagram.js)
  *   workflow  - Código: src/auth, src/routes    (one line per file)
  */
 (function factory(root, build) {
@@ -272,8 +273,14 @@
     return `${out.join('\n')}\n`;
   }
 
+  const archify = () => (typeof module === 'object' && module.exports ? require('./archify-diagram') : self.ArchifyDiagram);
+
   /** The repository paths an artefact is linked to: one node's, or all of them. */
   function codeLinksOf(filePath, source, nodeId = '') {
+    if (/^yourlab\/diagrams\/[a-z0-9-]+\.json$/.test(filePath)) {
+      const { links } = archify().asFlow(source);
+      return nodeId ? (links[nodeId] ? [links[nodeId]] : []) : [...new Set(Object.values(links))];
+    }
     if (/\.mmd$/.test(filePath)) {
       const { links } = parseFlowchart(source);
       return nodeId ? (links[nodeId] ? [links[nodeId]] : []) : [...new Set(Object.values(links))];

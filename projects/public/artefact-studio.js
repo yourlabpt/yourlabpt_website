@@ -1,6 +1,11 @@
 /**
  * The studio: a diagram or a workflow, full page, edited by its parts.
  *
+ * An Archify diagram (.json) is drawn by Archify itself (public/archify-view.js): its own
+ * reader on the canvas, a tap on any part picks it, and the change is asked in a sentence —
+ * Archify's way of editing. The AI's version is drawn by Archify with the changed parts
+ * marked; Aceitar, then Guardar, runs the same impact and code proposals as any diagram.
+ *
  * Every edit is a text edit (window.ArtefactEdit) on the same draft the Artefactos editor
  * keeps, so closing the studio loses nothing and «Guardar» is the same save — pull,
  * write, commit, push. The code is one tap away from each node: its folder, its files,
@@ -24,8 +29,11 @@
     part: null, change: null, after: null,
   };
 
+  const A = () => window.ArchifyDiagram;
+  const isArchify = () => st.kind === 'diagram' && /\.json$/.test(st.path);
   const isDiagram = () => st.kind === 'diagram';
-  const parsed = () => E().parseFlowchart(st.text);
+  const parsed = () => (isArchify() ? A().asFlow(st.text) : E().parseFlowchart(st.text));
+  const setLink = (text, id, path) => (isArchify() ? A().setLink(text, id, path) : E().setLink(text, id, path));
   const dirty = () => st.text !== st.saved;
 
   /* ------------------------------------------------------------ open, edit, save */
@@ -34,7 +42,7 @@
     const ctx = ws().context(path);
     if (!ctx) return;
     Object.assign(st, {
-      open: true, path, kind: /\.mmd$/.test(path) ? 'diagram' : 'workflow', text: ctx.text, saved: ctx.saved,
+      open: true, path, kind: /^yourlab\/diagrams\/.+\.(mmd|json)$/.test(path) ? 'diagram' : 'workflow', text: ctx.text, saved: ctx.saved,
       history: [], tab: 'draw', selected: '', zoom: { k: 1, x: 0, y: 0 }, fitted: false, file: null,
       proposal: null, proposing: false, writing: false, saving: false, sheet: false, consequences: null,
       part: null, change: null, after: null,
@@ -102,7 +110,8 @@
     try {
       const outcome = await api('/packs/edit_artefact', { method: 'POST', body: { path: st.path, request, part, draft: st.text } });
       if (!outcome.result?.file?.content) throw new Error(outcome.result?.summary || 'A IA não devolveu o diagrama.');
-      st.change = { request, before: st.text, outcome, content: outcome.result.file.content, marks: E().changedWords(st.text, outcome.result.file.content) };
+      const content = outcome.result.file.content;
+      st.change = { request, before: st.text, outcome, content, marks: isArchify() ? A().changedIds(st.text, content) : E().changedWords(st.text, content) };
     } catch (error) {
       window.showToast?.(error.message, 'error');
       st.change = null;
@@ -277,15 +286,9 @@
   function nodeInspector(flow, cmp) {
     const node = flow.nodes.find((entry) => entry.id === st.selected);
     if (!node) return '';
-    const k = kit();
     const out = flow.edges.filter((edge) => edge.from === node.id);
     const incoming = flow.edges.filter((edge) => edge.to === node.id);
-    const info = cmp?.nodes.find((entry) => entry.id === node.id);
-    const link = flow.links[node.id] || '';
-    const files = filesOf(link);
     const others = flow.nodes.filter((entry) => entry.id !== node.id);
-    const modules = st.map?.modules || [];
-    const proposalHere = st.proposal && (st.proposal.nodeId === node.id);
     return `
       <div class="st-sheet-grip" aria-hidden="true"></div>
       <section class="st-block">
@@ -309,9 +312,24 @@
           <button type="submit" class="btn">+ Nó</button>
         </form>
       </section>
+      ${codeLinkBlock(node.id, cmp)}
+      <section class="st-block">
+        <button type="button" class="btn st-danger" data-st-remove>Apagar nó</button>
+      </section>`;
+  }
+
+  /** «Código ligado» for one part: its folder, its files, and a code change asked in a sentence. */
+  function codeLinkBlock(id, cmp) {
+    const k = kit();
+    const info = cmp?.nodes.find((entry) => entry.id === id);
+    const link = parsed().links[id] || '';
+    const files = filesOf(link);
+    const modules = st.map?.modules || [];
+    const proposalHere = st.proposal && (st.proposal.nodeId === id);
+    return `
       <section class="st-block">
         <h3 class="av-label">Código ligado</h3>
-        ${link ? `<p class="st-link">${info?.state === 'missing' ? k.badge('red', 'pasta não existe') : k.badge('green', 'ligado')} <code>${esc(link)}</code> <button type="button" class="btn tiny" data-st-setlink="">Desligar</button></p>` : '<p class="av-empty">Este nó ainda não aponta para o código.</p>'}
+        ${link ? `<p class="st-link">${info?.state === 'missing' ? k.badge('red', 'pasta não existe') : k.badge('green', 'ligado')} <code>${esc(link)}</code> <button type="button" class="btn tiny" data-st-setlink="">Desligar</button></p>` : `<p class="av-empty">${isArchify() ? 'Esta parte' : 'Este nó'} ainda não aponta para o código.</p>`}
         ${!link && info?.suggestion ? `<button type="button" class="btn tiny primary" data-st-setlink="${esc(info.suggestion)}">Ligar a ${esc(info.suggestion)}</button>` : ''}
         <form class="st-inline" data-st-linkform>
           <input class="ios-input" name="path" list="stModules" placeholder="pasta, ex.: src/auth" value="${esc(link)}" />
@@ -321,13 +339,10 @@
         ${files.length ? `<div class="ios-list st-files">${files.slice(0, 20).map((file) => `<button type="button" class="ios-row" data-st-file="${esc(file)}"><span class="ios-row-main"><span class="ios-row-title">${esc(file.split('/').pop())}</span><span class="ios-row-sub">${esc(file)}</span></span>${icon('chevron', 14)}</button>`).join('')}</div>` : ''}
         ${link ? `
           <form class="st-ask" data-st-propose>
-            <textarea class="ios-input" name="request" placeholder="O que mudar no código deste nó — ex.: acrescenta o envio de SMS">${esc(proposalHere ? st.proposal.request || '' : '')}</textarea>
+            <textarea class="ios-input" name="request" placeholder="O que mudar no código ${isArchify() ? 'desta parte' : 'deste nó'} — ex.: acrescenta o envio de SMS">${esc(proposalHere ? st.proposal.request || '' : '')}</textarea>
             <button type="submit" class="btn primary" ${st.proposing ? 'disabled' : ''}>${st.proposing && proposalHere ? 'A preparar…' : `${icon('sparkle', 14)} Propor mudança no código`}</button>
           </form>` : ''}
         ${proposalHere ? proposalView() : ''}
-      </section>
-      <section class="st-block">
-        <button type="button" class="btn st-danger" data-st-remove>Apagar nó</button>
       </section>`;
   }
 
@@ -362,7 +377,7 @@
     const covers = (link) => paths.some((filePath) => filePath === link || filePath.startsWith(`${link}/`));
     const out = [];
     for (const diagram of snap.diagrams || []) {
-      const flow = E().parseFlowchart(diagram.source || '');
+      const flow = diagram.format === 'archify' ? A().asFlow(diagram.source || '') : E().parseFlowchart(diagram.source || '');
       const nodes = Object.entries(flow.links).filter(([, link]) => covers(link))
         .map(([id]) => flow.nodes.find((node) => node.id === id)?.label || id);
       if (nodes.length) out.push({ path: diagram.file, title: diagram.title, detail: `nó(s): ${nodes.join(', ')}` });
@@ -440,13 +455,23 @@
     return `
       <section class="st-block st-askchange">
         <h3 class="av-label">${part ? 'O que muda aqui?' : 'O que muda no diagrama?'}</h3>
-        ${part ? `<p class="st-part">${icon('sparkle', 14)} <strong>${esc(part.text)}</strong>${part.lines.length ? `<code>${esc(part.lines[0])}</code>` : ''}
+        ${part ? `<p class="st-part">${icon('sparkle', 14)} <strong>${esc(part.text)}</strong>${part.lines.length && !isArchify() ? `<code>${esc(part.lines[0])}</code>` : ''}
           <button type="button" class="btn tiny" data-st="drop-part">Outra parte</button></p>` : '<p class="ios-footnote">Toque numa caixa, seta ou texto do diagrama, ou diga a mudança para o diagrama todo.</p>'}
         <form class="st-ask" data-st-askchange>
           <textarea class="ios-input" name="request" placeholder="${part ? 'Ex.: passa a guardar as sessões no Redis' : 'Ex.: junta o envio de emails por SMTP'}">${esc(st.change?.request || '')}</textarea>
           <button type="submit" class="btn primary" ${st.change?.asking ? 'disabled' : ''}>${st.change?.asking ? 'A redesenhar…' : `${icon('sparkle', 14)} Pedir à IA`}</button>
         </form>
       </section>`;
+  }
+
+  /** Which parts the AI's version added or changed (marked on Archify's drawing), and any refusal. */
+  function archifyChangeNote(change) {
+    const parts = A().parts(A().parse(change.content).diagram || {});
+    const labels = change.marks.map((id) => parts.find((part) => part.id === id)?.label || id);
+    return `
+      ${labels.length ? `<p class="ios-footnote">Alterado ou novo (marcado no desenho): ${labels.slice(0, 10).map((label) => `<code>${esc(label)}</code>`).join(' ')}</p>` : ''}
+      ${change.outcome.result.refused ? `<div class="av-archify-error"><strong>O Archify ainda recusa:</strong><pre>${esc(change.outcome.result.refused)}</pre></div>` : ''}
+      ${change.outcome.result.repaired ? '<p class="ios-footnote">A primeira versão foi recusada pelo Archify e corrigida pela IA.</p>' : ''}`;
   }
 
   /** The AI's version, drawn on the canvas with the changed parts marked. */
@@ -456,7 +481,7 @@
     return `
       <section class="st-block st-change">
         <div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta · marcada no desenho.</strong> ${esc(change.outcome.result.summary || '')}</span></div>
-        ${change.marks.filter((word) => !change.before.includes(word)).length ? `<p class="ios-footnote">Novo: ${change.marks.filter((word) => !change.before.includes(word)).slice(0, 8).map((word) => `<code>${esc(word)}</code>`).join(' ')}</p>` : ''}
+        ${isArchify() ? archifyChangeNote(change) : change.marks.filter((word) => !change.before.includes(word)).length ? `<p class="ios-footnote">Novo: ${change.marks.filter((word) => !change.before.includes(word)).slice(0, 8).map((word) => `<code>${esc(word)}</code>`).join(' ')}</p>` : ''}
         ${window.ArtefactViews.promptFold(change.outcome)}
         <div class="ios-card-actions">
           <button type="button" class="btn primary" data-st="accept-change">Aceitar</button>
@@ -502,10 +527,11 @@
     if (st.tab === 'text') return textBody();
     if (st.tab === 'code') return codeBody(cmp);
     if (!flow.editable) {
+      const partCode = isArchify() && st.selected && flow.nodes.some((node) => node.id === st.selected) ? codeLinkBlock(st.selected, cmp) : '';
       return `
         <div class="st-work">
           ${canvasMarkup(flow)}
-          <aside class="st-inspector">${afterCard()}${consequencesCard()}${pendingCard()}${changeCard()}${askBlock()}</aside>
+          <aside class="st-inspector">${afterCard()}${consequencesCard()}${pendingCard()}${changeCard()}${askBlock()}${partCode}</aside>
         </div>
         ${st.file ? fileView() : ''}`;
     }
@@ -528,6 +554,8 @@
   }
 
   function canvasMarkup(flow) {
+    // Archify's page brings its own zoom, search and export.
+    if (isArchify()) return '<div class="st-canvas st-archify" data-st-canvas><div class="st-archify-host" data-st-archify></div></div>';
     return `
         <div class="st-canvas ${st.change?.content ? 'is-proposal' : ''}" data-st-canvas>
           <div class="st-stage" data-st-stagebox><p class="av-empty st-pad">A desenhar…</p></div>
@@ -549,6 +577,7 @@
     const suggestions = unlinked.filter((n) => n.suggestion);
     return `
       <div class="st-work">
+        ${isArchify() ? '<div class="st-canvas st-archify" data-st-canvas><div class="st-archify-host" data-st-archify-code></div></div>' : `
         <div class="st-canvas" data-st-canvas>
           <div class="st-stage" data-st-stagebox data-st-source="code"><p class="av-empty st-pad">A desenhar…</p></div>
           <div class="st-float">
@@ -556,18 +585,18 @@
             <button type="button" class="btn" data-st-zoom="fit">Ajustar</button>
             <button type="button" class="btn ios-round" data-st-zoom="in" aria-label="Ampliar">+</button>
           </div>
-        </div>
+        </div>`}
         <aside class="st-inspector">
           <section class="st-block">
             <h3 class="av-label">O código, lido dos imports</h3>
             <p class="ios-footnote">${st.map.modules.length} módulos · ${st.map.edges.length} dependências · ${st.map.readFiles} ficheiros lidos${st.map.truncated ? ' (cortado)' : ''}. <button type="button" class="btn tiny" data-st="reload-map">Ler de novo</button></p>
           </section>
           <section class="st-block">
-            <h3 class="av-label">No código, sem nó · ${cmp.undrawn.length}</h3>
-            ${cmp.undrawn.length ? `<div class="ios-list">${cmp.undrawn.map((name) => `<div class="ios-row is-static"><span class="ios-row-main"><span class="ios-row-title">${esc(name)}</span></span><button type="button" class="btn tiny" data-st-draw="${esc(name)}">Desenhar</button></div>`).join('')}</div>` : '<p class="av-empty">Todos os módulos estão no diagrama.</p>'}
+            <h3 class="av-label">No código, sem ${isArchify() ? 'parte' : 'nó'} · ${cmp.undrawn.length}</h3>
+            ${cmp.undrawn.length ? `<div class="ios-list">${cmp.undrawn.map((name) => `<div class="ios-row is-static"><span class="ios-row-main"><span class="ios-row-title">${esc(name)}</span></span>${!isArchify() || A().canAddPart(st.text) ? `<button type="button" class="btn tiny" data-st-draw="${esc(name)}">Desenhar</button>` : ''}</div>`).join('')}</div>` : '<p class="av-empty">Todos os módulos estão no diagrama.</p>'}
           </section>
           <section class="st-block">
-            <h3 class="av-label">Nós sem código · ${unlinked.length}</h3>
+            <h3 class="av-label">${isArchify() ? 'Partes' : 'Nós'} sem código · ${unlinked.length}</h3>
             ${suggestions.length > 1 ? `<button type="button" class="btn tiny primary" data-st="link-all">Ligar as ${suggestions.length} sugestões</button>` : ''}
             ${unlinked.length ? `<div class="ios-list">${unlinked.map((n) => `<div class="ios-row is-static"><span class="ios-row-main"><span class="ios-row-title">${esc(n.label)}</span>${n.suggestion ? `<span class="ios-row-sub">parece ${esc(n.suggestion)}</span>` : ''}</span>${n.suggestion ? `<button type="button" class="btn tiny" data-st-linknode="${esc(n.id)}|${esc(n.suggestion)}">Ligar</button>` : `<button type="button" class="btn tiny" data-st-pick="${esc(n.id)}">Escolher</button>`}</div>`).join('')}</div>` : '<p class="av-empty">Todos os nós apontam para o código.</p>'}
           </section>
@@ -668,7 +697,24 @@
     const focusValue = focusKey ? active.getAttribute(focusKey) : '';
     const caret = focusKey ? [active.selectionStart, active.selectionEnd] : null;
     const scroll = host.querySelector('.st-inspector, .st-scroll')?.scrollTop || 0;
-    host.innerHTML = `${head()}<div class="st-body">${isDiagram() ? diagramBody() : workflowBody()}</div>`;
+    const markup = `${head()}<div class="st-body">${isDiagram() ? diagramBody() : workflowBody()}</div>`;
+    // Archify's page keeps its zoom and focus: on the same tab, everything around it is swapped instead.
+    const kept = host.querySelector('[data-st-archify], [data-st-archify-code]');
+    const sameCanvas = kept && ((st.tab === 'draw' && kept.matches('[data-st-archify]')) || (st.tab === 'code' && kept.matches('[data-st-archify-code]') && st.map));
+    if (isArchify() && sameCanvas) {
+      const next = document.createElement('div');
+      next.innerHTML = markup;
+      host.querySelector('.st-head')?.replaceWith(next.querySelector('.st-head'));
+      const aside = next.querySelector('.st-inspector');
+      if (aside) host.querySelector('.st-inspector')?.replaceWith(aside);
+      host.querySelector('.st-file')?.remove();
+      const file = next.querySelector('.st-file');
+      if (file) host.querySelector('.st-body')?.appendChild(file);
+      host.querySelector('.st-inspector')?.scrollTo?.(0, scroll);
+      drawCanvas();
+      return;
+    }
+    host.innerHTML = markup;
     host.querySelector('.st-inspector, .st-scroll')?.scrollTo?.(0, scroll);
     if (focusKey) {
       const again = host.querySelector(`[${focusKey}${focusValue ? `="${focusValue}"` : ''}]`);
@@ -679,7 +725,25 @@
 
   /* ------------------------------------------------------------ the canvas */
 
+  /** Archify draws the diagram (or, on the Código tab, the code's modules) with its own reader. */
+  function drawArchify() {
+    const draw = document.querySelector('#artefactStudio [data-st-archify]');
+    const code = document.querySelector('#artefactStudio [data-st-archify-code]');
+    const host = draw || code;
+    if (!host) return false;
+    const content = code
+      ? A().fromModules(st.map?.modules || [], 'O código, lido dos imports', (st.map?.edges || []).map((edge) => ({ from: edge.from, to: edge.to, label: edge.count > 1 ? `importa · ${edge.count}` : 'importa' })))
+      : st.change?.content || st.text;
+    const marks = draw && st.change?.content ? st.change.marks : [];
+    const key = `${content}\u0000${marks.join(',')}`;
+    if (host.dataset.key === key) return true;
+    host.dataset.key = key;
+    window.ArchifyView.mount(host, { projectId: ws().projectId(), path: st.path, content, marks, onPart: draw ? tapArchify : null, tall: true });
+    return true;
+  }
+
   async function drawCanvas() {
+    if (isArchify() && drawArchify()) return;
     const box = document.querySelector('#artefactStudio [data-st-stagebox]');
     if (!box) return;
     const source = box.dataset.stSource === 'code' ? st.map?.mermaid
@@ -856,6 +920,23 @@
     paint();
   }
 
+  /** A part tapped on Archify's page: it becomes the part the next change is about. */
+  function tapArchify(part) {
+    if (!st.open || !isArchify() || st.tab !== 'draw' || st.change?.content) return;
+    const flow = parsed();
+    const name = (id) => flow.nodes.find((node) => node.id === id)?.label || id;
+    if (part.kind === 'node') {
+      st.selected = part.id;
+      st.part = { text: name(part.id) || part.label, lines: [A().partText(st.text, part.id)].filter(Boolean) };
+    } else {
+      st.selected = '';
+      const text = `${name(part.from)} → ${name(part.to)}${part.label ? ` · ${part.label}` : ''}`;
+      st.part = { text, lines: [A().partText(st.text, part.id) || A().partText(st.text, `${part.from}->${part.to}`)].filter(Boolean) };
+    }
+    st.file = null;
+    paint();
+  }
+
   /* ------------------------------------------------------------ wiring */
 
   document.addEventListener('click', (event) => {
@@ -879,10 +960,11 @@
     else if (action === 'reload-map') { st.map = null; paint(); loadMap(true); }
     else if (action === 'link-all') {
       let text = st.text;
-      for (const n of comparison().nodes) if (n.state === 'unlinked' && n.suggestion) text = E().setLink(text, n.id, n.suggestion);
+      for (const n of comparison().nodes) if (n.state === 'unlinked' && n.suggestion) text = setLink(text, n.id, n.suggestion);
       edit(text);
     } else if (action === 'map-as-diagram') {
-      ws().newDraft('yourlab/diagrams/codigo.mmd', st.map.mermaid);
+      // The code's modules as a new Archify architecture, each part linked to its folder.
+      ws().newDraft('yourlab/diagrams/codigo.json', A().fromModules(st.map.modules, 'Módulos do código', st.map.edges.map((edge) => ({ from: edge.from, to: edge.to, label: 'importa' }))));
       close();
     }
     if (action) return;
@@ -898,13 +980,14 @@
     const unlink = t.closest('[data-st-unlink]')?.dataset.stUnlink;
     if (unlink) { const [from, to] = unlink.split('|'); edit(E().removeEdge(st.text, from, to)); return; }
     const setlink = t.closest('[data-st-setlink]');
-    if (setlink) { edit(E().setLink(st.text, st.selected, setlink.dataset.stSetlink)); return; }
+    if (setlink) { edit(setLink(st.text, st.selected, setlink.dataset.stSetlink)); return; }
     const linknode = t.closest('[data-st-linknode]')?.dataset.stLinknode;
-    if (linknode) { const [id, path] = linknode.split('|'); edit(E().setLink(st.text, id, path)); return; }
+    if (linknode) { const [id, path] = linknode.split('|'); edit(setLink(st.text, id, path)); return; }
     const pick = t.closest('[data-st-pick]')?.dataset.stPick;
     if (pick) { st.tab = 'draw'; st.selected = pick; st.fitted = false; paint(); return; }
     const draw = t.closest('[data-st-draw]')?.dataset.stDraw;
     if (draw) {
+      if (isArchify()) { edit(A().addPart(st.text, draw.split('/').pop(), draw)); return; }
       const added = E().addNode(st.text, draw.split('/').pop());
       edit(E().setLink(added.source, added.id, draw));
       return;
@@ -961,7 +1044,7 @@
       st.selected = added.id;
       edit(added.source);
     } else if (form.matches('[data-st-linkform]')) {
-      edit(E().setLink(st.text, st.selected, String(data.get('path') || '')));
+      edit(setLink(st.text, st.selected, String(data.get('path') || '')));
     } else if (form.matches('[data-st-askchange]')) {
       const request = String(data.get('request') || '').trim();
       if (request.length < 3) { window.showToast?.('Diga numa frase o que muda.', 'error'); return; }

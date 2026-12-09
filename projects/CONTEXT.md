@@ -247,11 +247,12 @@ standalone "Perguntas" list; a question you haven't answered shows up wherever t
 task already shows up.
 
 ## Diagrama / mockup — three forms of the same thing
-1. **Text source** (Mermaid — already the storage format today) — what personas
-   read and write. Machine-native, never the thing a human looks at directly.
-2. **HTML render** — generated from the text source, for YourLab only (partner/
-   admin). This is the working view: reviewable, and the thing that stays easy to
-   change on the platform.
+1. **Text source** (Archify's JSON, `yourlab/diagrams/*.json`; older diagrams are
+   Mermaid `.mmd`) — what personas read and write. Machine-native, never the thing a
+   human looks at directly.
+2. **HTML render** — Archify's interactive page, drawn from the text source by the
+   vendored renderers (`vendor/archify`), for YourLab only (partner/admin). This is the
+   working view: reviewable, and the thing that stays easy to change on the platform.
 3. **PDF export, watermarked** — generated from the HTML render, for the client.
    A client never opens live HTML for these artifacts; they only ever receive an
    exported, watermarked PDF. No client-side anti-copy tricks needed — the

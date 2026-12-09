@@ -102,4 +102,34 @@ async function lastChange(root, relative) {
   return { at: Number(at) || 0, commit: commit || '' };
 }
 
-module.exports = { isRepo, status, pull, commitAndPush, lastChange };
+/**
+ * The clone's origin as a credential-free web address, and HEAD's full SHA — what an
+ * Archify diagram pins its `sources` to. Null without git or without an origin.
+ */
+async function originAndHead(root) {
+  if (!isRepo(root)) return null;
+  const [origin, head] = await Promise.all([run(root, ['remote', 'get-url', 'origin']), run(root, ['rev-parse', 'HEAD'])]);
+  if (!origin.ok || !/^[0-9a-f]{40}$/i.test(head.out)) return null;
+  const raw = origin.out.trim();
+  const ssh = raw.match(/^(?:ssh:\/\/)?git@([^:/]+)[:/](.+?)(?:\.git)?\/?$/);
+  let url = '';
+  let host = '';
+  if (ssh) {
+    host = ssh[1].toLowerCase();
+    url = `https://${host}/${ssh[2]}`;
+  } else {
+    try {
+      const parsed = new URL(raw);
+      parsed.username = '';
+      parsed.password = '';
+      host = parsed.hostname.toLowerCase();
+      url = `https://${host}${parsed.pathname.replace(/\.git$/, '').replace(/\/$/, '')}`;
+    } catch {
+      return null;
+    }
+  }
+  const provider = { 'github.com': 'github', 'gitlab.com': 'gitlab', 'gitee.com': 'gitee' }[host] || '';
+  return { url, revision: head.out.toLowerCase(), provider, linkMode: provider ? 'web' : 'local-only' };
+}
+
+module.exports = { isRepo, status, pull, commitAndPush, lastChange, originAndHead };

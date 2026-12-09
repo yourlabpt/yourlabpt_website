@@ -16,7 +16,8 @@ const GUIDE = fs.readFileSync(path.join(__dirname, 'workspace-guide.md'), 'utf8'
 const GUIDE_HEADING = {
   project: 'project.md',
   phase: 'phases/NN-name.md',
-  diagram: 'diagrams/name.mmd',
+  diagram: 'diagrams/name.json',
+  mermaid: 'diagrams/name.mmd (older diagrams)',
   database: 'database.md',
   workflow: 'workflows/name.md',
   ideas: 'ideas.md',
@@ -27,9 +28,9 @@ const GUIDE_HEADING = {
 const MAX_MODULES = 8;
 const MAX_SOURCE_CHARS = 4000;
 
-/** The part of GUIDE.md that says how one kind of file is written. */
-function guideSection(kind) {
-  const heading = `## ${GUIDE_HEADING[kind]}`;
+/** The part of GUIDE.md that says how one kind of file is written (a .mmd diagram: Mermaid's). */
+function guideSection(kind, filePath = '') {
+  const heading = `## ${GUIDE_HEADING[kind === 'diagram' && String(filePath).endsWith('.mmd') ? 'mermaid' : kind]}`;
   const lines = GUIDE.split('\n');
   const start = lines.indexOf(heading);
   if (start < 0) return '';
@@ -72,7 +73,7 @@ function planSteps(survey) {
     });
   }
   steps.push({
-    key: 'diagram', kind: 'diagram', diagramKind: 'contentores', title: 'Arquitectura', target: 'yourlab/diagrams/arquitectura.mmd',
+    key: 'diagram', kind: 'diagram', diagramKind: 'architecture', title: 'Arquitectura', target: 'yourlab/diagrams/arquitectura.json',
     sources: manifests.slice(0, 2),
     facts: `Módulos (pasta — ficheiros):\n${(survey.modules || []).map((entry) => `${entry.name} — ${entry.files}`).join('\n')}`,
   });

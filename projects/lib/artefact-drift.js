@@ -10,13 +10,14 @@
 const fs = require('fs');
 const path = require('path');
 const edit = require('../public/artefact-edit');
+const archifyDiagram = require('../public/archify-diagram');
 const gitLocal = require('./git-local');
 
 /** Every link the artefacts declare: diagram nodes and workflows, with their folder. */
 function linksOf(snapshot) {
   const out = [];
   for (const diagram of snapshot?.diagrams || []) {
-    const flow = edit.parseFlowchart(diagram.source || '');
+    const flow = diagram.format === 'archify' ? archifyDiagram.asFlow(diagram.source || '') : edit.parseFlowchart(diagram.source || '');
     for (const [id, folder] of Object.entries(flow.links)) {
       out.push({ artefact: diagram.file, title: diagram.title, what: flow.nodes.find((node) => node.id === id)?.label || id, folder });
     }

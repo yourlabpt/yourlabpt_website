@@ -17,7 +17,7 @@ yourlab/
 ├── ideas.md                 ideas not decided yet
 ├── questions.md             open questions, and their answers once known
 ├── phases/NN-name.md        one file per fase, NN = delivery order (01, 02, …)
-├── diagrams/name.mmd        one Mermaid diagram per file
+├── diagrams/name.json       one diagram per file, in Archify's format (older ones: name.mmd, Mermaid)
 ├── database.md              entities and their fields
 ├── workflows/name.md        one workflow per file
 └── mockup/name.html         static screens; mockup/index.html is the first one
@@ -160,7 +160,61 @@ What the feature does, in two or three lines.
   separated by commas.
 - Fases are the only way work is grouped. There are no epics, layers or levels.
 
-## diagrams/name.mmd
+## diagrams/name.json
+
+One diagram per file, written in [Archify](https://github.com/tt-a1i/archify)'s JSON
+format and drawn by Archify inside the platform: an interactive page where each part
+can be focused, searched and followed. Each file is one of Archify's ten types, chosen by
+the question the diagram answers:
+
+| diagram_type | Responde a |
+|---|---|
+| `architecture` | De que peças o sistema é feito, onde corre cada uma e como falam entre si. Os níveis do C4 (contexto, contentores, componentes, implantação) são todos `architecture`: o título diz qual. |
+| `workflow` | Um processo passo a passo: quem faz o quê, as decisões e as aprovações. |
+| `sequence` | Uma conversa entre peças ao longo do tempo: o pedido, as respostas e os retornos. |
+| `dataflow` | Por onde passam os dados (ou o dinheiro, ou os documentos), de onde vêm e quem os usa. |
+| `lifecycle` | Os estados por que algo passa (uma encomenda, um pedido) e o que o faz mudar. |
+| `erd` | As tabelas, os campos, as chaves e como se relacionam. |
+| `class` | Os tipos do código, os seus membros e as relações entre eles. |
+| `tree` | O que contém o quê, cada coisa com um só pai. |
+| `timeline` | Quando cada coisa aconteceu. |
+| `waterfall` | Para onde foi o tempo de um pedido, passo a passo. |
+
+```json
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": { "title": "Contentores do City Pass", "output": "diagrama.html", "locale": "pt-PT", "quality_profile": "showcase" },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "api", "type": "backend", "label": "API", "sublabel": "Node.js · as regras do negócio", "sources": [{ "path": "src/api" }] },
+    { "id": "base", "type": "database", "label": "Base de dados", "sublabel": "SQLite", "sources": [{ "path": "src/db" }] }
+  ],
+  "connections": [{ "from": "api", "to": "base", "label": "lê e grava · SQL" }]
+}
+```
+
+**Rules** (Archify's authoring defaults, in short):
+
+- The file must pass Archify's schema for its type: no field the schema does not name.
+  The platform checks it with Archify itself before saving, and says what to fix.
+- `schema_version` is 1, except `lifecycle` (3) and `workflow` (2).
+- A new `architecture` uses `"layout": {"mode": "auto"}` and leaves positions out:
+  Archify places the parts.
+- Every line between parts says what passes along it (`label`): the action, the
+  protocol, the direction. Avoid «usa».
+- The same part has the same `id` and name in every diagram.
+- `sources` links a part to the repository: a folder or a file, relative to the root.
+  Keep these when you edit: they are how the platform shows a part's code, verifies that
+  it still exists, and writes code changes from a diagram change. Do not write
+  `meta.repository`: the platform pins it to the clone's commit when it draws.
+- Write in Portuguese (`meta.locale: "pt-PT"`); keep product, code and protocol names as
+  they are.
+
+## diagrams/name.mmd (older diagrams)
+
+Diagrams written before Archify stay readable as Mermaid; the platform offers to
+convert each one. A new diagram is a `.json`.
 
 Plain Mermaid, nothing else. The first line names the diagram; the second says its type:
 

@@ -1,4 +1,5 @@
 const test = require('node:test');
+const ArchifyDiagram = require('../public/archify-diagram');
 const assert = require('node:assert/strict');
 const aiSteps = require('../lib/ai-steps');
 const packs = require('../lib/prompt-packs');
@@ -51,15 +52,18 @@ test('artefact_from_code sends the step, its guide section and the current file,
     dataDir: RUN_DIR,
     complete: async (call) => {
       prompt = call.prompt;
-      return { text: JSON.stringify({ files: [{ path: 'yourlab/diagrams/arquitectura.mmd', content: 'flowchart LR\n  A --> B' }, { path: 'yourlab/database.md', content: 'x' }], summary: 's' }) };
+      return { text: JSON.stringify({ files: [{ path: 'yourlab/diagrams/arquitectura.json', content: ArchifyDiagram.template('architecture', 'Arquitectura') }, { path: 'yourlab/database.md', content: 'x' }], summary: 's' }) };
     },
   });
-  const outcome = await run('artefact_from_code', { step, sources: '### package.json\n{}', current: 'flowchart LR\n  Old', snapshot: null, input: {} });
+  const outcome = await run('artefact_from_code', { step, sources: '### package.json\n{}', current: '', snapshot: null, input: {} });
   assert.equal(outcome.error, undefined);
-  assert.deepEqual(outcome.result.files.map((file) => file.path), ['yourlab/diagrams/arquitectura.mmd']);
+  assert.deepEqual(outcome.result.files.map((file) => file.path), ['yourlab/diagrams/arquitectura.json']);
   assert.equal(outcome.dropped, 1);
-  assert.match(prompt, /## diagrams\/name\.mmd/);
+  assert.equal(outcome.result.refused, undefined);
+  // The architecture step is written in Archify's format, with Archify's rules and schema.
+  assert.match(prompt, /## diagrams\/name\.json/);
+  assert.match(prompt, /Formato: Archify, diagram_type «architecture»/);
+  assert.match(prompt, /"title":"Archify Architecture Diagram"/);
   assert.match(prompt, /src\/coupons — 6/);
-  assert.match(prompt, /Versão actual/);
   assert.equal((await run('artefact_from_code', { step: null, input: {} })).status, 400);
 });

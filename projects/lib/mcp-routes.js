@@ -45,7 +45,7 @@ const TOOLS = [
   {
     name: 'ler_ficheiro',
     description: 'Um ficheiro do repositório do projecto (ramo principal).',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, caminho: { type: 'string', description: 'Caminho no repositório, ex. yourlab/diagrams/fluxo.mmd' } }, required: ['projeto', 'caminho'] },
+    inputSchema: { type: 'object', properties: { projeto: projectArg, caminho: { type: 'string', description: 'Caminho no repositório, ex. yourlab/diagrams/contentores.json' } }, required: ['projeto', 'caminho'] },
     annotations: { readOnlyHint: true },
   },
   {

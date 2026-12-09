@@ -47,7 +47,9 @@ artefact once its code has moved on.
    recorded there, and the persona chain fingerprints it. When a project's `yourlab/` folder
    is created, its Mermaid diagrams move in as `yourlab/diagrams/*.mmd`, like phases and
    requirements already do (City Pass has 12; one PlantUML diagram stays in the data). The
-   rest of the Linha de Entrega page was retired the next day (item 3).
+   rest of the Linha de Entrega page was retired the next day (item 3). Since 2026-12-09 a
+   new diagram is Archify's (`yourlab/diagrams/*.json`, drawn by `vendor/archify`); each
+   `.mmd` offers «Converter para Archify».
 2. **Project definition (intake): resolved.** It now sits on *Mais → Intenção*, under the
    mockup, and opens by itself while a required answer is missing. When an Execução is
    refused, the refusal says where to answer.
@@ -149,7 +151,7 @@ the same roles and checks as the browser, and no business logic of its own.
 |---|---|---|
 | `listar_projectos` | `GET /projects` | id, name, client, type |
 | `listar_tarefas` | `GET /projects/:id/work-items` | Open tasks, most important first |
-| `ler_tarefa` | `GET /:id/work-items/:wid/context` | The task, the artefacts it points to (full text), the linked code, where code may be written, the project outline |
+| `ler_tarefa` | `GET /:id/work-items/:wid/context` | The task, the artefacts it points to (full text), the linked code, where code may be written, the project outline, and for an Archify diagram (`.json`) Archify's rules, schema and example for its type |
 | `ler_ficheiro` | `GET /:id/repository/file` | One file from the main branch |
 | `escrever_ficheiros` | `POST /:id/work-items/:wid/resolve/apply` | Writes whole files (artefacts, or code inside the scope the task's diagram links to), commits, closes the task with a note «Resolvida pelo Claude» |
 | `concluir_tarefa` | `POST /:id/work-items/:wid/done` | Closes a task Claude solved in its own checkout, with a one-line summary |

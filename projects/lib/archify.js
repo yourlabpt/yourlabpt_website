@@ -1,0 +1,244 @@
+/**
+ * Archify, inside the platform: a diagram in yourlab/diagrams/*.json is Archify's JSON IR,
+ * drawn by Archify's own renderers (vendor/archify, see VENDOR.md) into its interactive page.
+ *
+ * Each render is Archify's command line — `node render-<type>.mjs in.json out.html` — run in
+ * a child process, as Archify runs it. The renderers keep process-wide state (diagnostics,
+ * exit codes) and write files, so a process per render is the boundary they were built for.
+ * A render takes about 0.2 s; the page (~0.9 MB) is kept by the content's hash.
+ *
+ * Before a render the platform sets what is its to set: Portuguese, no Archify footer, no
+ * logos fetched from the network, and — when the project has a git clone — the repository
+ * and HEAD, so the `sources` on each part are verified against the code and link to it.
+ */
+const { execFile } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const VENDOR = path.join(__dirname, '..', 'vendor', 'archify');
+const TYPES = ['architecture', 'workflow', 'sequence', 'dataflow', 'lifecycle', 'erd', 'class', 'tree', 'timeline', 'waterfall'];
+const RENDER_TIMEOUT_MS = 30000;
+const CACHE_MAX = 24;
+// ponytail: two renders at a time keep the small i5 server responsive; a queue beyond that.
+const MAX_PARALLEL = 2;
+
+const cache = new Map();
+let running = 0;
+const waiting = [];
+
+function slot() {
+  if (running < MAX_PARALLEL) { running += 1; return Promise.resolve(); }
+  return new Promise((resolve) => waiting.push(resolve));
+}
+function release() {
+  const next = waiting.shift();
+  if (next) next(); else running -= 1;
+}
+
+function rendererPath(type) {
+  return path.join(VENDOR, 'renderers', type, `render-${type}.mjs`);
+}
+
+/** Every object in the diagram that is a part: it has an id and something to show. */
+function partsOf(diagram) {
+  const out = [];
+  for (const [collection, list] of Object.entries(diagram || {})) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) if (item && typeof item === 'object' && typeof item.id === 'string') out.push({ collection, item });
+  }
+  return out;
+}
+
+/** A brand that is a URL (not one of Archify's bundled marks) would be fetched; drop it. */
+function withoutRemoteBrands(diagram) {
+  for (const { item } of partsOf(diagram)) {
+    if (item.brand && (typeof item.brand === 'object' || /^[a-z]+:\/\//i.test(String(item.brand)))) delete item.brand;
+  }
+}
+
+function withoutSources(diagram) {
+  for (const { item } of partsOf(diagram)) delete item.sources;
+  if (diagram.meta) delete diagram.meta.repository;
+}
+
+function hasSources(diagram) {
+  return partsOf(diagram).some(({ item }) => Array.isArray(item.sources) && item.sources.length);
+}
+
+/** The diagram as the renderer will read it: the file plus what the platform sets. */
+function prepared(diagram, { repository } = {}) {
+  const copy = JSON.parse(JSON.stringify(diagram));
+  copy.meta = { ...(copy.meta || {}) };
+  if (!copy.meta.locale) copy.meta.locale = 'pt-PT';
+  copy.meta.feedback_links = false;
+  if (!copy.meta.output) copy.meta.output = 'diagrama.html';
+  withoutRemoteBrands(copy);
+  if (hasSources(copy) && repository?.url && repository?.revision) {
+    copy.meta.repository = { url: repository.url, revision: repository.revision, ...(repository.provider ? { provider: repository.provider } : {}), link_mode: repository.linkMode || 'web' };
+  } else {
+    withoutSources(copy);
+  }
+  return copy;
+}
+
+/** Archify's diagnostics, from the JSON it prints; the first line of anything else. */
+function diagnosticsOf(stderr) {
+  const text = String(stderr || '').trim();
+  for (const line of text.split('\n').reverse()) {
+    if (!line.trim().startsWith('{')) continue;
+    try {
+      const report = JSON.parse(line);
+      if (Array.isArray(report.diagnostics)) {
+        return report.diagnostics.map((entry) => ({
+          code: entry.code || '', severity: entry.severity || 'error', message: entry.message || report.error || '',
+          where: entry.subject?.path || '', fixes: Array.isArray(entry.supportedFixes) ? entry.supportedFixes : [],
+        }));
+      }
+    } catch { /* not the report line */ }
+  }
+  return text ? [{ code: 'render', severity: 'error', message: text.split('\n')[0].slice(0, 400), where: '', fixes: [] }] : [];
+}
+
+function runRenderer(type, input, { repoRoot } = {}) {
+  return new Promise((resolve) => {
+    fs.mkdtemp(path.join(os.tmpdir(), 'archify-'), (mkError, dir) => {
+      if (mkError) { resolve({ ok: false, diagnostics: [{ code: 'tmp', severity: 'error', message: mkError.message, where: '', fixes: [] }] }); return; }
+      const inFile = path.join(dir, 'diagram.json');
+      const outFile = path.join(dir, 'diagram.html');
+      const done = (result) => { fs.rm(dir, { recursive: true, force: true }, () => resolve(result)); };
+      fs.writeFile(inFile, JSON.stringify(input), (writeError) => {
+        if (writeError) { done({ ok: false, diagnostics: [{ code: 'tmp', severity: 'error', message: writeError.message, where: '', fixes: [] }] }); return; }
+        const env = { PATH: process.env.PATH || '', HOME: dir, ARCHIFY_DIAGNOSTIC_FORMAT: 'json', ...(repoRoot ? { ARCHIFY_REPO_ROOT: repoRoot } : {}) };
+        execFile(process.execPath, [rendererPath(type), inFile, outFile], { cwd: dir, env, timeout: RENDER_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (error, _stdout, stderr) => {
+          const diagnostics = diagnosticsOf(stderr);
+          if (error) { done({ ok: false, diagnostics: diagnostics.length ? diagnostics : [{ code: 'render', severity: 'error', message: error.killed ? 'O Archify demorou demasiado a desenhar.' : error.message, where: '', fixes: [] }] }); return; }
+          fs.readFile(outFile, 'utf8', (readError, html) => {
+            if (readError) done({ ok: false, diagnostics: [...diagnostics, { code: 'render/no-output', severity: 'error', message: 'O Archify não escreveu a página.', where: '', fixes: [] }] });
+            else done({ ok: true, html, diagnostics });
+          });
+        });
+      });
+    });
+  });
+}
+
+/**
+ * Reads a diagram file's text. `{ ok:false, error }` when it is not Archify JSON at all —
+ * the checks Archify itself makes come from render().
+ */
+function parse(text) {
+  let diagram;
+  try {
+    diagram = JSON.parse(String(text || ''));
+  } catch (error) {
+    return { ok: false, error: `Não é JSON válido: ${error.message}` };
+  }
+  if (!diagram || typeof diagram !== 'object' || Array.isArray(diagram)) return { ok: false, error: 'O ficheiro deve ser um objecto JSON.' };
+  if (!TYPES.includes(diagram.diagram_type)) return { ok: false, error: `diagram_type deve ser um de: ${TYPES.join(', ')}.` };
+  return { ok: true, diagram, type: diagram.diagram_type };
+}
+
+/**
+ * Draws a diagram. `repository` ({ url, revision, provider }) and `repoRoot` (the clone)
+ * verify the parts' `sources`; when that check is what fails, the drawing is made without
+ * them and the failure comes back as a warning, so a moved folder never hides the diagram.
+ */
+async function render(text, { repository = null, repoRoot = '' } = {}) {
+  const read = parse(text);
+  if (!read.ok) return { ok: false, diagnostics: [{ code: 'input', severity: 'error', message: read.error, where: '', fixes: [] }] };
+  const input = prepared(read.diagram, { repository });
+  const verify = Boolean(input.meta.repository && repoRoot);
+  const key = crypto.createHash('sha256').update(JSON.stringify(input)).update(verify ? repoRoot : '').digest('hex');
+  if (cache.has(key)) {
+    const hit = cache.get(key);
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  await slot();
+  let result;
+  try {
+    result = await runRenderer(read.type, input, { repoRoot: verify ? repoRoot : '' });
+    if (!result.ok && input.meta.repository && result.diagnostics.some((entry) => entry.code.startsWith('repository-evidence/'))) {
+      const evidence = result.diagnostics.filter((entry) => entry.code.startsWith('repository-evidence/'));
+      const bare = JSON.parse(JSON.stringify(input));
+      withoutSources(bare);
+      result = await runRenderer(read.type, bare, {});
+      result.diagnostics = [...evidence.map((entry) => ({ ...entry, severity: 'warning', message: `Ligação ao código por confirmar: ${entry.message}` })), ...result.diagnostics];
+    }
+  } finally {
+    release();
+  }
+  result.type = read.type;
+  if (result.ok) {
+    cache.set(key, result);
+    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  }
+  return result;
+}
+
+/* ------------------------------------------------------------ what the AI is told */
+
+// Archify's own guidance for a fresh candidate (vendor/archify/references), cut to what
+// applies here: no repository authoring (the platform pins it), no finalize commands.
+const DEFAULTS = (() => {
+  const text = fs.readFileSync(path.join(VENDOR, 'references', 'authoring-defaults.md'), 'utf8');
+  const keep = ['## Composition and meaning', '## Layout and routing', '## Presentation and modes'];
+  return text.split(/\n(?=## )/).filter((section) => keep.some((heading) => section.startsWith(heading))).join('\n\n')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+})();
+
+const EXAMPLES = {
+  architecture: 'web-app.architecture.json', workflow: 'incident-response.workflow.json', sequence: 'cache-miss-request.sequence.json',
+  dataflow: 'product-analytics.dataflow.json', lifecycle: 'deployment-release.lifecycle.json', erd: 'orders.erd.json',
+  class: 'payments.class.json', tree: 'payment-platform.tree.json', timeline: 'payment-incident.timeline.json', waterfall: 'checkout-request.waterfall.json',
+};
+const minified = (file) => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')));
+const notes = new Map();
+
+/**
+ * Everything the model needs to write one Archify type well: Archify's authoring defaults,
+ * the type's schema and the shared definitions it points at, and Archify's own example of
+ * that type («examples teach shape, not facts»).
+ */
+function promptNote(type) {
+  const id = TYPES.includes(type) ? type : 'architecture';
+  if (!notes.has(id)) {
+    notes.set(id, [
+      `Formato: Archify, diagram_type «${id}». O ficheiro é JSON e tem de passar o esquema do Archify: nenhum campo que o esquema não tenha.`,
+      'A plataforma escreve meta.repository ao desenhar: não o escreva. Mantenha os `sources` que já existem (são a ligação ao código).',
+      'Regras de autoria do Archify:',
+      DEFAULTS,
+      `Esquema do tipo ${id}:`,
+      minified(path.join(VENDOR, 'schemas', `${id}.schema.json`)),
+      'Definições partilhadas (common.schema.json):',
+      minified(path.join(VENDOR, 'schemas', 'common.schema.json')),
+      `Exemplo oficial do Archify (ensina a forma, não os factos — ids, textos e conteúdo são do projecto):`,
+      minified(path.join(VENDOR, 'examples', EXAMPLES[id])),
+    ].join('\n\n'));
+  }
+  return notes.get(id);
+}
+
+/** Why Archify refuses a diagram, as lines the model (or a person) can act on. */
+function problemsOf(diagnostics) {
+  return diagnostics.filter((entry) => entry.severity === 'error')
+    .map((entry) => `- ${entry.where && !entry.message.startsWith(entry.where) ? `${entry.where}: ` : ''}${entry.message}${entry.fixes.length ? ` (como corrigir: ${entry.fixes.join('; ')})` : ''}`)
+    .join('\n');
+}
+
+/** Each Archify diagram among `files` drawn by Archify; what it refuses, per file. */
+async function checkFiles(files) {
+  const out = [];
+  for (const file of files || []) {
+    if (!/^yourlab\/diagrams\/[a-z0-9-]+\.json$/.test(String(file?.path || ''))) continue;
+    const drawn = await render(file.content);
+    const problems = drawn.ok ? '' : problemsOf(drawn.diagnostics);
+    if (problems) out.push({ path: file.path, problems });
+  }
+  return out;
+}
+
+module.exports = { TYPES, VENDOR, parse, render, prepared, partsOf, diagnosticsOf, promptNote, problemsOf, checkFiles };

@@ -11,7 +11,9 @@ Your only job: do the task, by changing those files.
 Hard rules:
 - Change only what the task asks. Keep the style, names and structure of each file.
 - Artefacts (paths under yourlab/ or openspec/specs/) keep their format exactly: same
-  frontmatter, same headings, same `%% kind:` and `%% code:` lines in diagrams.
+  frontmatter, same headings, same `%% kind:` and `%% code:` lines in Mermaid diagrams.
+- A diagram in `.json` is Archify's format: valid JSON of its type, only the fields its
+  schema names, every id and `sources` entry kept. Archify draws it before anyone sees it.
 - Code only inside «Pode escrever em». Never tests, configuration or lockfiles.
 - Return whole files, never a diff. At most 6 files.
 - If the task cannot be done with what you can see, return no files and say in

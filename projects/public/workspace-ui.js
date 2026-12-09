@@ -443,6 +443,8 @@
     { key: 'questions', label: 'Perguntas', kind: 'questions', noun: 'pergunta' },
   ];
   const ADD_WORD = { ideas: 'ideia', phase: 'fase', spec: 'capacidade', diagram: 'diagrama', database: 'entidade', workflow: 'workflow', mockup: 'ecrã', questions: 'pergunta' };
+  // «Novo diagrama», «Nova fase»: the words that are masculine.
+  const MASCULINE = new Set(['diagrama', 'workflow', 'ecrã']);
 
   // What is open on the right. `sel` is a file path, '@requisitos', or '@group:<kind>'.
   const view = {
@@ -491,10 +493,15 @@
         rows.push({ target: `openspec/specs/${spec.capability}/spec.md`, title: spec.title || spec.capability, sub: `${spec.requirements.length}`, badge: untyped ? k.badge('amber', `${untyped} UQ`) : '' });
       }
     } else if (group.key === 'diagram') {
-      // C4 reads top-down: context, containers, components, then the rest (lib/diagram-kinds.js order).
-      const order = (state.data?.diagramKinds || []).map((type) => type.id);
+      // Archify's types in its router's order, then the older Mermaid kinds (C4 top-down).
+      const order = [...(state.data?.diagramTypes || []), ...(state.data?.diagramKinds || [])].map((type) => type.id);
       const rank = (diagram) => (order.includes(diagram.kind) ? order.indexOf(diagram.kind) : order.length);
-      for (const diagram of [...snap.diagrams].sort((a, b) => rank(a) - rank(b))) rows.push({ target: diagram.file, title: diagram.title, sub: (diagram.kindLabel || '').replace(/\s*\(.*\)$/, '') });
+      const files = new Set(snap.diagrams.map((diagram) => diagram.file));
+      for (const diagram of [...snap.diagrams].sort((a, b) => rank(a) - rank(b))) {
+        // A Mermaid diagram already converted to Archify says so; the .json is the one to use.
+        const converted = diagram.format === 'mermaid' && files.has(diagram.file.replace(/\.mmd$/, '.json'));
+        rows.push({ target: diagram.file, title: diagram.title, sub: (diagram.kindLabel || '').replace(/\s*\(.*\)$/, ''), badge: converted ? k.badge('gray', 'convertido') : '' });
+      }
     } else if (group.key === 'database') {
       const count = snap.database?.entities?.length || 0;
       rows.push({ target: 'yourlab/database.md', title: 'Entidades', sub: count ? `${count}` : 'Nenhuma', missing: !hasFile('yourlab/database.md') });
@@ -544,9 +551,9 @@
     return base.charAt(0).toUpperCase() + base.slice(1);
   }
 
-  /** The diagram type picker: the first type the project has not drawn yet is chosen, and its question is shown. */
+  /** The diagram type picker (Archify's types): the first not drawn yet is chosen, and its question is shown. */
   function diagramTypePicker(snap) {
-    const types = state.data.diagramKinds;
+    const types = state.data.diagramTypes;
     const drawn = new Set((snap.diagrams || []).map((diagram) => diagram.kind));
     const first = types.find((type) => !drawn.has(type.id)) || types[0];
     return `
@@ -561,12 +568,12 @@
       <section class="ios-section av-group">
         <div class="av-group-head">
           <h2 class="ios-group-label">${esc(group.label)}</h2>
-          ${canSync() ? `<button type="button" class="av-add" data-ws-add="${group.kind}" aria-label="Nova ${esc(ADD_WORD[group.kind])}">${icon('plus', 16)}</button>` : ''}
+          ${canSync() ? `<button type="button" class="av-add" data-ws-add="${group.kind}" aria-label="${MASCULINE.has(ADD_WORD[group.kind]) ? 'Novo' : 'Nova'} ${esc(ADD_WORD[group.kind])}">${icon('plus', 16)}</button>` : ''}
         </div>
         ${view.adding === group.kind ? `
           <form class="av-add-form" data-ws-add-form="${group.kind}">
-            <input class="ios-input" name="name" placeholder="Nome d${ADD_WORD[group.kind] === 'workflow' || ADD_WORD[group.kind] === 'diagrama' ? 'o' : 'a'} ${esc(ADD_WORD[group.kind])}" autocomplete="off" required />
-            ${group.kind === 'diagram' && state.data?.diagramKinds?.length ? diagramTypePicker(snap) : ''}
+            <input class="ios-input" name="name" placeholder="Nome d${MASCULINE.has(ADD_WORD[group.kind]) ? 'o' : 'a'} ${esc(ADD_WORD[group.kind])}" autocomplete="off" required />
+            ${group.kind === 'diagram' && state.data?.diagramTypes?.length ? diagramTypePicker(snap) : ''}
             <button type="submit" class="btn primary">Criar</button>
             <button type="button" class="btn" data-ws-action="add-cancel">Cancelar</button>
           </form>` : ''}
@@ -747,6 +754,8 @@
   /** A diagram's buttons come from its type (lib/diagram-kinds.js); a C4 file gets C4 lines. */
   function snippetsFor(filePath) {
     const kind = kindOfPath(filePath);
+    // An Archify diagram is JSON: it is changed in the studio or by the AI, not by snippets.
+    if (/\.json$/.test(filePath)) return [];
     if (kind !== 'diagram') return SNIPPETS[kind] || [];
     const type = (state.data?.diagramKinds || []).find((entry) => entry.id === view.live?.piece?.kind);
     return type ? type.snippets : SNIPPETS.diagram;
@@ -971,6 +980,34 @@
     }
   }
 
+  /**
+   * An older Mermaid diagram rewritten by the AI as an Archify diagram (pack
+   * archify_from_mermaid), checked by Archify. It opens as a new .json draft beside the
+   * .mmd: nothing is written until Guardar, and the .mmd stays until someone removes it.
+   */
+  async function convertToArchify(mermaidPath, button) {
+    if (!mermaidPath || button.disabled) return;
+    const target = mermaidPath.replace(/\.mmd$/, '.json');
+    if (hasFile(target) && !window.confirm(`${target} já existe. Converter de novo e substituir o rascunho desse ficheiro? (Só muda ao Guardar.)`)) return;
+    button.disabled = true;
+    button.textContent = 'A converter…';
+    try {
+      const outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/packs/archify_from_mermaid`, { method: 'POST', body: { path: mermaidPath } });
+      const file = outcome.result?.file;
+      if (!file) throw new Error(outcome.result?.summary || 'A IA não devolveu um diagrama.');
+      if (outcome.result.refused) window.showToast?.('O Archify ainda aponta problemas: veja-os no desenho antes de guardar.', 'warn');
+      writeDraft(file.path, file.content);
+      if (!hasFile(file.path)) view.newPath = file.path;
+      await select(file.path);
+      Object.assign(view, { mode: 'edit', aiNote: outcome.result.summary || 'Convertido para Archify.', aiRunId: outcome.runId || '', aiPrompt: outcome.prompt || '', aiVersion: outcome.promptVersion || '' });
+      paintArtefactos();
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+      button.disabled = false;
+      button.textContent = 'Converter para Archify';
+    }
+  }
+
   /* ------------------------------------------------------------ after a save: impact */
 
   function impactPane() {
@@ -1158,7 +1195,7 @@
     const generated = view.saved?.generated;
     const actions = [];
     if (isFile && canSync() && view.mode === 'view' && !view.loading && !proposalShown(target)) {
-      if (/\.mmd$/.test(target) || /^yourlab\/workflows\//.test(target)) {
+      if (/^yourlab\/diagrams\/.+\.(mmd|json)$/.test(target) || /^yourlab\/workflows\//.test(target)) {
         actions.push(`<button type="button" class="btn primary" data-ws-action="studio">${icon('branch', 15)}Estúdio</button>`);
         actions.push(`<button type="button" class="btn" data-ws-action="edit">Texto</button>`);
       } else {
@@ -1687,6 +1724,8 @@
       else if (name === 'present') openStage(view.sel, { screen: view.sel.startsWith('yourlab/mockup/') ? view.sel.split('/').pop() : '' });
       return;
     }
+    const convert = target?.closest?.('[data-ws-convert]');
+    if (convert) { convertToArchify(convert.dataset.wsConvert, convert); return; }
     const snippet = target?.closest?.('[data-ws-snippet]');
     if (snippet) { insertSnippet(Number(snippet.dataset.wsSnippet)); return; }
     const toggle = target?.closest?.('[data-av-toggle]');

@@ -35,9 +35,12 @@ test('the snapshot carries the type, and a new diagram starts from its type', ()
   const snap = workspaceFormat.readWorkspace([{ path: 'yourlab/diagrams/c.mmd', content: kinds.template('contexto', 'Contexto do City Pass') }]);
   assert.equal(snap.diagrams[0].title, 'Contexto do City Pass');
   assert.equal(snap.diagrams[0].kind, 'contexto');
+  // A new diagram is Archify's; the Mermaid kind picks the matching Archify type.
   const file = workspaceFormat.templateFor('diagram', 'Pedido de cupão', [], 'sequencia');
-  assert.equal(file.path, 'yourlab/diagrams/pedido-de-cupao.mmd');
-  assert.match(file.content, /^%% title: Pedido de cupão\n%% kind: sequencia\nsequenceDiagram/);
+  assert.equal(file.path, 'yourlab/diagrams/pedido-de-cupao.json');
+  const diagram = JSON.parse(file.content);
+  assert.equal(diagram.diagram_type, 'sequence');
+  assert.equal(diagram.meta.title, 'Pedido de cupão');
 });
 
 test('an edit to a diagram sends its type and rules in the prompt', () => {

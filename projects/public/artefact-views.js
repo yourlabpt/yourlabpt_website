@@ -141,9 +141,19 @@
       </div>`;
   }
 
-  // Mermaid prints the %% title itself, so the view adds no heading of its own.
+  // Mermaid prints the %% title itself, so the view adds no heading of its own. An Archify
+  // diagram is Archify's own page (public/archify-view.js); an older Mermaid one says it
+  // can be converted.
   function diagram(piece) {
-    return mermaidBlock(piece.source);
+    if (piece.format === 'archify') {
+      return `
+        <div class="av-archify-wrap">
+          <div class="av-meta"><span class="ios-chip">Archify · ${esc(piece.kindLabel || 'diagrama')}</span>${piece.parts ? `<span class="ios-chip">${plural(piece.parts, 'parte', 'partes')}</span>` : ''}</div>
+          <div data-av-archify="${esc(piece.file)}" data-av-archify-source="${esc(piece.source)}"></div>
+        </div>`;
+    }
+    return `${mermaidBlock(piece.source)}
+      <p class="ios-footnote av-mermaid-note">Diagrama antigo, em Mermaid. <button type="button" class="btn tiny" data-ws-convert="${esc(piece.file)}">Converter para Archify</button></p>`;
   }
 
   function mermaidId(name) {
@@ -334,8 +344,12 @@
     return `${opts.hideFindings ? '' : findingsBanner(view.findings)}<div class="av-doc av-${kind}">${body}</div>`;
   }
 
-  /** Draws what needs a script after the markup exists: Mermaid diagrams. */
+  /** Draws what needs a script after the markup exists: Archify and Mermaid diagrams. */
   function hydrate(host) {
+    const projectId = window.state?.selectedProject?.id;
+    host?.querySelectorAll?.('[data-av-archify]').forEach((node) => {
+      window.ArchifyView?.mount(node, { projectId, path: node.dataset.avArchify, content: node.dataset.avArchifySource });
+    });
     const nodes = host?.querySelectorAll?.('[data-av-mermaid]') || [];
     if (!nodes.length) return;
     window.ensureMermaidLoaded?.().then((mermaid) => {

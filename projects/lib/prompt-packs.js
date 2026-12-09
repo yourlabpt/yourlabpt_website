@@ -10,7 +10,9 @@
  *
  * One job per call, never a chain. The answer is checked against the project before it
  * is shown (a named file must exist), and nothing is ever applied: a person reads it and
- * decides. Same call as lib/mockup-runner.js (lib/llm-call.js) — no work item, no persona
+ * decides. A pack with `recheck` (Archify diagrams) has its answer drawn by Archify; a
+ * refusal goes back to the model once with Archify's diagnostics, as Archify's own
+ * finalize-and-repair loop does. Same call as lib/mockup-runner.js (lib/llm-call.js) — no work item, no persona
  * history.
  */
 const llmCall = require('./llm-call');
@@ -20,6 +22,8 @@ const openspecFormat = require('./openspec-format');
 const aiSteps = require('./ai-steps');
 const { REQUIREMENT_TYPES, kindOf, isWritablePath } = require('./workspace-format');
 const diagramKinds = require('./diagram-kinds');
+const archify = require('./archify');
+const archifyDiagram = require('../public/archify-diagram');
 const { normalizeRepoPath, buildScope, isInScope } = require('./agent-code-commit');
 const posix = require('path').posix;
 
@@ -31,6 +35,22 @@ const MAX_CHANGE_CHARS = 6000;
 function cap(text, max) {
   const value = String(text || '');
   return value.length > max ? `${value.slice(0, max)}\n… (cortado em ${max} caracteres)` : value;
+}
+
+// Archify's rules for a type run to ~30k characters: a pack that carries them lifts its cap.
+const ARCHIFY_CHANGE_MAX = 48000;
+// A whole Archify diagram comes back as the answer: an ERD with every column passes 4k tokens.
+const ARCHIFY_MAX_TOKENS = 12000;
+
+/** The type an Archify diagram is (or will be): from its text, else from a Mermaid kind. */
+function archifyTypeOf(text, fallback = 'architecture') {
+  return archifyDiagram.parse(text).type?.id || fallback;
+}
+
+/** What Archify refuses among a reply's files, as one block for the repair round. */
+async function archifyRecheck(files) {
+  const refused = await archify.checkFiles(files);
+  return refused.map((entry) => `${entry.path}:\n${entry.problems}`).join('\n\n');
 }
 
 /** What the project holds, as one line per file — names and headings, never full text. */
@@ -190,6 +210,7 @@ PACKS.artefacts_from_code = {
  */
 PACKS.artefact_from_code = {
   label: 'Artefacto a partir do código',
+  maxTokens: ARCHIFY_MAX_TOKENS,
   describe: { slice: 'Os factos do levantamento e os ficheiros de apoio do passo.', change: 'O ficheiro a escrever e o seu formato, tirado do GUIDE.md.' },
   skill: '_packs/artefact-from-code',
   sliceLabel: 'O que o código mostra:',
@@ -201,10 +222,13 @@ PACKS.artefact_from_code = {
   change: ({ step, current }) => [
     `Escreva ${step.target} — ${step.title}.`,
     'Formato obrigatório (de yourlab/GUIDE.md):',
-    aiSteps.guideSection(step.kind),
-    step.kind === 'diagram' ? diagramKinds.promptNote(current || `%% kind: ${step.diagramKind || 'contentores'}`) : '',
+    aiSteps.guideSection(step.kind, step.target),
+    step.kind === 'diagram' && String(step.target).endsWith('.json') ? archify.promptNote(archifyTypeOf(current, archifyDiagram.TYPE[step.diagramKind] ? step.diagramKind : 'architecture')) : '',
+    step.kind === 'diagram' && String(step.target).endsWith('.mmd') ? diagramKinds.promptNote(current || `%% kind: ${step.diagramKind || 'contentores'}`) : '',
     current ? `Versão actual, mantenha o que ainda é verdade:\n${current}` : '',
   ].filter(Boolean).join('\n\n'),
+  changeMax: ARCHIFY_CHANGE_MAX,
+  recheck: (result) => archifyRecheck(result.files),
   contract: [
     'Responda APENAS com este JSON, sem texto antes ou depois:',
     '{"files":[{"path":"<caminho completo>","content":"<ficheiro inteiro>"}],"summary":"<uma frase>"}',
@@ -224,6 +248,7 @@ PACKS.artefact_from_code = {
  */
 PACKS.edit_artefact = {
   label: 'Editar artefacto',
+  maxTokens: ARCHIFY_MAX_TOKENS,
   describe: { slice: 'O ficheiro como está agora, lido do repositório.', change: 'A frase da pessoa e o formato do ficheiro, do GUIDE.md.' },
   skill: '_packs/edit-artefact',
   needsFile: true,
@@ -235,15 +260,22 @@ PACKS.edit_artefact = {
     `O pedido: ${input.request}`,
     input.part ? `A parte do diagrama em que a pessoa tocou (mude esta; o resto só se o pedido o exigir):\n${input.part}` : '',
     'Formato obrigatório (de yourlab/GUIDE.md):',
-    aiSteps.guideSection(kindOf(input.path)) || '(siga o formato que o ficheiro já tem)',
-    kindOf(input.path) === 'diagram' ? diagramKinds.promptNote(current) : '',
+    aiSteps.guideSection(kindOf(input.path), input.path) || '(siga o formato que o ficheiro já tem)',
+    archifyDiagram.isPath(input.path) ? archify.promptNote(archifyTypeOf(current)) : '',
+    kindOf(input.path) === 'diagram' && !archifyDiagram.isPath(input.path) ? diagramKinds.promptNote(current) : '',
   ].filter(Boolean).join('\n\n'),
-  contract: [
+  changeMax: ARCHIFY_CHANGE_MAX,
+  recheck: (result) => archifyRecheck(result.file ? [result.file] : []),
+  contract: ({ input }) => (archifyDiagram.isPath(input?.path) ? [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    '{"diagram":{<o diagrama Archify inteiro, já alterado>},"summary":"<uma frase: o que mudou>"}',
+  ] : [
     'Responda APENAS com este JSON, sem texto antes ou depois:',
     '{"content":"<o ficheiro inteiro, já alterado>","summary":"<uma frase: o que mudou>"}',
-  ].join('\n'),
+  ]).join('\n'),
   validate(answer, { input }) {
-    const [file] = aiSteps.checkFiles({ kind: kindOf(input.path) }, [{ path: input.path, content: answer?.content }]);
+    const content = answer?.diagram && typeof answer.diagram === 'object' ? archifyDiagram.stringify(answer.diagram) : answer?.content;
+    const [file] = aiSteps.checkFiles({ kind: kindOf(input.path) }, [{ path: input.path, content }]);
     return {
       result: { file: file || null, summary: String(answer?.summary || '').slice(0, 300) },
       dropped: file ? 0 : 1,
@@ -254,6 +286,63 @@ PACKS.edit_artefact = {
     return String(input?.request || '').length < 3 ? 'Diga numa frase o que mudar.' : '';
   },
 };
+
+/**
+ * An older Mermaid diagram rewritten as Archify's JSON, the way Archify reads Mermaid input
+ * (SKILL.md «Mermaid input»): the topology and meaning are kept, the styling is not; each
+ * `%% code:` link becomes the part's `sources`. The answer opens as a new .json draft.
+ */
+PACKS.archify_from_mermaid = {
+  label: 'Converter diagrama para o Archify',
+  maxTokens: ARCHIFY_MAX_TOKENS,
+  describe: { slice: 'O diagrama Mermaid, lido do repositório.', change: 'As regras do Archify para o tipo de diagrama de destino.' },
+  skill: '_packs/archify-from-mermaid',
+  needsFile: true,
+  sliceMax: 24000,
+  sliceLabel: 'O diagrama Mermaid:',
+  slice: ({ input, current }) => `${input.path}\n\n${current || '(vazio)'}`,
+  change: ({ current }) => {
+    const type = mermaidToArchifyType(current);
+    return [
+      `Escreva este diagrama no formato do Archify, diagram_type «${type}».`,
+      'Como o Archify lê Mermaid: mantenha a topologia e o significado (peças, ligações, sentidos, rótulos, condições), não o estilo. flowchart/graph → workflow, ou architecture quando é um mapa de peças; sequenceDiagram → sequence; stateDiagram → lifecycle; erDiagram → erd; classDiagram → class; C4 → architecture.',
+      'O título (`%% title:`) passa a meta.title. Cada linha `%% code: no = pasta` passa a `"sources": [{ "path": "pasta" }]` na parte com esse id. Mantenha os ids do Mermaid em minúsculas.',
+      archify.promptNote(type),
+    ].join('\n\n');
+  },
+  changeMax: ARCHIFY_CHANGE_MAX,
+  contract: [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    '{"diagram":{<o diagrama Archify inteiro>},"summary":"<uma frase: o que foi mantido e o que mudou de forma>"}',
+  ].join('\n'),
+  validate(answer, { input }) {
+    const target = String(input.path || '').replace(/\.mmd$/, '.json');
+    const diagram = answer?.diagram && typeof answer.diagram === 'object' ? answer.diagram : archifyDiagram.parse(answer?.content).diagram;
+    const [file] = diagram ? aiSteps.checkFiles({ kind: 'diagram' }, [{ path: target, content: archifyDiagram.stringify(diagram) }]) : [];
+    return { result: { file: file || null, summary: String(answer?.summary || '').slice(0, 300) }, dropped: file ? 0 : 1 };
+  },
+  recheck: (result) => archifyRecheck(result.file ? [result.file] : []),
+  inputError: ({ input }) => (/^yourlab\/diagrams\/[a-z0-9-]+\.mmd$/.test(String(input?.path || '')) ? '' : 'Escolha um diagrama .mmd para converter.'),
+};
+
+/** Which Archify type a Mermaid diagram becomes, from its `%% kind:` or first statement. */
+function mermaidToArchifyType(source) {
+  const kind = diagramKinds.kindOf(String(source || ''))?.id || '';
+  const byKind = {
+    contexto: 'architecture', contentores: 'architecture', componentes: 'architecture', implantacao: 'architecture',
+    sequencia: 'sequence', fluxo: 'workflow', jornada: 'workflow', dados: 'dataflow', estados: 'lifecycle',
+    classes: 'class', arvore: 'tree', cronologia: 'timeline', entidades: 'erd',
+  };
+  if (byKind[kind]) return byKind[kind];
+  const first = String(source || '').split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('%%')) || '';
+  if (/^sequenceDiagram/.test(first)) return 'sequence';
+  if (/^stateDiagram/.test(first)) return 'lifecycle';
+  if (/^erDiagram/.test(first)) return 'erd';
+  if (/^classDiagram/.test(first)) return 'class';
+  if (/^(mindmap)/.test(first)) return 'tree';
+  if (/^timeline/.test(first)) return 'timeline';
+  return /^C4/.test(first) ? 'architecture' : 'workflow';
+}
 
 /**
  * From an artefact to code: a diagram node or a workflow changed (or a sentence asked
@@ -272,7 +361,9 @@ PACKS.code_from_artefact = {
     `Pode escrever em: ${(scope?.prefixes || []).join(', ')}`,
     '',
     `### ${artefact.path} (o artefacto${input.nodeId ? `; o nó em causa é «${input.nodeId}»` : ''})`,
-    ...[diagramKinds.oneLine(artefact.content)].filter(Boolean),
+    ...[archifyDiagram.isPath(artefact.path)
+      ? `Diagrama Archify (${archifyTypeOf(artefact.content)}). Cada parte aponta para o código em \`sources\`.`
+      : diagramKinds.oneLine(artefact.content)].filter(Boolean),
     artefact.content,
     ...codeFiles.map((file) => `### ${file.path}\n${file.content}`),
   ].join('\n\n'),
@@ -305,6 +396,7 @@ PACKS.code_from_artefact = {
 const MAX_ARTEFACT_CHARS = 60000;
 PACKS.resolve_task = {
   label: 'Resolver tarefa',
+  maxTokens: ARCHIFY_MAX_TOKENS,
   describe: { slice: 'Os ficheiros a que a tarefa aponta, o código ligado a eles e uma linha por ficheiro do projecto.', change: 'A tarefa: título, descrição e critérios.' },
   skill: '_packs/resolve-task',
   sliceLabel: 'Os ficheiros desta tarefa:',
@@ -315,11 +407,18 @@ PACKS.resolve_task = {
     ...codeFiles.map((file) => `### ${file.path}\n${file.content}`),
     `O resto do projecto, uma linha por ficheiro:\n${projectOutline(snapshot)}`,
   ].join('\n\n'),
-  change: ({ task }) => [
-    `A tarefa: ${task.title}`,
-    task.descriptionMarkdown ? `Descrição:\n${task.descriptionMarkdown}` : '',
-    task.acceptanceCriteriaMarkdown ? `Critérios de aceitação:\n${task.acceptanceCriteriaMarkdown}` : '',
-  ].filter(Boolean).join('\n\n'),
+  change: ({ task, artefacts = [] }) => {
+    // A task on an Archify diagram carries Archify's rules for that diagram's type.
+    const diagram = artefacts.find((file) => archifyDiagram.isPath(file.path));
+    return [
+      `A tarefa: ${task.title}`,
+      task.descriptionMarkdown ? `Descrição:\n${task.descriptionMarkdown}` : '',
+      task.acceptanceCriteriaMarkdown ? `Critérios de aceitação:\n${task.acceptanceCriteriaMarkdown}` : '',
+      diagram ? `${diagram.path} é um diagrama do Archify. ${archify.promptNote(archifyTypeOf(diagram.content))}` : '',
+    ].filter(Boolean).join('\n\n');
+  },
+  changeMax: ARCHIFY_CHANGE_MAX,
+  recheck: (result) => archifyRecheck(result.files),
   contract: [
     'Responda APENAS com este JSON, sem texto antes ou depois:',
     '{"files":[{"path":"<caminho>","content":"<ficheiro completo>"}],"summary":"<uma ou duas frases>"}',
@@ -579,9 +678,9 @@ function buildInstructions(packId, context, methodOverride = '') {
     cap(pack.slice(context), pack.sliceMax || MAX_SLICE_CHARS),
     '---',
     'A alteração:',
-    cap(pack.change(context), MAX_CHANGE_CHARS),
+    cap(pack.change(context), pack.changeMax || MAX_CHANGE_CHARS),
     '---',
-    pack.contract,
+    typeof pack.contract === 'function' ? pack.contract(context) : pack.contract,
   ].join('\n\n');
 }
 
@@ -598,6 +697,20 @@ function parseAnswer(raw) {
   } catch {
     return null;
   }
+}
+
+/** The second round: the same prompt, the refused answer and what Archify said about it. */
+function repairPrompt(prompt, previous, refused) {
+  return [
+    prompt,
+    '---',
+    'A sua resposta anterior:',
+    cap(previous, 60000),
+    '---',
+    'O Archify recusou-a ao desenhar:',
+    refused,
+    'Corrija só o que o Archify aponta, mantenha o resto, e responda de novo no mesmo formato JSON.',
+  ].join('\n\n');
 }
 
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */
@@ -624,15 +737,26 @@ function createPackRunner(deps) {
     // Every run is recorded against the version it used, answered or not.
     const record = (fields) => promptRegistry.recordRun(dataDir, { packId, version, projectId: context.projectId || '', ...fields }).catch(() => '');
     try {
-      const reply = await complete({ dataDir, prompt });
+      const reply = await complete({ dataDir, prompt, ...(pack.maxTokens ? { maxTokens: pack.maxTokens } : {}) });
       if (reply.error) return reply;
       const answer = parseAnswer(reply.text);
       if (!answer) {
         await record({ ok: false, costUsd: reply.costUsd, model: reply.model });
         return { error: 'O modelo não devolveu o JSON pedido.', status: 502 };
       }
-      const { result, dropped } = pack.validate(answer, context);
-      const costUsd = Math.max(0, Number(reply.costUsd) || 0);
+      let { result, dropped } = await pack.validate(answer, context);
+      let costUsd = Math.max(0, Number(reply.costUsd) || 0);
+      // Archify draws the answer; what it refuses goes back once, with its diagnostics.
+      const refused = pack.recheck ? await pack.recheck(result, context) : '';
+      if (refused) {
+        const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused), ...(pack.maxTokens ? { maxTokens: pack.maxTokens } : {}) });
+        const again = retry.error ? null : parseAnswer(retry.text);
+        costUsd += Math.max(0, Number(retry.costUsd) || 0);
+        if (again) ({ result, dropped } = await pack.validate(again, context));
+        const still = again ? await pack.recheck(result, context) : refused;
+        if (still) result.refused = still;
+        result.repaired = Boolean(again) && !still;
+      }
       const runId = await record({ costUsd, model: reply.model, dropped });
       return { result, dropped, costUsd, model: reply.model, runId, promptVersion: version, prompt };
     } catch (error) {
@@ -642,4 +766,4 @@ function createPackRunner(deps) {
   };
 }
 
-module.exports = { PACKS, buildInstructions, parseAnswer, projectOutline, splitDrafts, testPath, detectTestFramework, importTargets, codeScopeFor, createPackRunner, MAX_SLICE_CHARS, MAX_TEST_FILE_CHARS, MAX_CODE_FILE_CHARS };
+module.exports = { PACKS, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, testPath, detectTestFramework, importTargets, codeScopeFor, createPackRunner, MAX_SLICE_CHARS, MAX_TEST_FILE_CHARS, MAX_CODE_FILE_CHARS };

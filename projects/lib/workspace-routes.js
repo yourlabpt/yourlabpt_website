@@ -32,6 +32,9 @@ const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
 const skills = require('./skills');
 const artefactEdit = require('../public/artefact-edit');
+const archifyDiagram = require('../public/archify-diagram');
+const archify = require('./archify');
+const gitLocal = require('./git-local');
 const { buildScope } = require('./agent-code-commit');
 const { promptDiff } = require('./work-snapshot');
 const { RENDER_HEADERS } = require('./mockup-routes');
@@ -96,7 +99,7 @@ function registerWorkspaceRoutes(app, deps) {
    * and the source files inside them. Read here — the browser never says where to write.
    */
   async function loadArtefactCode(repository, artefactPath, nodeId = '') {
-    if (!/\.mmd$/.test(artefactPath) && !/^yourlab\/workflows\//.test(artefactPath)) throw new Error('Só diagramas e workflows se ligam ao código.');
+    if (!/^yourlab\/diagrams\/[a-z0-9-]+\.(mmd|json)$/.test(artefactPath) && !/^yourlab\/workflows\//.test(artefactPath)) throw new Error('Só diagramas e workflows se ligam ao código.');
     if (!workspaceFormat.isWritablePath(artefactPath)) throw new Error('Ficheiro fora do formato yourlab/.');
     const reader = await workspaceSync.pickReader(repository, { remoteClient });
     const content = await reader.readFile(artefactPath).catch(() => '');
@@ -178,6 +181,8 @@ function registerWorkspaceRoutes(app, deps) {
       surveyModules: (project.repositorySurvey?.modules || []).map((entry) => entry.name),
       aiSteps: stepsWithTasks(project),
       diagramKinds: diagramKinds.list(),
+      // What a new diagram can be: Archify's ten types, each with the question it answers.
+      diagramTypes: archifyDiagram.TYPES.map(({ id, label, question }) => ({ id, label, question })),
     });
   });
 
@@ -255,6 +260,30 @@ function registerWorkspaceRoutes(app, deps) {
   });
 
   // The formatted view of text not saved yet (a draft, a proposal). Reads, never writes.
+  /**
+   * One Archify diagram, drawn by Archify: the saved file (`path`) or a draft (`content`).
+   * With a git clone, its parts' `sources` are verified against HEAD and link to the code.
+   */
+  app.post('/api/projects/:projectId/archify/render', authMiddleware, loadProjectForUser, async (req, res) => {
+    try {
+      const filePath = String(req.body?.path || '');
+      let content = typeof req.body?.content === 'string' ? req.body.content : null;
+      if (content !== null && content.length > 400000) return res.status(413).json({ message: 'Diagrama demasiado grande.' });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (content === null) {
+        if (!archifyDiagram.isPath(filePath)) return res.status(400).json({ message: 'Escolha um diagrama .json de yourlab/diagrams/.' });
+        if (!repository) return noRepository(res);
+        content = await workspaceIo.readFile(dataDir, repository, filePath);
+      }
+      const root = workspaceSync.localPathUsable(repository) ? repository.localPath : '';
+      const pinned = root ? await gitLocal.originAndHead(root) : null;
+      const drawn = await archify.render(content, { repository: pinned, repoRoot: pinned ? root : '' });
+      return res.status(drawn.ok ? 200 : 422).json({ ok: drawn.ok, type: drawn.type || '', html: drawn.html || '', diagnostics: drawn.diagnostics });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
   app.post('/api/projects/:projectId/workspace/preview', authMiddleware, loadProjectForUser, (req, res) => {
     const filePath = String(req.body?.path || '');
     const content = String(req.body?.content ?? '');
@@ -289,6 +318,11 @@ function registerWorkspaceRoutes(app, deps) {
       }
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       if (!repository) return noRepository(res);
+      // An Archify diagram is saved only when Archify can draw it: its refusal, in its words.
+      if (archifyDiagram.isPath(filePath)) {
+        const drawn = await archify.render(content);
+        if (!drawn.ok) return res.status(422).json({ message: `O Archify não consegue desenhar este diagrama:\n${archify.problemsOf(drawn.diagnostics)}`, diagnostics: drawn.diagnostics });
+      }
 
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
       const before = await reader.readFile(filePath);
@@ -396,7 +430,8 @@ function registerWorkspaceRoutes(app, deps) {
         .map((change) => ({ path: String(change?.path || '').slice(0, 300), diff: String(change?.diff || '').slice(0, 4000) })),
       request: String(req.body?.request || '').trim().slice(0, 1000),
       // The part of a diagram the person tapped: the source line(s) the change is about.
-      part: String(req.body?.part || '').slice(0, 600),
+      // An Archify part comes as its JSON and the lines touching it, so it gets more room.
+      part: String(req.body?.part || '').slice(0, 2500),
     };
     let current = '';
     if (promptPacks.PACKS[req.params.packId]?.needsFile) {
@@ -668,7 +703,7 @@ function registerWorkspaceRoutes(app, deps) {
     for (const filePath of paths) {
       artefacts.push({ path: filePath, content: await reader.readFile(filePath).catch(() => '') });
       // ponytail: the first linked artefact sets the code scope; merge scopes if tasks start spanning two.
-      if (!scope && (/\.mmd$/.test(filePath) || /^yourlab\/workflows\//.test(filePath))) {
+      if (!scope && (/^yourlab\/diagrams\/.+\.(mmd|json)$/.test(filePath) || /^yourlab\/workflows\//.test(filePath))) {
         const linked = await loadArtefactCode(repository, filePath).catch(() => null);
         if (linked?.scope?.prefixes?.length) ({ scope, codeFiles } = linked);
       }
@@ -706,7 +741,12 @@ function registerWorkspaceRoutes(app, deps) {
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
-        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros.',
+        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json é do Archify: tem de passar o esquema do seu tipo (veja archify), e a plataforma recusa-o se o Archify não o conseguir desenhar.',
+        // A diagram the task touches comes with Archify's rules for its type, as «Resolver com IA» gets them.
+        archify: Object.fromEntries(artefacts.filter((file) => archifyDiagram.isPath(file.path)).map((file) => {
+          const type = archifyDiagram.parse(file.content).type?.id || 'architecture';
+          return [file.path, { type, rules: archify.promptNote(type) }];
+        })),
       });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -769,6 +809,11 @@ function registerWorkspaceRoutes(app, deps) {
       if (!incoming.length || result.files.length !== incoming.length) {
         return res.status(400).json({ message: 'Só artefactos do projecto e código dentro das pastas ligadas à tarefa.' });
       }
+      // The same gate as a save: an Archify diagram is written only if Archify draws it.
+      const refused = await archify.checkFiles(result.files);
+      if (refused.length) {
+        return res.status(422).json({ message: `O Archify não consegue desenhar:\n${refused.map((entry) => `${entry.path}\n${entry.problems}`).join('\n')}` });
+      }
       const written = await workspaceIo.writeFiles(dataDir, repository, result.files, `tarefa: ${task.title}`.slice(0, 120));
       const paths = result.files.map((file) => file.path);
       if (paths.some((filePath) => workspaceFormat.isWritablePath(filePath))) {
@@ -791,9 +836,10 @@ function registerWorkspaceRoutes(app, deps) {
       const entry = await codeMapFor(project, repository, req.query?.refresh === '1');
       let comparison = null;
       const diagramPath = String(req.query?.diagram || '');
-      if (diagramPath && /\.mmd$/.test(diagramPath) && workspaceFormat.isWritablePath(diagramPath)) {
+      if (diagramPath && /\.(mmd|json)$/.test(diagramPath) && workspaceFormat.isWritablePath(diagramPath)) {
         const content = await workspaceIo.readFile(dataDir, repository, diagramPath);
-        comparison = codeMap.compare(artefactEdit.parseFlowchart(content), entry.map);
+        const drawn = diagramPath.endsWith('.json') ? archifyDiagram.asFlow(content) : artefactEdit.parseFlowchart(content);
+        comparison = codeMap.compare(drawn, entry.map);
       }
       return res.json({ map: entry.map, comparison, readAt: new Date(entry.at).toISOString() });
     } catch (error) {
