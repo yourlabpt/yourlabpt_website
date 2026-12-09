@@ -2248,6 +2248,12 @@ body.av-stage-open { overflow: hidden; }
 .av-stage-doc .av-bullets li, .av-stage-doc .av-checklist li, .av-stage-doc .av-steps li { font-size: 17px; }
 .av-stage-doc .ios-row-title { font-size: 16px; }
 .av-stage-doc .av-diagram { min-height: 60vh; display: grid; place-items: center; }
+/* A diagram on the stage takes the whole width and height, not a reading column. */
+.av-stage-doc .av-doc.av-kind-diagram { max-width: none; width: 100%; margin: 0; height: 100%; }
+.av-stage-doc:has(.av-kind-diagram) { display: flex; flex-direction: column; padding: 16px; }
+.av-stage-doc .av-kind-diagram .av-archify-wrap, .av-stage-doc .av-kind-diagram [data-av-archify] { flex: 1; min-height: 0; }
+.av-stage-doc .av-kind-diagram .av-archify-frame { height: calc(100vh - 200px); }
+.av-kind-diagram [data-av-archify] { width: 100%; }
 .av-stage-doc .av-diagram svg { max-height: 80vh; }
 .av-stage-rail { width: 260px; flex: none; overflow: auto; padding: 12px; border-right: 1px solid var(--line); background: var(--surface); }
 .av-stage-frame-wrap { flex: 1; min-width: 0; overflow: auto; display: flex; justify-content: center; padding: 16px; background: var(--bg-2); }

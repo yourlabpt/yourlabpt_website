@@ -367,7 +367,10 @@
                     : kind === 'mockup' ? mockup(piece)
                       : kind === 'spec' ? spec(piece, opts)
                         : empty('Formato desconhecido.');
-    return `${opts.hideFindings ? '' : findingsBanner(view.findings)}<div class="av-doc av-${kind}">${body}</div>`;
+    // `av-kind-…`, not `av-…`: `av-diagram` is the Mermaid canvas, and its rules (centred
+    // grid, grab cursor, wheel zoom) would take hold of the whole document — an Archify
+    // frame inside a centred grid shrinks to an iframe's default 300px.
+    return `${opts.hideFindings ? '' : findingsBanner(view.findings)}<div class="av-doc av-kind-${kind}">${body}</div>`;
   }
 
   /** Draws what needs a script after the markup exists: Archify and Mermaid diagrams. */
