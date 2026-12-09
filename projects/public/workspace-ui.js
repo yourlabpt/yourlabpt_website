@@ -293,6 +293,7 @@
           <div class="av-stage-ax">
             <div id="stageLayers"></div>
             <div class="av-stage-ax-frame" id="stageAxFrame"><p class="av-empty">A ler…</p></div>
+            <div class="av-stage-ax-links" id="stageAxLinks"></div>
           </div>
           ${stage.edit ? `
             <aside class="av-stage-ax-side" aria-label="Editar o diagrama">
@@ -359,7 +360,7 @@
       if (!frame.querySelector('[data-ax-live]')) frame.innerHTML = '<div data-ax-live></div>';
       window.ArchifyView?.mount(frame.querySelector('[data-ax-live]'), {
         projectId: state.projectId, path: target, content: showing === 'changes' ? review.text : text, tall: true,
-        onPart: (part) => { if (part.kind === 'node') stageEditor?.select(part.id); }, onDrill: handleDrill,
+        onPart: showLinks, onDrill: handleDrill,
       });
     }
     if (!stage.edit) return;
@@ -869,6 +870,69 @@
   }
   if (window.ArchifyView) window.ArchifyView.onDrill = handleDrill;
 
+  /* ------------------------------------------------------------ a part's links: code and artefacts */
+
+  /** The repository's page for a path, when the project's repository has a web address. */
+  function codeHref(codePath) {
+    const repo = window.state?.selectedProject?.repository;
+    const base = String(repo?.url || '').replace(/\.git$/, '');
+    return /^https:\/\//.test(base) ? `${base}/tree/${encodeURIComponent(repo.defaultBranch || 'HEAD')}/${codePath.split('/').map(encodeURIComponent).join('/')}` : '';
+  }
+
+  /**
+   * «Ligações» of one tapped part: what it is tied to, each a way to go there. `text` is the
+   * diagram as it is now (a draft may hold parts the saved file does not).
+   */
+  function linksCard(file, id, text) {
+    const snap = snapshot();
+    if (!snap || !id) return '';
+    const withDraft = { ...snap, diagrams: (snap.diagrams || []).map((entry) => (entry.file === file && text ? { ...entry, source: text } : entry)) };
+    const links = AD().connections(withDraft, file, id);
+    if (!links) return '';
+    const go = (entries, attr = 'data-ax-go', count = false) => entries.map((entry) => `<button type="button" class="ax-chip" ${attr}="${esc(entry.file)}">${esc(entry.title)}${count ? ` · ${entry.count}` : ''}</button>`).join('');
+    const rows = [
+      ['Código', links.code.map((codePath) => (codeHref(codePath) ? `<a class="ax-code" href="${esc(codeHref(codePath))}" target="_blank" rel="noopener">${esc(codePath)}</a>` : `<code class="ax-code">${esc(codePath)}</code>`)).join('')],
+      ['↓ Abre em', go(links.down)],
+      ['↑ Dentro de', links.up ? go([links.up]) : ''],
+      ['Também em', go(links.elsewhere)],
+      ['Requisitos', go(links.requirements, 'data-ax-open', true)],
+      ['Workflows', go(links.workflows, 'data-ax-open')],
+      ['Dados', links.table ? go([{ file: links.table, title: 'Tabela em database.md' }], 'data-ax-open') : ''],
+    ].filter(([, html]) => html);
+    return `
+      <section class="ax-links" aria-label="Ligações de ${esc(links.label)}">
+        <header class="ax-head"><h3 class="av-label">«${esc(links.label)}» liga a</h3><button type="button" class="btn tiny" data-ax-links-close aria-label="Fechar">×</button></header>
+        ${rows.length ? `<dl class="ax-links-list">${rows.map(([label, html]) => `<dt>${label}</dt><dd>${html}</dd>`).join('')}</dl>`
+    : '<p class="ios-footnote">Ainda não liga a nada: dê-lhe a pasta do código e uma camada abaixo no editor.</p>'}
+      </section>`;
+  }
+
+  /** A part was tapped: its links where the page shows them (presentation, editor or view). */
+  function showLinks(part) {
+    if (part.kind !== 'node') return;
+    if (stage.open) {
+      const target = stageCurrent()?.target;
+      stageEditor?.select(part.id);
+      const host = document.getElementById('stageAxLinks');
+      if (host) host.innerHTML = linksCard(target, part.id, stageText(target));
+      return;
+    }
+    if (view.mode === 'edit') axEditor?.select(part.id);
+    const host = document.getElementById('archifyLinks');
+    if (host) host.innerHTML = linksCard(view.sel, part.id, view.mode === 'edit' ? currentText() : view.content);
+  }
+  if (window.ArchifyView) window.ArchifyView.onPart = showLinks;
+
+  /** A requirement, workflow or table opened from a part's links. */
+  function openArtefact(file) {
+    if (!file) return;
+    if (stage.open) {
+      if (stage.items.some((item) => item.target === file)) { stageGo(file); return; }
+      closeStage();
+    }
+    select(file);
+  }
+
   /* ------------------------------------------------------------ what changed, in the drawing and in words */
 
   /** «O que mudou»: the list, and the switch between the result and Archify's change review. */
@@ -910,7 +974,7 @@
       if (layers) layers.innerHTML = layersBar(view.sel, text);
       window.ArchifyView?.mount(host, {
         projectId: state.projectId, path: view.sel, content: showing === 'changes' ? review.text : text, tall: true,
-        onPart: (part) => { if (part.kind === 'node') axEditor?.select(part.id); }, onDrill: handleDrill,
+        onPart: showLinks, onDrill: handleDrill,
       });
       return;
     }
@@ -1115,6 +1179,7 @@
       <div class="av-edit is-archify" data-pane="${view.pane}">
         <div class="av-edit-text">
           <div id="archifyChanges"></div>
+          <div id="archifyLinks"></div>
           <div id="archifyEditor"></div>
           <details class="ax-json" ${view.axJson ? 'open' : ''} data-ax-json>
             <summary>JSON (para quem o prefere)</summary>
@@ -1592,7 +1657,7 @@
         </div>
         ${stepsBlock(target)}`;
     }
-    const layers = /^yourlab\/diagrams\//.test(target) ? layersBar(target, view.content) : '';
+    const layers = /^yourlab\/diagrams\//.test(target) ? `${layersBar(target, view.content)}${isArchifyFile(target) ? '<div id="archifyLinks"><p class="ax-layer-hint">Toque numa parte do desenho para ver o código e os artefactos a que liga.</p></div>' : ''}` : '';
     return `${specHere}${impactPane()}${layers}${window.ArtefactViews.render(view.saved, { ...opts, editable: canSync() })}${stepsBlock(target)}`;
   }
 
@@ -2285,6 +2350,9 @@
       else if (target === reqForm) closeReqForm();
       return;
     }
+    const opener = target?.closest?.('[data-ax-open]');
+    if (opener) { openArtefact(opener.dataset.axOpen); return; }
+    if (target?.closest?.('[data-ax-links-close]')) { target.closest('.ax-links')?.remove(); return; }
     const layerGo = target?.closest?.('[data-ax-go]');
     if (layerGo) { goToDiagram(layerGo.dataset.axGo); return; }
     const show = target?.closest?.('[data-ax-show], [data-stage-show]');

@@ -448,7 +448,40 @@
     return [...out];
   }
 
+  /* ------------------------------------------------------------ what a part connects to */
+
+  const touches = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  const codeLine = (text) => (String(text || '').match(/^- Código:\s*(.+)$/m)?.[1] || '').split(',').map((entry) => entry.trim().replace(/\/+$/, '')).filter(Boolean);
+
+  /**
+   * Everything one part of a diagram is tied to, read from a workspace snapshot: its code
+   * (`sources`), the diagram it opens into, the other diagrams that draw the same part
+   * (same id — the GUIDE's rule), the requirements whose `module` is the part, the
+   * workflows that touch the same code, and its table in database.md. Null when the part
+   * is not in that diagram.
+   */
+  function connections(snap, file, id) {
+    const diagrams = snap?.diagrams || [];
+    const here = diagrams.find((entry) => entry.file === file);
+    const read = here ? parse(here.source).diagram : null;
+    const part = read ? findPart(read, id) : null;
+    if (!part) return null;
+    const code = [...new Set((part.sources || []).map((entry) => String(entry.path || '').replace(/\/+$/, '')).filter(Boolean))];
+    const known = new Set(diagrams.map((entry) => entry.file));
+    const titled = (target) => ({ file: target, title: diagrams.find((entry) => entry.file === target)?.title || target });
+    const down = [...new Set([].concat(part.drilldowns || [], part.href ? [{ href: part.href }] : []).map((target) => fileOfHref(target.href)))].filter((target) => known.has(target)).map(titled);
+    const up = fileOfHref(read.meta?.parentHref || '');
+    const elsewhere = diagrams.filter((entry) => entry.file !== file && entry.format === 'archify' && findPart(parse(entry.source).diagram, id)).map((entry) => ({ file: entry.file, title: entry.title }));
+    const workflows = (snap.workflows || []).filter((entry) => code.length && codeLine(entry.text).some((folder) => code.some((own) => touches(folder, own)))).map((entry) => ({ file: entry.file, title: entry.title }));
+    const requirements = (snap.requirements || []).map((spec) => ({
+      file: `openspec/specs/${spec.capability}/spec.md`, title: spec.title || spec.capability, count: (spec.requirements || []).filter((entry) => entry.module === id).length,
+    })).filter((entry) => entry.count);
+    const table = (snap.database?.entities || []).some((entity) => entity.name === id) ? 'yourlab/database.md' : '';
+    return { id, label: nameOf(part), type: read.diagram_type, code, down, up: known.has(up) ? titled(up) : null, elsewhere, requirements, workflows, table };
+  }
+
   return {
+    connections,
     PATH, TYPES, TYPE, LAYERS, isPath, suggestType, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules,
     review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf,
   };

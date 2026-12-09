@@ -98,7 +98,7 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
     const warnings = (result.diagnostics || []).filter((entry) => entry.severity === 'warning' && /^repository-evidence\//.test(entry.code));
     host.querySelector('.av-archify-warn')?.remove();
     if (warnings.length) host.insertAdjacentHTML('beforeend', `<p class="av-archify-warn">${esc(warnings.map((entry) => entry.message).join(' · '))}</p>`);
-    frame.addEventListener('load', () => frames.set(frame.contentWindow, { onPart, onDrill }), { once: true });
+    frame.addEventListener('load', () => frames.set(frame.contentWindow, { onPart, onDrill, path }), { once: true });
     return result;
   }
 
@@ -112,9 +112,11 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
       handler?.({ kind: data.kind, file: data.kind === 'drill' ? window.ArchifyDiagram?.fileOfHref(data.href) || '' : '' });
       return;
     }
-    if (entry?.onPart) entry.onPart({ kind: data.kind, id: String(data.id || ''), label: String(data.label || ''), from: data.from || '', to: data.to || '' });
+    // A frame mounted without its own handler (an artefact view) uses the page's: the part's links.
+    const onPart = entry?.onPart || window.ArchifyView.onPart;
+    if (onPart) onPart({ kind: data.kind, id: String(data.id || ''), label: String(data.label || ''), from: data.from || '', to: data.to || '', path: entry?.path || '' });
   });
 
   // `onDrill` is the page's default for frames mounted without one (artefact views).
-  window.ArchifyView = { mount, onDrill: null };
+  window.ArchifyView = { mount, onDrill: null, onPart: null };
 })();

@@ -289,3 +289,32 @@ test('layers: a part opens into another diagram and a diagram names the one abov
   assert.equal(ArchifyDiagram.layerOf('yourlab/diagrams/x.json', 'Encomendas', 'erd'), 4);
   assert.equal(ArchifyDiagram.fileOfHref('contentores.html?from=contexto.html#focus=api'), 'yourlab/diagrams/contentores.json');
 });
+
+test('a part knows its code, its layers, the other diagrams, requirements, workflows and table it ties to', () => {
+  const arch = JSON.stringify({
+    schema_version: 1, diagram_type: 'architecture', meta: { title: 'Componentes', parentHref: 'contentores.html' }, layout: { mode: 'auto' },
+    components: [{ id: 'agenda', type: 'backend', label: 'Agenda', sources: [{ path: 'server/lib/calendario.js' }], drilldowns: [{ href: 'dados-agenda.html', label: 'Dados' }] }],
+    connections: [],
+  });
+  const containers = JSON.stringify({ schema_version: 1, diagram_type: 'architecture', meta: { title: 'Contentores' }, layout: { mode: 'auto' }, components: [{ id: 'agenda', type: 'backend', label: 'Agenda' }], connections: [] });
+  const erd = JSON.stringify({ schema_version: 1, diagram_type: 'erd', meta: { title: 'Dados' }, entities: [{ id: 'agenda_trabalho', label: 'agenda_trabalho' }] });
+  const snap = {
+    diagrams: [
+      { file: 'yourlab/diagrams/componentes.json', title: 'Componentes', format: 'archify', source: arch },
+      { file: 'yourlab/diagrams/contentores.json', title: 'Contentores', format: 'archify', source: containers },
+      { file: 'yourlab/diagrams/dados-agenda.json', title: 'Dados · Agenda', format: 'archify', source: erd },
+    ],
+    workflows: [{ file: 'yourlab/workflows/marcar.md', title: 'Marcar', text: '# Marcar\n- Código: server/lib/calendario.js, server/lib/marcar.js\n1. x' }, { file: 'yourlab/workflows/outro.md', title: 'Outro', text: '- Código: server/lib/notas.js' }],
+    requirements: [{ capability: 'agenda', title: 'Agenda', requirements: [{ module: 'agenda' }, { module: 'agenda' }, { module: 'rotas' }] }],
+    database: { entities: [{ name: 'agenda_trabalho' }] },
+  };
+  const links = ArchifyDiagram.connections(snap, 'yourlab/diagrams/componentes.json', 'agenda');
+  assert.deepEqual(links.code, ['server/lib/calendario.js']);
+  assert.deepEqual(links.down.map((entry) => entry.title), ['Dados · Agenda']);
+  assert.equal(links.up.title, 'Contentores');
+  assert.deepEqual(links.elsewhere.map((entry) => entry.title), ['Contentores']);
+  assert.deepEqual(links.requirements, [{ file: 'openspec/specs/agenda/spec.md', title: 'Agenda', count: 2 }]);
+  assert.deepEqual(links.workflows.map((entry) => entry.title), ['Marcar']);
+  assert.equal(ArchifyDiagram.connections(snap, 'yourlab/diagrams/dados-agenda.json', 'agenda_trabalho').table, 'yourlab/database.md');
+  assert.equal(ArchifyDiagram.connections(snap, 'yourlab/diagrams/componentes.json', 'nao-existe'), null);
+});
