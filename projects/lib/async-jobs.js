@@ -15,7 +15,12 @@ const SLOW = [
   /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
   /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
   /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/resolve$/,
+  // Archify: a diagram drawn for the first time can take a minute; a kept one, milliseconds.
+  /^\/api\/projects\/[^/]+\/archify\/(render|freeze|from-mermaid)$/,
 ];
+// An answer ready this soon goes back on the request itself: a job only when it would make
+// someone wait (a kept diagram, a quick check never pay a poll).
+const GRACE_MS = 1500;
 const KEEP_DONE_MS = 15 * 60 * 1000;
 const MAX_RUNNING_MS = 15 * 60 * 1000;
 const MAX_JOBS = 200;
@@ -35,12 +40,32 @@ function asyncJobs(req, res, next) {
   sweep();
   const job = { id: `job_${crypto.randomBytes(18).toString('base64url')}`, status: 'running', startedAt: Date.now(), doneAt: 0, httpStatus: 0, body: null, userId: '' };
   jobs.set(job.id, job);
-  res.status(202).json({ jobId: job.id });
+  // Express's json() calls this.send(), which is captured below: an answer that really goes
+  // out on the request runs with the real methods back in place.
+  const real = { status: res.status, json: res.json, send: res.send, sendStatus: res.sendStatus };
+  const reply = (status, body) => {
+    const captured = { status: res.status, json: res.json, send: res.send, sendStatus: res.sendStatus };
+    Object.assign(res, real);
+    res.status(status).json(body);
+    Object.assign(res, captured);
+  };
+  let answered = false;
+  const timer = setTimeout(() => {
+    answered = true;
+    reply(202, { jobId: job.id });
+  }, GRACE_MS);
 
-  // From here on the route's answer goes to the job, not to the (already answered) request.
+  // The route's answer goes on the request while it is still open, to the job after.
   let code = 200;
   const finish = (body) => {
     if (job.status === 'done') return res;
+    if (!answered) {
+      answered = true;
+      clearTimeout(timer);
+      jobs.delete(job.id);
+      reply(code, body);
+      return res;
+    }
     Object.assign(job, { status: 'done', doneAt: Date.now(), httpStatus: code, body, userId: req.auth?.user?.id || '' });
     return res;
   };
@@ -63,4 +88,4 @@ function registerJobRoutes(app, { authMiddleware }) {
   });
 }
 
-module.exports = { asyncJobs, registerJobRoutes, SLOW, _jobs: jobs };
+module.exports = { asyncJobs, registerJobRoutes, SLOW, GRACE_MS, _jobs: jobs };

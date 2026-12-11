@@ -71,7 +71,14 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
     const seq = String(Date.now() + Math.random());
     host.dataset.archifySeq = seq;
     host.classList.add('av-archify');
-    if (!host.querySelector('iframe')) host.innerHTML = '<p class="av-empty">O Archify está a desenhar…</p>';
+    if (!host.querySelector('iframe')) {
+      host.innerHTML = '<p class="av-empty">O Archify está a desenhar…</p>';
+      // A big diagram's first drawing takes a while; after that it is kept and opens at once.
+      setTimeout(() => {
+        const waiting = host.dataset.archifySeq === seq && host.querySelector('.av-empty');
+        if (waiting) waiting.textContent = 'O Archify está a arrumar este diagrama pela primeira vez: pode levar um minuto. Depois fica guardado e abre num instante.';
+      }, 3000);
+    }
     const result = await draw(projectId, content === null ? { path } : { path, content });
     if (host.dataset.archifySeq !== seq) return null;
     const note = host.querySelector('.av-archify-error');

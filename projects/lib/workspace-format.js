@@ -30,6 +30,9 @@ const SPEC_PREFIX = 'openspec/specs/';
 const GUIDE_PATH = `${ROOT}/GUIDE.md`;
 const SNAPSHOT_VERSION = 1;
 const MAX_TEXT_BYTES = 200 * 1024;
+// Parts in one diagram: past this, split it into layers; past the other, fix its positions.
+const BIG_DIAGRAM = 30;
+const SLOW_AUTO_LAYOUT = 10;
 
 const STAGES = ['idea', 'discovery', 'requirements', 'architecture', 'roadmap', 'implementation', 'validation', 'delivery', 'operations'];
 const TYPES = { ideia: 'ideia', resgate: 'resgate', consolidacao: 'consolidacao', interno: 'interno' };
@@ -257,6 +260,17 @@ function readArchifyDiagram(file, content, note) {
   if (!read.diagram) note(file, 1, 'error', `${read.error} Um diagrama .json é o formato do Archify (veja GUIDE.md).`);
   else if (!read.type) note(file, 1, 'error', `diagram_type deve ser um de: ${archifyDiagram.TYPES.map((type) => type.id).join(', ')}.`);
   else if (!clean(read.diagram.meta?.title)) note(file, 1, 'warning', 'Sem título: escreva-o em meta.title, a dizer o tipo e o âmbito.');
+  if (read.diagram && read.type) {
+    // Measured: an architecture in automatic layout takes ~3 s at 12 parts, ~20 s at 24 (the
+    // same with its positions fixed: ~0.3 s). Past what a person reads at once, it is two diagrams.
+    const count = archifyDiagram.parts(read.diagram).length;
+    const fixed = read.diagram.layout?.mode === 'grid' && (read.diagram.components || []).every((part) => Array.isArray(part.pos));
+    if (count > BIG_DIAGRAM) {
+      note(file, 1, 'warning', `${count} partes num diagrama: divida-o em camadas (uma parte abre noutro diagrama), até ${BIG_DIAGRAM} cada.`);
+    } else if (read.type.id === 'architecture' && !fixed && count > SLOW_AUTO_LAYOUT) {
+      note(file, 1, 'warning', `${count} partes com posições automáticas: o Archify demora segundos a arrumá-las de cada vez. Em Editar, «Fixar as posições».`);
+    }
+  }
   const title = clean(read.diagram?.meta?.title) || humanize(baseName(file).replace(/\.json$/, ''));
   return {
     file, title, format: 'archify',

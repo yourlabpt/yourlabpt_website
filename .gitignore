@@ -45,6 +45,7 @@ projects/data/platform.db
 projects/data/platform.db-*
 projects/data/blobs/
 projects/data/snapshots/
+projects/data/archify-cache/
 projects/data/store.json.bak
 
 # Encrypted provider credentials and the local key that unwraps them.

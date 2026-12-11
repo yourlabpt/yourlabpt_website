@@ -318,3 +318,47 @@ test('a part knows its code, its layers, the other diagrams, requirements, workf
   assert.equal(ArchifyDiagram.connections(snap, 'yourlab/diagrams/dados-agenda.json', 'agenda_trabalho').table, 'yourlab/database.md');
   assert.equal(ArchifyDiagram.connections(snap, 'yourlab/diagrams/componentes.json', 'nao-existe'), null);
 });
+
+test('a diagram drawn once is kept on disk, and fixed positions are written in, kept and undone', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archify-cache-'));
+  archify.configure({ cacheDir: dir });
+  const text = ArchifyDiagram.template('architecture', 'Contentores fixos');
+  assert.equal((await archify.render(text)).ok, true);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(fs.readdirSync(dir).filter((name) => name.endsWith('.json')).length, 1, 'the drawn page is kept on disk');
+
+  const fixed = await archify.freeze(text);
+  assert.equal(fixed.ok, true, JSON.stringify(fixed.diagnostics));
+  const diagram = JSON.parse(fixed.text);
+  assert.equal(ArchifyDiagram.isFrozen(diagram), true);
+  assert.ok(diagram.components.every((part) => part.pos.length === 2 && part.size.length === 2));
+  assert.ok(diagram.connections.every((line) => !line.label || line.labelAt), 'each label keeps its spot');
+  assert.ok(Array.isArray(diagram.meta.viewBox));
+  assert.equal(diagram.components[0].label, JSON.parse(text).components[0].label, 'the content is untouched');
+  assert.equal((await archify.render(fixed.text)).ok, true);
+
+  // A part added to a fixed layout gets a free spot, so it still draws without a layout search.
+  const grown = ArchifyEditor.edit(fixed.text, { op: 'addPart', label: 'Fila de trabalhos' });
+  assert.ok(Array.isArray(JSON.parse(grown).components.at(-1).pos));
+  assert.equal((await archify.render(grown)).ok, true);
+
+  const auto = JSON.parse(ArchifyDiagram.unfreeze(fixed.text));
+  assert.equal(auto.layout.mode, 'auto');
+  assert.ok(auto.components.every((part) => !part.pos && !part.size));
+  assert.equal(auto.meta.viewBox, undefined);
+  assert.equal((await archify.freeze(ArchifyDiagram.template('tree', 'Árvore'))).ok, false, 'only architecture lays itself out');
+  archify.configure({ cacheDir: '' });
+});
+
+test('the reader says when a diagram is too big to read or slow to lay out', () => {
+  const big = JSON.parse(ArchifyDiagram.template('architecture', 'Grande'));
+  big.components = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, type: 'backend', label: `Parte ${i}` }));
+  big.connections = [];
+  const read = (diagram) => workspaceFormat.readWorkspace([{ path: 'yourlab/project.md', content: '---\nname: X\n---\n## Propósito\nX.\n' }, { path: 'yourlab/diagrams/grande.json', content: JSON.stringify(diagram) }]).findings.filter((finding) => finding.file === 'yourlab/diagrams/grande.json').map((finding) => finding.message).join(' ');
+  assert.match(read(big), /12 partes com posições automáticas.*Fixar as posições/);
+  big.layout = { mode: 'grid' };
+  big.components.forEach((part, i) => { part.pos = [i * 200, 0]; });
+  assert.equal(read(big), '', 'fixed positions: no warning');
+  big.components = Array.from({ length: 31 }, (_, i) => ({ id: `p${i}`, type: 'backend', label: `Parte ${i}`, pos: [i * 200, 0] }));
+  assert.match(read(big), /31 partes num diagrama: divida-o em camadas/);
+});

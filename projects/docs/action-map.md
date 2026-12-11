@@ -62,6 +62,14 @@ artefact once its code has moved on.
    Archify's change review (+ ~ −, the rest subdued; `ArchifyDiagram.review`) with the same
    list in words and the AI's decisions; marks never reach the file. «Apresentar» on a
    diagram fills the screen and its «Editar» drawer saves and asks «O que mais muda?».
+   Scale (measured on Digitu, 2026-12-11): Archify's automatic layout is what costs — 3 s at
+   12 parts, 22 s at 24 on an M4 Pro, past the old 30 s limit on the server. So a diagram is
+   drawn once per version and kept on disk (`data/archify-cache/`, by content hash), every
+   Archify diagram is drawn in the background after a sync, draws that take longer answer
+   as a job (`lib/async-jobs.js`, which now answers on the request when done within 1.5 s),
+   and «Fixar as posições» (`archify.freeze`) writes Archify's own layout report into the
+   diagram — `pos`, `size`, `labelAt`, `viewBox`, layout `grid` — so it draws in ~0.3 s.
+   The reader warns past 10 parts in automatic layout and past 30 parts in any diagram.
 2. **Project definition (intake): resolved.** It now sits on *Mais → Intenção*, under the
    mockup, and opens by itself while a required answer is missing. When an Execução is
    refused, the refusal says where to answer.

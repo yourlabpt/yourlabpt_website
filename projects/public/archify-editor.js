@@ -67,7 +67,17 @@
     const id = freeId(diagram, spec, label);
     const last = parts[parts.length - 1] || {};
     switch (diagram.diagram_type) {
-      case 'architecture': case 'sequence': return { id, type: 'backend', label };
+      case 'architecture': {
+        // A diagram with fixed positions needs one for the new part too: below the lowest.
+        const placed = parts.filter((part) => Array.isArray(part.pos));
+        if (diagram.layout?.mode !== 'grid' || !placed.length || placed.length < parts.length) return { id, type: 'backend', label };
+        const lowest = placed.reduce((low, part) => (part.pos[1] > low.pos[1] ? part : low));
+        const size = [Math.max(160, Math.round(label.length * 9) + 40), 64];
+        const pos = [lowest.pos[0], lowest.pos[1] + (lowest.size?.[1] || 64) + 64];
+        if (Array.isArray(diagram.meta?.viewBox)) diagram.meta.viewBox = [Math.max(diagram.meta.viewBox[0], pos[0] + size[0] + 40), Math.max(diagram.meta.viewBox[1], pos[1] + size[1] + 80)];
+        return { id, type: 'backend', label, pos, size };
+      }
+      case 'sequence': return { id, type: 'backend', label };
       case 'workflow': return { id, lane: last.lane || list(diagram, 'lanes')[0]?.id || 'geral', col: Math.min(5, (Number(last.col) || 0) + 1), type: 'backend', label };
       case 'dataflow': {
         const stage = Number(last.stage) || 0;

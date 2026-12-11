@@ -242,6 +242,19 @@ the question the diagram answers:
 - Write in Portuguese (`meta.locale: "pt-PT"`); keep product, code and protocol names as
   they are.
 
+**Size.** A diagram is read in one look: up to about a dozen parts. A bigger system is
+drawn in layers — `contexto` → `contentores` → one diagram per container or area — and a
+part opens the layer below it with `"drilldowns": [{ "href": "name.html", "label": "…" }]`
+(the other diagram's file name, with `.html`); the diagram below names the one above with
+`"meta": { "parentHref": "name.html" }`. Architecture, workflow, sequence, dataflow and
+lifecycle diagrams take both.
+
+**Positions.** `"layout": {"mode": "auto"}` lets Archify place the parts, which takes
+seconds and grows fast with the diagram. Once placed, the platform can fix them («Fixar
+as posições»): each part gets `pos` and `size`, each line `labelAt`, `meta` a `viewBox`, and
+the layout becomes `"grid"`. Keep those fields when you edit; a new part needs a free `pos`.
+To let Archify place everything again, remove them and set `"mode": "auto"`.
+
 ## diagrams/name.mmd (older diagrams)
 
 Diagrams written before Archify stay readable as Mermaid; the platform offers to

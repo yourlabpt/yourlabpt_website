@@ -12,6 +12,7 @@ const format = require('./workspace-format');
 
 // A repository with more than this under yourlab/ is not being used as the guide says.
 const MAX_FILES = 400;
+const READ_PARALLEL = 6;
 const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', '__pycache__', 'coverage']);
 
 function createLocalReader(root) {
@@ -100,8 +101,16 @@ async function collectFiles(reader) {
     ...await reader.listTree(format.SPEC_PREFIX),
   ];
   const paths = [...new Set(listed.map(String))].filter(format.isReadablePath).sort().slice(0, MAX_FILES);
-  const files = [];
-  for (const filePath of paths) files.push({ path: filePath, content: await reader.readFile(filePath) });
+  // A remote read is one HTTP call per file: six at a time, not sixty in a row.
+  const files = new Array(paths.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < paths.length) {
+      const index = next++;
+      files[index] = { path: paths[index], content: await reader.readFile(paths[index]) };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_PARALLEL, paths.length) }, worker));
   return files;
 }
 

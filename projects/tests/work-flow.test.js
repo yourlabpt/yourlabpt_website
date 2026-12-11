@@ -105,31 +105,37 @@ test('an architecture flowchart is suggested as an Archify architecture, and the
   assert.match(prompt, /escolhido por uma pessoa/);
 });
 
-test('a slow model route answers 202 with a job, and the job gives the route\'s own answer', async () => {
+test('a slow route answers 202 with a job, a quick one answers on the request, and the job gives the route\'s own answer', async () => {
+  const { GRACE_MS } = require('../lib/async-jobs');
   const app = express();
   app.use(express.json());
   app.use(asyncJobs);
   const auth = (req, res, next) => { req.auth = { user: { id: req.get('X-User') || 'u1' } }; next(); };
   registerJobRoutes(app, { authMiddleware: auth });
   app.post('/api/projects/:projectId/packs/:packId', auth, async (req, res) => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    if (req.params.packId === 'bad') return res.status(400).json({ message: 'Diga numa frase.' });
+    await new Promise((resolve) => setTimeout(resolve, req.params.packId.startsWith('slow') ? GRACE_MS + 100 : 20));
+    if (req.params.packId.endsWith('bad')) return res.status(400).json({ message: 'Diga numa frase.' });
     return res.json({ result: { summary: `ok ${req.params.packId}` } });
   });
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api/projects`;
+  const post = (pack, headers = {}) => fetch(`${base}/p1/packs/${pack}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' });
   try {
-    const sync = await fetch(`${base}/p1/packs/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    assert.equal(sync.status, 200, 'without the header nothing changes');
-    const started = await fetch(`${base}/p1/packs/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Prefer-Async': '1' }, body: '{}' });
+    assert.equal((await post('edit')).status, 200, 'without the header nothing changes');
+    const quick = await post('edit', { 'X-Prefer-Async': '1' });
+    assert.equal(quick.status, 200, 'an answer ready within the grace goes back on the request');
+    assert.deepEqual(await quick.json(), { result: { summary: 'ok edit' } });
+    assert.equal((await post('bad', { 'X-Prefer-Async': '1' })).status, 400);
+
+    const started = await post('slow', { 'X-Prefer-Async': '1' });
     assert.equal(started.status, 202);
     const { jobId } = await started.json();
     assert.equal((await (await fetch(`${base}/jobs/${jobId}`)).json()).status, 'running');
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    assert.deepEqual(await (await fetch(`${base}/jobs/${jobId}`)).json(), { status: 'done', httpStatus: 200, body: { result: { summary: 'ok edit' } } });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.deepEqual(await (await fetch(`${base}/jobs/${jobId}`)).json(), { status: 'done', httpStatus: 200, body: { result: { summary: 'ok slow' } } });
     assert.equal((await fetch(`${base}/jobs/${jobId}`, { headers: { 'X-User': 'someone-else' } })).status, 404, 'only the person who asked');
-    const failed = await (await fetch(`${base}/p1/packs/bad`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Prefer-Async': '1' }, body: '{}' })).json();
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    const failed = await (await post('slow-bad', { 'X-Prefer-Async': '1' })).json();
+    await new Promise((resolve) => setTimeout(resolve, 200));
     assert.deepEqual(await (await fetch(`${base}/jobs/${failed.jobId}`)).json(), { status: 'done', httpStatus: 400, body: { message: 'Diga numa frase.' } });
   } finally {
     server.close();

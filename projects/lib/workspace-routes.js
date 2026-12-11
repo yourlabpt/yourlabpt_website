@@ -15,6 +15,7 @@
  * the next read already shows the save. Tests and code still go through a change request.
  */
 const crypto = require('crypto');
+const path = require('path');
 const gitRepositories = require('./git-repositories');
 const openspecRepository = require('./openspec-repository');
 const secretBox = require('./secret-box');
@@ -82,8 +83,26 @@ function registerWorkspaceRoutes(app, deps) {
   const remoteClient = () => workspaceIo.remoteClient(dataDir);
   const ioDeps = { dataDir, updateStore, appendActivity };
 
-  /** Reads the repository again, keeps the snapshot and pulls the requirements from it. */
-  const readAndStore = (projectId, repository, actorUserId, activity) => workspaceIo.syncProject(ioDeps, projectId, repository, actorUserId, activity);
+  // Drawn diagrams are kept on disk by content: drawn once per version (lib/archify.js).
+  archify.configure({ cacheDir: path.join(dataDir, 'archify-cache') });
+
+  /** What a diagram is drawn against: the clone and its HEAD, so `sources` are checked. */
+  async function drawOptions(repository) {
+    const root = workspaceSync.localPathUsable(repository) ? repository.localPath : '';
+    const pinned = root ? await gitLocal.originAndHead(root) : null;
+    return { repository: pinned, repoRoot: pinned ? root : '' };
+  }
+
+  /**
+   * Reads the repository again, keeps the snapshot and pulls the requirements from it;
+   * then draws its Archify diagrams in the background, so opening one is instant.
+   */
+  const readAndStore = async (projectId, repository, actorUserId, activity) => {
+    const workspace = await workspaceIo.syncProject(ioDeps, projectId, repository, actorUserId, activity);
+    const texts = (workspace.snapshot?.diagrams || []).filter((entry) => entry.format === 'archify').map((entry) => entry.source);
+    if (texts.length) drawOptions(repository).then((options) => archify.prewarm(texts, options)).catch(() => {});
+    return workspace;
+  };
 
   // What one area of code looks like to a pack: a few source files, each cut short.
   // ponytail: first N files by name; pick by size or recency if areas get large.
@@ -277,10 +296,32 @@ function registerWorkspaceRoutes(app, deps) {
         if (!repository) return noRepository(res);
         content = await workspaceIo.readFile(dataDir, repository, filePath);
       }
-      const root = workspaceSync.localPathUsable(repository) ? repository.localPath : '';
-      const pinned = root ? await gitLocal.originAndHead(root) : null;
-      const drawn = await archify.render(content, { repository: pinned, repoRoot: pinned ? root : '' });
-      return res.status(drawn.ok ? 200 : 422).json({ ok: drawn.ok, type: drawn.type || '', html: drawn.html || '', diagnostics: drawn.diagnostics });
+      const drawn = await archify.render(content, await drawOptions(repository));
+      return res.status(drawn.ok ? 200 : 422).json({ ok: drawn.ok, type: drawn.type || '', html: drawn.html || '', diagnostics: drawn.diagnostics, fixed: archify.isFrozen(archify.parse(content).diagram) });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /**
+   * «Fixar as posições»: Archify lays the diagram out once and every position is written
+   * into it, so it draws in a fraction of a second from then on. Never writes: the answer
+   * becomes the draft, saved with Guardar like any edit.
+   */
+  app.post('/api/projects/:projectId/archify/freeze', authMiddleware, loadProjectForUser, async (req, res) => {
+    try {
+      const filePath = String(req.body?.path || '');
+      let content = typeof req.body?.content === 'string' ? req.body.content : null;
+      if (content !== null && content.length > 400000) return res.status(413).json({ message: 'Diagrama demasiado grande.' });
+      if (content === null) {
+        if (!archifyDiagram.isPath(filePath)) return res.status(400).json({ message: 'Escolha um diagrama .json de yourlab/diagrams/.' });
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        if (!repository) return noRepository(res);
+        content = await workspaceIo.readFile(dataDir, repository, filePath);
+      }
+      const fixed = await archify.freeze(content);
+      if (!fixed.ok) return res.status(422).json({ message: `O Archify não conseguiu arrumar este diagrama:\n${archify.problemsOf(fixed.diagnostics)}`, diagnostics: fixed.diagnostics });
+      return res.json({ content: fixed.text, ms: fixed.ms });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

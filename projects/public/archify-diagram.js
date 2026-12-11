@@ -448,6 +448,26 @@
     return [...out];
   }
 
+  /* ------------------------------------------------------------ fixed positions */
+
+  /** An architecture whose parts all carry `pos`: Archify draws it without searching a layout. */
+  function isFrozen(diagram) {
+    return diagram?.diagram_type === 'architecture' && diagram.layout?.mode === 'grid'
+      && Array.isArray(diagram.components) && diagram.components.length > 0 && diagram.components.every((part) => Array.isArray(part.pos));
+  }
+
+  /** Lets Archify place everything again: positions, sizes and label spots out, layout auto. */
+  function unfreeze(text) {
+    const read = parse(text);
+    if (!read.diagram || read.diagram.diagram_type !== 'architecture') return text;
+    const diagram = read.diagram;
+    diagram.layout = { mode: 'auto' };
+    for (const part of diagram.components || []) { delete part.pos; delete part.size; delete part.row; delete part.col; }
+    for (const line of diagram.connections || []) { delete line.labelAt; delete line.via; }
+    if (diagram.meta) delete diagram.meta.viewBox;
+    return stringify(diagram);
+  }
+
   /* ------------------------------------------------------------ what a part connects to */
 
   const touches = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -481,7 +501,7 @@
   }
 
   return {
-    connections,
+    connections, isFrozen, unfreeze,
     PATH, TYPES, TYPE, LAYERS, isPath, suggestType, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules,
     review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf,
   };

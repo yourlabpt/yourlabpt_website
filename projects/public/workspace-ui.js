@@ -297,6 +297,7 @@
           </div>
           ${stage.edit ? `
             <aside class="av-stage-ax-side" aria-label="Editar o diagrama">
+              <div id="stageAxPositions"></div>
               <div id="stageAxChanges"></div>
               <div id="stageAxEditor"></div>
               <div id="stageAxAfter"></div>
@@ -364,6 +365,8 @@
       });
     }
     if (!stage.edit) return;
+    const positions = document.getElementById('stageAxPositions');
+    if (positions) positions.innerHTML = positionsBar(text);
     const changes = document.getElementById('stageAxChanges');
     if (changes) changes.innerHTML = `${window.ArtefactViews.decisionsBlock(aiDecisions.get(target))}${changesCard(review, showing, 'data-stage-show')}`;
     const host = document.getElementById('stageAxEditor');
@@ -955,6 +958,48 @@
       </section>`;
   }
 
+  /* ------------------------------------------------------------ positions: fixed once, drawn fast */
+
+  const fixing = { running: false };
+
+  /**
+   * «Fixar as posições» on an architecture Archify still lays out itself (slow, every
+   * time); «Arrumar de novo» on one with fixed positions. Other types draw fast as they are.
+   */
+  function positionsBar(text) {
+    const read = AD().parse(text);
+    if (read.diagram?.diagram_type !== 'architecture' || !canSync()) return '';
+    const parts = (read.diagram.components || []).length;
+    if (AD().isFrozen(read.diagram)) {
+      return `<div class="ax-positions"><span class="ios-footnote">Posições fixas: desenha num instante.</span><button type="button" class="btn tiny" data-ax-unfreeze title="O Archify volta a escolher onde fica cada parte (demora)">Arrumar de novo</button></div>`;
+    }
+    return `<div class="ax-positions ${parts > 10 ? 'is-slow' : ''}"><span class="ios-footnote">${parts > 10 ? `${parts} partes com posições automáticas: cada desenho demora.` : 'Posições automáticas.'}</span><button type="button" class="btn tiny ${parts > 10 ? 'primary' : ''}" data-ax-freeze ${fixing.running ? 'disabled' : ''}>${fixing.running ? 'A arrumar…' : 'Fixar as posições'}</button></div>`;
+  }
+
+  /** Asks Archify for the layout once and returns the diagram with it written in (never saves). */
+  async function fixPositions(filePath, text) {
+    fixing.running = true;
+    try {
+      const outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/archify/freeze`, { method: 'POST', body: { path: filePath, content: text } });
+      window.showToast?.(`Posições fixadas (o Archify levou ${Math.round((outcome.ms || 0) / 1000)} s a arrumar; agora desenha num instante). Guarde para ficar.`, 'ok');
+      return outcome.content;
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+      return null;
+    } finally {
+      fixing.running = false;
+    }
+  }
+
+  /** A whole new text for the open draft, as if typed: the form, the drawing and the dirty state follow. */
+  function replaceDraft(text) {
+    const field = document.getElementById('artefactText');
+    if (!field) return;
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    axEditor?.refresh();
+  }
+
   function reviewOf(savedText, draftText) {
     return savedText && draftText !== savedText ? AD().review(savedText, draftText) : null;
   }
@@ -972,6 +1017,8 @@
       if (changes) changes.innerHTML = changesCard(review, showing, 'data-ax-show');
       const layers = document.getElementById('archifyLayers');
       if (layers) layers.innerHTML = layersBar(view.sel, text);
+      const positions = document.getElementById('archifyPositions');
+      if (positions) positions.innerHTML = positionsBar(text);
       window.ArchifyView?.mount(host, {
         projectId: state.projectId, path: view.sel, content: showing === 'changes' ? review.text : text, tall: true,
         onPart: showLinks, onDrill: handleDrill,
@@ -1176,6 +1223,7 @@
         <button type="button" class="ios-segment ${view.pane === 'view' ? 'is-active' : ''}" data-ws-pane="view">Desenho</button>
       </div>
       <div id="archifyLayers"></div>
+      <div id="archifyPositions"></div>
       <div class="av-edit is-archify" data-pane="${view.pane}">
         <div class="av-edit-text">
           <div id="archifyChanges"></div>
@@ -2348,6 +2396,22 @@
       else if (target.closest('[data-req-scenario-remove]')) target.closest('.av-scenario').remove();
       else if (target.closest('[data-req-remove]') && window.confirm('Remover este requisito do ficheiro?')) submitReqForm(reqForm.querySelector('form'), { remove: true });
       else if (target === reqForm) closeReqForm();
+      return;
+    }
+    if (target?.closest?.('[data-ax-freeze], [data-ax-unfreeze]')) {
+      const unfix = Boolean(target.closest('[data-ax-unfreeze]'));
+      const inStage = stage.open;
+      const file = inStage ? stageCurrent()?.target : view.sel;
+      const text = inStage ? stageText(file) : currentText();
+      const apply = (next) => {
+        if (!next || next === text) return;
+        if (inStage) { writeDraft(file, next); paintStageDiagram({ editor: true }); } else replaceDraft(next);
+      };
+      if (unfix) { apply(AD().unfreeze(text)); return; }
+      if (fixing.running) return;
+      target.closest('[data-ax-freeze]').disabled = true;
+      target.closest('[data-ax-freeze]').textContent = 'A arrumar…';
+      fixPositions(file, text).then(apply).finally(() => { if (inStage) paintStageDiagram(); else paintLive(); });
       return;
     }
     const opener = target?.closest?.('[data-ax-open]');
