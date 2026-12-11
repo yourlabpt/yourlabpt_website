@@ -648,7 +648,13 @@ function registerWorkspaceRoutes(app, deps) {
       ...testsAndCode,
       input,
     });
-    if (outcome.error) return res.status(outcome.status || 400).json({ message: outcome.error });
+    if (outcome.error) {
+      // A model or provider failure is kept on the task it was for (or a task of its own).
+      if ((outcome.status || 400) >= 409) {
+        await recordAiRun(req.params.projectId, req.auth.user.id, { title: promptPacks.PACKS[req.params.packId]?.label || req.params.packId, request: input.request, target: input.path || input.area || '', taskId: input.taskId, error: outcome.error }).catch(() => null);
+      }
+      return res.status(outcome.status || 400).json({ message: outcome.error });
+    }
     // Proposed code is shown against what is there now, so the person reviews a change.
     if (testsAndCode.reader && Array.isArray(outcome.result?.files)) {
       for (const file of outcome.result.files) file.diff = promptDiff(await testsAndCode.reader.readFile(file.path), file.content);
@@ -819,7 +825,11 @@ function registerWorkspaceRoutes(app, deps) {
         const current = single ? await reader.readFile(step.target).catch(() => '') : '';
         outcome = await runPack('artefact_from_code', { projectId: project.id, snapshot, step, sources: aiSteps.readSources(sources), current, input: {} });
       }
-      if (outcome.error) return res.status(outcome.status || 400).json({ message: outcome.error });
+      if (outcome.error) {
+        const failedStep = workItems.findBySourceRef(workItems.getWorkItems(project), stepRef(step.key));
+        if (failedStep) await recordAiRun(project.id, req.auth.user.id, { title: step.title, target: step.target, taskId: failedStep.id, error: outcome.error }).catch(() => null);
+        return res.status(outcome.status || 400).json({ message: outcome.error });
+      }
       for (const file of outcome.result.files) {
         const before = await reader.readFile(file.path).catch(() => '');
         file.exists = Boolean(before);
@@ -875,7 +885,8 @@ function registerWorkspaceRoutes(app, deps) {
       const index = list.findIndex((entry) => entry.id === taskId);
       if (index < 0) return;
       const now = new Date().toISOString();
-      list[index] = workItems.addWorkItemUpdate(status ? { ...list[index], status } : list[index], body, { actorUserId, nowIso: () => now });
+      // A status set here is the task's state now: the retired runtime's agentStatus goes with it.
+      list[index] = workItems.addWorkItemUpdate(status ? { ...list[index], status, agentStatus: '' } : list[index], body, { actorUserId, nowIso: () => now });
       workItems.setWorkItems(target, list);
       saved = workItems.findWorkItem(target, taskId);
       appendActivity(store, { projectId, actorUserId, action: status === 'completed' ? 'task_resolved' : 'work_item_updated', details: { workItemId: taskId, status } });
@@ -972,7 +983,11 @@ function registerWorkspaceRoutes(app, deps) {
       const { repository, reader, artefacts, codeFiles, scope } = await taskContext(project, task);
       if (!repository) return noRepository(res);
       const outcome = await runPack('resolve_task', { projectId: project.id, snapshot: project.workspace?.snapshot || null, task, artefacts, codeFiles, scope, input: {} });
-      if (outcome.error) return res.status(outcome.status || 400).json({ message: outcome.error });
+      if (outcome.error) {
+        // The task says it: «Falhou», and why — not only a toast that is gone in seconds.
+        await recordAiRun(project.id, req.auth.user.id, { title: 'Resolver tarefa', taskId: task.id, error: outcome.error }).catch(() => null);
+        return res.status(outcome.status || 400).json({ message: outcome.error });
+      }
       for (const file of outcome.result.files) {
         const before = await reader.readFile(file.path).catch(() => '');
         file.exists = Boolean(before);
@@ -981,6 +996,7 @@ function registerWorkspaceRoutes(app, deps) {
       await recordAiRun(project.id, req.auth.user.id, { title: 'Resolver tarefa', target: outcome.result.files.map((file) => file.path).join(', '), outcome, taskId: task.id });
       return res.json({ files: outcome.result.files, summary: outcome.result.summary, decisions: outcome.result.decisions || [], refused: outcome.result.refused || '', dropped: outcome.dropped, costUsd: outcome.costUsd, model: outcome.model });
     } catch (error) {
+      await recordAiRun(req.params.projectId, req.auth.user.id, { title: 'Resolver tarefa', taskId: req.params.workItemId, error: error.message }).catch(() => null);
       return res.status(502).json({ message: error.message });
     }
   });

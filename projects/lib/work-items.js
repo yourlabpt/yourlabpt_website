@@ -449,23 +449,26 @@ const REVIEW_AGENT_STATUSES = new Set([
   'waiting_review', 'pending_human_review',
 ]);
 
+/**
+ * What a task shows as its state. The task's own status wins: it is what a person, the
+ * platform or «Resolver com IA» last set. The old runtime's agentStatus is read only
+ * while the task itself says nothing more (planned or ready) — never over a closed,
+ * failed or reviewed task, or a long-retired «failed» would stay on it forever.
+ */
 function executionStatusChip(item, agentExecution = null) {
   const raw = textOr(agentExecution?.status || item?.agentStatus).toLowerCase();
   const status = normalizeStatus(item?.status);
-  if (REVIEW_AGENT_STATUSES.has(raw) || status === 'waiting_review') {
-    return { label: 'Aguarda revisão', tone: 'review' };
-  }
-  if (PAUSED_AGENT_STATUSES.has(raw) || status === 'waiting_input') {
-    return { label: 'Em pausa', tone: 'paused' };
-  }
-  if (RUNNING_AGENT_STATUSES.has(raw) || status === 'in_progress') {
-    return { label: 'A correr', tone: 'running' };
-  }
-  if (status === 'failed' || raw === 'failed') return { label: 'Falhou', tone: 'failed' };
-  if (status === 'blocked' || raw === 'blocked') return { label: 'Bloqueada', tone: 'failed' };
-  if (isTerminalStatus(status)) {
-    return { label: status === 'cancelled' ? 'Cancelada' : 'Concluída', tone: 'done' };
-  }
+  if (isTerminalStatus(status)) return { label: status === 'cancelled' ? 'Cancelada' : 'Concluída', tone: 'done' };
+  if (status === 'failed') return { label: 'Falhou', tone: 'failed' };
+  if (status === 'blocked') return { label: 'Bloqueada', tone: 'failed' };
+  if (status === 'waiting_review') return { label: 'Aguarda revisão', tone: 'review' };
+  if (status === 'waiting_input') return { label: 'Em pausa', tone: 'paused' };
+  if (status === 'in_progress') return { label: 'A correr', tone: 'running' };
+  if (REVIEW_AGENT_STATUSES.has(raw)) return { label: 'Aguarda revisão', tone: 'review' };
+  if (PAUSED_AGENT_STATUSES.has(raw)) return { label: 'Em pausa', tone: 'paused' };
+  if (RUNNING_AGENT_STATUSES.has(raw)) return { label: 'A correr', tone: 'running' };
+  if (raw === 'failed') return { label: 'Falhou', tone: 'failed' };
+  if (raw === 'blocked') return { label: 'Bloqueada', tone: 'failed' };
   if (status === 'ready') return { label: 'Pronta', tone: 'ready' };
   if (status === 'planned') return { label: 'Planeada', tone: 'planned' };
   return { label: status, tone: 'planned' };

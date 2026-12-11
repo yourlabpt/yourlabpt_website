@@ -30,9 +30,8 @@ const SPEC_PREFIX = 'openspec/specs/';
 const GUIDE_PATH = `${ROOT}/GUIDE.md`;
 const SNAPSHOT_VERSION = 1;
 const MAX_TEXT_BYTES = 200 * 1024;
-// Parts in one diagram: past this, split it into layers; past the other, fix its positions.
+// Parts in one diagram: past this, split it into layers.
 const BIG_DIAGRAM = 30;
-const SLOW_AUTO_LAYOUT = 10;
 
 const STAGES = ['idea', 'discovery', 'requirements', 'architecture', 'roadmap', 'implementation', 'validation', 'delivery', 'operations'];
 const TYPES = { ideia: 'ideia', resgate: 'resgate', consolidacao: 'consolidacao', interno: 'interno' };
@@ -264,12 +263,11 @@ function readArchifyDiagram(file, content, note) {
     // Measured: an architecture in automatic layout takes ~3 s at 12 parts, ~20 s at 24 (the
     // same with its positions fixed: ~0.3 s). Past what a person reads at once, it is two diagrams.
     const count = archifyDiagram.parts(read.diagram).length;
-    const fixed = read.diagram.layout?.mode === 'grid' && (read.diagram.components || []).every((part) => Array.isArray(part.pos));
     if (count > BIG_DIAGRAM) {
       note(file, 1, 'warning', `${count} partes num diagrama: divida-o em camadas (uma parte abre noutro diagrama), até ${BIG_DIAGRAM} cada.`);
-    } else if (read.type.id === 'architecture' && !fixed && count > SLOW_AUTO_LAYOUT) {
-      note(file, 1, 'warning', `${count} partes com posições automáticas: o Archify demora segundos a arrumá-las de cada vez. Em Editar, «Fixar as posições».`);
     }
+    // Automatic positions are no fault of the file: a version is drawn once and kept
+    // (lib/archify.js), and the editor offers «Fixar as posições» where it is slow.
   }
   const title = clean(read.diagram?.meta?.title) || humanize(baseName(file).replace(/\.json$/, ''));
   return {

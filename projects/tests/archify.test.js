@@ -350,15 +350,31 @@ test('a diagram drawn once is kept on disk, and fixed positions are written in, 
   archify.configure({ cacheDir: '' });
 });
 
-test('the reader says when a diagram is too big to read or slow to lay out', () => {
+test('the reader says when a diagram is too big to read, not when it lays itself out', () => {
   const big = JSON.parse(ArchifyDiagram.template('architecture', 'Grande'));
   big.components = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, type: 'backend', label: `Parte ${i}` }));
   big.connections = [];
   const read = (diagram) => workspaceFormat.readWorkspace([{ path: 'yourlab/project.md', content: '---\nname: X\n---\n## Propósito\nX.\n' }, { path: 'yourlab/diagrams/grande.json', content: JSON.stringify(diagram) }]).findings.filter((finding) => finding.file === 'yourlab/diagrams/grande.json').map((finding) => finding.message).join(' ');
-  assert.match(read(big), /12 partes com posições automáticas.*Fixar as posições/);
+  assert.equal(read(big), '', 'automatic positions are not a fault: drawn once per version and kept');
   big.layout = { mode: 'grid' };
   big.components.forEach((part, i) => { part.pos = [i * 200, 0]; });
   assert.equal(read(big), '', 'fixed positions: no warning');
   big.components = Array.from({ length: 31 }, (_, i) => ({ id: `p${i}`, type: 'backend', label: `Parte ${i}`, pos: [i * 200, 0] }));
   assert.match(read(big), /31 partes num diagrama: divida-o em camadas/);
+});
+
+test('a kept page survives a commit, and a person is drawn before the pre-drawing', async () => {
+  const text = ArchifyDiagram.setLink(ArchifyDiagram.template('tree', 'Árvore kept'), 'clientes', 'src/clientes');
+  const pin = (revision) => ({ repository: { url: 'https://github.com/a/b', revision, provider: 'github', linkMode: 'web' } });
+  const first = await archify.render(text, pin('a'.repeat(40)));
+  const second = await archify.render(text, pin('b'.repeat(40)));
+  assert.equal(second, first, 'same diagram, new HEAD: the kept page');
+
+  // Pre-draw a queue, then open one: it does not wait for the queue to drain.
+  const queue = ArchifyDiagram.TYPES.map((type) => ArchifyDiagram.template(type.id, `Fila ${type.id}`));
+  archify.prewarm(queue);
+  const started = Date.now();
+  const opened = await archify.render(ArchifyDiagram.template('sequence', 'Aberto por uma pessoa'));
+  assert.equal(opened.ok, true);
+  assert.ok(Date.now() - started < 5000, `opened in ${Date.now() - started} ms`);
 });

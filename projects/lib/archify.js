@@ -60,17 +60,35 @@ const MAX_PARALLEL = 2;
 
 const cache = new Map();
 let running = 0;
+let background = 0;
+// A person waiting on a diagram goes before any pre-drawing, and the pre-drawing never takes
+// both places: one is always free for whoever opens a diagram.
 const waiting = [];
 
-function slot() {
-  if (running < MAX_PARALLEL) { running += 1; return Promise.resolve(); }
-  return new Promise((resolve) => waiting.push(resolve));
+function slot({ urgent = true } = {}) {
+  const free = running < MAX_PARALLEL && (urgent || background < MAX_PARALLEL - 1);
+  if (free) {
+    running += 1;
+    if (!urgent) background += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const entry = { urgent, resolve };
+    if (urgent) {
+      const at = waiting.findIndex((item) => !item.urgent);
+      if (at < 0) waiting.push(entry); else waiting.splice(at, 0, entry);
+    } else {
+      waiting.push(entry);
+    }
+  });
 }
-function release() {
-  const next = waiting.shift();
-  if (next) next(); else running -= 1;
+function release({ urgent = true } = {}) {
+  if (!urgent) background -= 1;
+  const index = waiting.findIndex((item) => item.urgent || background < MAX_PARALLEL - 1);
+  const [next] = index < 0 ? [] : waiting.splice(index, 1);
+  if (next && !next.urgent) background += 1;
+  return next ? next.resolve() : (running -= 1);
 }
-
 function rendererPath(type) {
   return path.join(VENDOR, 'renderers', type, `render-${type}.mjs`);
 }
@@ -182,12 +200,17 @@ function parse(text) {
  * verify the parts' `sources`; when that check is what fails, the drawing is made without
  * them and the failure comes back as a warning, so a moved folder never hides the diagram.
  */
-async function render(text, { repository = null, repoRoot = '' } = {}) {
+async function render(text, { repository = null, repoRoot = '', urgent = true } = {}) {
   const read = parse(text);
   if (!read.ok) return { ok: false, diagnostics: [{ code: 'input', severity: 'error', message: read.error, where: '', fixes: [] }] };
   const input = prepared(read.diagram, { repository });
   const verify = Boolean(input.meta.repository && repoRoot);
-  const key = crypto.createHash('sha256').update(JSON.stringify(input)).update(verify ? repoRoot : '').digest('hex');
+  // The key is the diagram, not the commit it was drawn at: every save moves HEAD, and a key
+  // with the commit in it would throw away every kept page each time. The links of a kept
+  // page point at the commit it was drawn at, which stays valid.
+  const keyed = JSON.parse(JSON.stringify(input));
+  if (keyed.meta?.repository) delete keyed.meta.repository.revision;
+  const key = crypto.createHash('sha256').update(JSON.stringify(keyed)).update(verify ? repoRoot : '').digest('hex');
   if (cache.has(key)) {
     const hit = cache.get(key);
     cache.delete(key);
@@ -198,15 +221,15 @@ async function render(text, { repository = null, repoRoot = '' } = {}) {
   if (kept) { cache.set(key, kept); return kept; }
   // The same diagram asked twice while drawing (a view and a pre-draw) is drawn once.
   if (drawing.has(key)) return drawing.get(key);
-  const pending = draw(read, input, verify, repoRoot, key);
+  const pending = draw(read, input, verify, repoRoot, key, urgent);
   drawing.set(key, pending);
   try { return await pending; } finally { drawing.delete(key); }
 }
 
 const drawing = new Map();
 
-async function draw(read, input, verify, repoRoot, key) {
-  await slot();
+async function draw(read, input, verify, repoRoot, key, urgent = true) {
+  await slot({ urgent });
   let result;
   try {
     result = await runRenderer(read.type, input, { repoRoot: verify ? repoRoot : '' });
@@ -218,7 +241,7 @@ async function draw(read, input, verify, repoRoot, key) {
       result.diagnostics = [...evidence.map((entry) => ({ ...entry, severity: 'warning', message: `Ligação ao código por confirmar: ${entry.message}` })), ...result.diagnostics];
     }
   } finally {
-    release();
+    release({ urgent });
   }
   result.type = read.type;
   if (result.ok) {
@@ -233,9 +256,23 @@ async function draw(read, input, verify, repoRoot, key) {
  * Draws diagrams nobody has opened yet, one after another, so opening them is instant
  * (after a sync). Never throws; a diagram Archify refuses is simply not kept.
  */
+// One pre-drawing at a time, whatever asks for it: each sync adds its diagrams to this queue
+// (once each) instead of starting another loop that would hold a render place.
+const prewarmQueue = new Map();
+let prewarming = false;
+
 async function prewarm(texts, options = {}) {
-  for (const text of texts) {
-    try { await render(text, options); } catch { /* the next one */ }
+  for (const text of texts) prewarmQueue.set(text, options);
+  if (prewarming) return;
+  prewarming = true;
+  try {
+    while (prewarmQueue.size) {
+      const [text, drawOptions] = prewarmQueue.entries().next().value;
+      prewarmQueue.delete(text);
+      try { await render(text, { ...drawOptions, urgent: false }); } catch { /* the next one */ }
+    }
+  } finally {
+    prewarming = false;
   }
 }
 

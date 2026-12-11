@@ -834,28 +834,42 @@
     return { level, up: exists(declared) ? declared : above, down: children.length ? children : below, linked: children };
   }
 
-  /** The layers as one strip: ↑, each layer and its diagrams, ↓. Moving keeps the page you are on. */
+  /** «Dados · Agenda», «Dados · Pessoas»: the words every title of a layer shares, to say once. */
+  function sharedPrefix(titles) {
+    if (titles.length < 3) return '';
+    const first = titles[0].match(/^(.{2,40}?\s[·:—-]\s)/)?.[1] || '';
+    return first && titles.every((title) => title.startsWith(first)) ? first : '';
+  }
+
+  /**
+   * The layers, one per row: the layer's name, then its diagrams. Up and down on top. A row
+   * wraps instead of squeezing the others, so twenty diagrams in one layer stay readable.
+   */
   function layersBar(file, text) {
     const all = diagramLayers();
     if (all.length < 2) return '';
     const moves = layerMoves(file, text);
     const layer = AD().LAYERS.find((entry) => entry.level === moves.level);
+    const rows = AD().LAYERS.map((entry) => {
+      const here = all.filter((item) => item.level === entry.level);
+      if (!here.length) return '';
+      const prefix = sharedPrefix(here.map((item) => item.title));
+      return `
+          <li class="ax-layer ${entry.level === moves.level ? 'is-here' : ''}" title="${esc(entry.question)}">
+            <span class="ax-layer-name">${entry.level} · ${esc(entry.label)}${prefix ? `<small>${esc(prefix.replace(/\s[·:—-]\s$/, ''))}</small>` : ''}</span>
+            <span class="ax-layer-items">${here.map((item) => `<button type="button" class="ax-chip ${item.file === file ? 'is-current' : ''} ${moves.linked.includes(item.file) ? 'is-child' : ''}" data-ax-go="${esc(item.file)}" title="${esc(item.title)}">${moves.linked.includes(item.file) ? '↘ ' : ''}${esc(prefix ? item.title.slice(prefix.length) : item.title)}${item.archify ? '' : ' · Mermaid'}</button>`).join('')}</span>
+          </li>`;
+    }).join('');
     return `
       <nav class="ax-layers" aria-label="Camadas do sistema">
-        <button type="button" class="btn tiny" data-ax-go="${esc(moves.up)}" ${moves.up ? '' : 'disabled'} title="${moves.up ? `Subir para ${esc(titleOf(moves.up))}` : 'Já está na camada de cima'}">↑ Subir</button>
-        <ol class="ax-layer-list">
-          ${AD().LAYERS.map((entry) => {
-    const here = all.filter((item) => item.level === entry.level);
-    return `
-            <li class="ax-layer ${entry.level === moves.level ? 'is-here' : ''}" title="${esc(entry.question)}">
-              <span class="ax-layer-name">${entry.level} · ${esc(entry.label)}</span>
-              <span class="ax-layer-items">${here.map((item) => `<button type="button" class="ax-chip ${item.file === file ? 'is-current' : ''} ${moves.linked.includes(item.file) ? 'is-child' : ''}" data-ax-go="${esc(item.file)}">${moves.linked.includes(item.file) ? '↘ ' : ''}${esc(item.title)}${item.archify ? '' : ' · Mermaid'}</button>`).join('') || '<span class="ax-none">—</span>'}</span>
-            </li>`;
-  }).join('<li class="ax-layer-sep" aria-hidden="true">›</li>')}
-        </ol>
-        <button type="button" class="btn tiny" data-ax-go="${esc(moves.down[0] || '')}" ${moves.down.length ? '' : 'disabled'} title="${moves.down.length ? `Descer para ${esc(titleOf(moves.down[0]))}` : 'Não há camada abaixo'}">↓ Descer</button>
-      </nav>
-      <p class="ax-layer-hint">${esc(layer?.question || '')}${moves.linked.length ? ' Duplo clique numa parte com ↘ abre a camada de dentro dela.' : ''}</p>`;
+        <div class="ax-layers-head">
+          <span class="ax-layers-title">Camadas do sistema</span>
+          <span class="ax-layer-hint">${esc(layer?.question || '')}${moves.linked.length ? ' Duplo clique numa parte com ↘ abre a camada de dentro dela.' : ''}</span>
+          <button type="button" class="btn tiny" data-ax-go="${esc(moves.up)}" ${moves.up ? '' : 'disabled'} title="${moves.up ? `Subir para ${esc(titleOf(moves.up))}` : 'Já está na camada de cima'}">↑ Subir</button>
+          <button type="button" class="btn tiny" data-ax-go="${esc(moves.down[0] || '')}" ${moves.down.length ? '' : 'disabled'} title="${moves.down.length ? `Descer para ${esc(titleOf(moves.down[0]))}` : 'Não há camada abaixo'}">↓ Descer</button>
+        </div>
+        <ol class="ax-layer-list">${rows}</ol>
+      </nav>`;
   }
 
   function goToDiagram(file) {
@@ -1780,7 +1794,7 @@
           : next.state === 'changed' ? 'Foi alterado depois da última aprovação: reveja a alteração e aprove a nova versão.'
             : 'Reveja-o e aprove-o: a IA só constrói a partir de versões aprovadas.';
     return `
-      <section class="av-line" aria-label="Linha dos artefactos">
+      <section class="av-linecard" aria-label="Linha dos artefactos">
         <ol class="av-line-steps">
           ${line.steps.map((step, index) => {
     const single = step.files.length === 1 ? step.files[0] : null;

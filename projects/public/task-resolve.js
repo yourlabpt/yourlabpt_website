@@ -29,6 +29,7 @@
     const entry = proposals.get(taskId);
     if (!entry) return '';
     if (entry.running) return '<p class="ado-section-hint">A IA está a ler a tarefa e os ficheiros…</p>';
+    if (entry.failed) return `<div class="av-archify-error"><strong>A IA não conseguiu.</strong> ${esc(entry.failed)} <span>Ficou registado na tarefa; pode tentar de novo.</span></div>`;
     if (entry.claude) return `<p class="ado-section-hint">Copiado. Cole no Claude (com o MCP da YourLab ligado): <code>${esc(entry.claude)}</code></p>`;
     const result = entry.result;
     if (!result) return '';
@@ -55,7 +56,7 @@
     const entry = proposals.get(host.dataset.taskResolve);
     if (ask) {
       ask.disabled = Boolean(entry?.running);
-      ask.textContent = entry?.result ? 'Pedir outra proposta' : 'Resolver com IA';
+      ask.textContent = entry?.result ? 'Pedir outra proposta' : entry?.failed ? 'Tentar de novo' : 'Resolver com IA';
     }
   }
 
@@ -67,8 +68,12 @@
       const result = await window.apiRequest(`${base(taskId)}/resolve`, { method: 'POST', body: {} });
       proposals.set(taskId, { result });
     } catch (error) {
-      proposals.delete(taskId);
+      // The failure is on the task now (Falhou, and why): show the task as it stands.
+      proposals.set(taskId, { failed: error.message });
       window.showToast?.(error.message, 'error');
+      const project = window.state?.selectedProject;
+      if (project) { window.WorkItemsUI?.openTask?.(project, taskId); window.WorkItemsUI?.refreshTasks?.(project); }
+      return;
     }
     paint(host);
   }
