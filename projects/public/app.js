@@ -3083,6 +3083,10 @@ const ACTIVITY_LABELS = {
   agent_request_approved: 'Plano aprovado', intake_answered: 'Definição respondida', ai_run: 'Pedido à IA',
   access_key_created: 'Chave MCP criada', access_key_revoked: 'Chave MCP revogada', audit_reverted: 'Acção revertida',
   engineering_state_enabled: 'Modo de engenharia ligado', engineering_state_disabled: 'Modo de engenharia desligado',
+  artefact_approved: 'Artefacto aprovado', work_item_decision_proposed: 'Decisão proposta',
+  adr_proposed: 'ADR proposto', adr_accepted: 'ADR aceite', adr_rejected: 'ADR rejeitado',
+  change_merged: 'Alteração juntada', gate_override: 'Construir antes de estar pronto', phase_closed: 'Fase fechada',
+  ai_run_failed: 'Pedido à IA falhou',
 };
 function activityLabel(action) {
   const text = String(action || '');

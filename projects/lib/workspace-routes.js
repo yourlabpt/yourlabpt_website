@@ -1239,7 +1239,8 @@ function registerWorkspaceRoutes(app, deps) {
     const branch = String(req.body?.branch || '').trim();
     if (branch) {
       try {
-        if (!/^[A-Za-z0-9._/-]{1,120}$/.test(branch) || branch.includes('..')) return res.status(400).json({ message: 'Nome de ramo inválido.' });
+        // Never a name git could read as an option («-…»), a range («..») or a lock file.
+        if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) || branch.includes('..') || branch.endsWith('.lock') || branch.endsWith('/')) return res.status(400).json({ message: 'Nome de ramo inválido.' });
         const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
         if (!repository) return noRepository(res);
         if (branch === repository.defaultBranch) return res.status(400).json({ message: 'Esse é o ramo principal: o trabalho tem de estar num ramo à parte, para ser revisto.' });
@@ -1425,7 +1426,8 @@ function registerWorkspaceRoutes(app, deps) {
       measured: measures.sentence(numbers),
       tasks: tasks.length,
       blockers,
-      criteria: phase.closeCriteria.map((text, index) => ({ id: `c${index}`, text })),
+      // A snapshot read before close criteria existed has none: it is read again on the next sync.
+      criteria: (phase.closeCriteria || []).map((text, index) => ({ id: `c${index}`, text })),
       manual,
     };
   }

@@ -24,8 +24,26 @@ BEFORE_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 echo "==> Fetching ${REMOTE}/${BRANCH}..."
 git fetch "$REMOTE" "$BRANCH"
 
+# Project data the server changed since the last deploy (tracked files under projects/data and
+# projects/uploads) is about to be overwritten by the reset. Keep a copy first, always; with
+# KEEP_SERVER_DATA=1 the server's versions are put back after the reset instead of the repo's.
+CHANGED_DATA="$(git diff --name-only HEAD -- projects/data projects/uploads 2>/dev/null || true)"
+BACKUP_DIR=""
+if [[ -n "$CHANGED_DATA" ]]; then
+  BACKUP_DIR="${DEPLOY_BACKUP_DIR:-$REPO_ROOT/../yourlab-deploy-backups}/$(date +%Y%m%d-%H%M%S)-${BEFORE_SHA}"
+  mkdir -p "$BACKUP_DIR"
+  while IFS= read -r file; do
+    [[ -f "$file" ]] || continue
+    mkdir -p "$BACKUP_DIR/$(dirname "$file")"
+    cp -p "$file" "$BACKUP_DIR/$file"
+  done <<< "$CHANGED_DATA"
+  echo "==> Server data changed since the last deploy, backed up to ${BACKUP_DIR}:"
+  echo "$CHANGED_DATA" | sed 's/^/      /'
+fi
+
 echo "==> Resetting to ${REMOTE}/${BRANCH} (discards local code/data edits)..."
 git reset --hard "${REMOTE}/${BRANCH}"
+
 
 AFTER_SHA="$(git rev-parse --short HEAD)"
 echo "==> Git: ${BEFORE_SHA} -> ${AFTER_SHA}"
@@ -36,6 +54,18 @@ git checkout HEAD -- \
   projects/uploads \
   generated_proposals \
   2>/dev/null || true
+
+# After the repository's data is in place: the server's, when asked to keep it.
+if [[ -n "$BACKUP_DIR" && "${KEEP_SERVER_DATA:-0}" == "1" ]]; then
+  echo "==> KEEP_SERVER_DATA=1: putting the server's data back over the repository's..."
+  (cd "$BACKUP_DIR" && find projects -type f) | while IFS= read -r file; do
+    mkdir -p "$(dirname "$file")"
+    cp -p "$BACKUP_DIR/$file" "$file"
+  done
+elif [[ -n "$BACKUP_DIR" ]]; then
+  echo "WARNING: the files above now hold the repository's version. The server's are in ${BACKUP_DIR}." >&2
+  echo "         To keep the server's data on a deploy, run with KEEP_SERVER_DATA=1." >&2
+fi
 
 # Stamp build version so the UI/API can confirm which commit is live.
 BUILD_FILE="projects/public/build-version.txt"

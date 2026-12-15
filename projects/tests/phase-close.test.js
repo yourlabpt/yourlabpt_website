@@ -123,3 +123,11 @@ test('a broken rule, an unapproved file or a proposed ADR blocks the close', asy
   assert.match(whys, /ADR 0002 Cache — Proposto/);
   assert.match(whys, /src não existe, e o ADR 0001 diz que tem de existir/);
 });
+
+test('a snapshot read before close criteria existed still opens the close panel', async (t) => {
+  const { store, call } = await server(t);
+  for (const phase of store.projects[0].workspace.snapshot.phases) delete phase.closeCriteria;
+  const res = await call('GET', `/workspace/phases/close?path=${encodeURIComponent('yourlab/phases/01-mvp.md')}`);
+  assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual(res.body.criteria, []);
+});

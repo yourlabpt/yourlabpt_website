@@ -76,8 +76,14 @@ async function write({ dataDir, repository, task, files, message, remoteClient, 
     if (!fs.existsSync(path.join(dir, '.git'))) {
       fs.mkdirSync(path.dirname(dir), { recursive: true });
       await git(root, ['worktree', 'prune']);
-      const exists = (await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).ok;
-      const added = await git(root, exists ? ['worktree', 'add', dir, branch] : ['worktree', 'add', '-b', branch, dir, base]);
+      // A later round on a server that lost its worktree (a new clone, a cleaned disk) starts from
+      // the branch as it was pushed — never again from the base, which would drop earlier rounds.
+      if (previous && await hasRemote(root)) await git(root, ['fetch', '--quiet', 'origin', branch]);
+      const local = (await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).ok;
+      const remote = !local && (await git(root, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`])).ok;
+      const added = await git(root, local ? ['worktree', 'add', dir, branch]
+        : remote ? ['worktree', 'add', '-b', branch, dir, `origin/${branch}`]
+          : ['worktree', 'add', '-b', branch, dir, base]);
       if (!added.ok) throw new Error(`Não foi possível abrir o ramo ${branch}: ${added.err.split('\n')[0]}`);
     }
     if (!baseSha) baseSha = (await git(root, ['rev-parse', base])).out.trim();
@@ -178,16 +184,21 @@ async function ci({ repository, change, remoteClient }) {
   return client.ciStatus(repository.owner, repository.name, change.headSha || change.branch).catch(() => ({ state: 'none', url: '' }));
 }
 
-async function cleanup({ dataDir, repository, change, remoteClient }) {
+/**
+ * Removes the Change's worktree and branch. `keepRemote`: a branch someone else pushed (an
+ * adopted Change) is theirs — rejecting it closes the review here, never deletes their work.
+ */
+async function cleanup({ dataDir, repository, change, remoteClient, keepRemote = false }) {
   const root = localRoot(repository);
   if (root) {
     const dir = worktreeFor(dataDir, repository, change.branch);
     if (fs.existsSync(dir)) await git(root, ['worktree', 'remove', '--force', dir]);
     await git(root, ['worktree', 'prune']);
-    await git(root, ['branch', '-D', change.branch]);
-    if (await hasRemote(root)) await git(root, ['push', '--quiet', 'origin', '--delete', change.branch]);
+    if (!change.adopted) await git(root, ['branch', '-D', change.branch]);
+    if (!keepRemote && await hasRemote(root)) await git(root, ['push', '--quiet', 'origin', '--delete', change.branch]);
     return;
   }
+  if (keepRemote) return;
   const client = await clientOf(remoteClient);
   await client?.deleteBranch?.(repository.owner, repository.name, change.branch).catch(() => null);
 }
@@ -231,7 +242,7 @@ async function discard({ dataDir, repository, change, remoteClient }) {
     const client = await clientOf(remoteClient);
     await client?.closeChangeRequest?.(repository.owner, repository.name, change.pr.number).catch(() => null);
   }
-  await cleanup({ dataDir, repository, change, remoteClient });
+  await cleanup({ dataDir, repository, change, remoteClient, keepRemote: Boolean(change.adopted) });
 }
 
 /** A reader over the Change's branch: the worktree when local, the provider at the branch otherwise. */

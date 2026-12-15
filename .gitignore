@@ -46,6 +46,8 @@ projects/data/platform.db-*
 projects/data/blobs/
 projects/data/snapshots/
 projects/data/archify-cache/
+# One git worktree per open Change of a client repository (lib/changes.js): never ours to track.
+projects/data/changes/
 projects/data/store.json.bak
 
 # Encrypted provider credentials and the local key that unwraps them.

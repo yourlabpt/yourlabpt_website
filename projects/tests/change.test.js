@@ -190,3 +190,37 @@ test('the provider speaks merge, close, delete, compare and CI in its own API', 
   assert.equal((await ci([{ status: 'in_progress' }], { total_count: 1, state: 'success' })).state, 'pending');
   assert.equal((await ci([{ status: 'completed', conclusion: 'success' }], { total_count: 1, state: 'failure' })).state, 'failure');
 });
+
+test('deploy safety: a rejected adopted branch stays; a lost worktree resumes from the pushed branch; option-like names are refused', async (t) => {
+  const { root, origin, store, call, originHas, task } = await server(t);
+  // Option-like or range-like branch names never reach git.
+  for (const branch of ['-D', '--upload-pack=x', 'a..b', 'x.lock']) {
+    assert.equal((await call('POST', '/work-items/witem_bbb222/done', { summary: 'x', branch })).status, 400, branch);
+  }
+  // Someone else's branch: rejecting the review keeps their work on the remote.
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-code-'));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  execFileSync('git', ['clone', '-q', origin, other], { stdio: 'ignore' });
+  git(other, ['checkout', '-q', '-b', 'claude/rascunho']);
+  fs.writeFileSync(path.join(other, 'src/coupons/draft.js'), 'module.exports = 1;\n');
+  git(other, ['add', '-A']);
+  git(other, ['commit', '-qm', 'draft']);
+  git(other, ['push', '-q', 'origin', 'claude/rascunho']);
+  assert.equal((await call('POST', '/work-items/witem_bbb222/done', { summary: 'Rascunho.', branch: 'claude/rascunho' })).status, 200);
+  assert.equal((await call('POST', '/work-items/witem_bbb222/change/reject', { reason: 'Ainda não.' })).status, 200);
+  assert.ok(originHas('claude/rascunho'));
+  assert.equal(task('witem_bbb222').change.status, 'rejected');
+
+  // Round 1, then the server loses its worktree and local branch (a new clone): round 2 builds on round 1.
+  let res = await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'src/coupons/a.js', content: 'module.exports = 1;\n' }] });
+  assert.equal(res.status, 200, res.body.message);
+  const dataDir = path.join(path.dirname(root), 'data');
+  fs.rmSync(path.join(dataDir, 'changes'), { recursive: true, force: true });
+  git(root, ['worktree', 'prune']);
+  git(root, ['branch', '-D', 'yourlab/t-aaa111']);
+  res = await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'src/coupons/b.js', content: 'module.exports = 2;\n' }] });
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(git(origin, ['rev-list', '--count', 'main..yourlab/t-aaa111']), '2');
+  assert.deepEqual(git(origin, ['ls-tree', '--name-only', 'yourlab/t-aaa111', 'src/coupons/']).split('\n').sort(), ['src/coupons/a.js', 'src/coupons/b.js', 'src/coupons/index.js']);
+  assert.ok(store);
+});
