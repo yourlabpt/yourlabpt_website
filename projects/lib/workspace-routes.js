@@ -86,9 +86,6 @@ function registerWorkspaceRoutes(app, deps) {
   const remoteClient = () => workspaceIo.remoteClient(dataDir);
   const ioDeps = { dataDir, updateStore, appendActivity };
 
-  // Drawn diagrams are kept on disk by content: drawn once per version (lib/archify.js).
-  archify.configure({ cacheDir: path.join(dataDir, 'archify-cache') });
-
   /** What a diagram is drawn against: the clone and its HEAD, so `sources` are checked. */
   async function drawOptions(repository) {
     const root = workspaceSync.localPathUsable(repository) ? repository.localPath : '';
@@ -96,16 +93,8 @@ function registerWorkspaceRoutes(app, deps) {
     return { repository: pinned, repoRoot: pinned ? root : '' };
   }
 
-  /**
-   * Reads the repository again, keeps the snapshot and pulls the requirements from it;
-   * then draws its Archify diagrams in the background, so opening one is instant.
-   */
-  const readAndStore = async (projectId, repository, actorUserId, activity) => {
-    const workspace = await workspaceIo.syncProject(ioDeps, projectId, repository, actorUserId, activity);
-    const texts = (workspace.snapshot?.diagrams || []).filter((entry) => entry.format === 'archify').map((entry) => entry.source);
-    if (texts.length) drawOptions(repository).then((options) => archify.prewarm(texts, options)).catch(() => {});
-    return workspace;
-  };
+  /** Reads the repository again, keeps the snapshot and pulls the requirements from it. */
+  const readAndStore = (projectId, repository, actorUserId, activity) => workspaceIo.syncProject(ioDeps, projectId, repository, actorUserId, activity);
 
   // What one area of code looks like to a pack: a few source files, each cut short.
   // ponytail: first N files by name; pick by size or recency if areas get large.
@@ -285,7 +274,8 @@ function registerWorkspaceRoutes(app, deps) {
 
   // The formatted view of text not saved yet (a draft, a proposal). Reads, never writes.
   /**
-   * One Archify diagram, drawn by Archify: the saved file (`path`) or a draft (`content`).
+   * «Vista Archify»: one diagram as Archify's own page, only when a person asks for it (the
+   * platform's drawing is the browser's). The saved file (`path`) or a draft (`content`).
    * With a git clone, its parts' `sources` are verified against HEAD and link to the code.
    */
   app.post('/api/projects/:projectId/archify/render', authMiddleware, loadProjectForUser, async (req, res) => {
@@ -300,53 +290,7 @@ function registerWorkspaceRoutes(app, deps) {
         content = await workspaceIo.readFile(dataDir, repository, filePath);
       }
       const drawn = await archify.render(content, await drawOptions(repository));
-      return res.status(drawn.ok ? 200 : 422).json({ ok: drawn.ok, type: drawn.type || '', html: drawn.html || '', diagnostics: drawn.diagnostics, fixed: archify.isFrozen(archify.parse(content).diagram) });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  /**
-   * «Fixar as posições»: Archify lays the diagram out once and every position is written
-   * into it, so it draws in a fraction of a second from then on. Never writes: the answer
-   * becomes the draft, saved with Guardar like any edit.
-   */
-  app.post('/api/projects/:projectId/archify/freeze', authMiddleware, loadProjectForUser, async (req, res) => {
-    try {
-      const filePath = String(req.body?.path || '');
-      let content = typeof req.body?.content === 'string' ? req.body.content : null;
-      if (content !== null && content.length > 400000) return res.status(413).json({ message: 'Diagrama demasiado grande.' });
-      if (content === null) {
-        if (!archifyDiagram.isPath(filePath)) return res.status(400).json({ message: 'Escolha um diagrama .json de yourlab/diagrams/.' });
-        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-        if (!repository) return noRepository(res);
-        content = await workspaceIo.readFile(dataDir, repository, filePath);
-      }
-      const fixed = await archify.freeze(content);
-      if (!fixed.ok) return res.status(422).json({ message: `O Archify não conseguiu arrumar este diagrama:\n${archify.problemsOf(fixed.diagnostics)}`, diagnostics: fixed.diagnostics });
-      return res.json({ content: fixed.text, ms: fixed.ms });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  /**
-   * An older Mermaid diagram as Archify JSON, by rule (public/archify-mermaid.js), no AI.
-   * Archify checks it; when the chosen type cannot hold the diagram (too many columns, too
-   * wide), it comes back as Arquitectura, which lays itself out, and says so. Never writes.
-   */
-  app.post('/api/projects/:projectId/archify/from-mermaid', authMiddleware, loadProjectForUser, async (req, res) => {
-    try {
-      const filePath = String(req.body?.path || '');
-      let source = typeof req.body?.content === 'string' ? req.body.content : null;
-      if (source === null) {
-        if (!/^yourlab\/diagrams\/[a-z0-9-]+\.mmd$/.test(filePath)) return res.status(400).json({ message: 'Escolha um diagrama .mmd de yourlab/diagrams/.' });
-        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-        if (!repository) return noRepository(res);
-        source = await workspaceIo.readFile(dataDir, repository, filePath);
-      }
-      const converted = await archify.fromMermaid(source, String(req.body?.type || ''));
-      return res.status(converted.content ? 200 : 422).json(converted.content ? converted : { message: converted.message });
+      return res.status(drawn.ok ? 200 : 422).json({ ok: drawn.ok, type: drawn.type || '', html: drawn.html || '', diagnostics: drawn.diagnostics });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -589,11 +533,9 @@ function registerWorkspaceRoutes(app, deps) {
       }
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       if (!repository) return noRepository(res);
-      // An Archify diagram is saved only when Archify can draw it: its refusal, in its words.
-      if (archifyDiagram.isPath(filePath)) {
-        const drawn = await archify.render(content);
-        if (!drawn.ok) return res.status(422).json({ message: `O Archify não consegue desenhar este diagrama:\n${archify.problemsOf(drawn.diagnostics)}`, diagnostics: drawn.diagnostics });
-      }
+      // A diagram is saved only when it can be drawn: a read of its JSON, at once.
+      const [broken] = archify.checkFiles([{ path: filePath, content }]);
+      if (broken) return res.status(422).json({ message: `Este diagrama não se consegue desenhar:\n${broken.problems}` });
 
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
       const before = await reader.readFile(filePath);
@@ -1205,7 +1147,7 @@ function registerWorkspaceRoutes(app, deps) {
         decisions: promptPacks.acceptedDecisions(project.workspace?.snapshot),
         // What the project has not decided yet: no code while this is not empty (unless authorised).
         notReadyToBuild: buildGate(project, task).missing.map((item) => `${item.id} ${item.label}: ${item.how}`),
-        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json é do Archify: tem de passar o esquema do seu tipo (veja archify), e a plataforma recusa-o se o Archify não o conseguir desenhar. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as que mudam a arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
+        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json está no formato do Archify: siga o esquema do seu tipo (veja archify); a plataforma recusa-o quando não o consegue desenhar (JSON, ids, tipos, ligações a partes que não existem). Não mexa em meta.canvas: é onde a pessoa pôs cada parte. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as que mudam a arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
         // A diagram the task touches comes with Archify's rules for its type, as «Resolver com IA» gets them.
         archify: Object.fromEntries(artefacts.filter((file) => archifyDiagram.isPath(file.path)).map((file) => {
           const type = archifyDiagram.parse(file.content).type?.id || 'architecture';
@@ -1318,10 +1260,10 @@ function registerWorkspaceRoutes(app, deps) {
       if (!incoming.length || result.files.length !== incoming.length) {
         return res.status(400).json({ message: 'Só artefactos do projecto e código dentro das pastas ligadas à tarefa.' });
       }
-      // The same gate as a save: an Archify diagram is written only if Archify draws it.
-      const refused = await archify.checkFiles(result.files);
+      // The same gate as a save: a diagram is written only if it can be drawn.
+      const refused = archify.checkFiles(result.files);
       if (refused.length) {
-        return res.status(422).json({ message: `O Archify não consegue desenhar:\n${refused.map((entry) => `${entry.path}\n${entry.problems}`).join('\n')}` });
+        return res.status(422).json({ message: `Não se consegue desenhar:\n${refused.map((entry) => `${entry.path}\n${entry.problems}`).join('\n')}` });
       }
       // No code before the decisions due before code — or a person's recorded override.
       if (result.files.some((file) => !workspaceFormat.isWritablePath(file.path))) {

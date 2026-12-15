@@ -154,7 +154,6 @@
   // `files`: each artefact's saved text and sha, so a diagram can be edited and saved here.
   // `edit`: the editing drawer is open; `last`: what the last save here did (for «O que mais muda?»).
   const stage = { open: false, items: [], index: 0, screen: '', device: 'full', rail: true, views: new Map(), mockupBase: '', files: new Map(), edit: false, axShow: null, last: null, saving: false };
-  let stageEditor = null;
 
   function stageItems(snap) {
     const items = [];
@@ -221,7 +220,8 @@
   }
 
   function stageKeys(event) {
-    if (event.target?.matches?.('input, textarea, select')) return;
+    // On the drawing board the arrows move the selected part and Escape lets go of it.
+    if (event.target?.matches?.('input, textarea, select') || event.target?.closest?.('.dgc.is-edit')) return;
     if (event.key === 'Escape') { event.stopPropagation(); closeStage(); }
     else if (event.key === 'ArrowRight' || event.key === 'PageDown') stageMove(1);
     else if (event.key === 'ArrowLeft' || event.key === 'PageUp') stageMove(-1);
@@ -294,15 +294,8 @@
             <div id="stageLayers"></div>
             <div class="av-stage-ax-frame" id="stageAxFrame"><p class="av-empty">A ler…</p></div>
             <div class="av-stage-ax-links" id="stageAxLinks"></div>
-          </div>
-          ${stage.edit ? `
-            <aside class="av-stage-ax-side" aria-label="Editar o diagrama">
-              <div id="stageAxPositions"></div>
-              <div id="stageAxChanges"></div>
-              <div id="stageAxEditor"></div>
-              <div id="stageAxAfter"></div>
-              <div class="av-edit-bar" id="stageAxBar"></div>
-            </aside>` : ''}`
+            ${stage.edit ? '<div id="stageAxChanges"></div><div id="stageAxAfter"></div><div class="av-edit-bar" id="stageAxBar"></div>' : ''}
+          </div>`
     : isMockup ? `
           ${screens.length > 1 && stage.rail ? `<nav class="av-stage-rail" aria-label="Ecrãs"><div class="ios-list">${screens.map((screen) => `
             <button type="button" class="ios-row ${screen.file === file ? 'is-selected' : ''}" data-stage-screen="${esc(screen.file)}">
@@ -319,7 +312,7 @@
     if (isDiagram) {
       const seq = stage.index;
       stageView(item.target)
-        .then(() => { if (stage.open && stage.index === seq) paintStageDiagram({ editor: true }); })
+        .then(() => { if (stage.open && stage.index === seq) paintStageDiagram(); })
         .catch((error) => { const frame = document.getElementById('stageAxFrame'); if (frame) frame.innerHTML = `<p class="av-empty">${esc(error.message)}</p>`; });
     } else if (!isMockup) {
       const seq = stage.index;
@@ -343,17 +336,17 @@
   }
 
   /**
-   * An Archify diagram on the stage: the layers, Archify's drawing filling the screen and,
-   * with «Editar», the same form as in Artefactos beside it — what changed, then Guardar,
-   * then «O que mais muda?». `editor` re-creates the form (only when the diagram changes).
+   * A diagram on the stage: the layers, the drawing filling the screen and, with «Editar»,
+   * the same board as in Artefactos, editable — what changed, then Guardar, then «O que
+   * mais muda?» below it.
    */
-  function paintStageDiagram({ editor = false } = {}) {
+  function paintStageDiagram() {
     const target = stageCurrent()?.target;
     const saved = stage.files.get(target);
     if (!saved) return;
     const text = stageText(target);
     const review = reviewOf(saved.content, text);
-    const showing = review ? (stage.axShow || 'changes') : 'result';
+    const showing = review ? (stage.axShow || 'result') : 'result';
     const layers = document.getElementById('stageLayers');
     if (layers) layers.innerHTML = layersBar(target, text);
     const frame = document.getElementById('stageAxFrame');
@@ -361,22 +354,23 @@
       if (!frame.querySelector('[data-ax-live]')) frame.innerHTML = '<div data-ax-live></div>';
       window.ArchifyView?.mount(frame.querySelector('[data-ax-live]'), {
         projectId: state.projectId, path: target, content: showing === 'changes' ? review.text : text, tall: true,
-        onPart: showLinks, onDrill: handleDrill,
+        onPart: showLinks, onDrill: handleDrill, diagrams: diagramLinks(target),
+        editable: stage.edit && showing === 'result',
+        onChange(next) { writeDraft(target, next); paintStageEdit(); },
       });
     }
-    if (!stage.edit) return;
-    const positions = document.getElementById('stageAxPositions');
-    if (positions) positions.innerHTML = positionsBar(text);
+    paintStageEdit();
+  }
+
+  /** Around the stage's board: what changed, what a save did, and the buttons. */
+  function paintStageEdit() {
+    const target = stageCurrent()?.target;
+    if (!stage.edit || !stage.files.get(target)) return;
+    const review = reviewOf(stage.files.get(target).content, stageText(target));
     const changes = document.getElementById('stageAxChanges');
-    if (changes) changes.innerHTML = `${window.ArtefactViews.decisionsBlock(aiDecisions.get(target))}${changesCard(review, showing, 'data-stage-show')}`;
-    const host = document.getElementById('stageAxEditor');
-    if (host && (editor || !stageEditor)) {
-      stageEditor = window.ArchifyEditor?.mount(host, {
-        getText: () => stageText(target),
-        onChange(next) { writeDraft(target, next); clearTimeout(stage.timer); stage.timer = setTimeout(() => paintStageDiagram(), 300); paintStageBar(); },
-        diagrams: diagramLinks(target),
-      }) || null;
-    }
+    if (changes) changes.innerHTML = `${window.ArtefactViews.decisionsBlock(aiDecisions.get(target))}${changesCard(review, review && stage.axShow === 'changes' ? 'changes' : 'result', 'data-stage-show')}`;
+    const links = document.getElementById('stageAxLinks');
+    if (links) links.innerHTML = '';
     const after = document.getElementById('stageAxAfter');
     if (after) after.innerHTML = stage.last?.path === target ? impactCard(stage.last, 'data-stage="impact"') : '';
     paintStageBar();
@@ -423,7 +417,7 @@
       window.showToast?.(error.message, 'error');
     } finally {
       stage.saving = false;
-      paintStageDiagram({ editor: true });
+      paintStageDiagram();
     }
   }
 
@@ -682,18 +676,6 @@
     return base.charAt(0).toUpperCase() + base.slice(1);
   }
 
-  /** The diagram type picker (Archify's types): the first not drawn yet is chosen, and its question is shown. */
-  function diagramTypePicker(snap) {
-    const types = state.data.diagramTypes;
-    const drawn = new Set((snap.diagrams || []).map((diagram) => diagram.kind));
-    const first = types.find((type) => !drawn.has(type.id)) || types[0];
-    return `
-      <select class="ios-input" name="type" aria-label="Tipo de diagrama" data-ws-type>
-        ${types.map((type) => `<option value="${esc(type.id)}" data-question="${esc(type.question)}" ${type === first ? 'selected' : ''}>${esc(type.label)}</option>`).join('')}
-      </select>
-      <p class="ios-footnote av-type-hint" data-ws-type-hint>${esc(first.question)}</p>`;
-  }
-
   /** A file's place on the line, in the list: vN when approved, else what waits. */
   function lineBadge(snap, target) {
     const entry = target.startsWith('@') ? null : stateOf(snap, target);
@@ -713,7 +695,6 @@
         ${view.adding === group.kind ? `
           <form class="av-add-form" data-ws-add-form="${group.kind}">
             <input class="ios-input" name="name" placeholder="Nome d${MASCULINE.has(ADD_WORD[group.kind]) ? 'o' : 'a'} ${esc(ADD_WORD[group.kind])}" autocomplete="off" required />
-            ${group.kind === 'diagram' && state.data?.diagramTypes?.length ? diagramTypePicker(snap) : ''}
             <button type="submit" class="btn primary">Criar</button>
             <button type="button" class="btn" data-ws-action="add-cancel">Cancelar</button>
           </form>` : ''}
@@ -769,8 +750,8 @@
   /** The formatted view of the draft, read on the server like everything else. */
   function previewDraft() {
     clearTimeout(previewTimer);
-    // An Archify diagram needs no formatted view: Archify draws the draft itself (paintLive).
-    if (isArchifyFile()) { previewTimer = setTimeout(paintLive, 300); return; }
+    // A diagram needs no formatted view: the board draws the draft itself (paintLive).
+    if (isArchifyFile()) { previewTimer = setTimeout(paintLive, 150); return; }
     previewTimer = setTimeout(async () => {
       const seq = ++view.previewSeq;
       const target = view.sel;
@@ -787,25 +768,13 @@
   }
 
   const isArchifyFile = (filePath = view.sel) => Boolean(window.ArchifyDiagram?.isPath(filePath));
-  let axEditor = null;
-  let axWriting = false;
 
-  /** The form editor of an Archify draft (public/archify-editor.js); it writes the JSON. */
-  function mountArchifyEditor() {
-    const host = document.getElementById('archifyEditor');
-    if (!host || !window.ArchifyEditor) { axEditor = null; return; }
-    axEditor = window.ArchifyEditor.mount(host, {
-      getText: currentText,
-      onChange(text) {
-        const field = document.getElementById('artefactText');
-        if (!field) return;
-        field.value = text;
-        axWriting = true;
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-        axWriting = false;
-      },
-      diagrams: diagramLinks(view.sel),
-    });
+  /** A change made on the board: into the JSON below it, which is the draft (as if typed). */
+  function boardChanged(text) {
+    const field = document.getElementById('artefactText');
+    if (!field) return;
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   /* ------------------------------------------------------------ diagram layers: up and down */
@@ -886,7 +855,7 @@
     else select(file);
   }
 
-  // Archify's own drill-down (double click, the part's passport, its Back control) lands here.
+  // A part that opens into another diagram lands here, from the board or from Archify's page.
   function handleDrill({ kind, file }) {
     const current = stage.open ? stageCurrent()?.target : view.sel;
     const text = stage.open ? stageText(current) : currentText();
@@ -936,12 +905,11 @@
     if (part.kind !== 'node') return;
     if (stage.open) {
       const target = stageCurrent()?.target;
-      stageEditor?.select(part.id);
+      if (stage.edit) return; // the board's own panel says what the part is
       const host = document.getElementById('stageAxLinks');
       if (host) host.innerHTML = linksCard(target, part.id, stageText(target));
       return;
     }
-    if (view.mode === 'edit') axEditor?.select(part.id);
     const host = document.getElementById('archifyLinks');
     if (host) host.innerHTML = linksCard(view.sel, part.id, view.mode === 'edit' ? currentText() : view.content);
   }
@@ -959,7 +927,7 @@
 
   /* ------------------------------------------------------------ what changed, in the drawing and in words */
 
-  /** «O que mudou»: the list, and the switch between the result and Archify's change review. */
+  /** «O que mudou»: the list, and the switch between editing and the drawing of the changes. */
   function changesCard(review, showing, attr) {
     if (!review) return '';
     const glyph = { added: '+', modified: '~', removed: '−' };
@@ -968,57 +936,14 @@
         <header class="ax-head">
           <h3 class="av-label">O que mudou · ${review.changes.length}</h3>
           <div class="ios-segmented ax-show" role="tablist">
-            <button type="button" class="ios-segment ${showing === 'changes' ? 'is-active' : ''}" ${attr}="changes">Alterações</button>
-            <button type="button" class="ios-segment ${showing === 'result' ? 'is-active' : ''}" ${attr}="result">Resultado</button>
+            <button type="button" class="ios-segment ${showing === 'result' ? 'is-active' : ''}" ${attr}="result">Editar</button>
+            <button type="button" class="ios-segment ${showing === 'changes' ? 'is-active' : ''}" ${attr}="changes">Ver o que mudou</button>
           </div>
         </header>
-        <ul class="ax-change-list">${review.changes.map((change) => `
+        ${showing === 'changes' ? `<ul class="ax-change-list">${review.changes.map((change) => `
           <li class="ax-change is-${change.state}"><b>${glyph[change.state]}</b> <span>${esc(change.what)} <strong>${esc(change.label)}</strong>${change.from ? ` <em>(era «${esc(change.from)}»)</em>` : ''}${change.detail ? ` — ${esc(change.detail)}` : ''}</span></li>`).join('')}
-        </ul>
-        <p class="ios-footnote">Por guardar. Em «Alterações» o desenho mostra o que entra (+), muda (~) e sai (−, a tracejado); o resto fica esbatido.</p>
+        </ul>` : ''}
       </section>`;
-  }
-
-  /* ------------------------------------------------------------ positions: fixed once, drawn fast */
-
-  const fixing = { running: false };
-
-  /**
-   * «Fixar as posições» on an architecture Archify still lays out itself (slow, every
-   * time); «Arrumar de novo» on one with fixed positions. Other types draw fast as they are.
-   */
-  function positionsBar(text) {
-    const read = AD().parse(text);
-    if (read.diagram?.diagram_type !== 'architecture' || !canSync()) return '';
-    const parts = (read.diagram.components || []).length;
-    if (AD().isFrozen(read.diagram)) {
-      return `<div class="ax-positions"><span class="ios-footnote">Posições fixas: desenha num instante.</span><button type="button" class="btn tiny" data-ax-unfreeze title="O Archify volta a escolher onde fica cada parte (demora)">Arrumar de novo</button></div>`;
-    }
-    return `<div class="ax-positions ${parts > 10 ? 'is-slow' : ''}"><span class="ios-footnote">${parts > 10 ? `${parts} partes com posições automáticas: cada desenho demora.` : 'Posições automáticas.'}</span><button type="button" class="btn tiny ${parts > 10 ? 'primary' : ''}" data-ax-freeze ${fixing.running ? 'disabled' : ''}>${fixing.running ? 'A arrumar…' : 'Fixar as posições'}</button></div>`;
-  }
-
-  /** Asks Archify for the layout once and returns the diagram with it written in (never saves). */
-  async function fixPositions(filePath, text) {
-    fixing.running = true;
-    try {
-      const outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/archify/freeze`, { method: 'POST', body: { path: filePath, content: text } });
-      window.showToast?.(`Posições fixadas (o Archify levou ${Math.round((outcome.ms || 0) / 1000)} s a arrumar; agora desenha num instante). Guarde para ficar.`, 'ok');
-      return outcome.content;
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-      return null;
-    } finally {
-      fixing.running = false;
-    }
-  }
-
-  /** A whole new text for the open draft, as if typed: the form, the drawing and the dirty state follow. */
-  function replaceDraft(text) {
-    const field = document.getElementById('artefactText');
-    if (!field) return;
-    field.value = text;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    axEditor?.refresh();
   }
 
   function reviewOf(savedText, draftText) {
@@ -1028,21 +953,18 @@
   function paintLive() {
     const live = document.getElementById('artefactLive');
     if (live && isArchifyFile()) {
-      // One frame kept across edits: Archify's page swaps in place and keeps its look.
       let host = live.querySelector('[data-ax-live]');
       if (!host) { live.innerHTML = '<div data-ax-live></div>'; host = live.querySelector('[data-ax-live]'); }
       const text = currentText();
       const review = view.isNew ? null : reviewOf(view.content, text);
-      const showing = review ? (view.axShow || 'changes') : 'result';
+      // What the AI proposed is read first; what a person draws is edited.
+      const showing = review ? (view.axShow || (view.aiNote ? 'changes' : 'result')) : 'result';
       const changes = document.getElementById('archifyChanges');
       if (changes) changes.innerHTML = changesCard(review, showing, 'data-ax-show');
-      const layers = document.getElementById('archifyLayers');
-      if (layers) layers.innerHTML = layersBar(view.sel, text);
-      const positions = document.getElementById('archifyPositions');
-      if (positions) positions.innerHTML = positionsBar(text);
       window.ArchifyView?.mount(host, {
         projectId: state.projectId, path: view.sel, content: showing === 'changes' ? review.text : text, tall: true,
-        onPart: showLinks, onDrill: handleDrill,
+        onPart: showLinks, onDrill: handleDrill, diagrams: diagramLinks(view.sel),
+        editable: showing === 'result', onChange: boardChanged,
       });
       return;
     }
@@ -1072,7 +994,7 @@
     view.mode = 'edit';
     view.live = view.saved;
     paintArtefactos();
-    document.getElementById('artefactText')?.focus();
+    if (!isArchifyFile()) document.getElementById('artefactText')?.focus();
   }
 
   async function saveFile() {
@@ -1234,30 +1156,18 @@
       </div>`;
   }
 
-  /** An Archify diagram: the form on the left, Archify's drawing on the right, JSON folded. */
+  /** A diagram: the board the whole width, its JSON folded below. */
   function archifyEditPane(text, dirty) {
     return `
       ${view.aiNote ? `<div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta da IA — reveja e Guardar.</strong> ${esc(view.aiNote)}</span></div>` : ''}
-      ${view.convertNote ? `<div class="av-ai-note">${icon('check', 16)}<span><strong>Já em Archify — reveja e Guardar.</strong> ${esc(view.convertNote)}</span></div>` : ''}
+      ${view.convertNote ? `<div class="av-ai-note">${icon('check', 16)}<span><strong>Já no formato novo — reveja e Guardar.</strong> ${esc(view.convertNote)}</span></div>` : ''}
       ${window.ArtefactViews.decisionsBlock(aiDecisions.get(view.sel))}
-      <div class="ios-segmented av-seg" role="tablist">
-        <button type="button" class="ios-segment ${view.pane === 'text' ? 'is-active' : ''}" data-ws-pane="text">Editar</button>
-        <button type="button" class="ios-segment ${view.pane === 'view' ? 'is-active' : ''}" data-ws-pane="view">Desenho</button>
-      </div>
-      <div id="archifyLayers"></div>
-      <div id="archifyPositions"></div>
-      <div class="av-edit is-archify" data-pane="${view.pane}">
-        <div class="av-edit-text">
-          <div id="archifyChanges"></div>
-          <div id="archifyLinks"></div>
-          <div id="archifyEditor"></div>
-          <details class="ax-json" ${view.axJson ? 'open' : ''} data-ax-json>
-            <summary>JSON (para quem o prefere)</summary>
-            <textarea id="artefactText" class="ios-editor-text" spellcheck="false">${esc(text)}</textarea>
-          </details>
-        </div>
-        <div class="av-edit-live is-archify" id="artefactLive"></div>
-      </div>
+      <div class="av-edit-live is-archify" id="artefactLive"></div>
+      <div id="archifyChanges"></div>
+      <details class="ax-json" ${view.axJson ? 'open' : ''} data-ax-json>
+        <summary>JSON (para quem o prefere)</summary>
+        <textarea id="artefactText" class="ios-editor-text" spellcheck="false">${esc(text)}</textarea>
+      </details>
       <div class="av-edit-bar">
         <span class="ios-footnote" id="artefactDirty">${dirty ? DIRTY_NOTE : 'Sem alterações.'}</span>
         <button type="button" class="btn" data-ws-action="cancel">${dirty ? 'Descartar' : 'Fechar'}</button>
@@ -1378,7 +1288,7 @@
 
   /* ------------------------------------------------------------ new files */
 
-  async function createFile(kind, name, type = '') {
+  async function createFile(kind, name, type = '', { blank = false } = {}) {
     try {
       const template = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/template?kind=${encodeURIComponent(kind)}&name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`);
       view.adding = '';
@@ -1394,11 +1304,11 @@
         if (!hasFile(template.path)) view.newPath = template.path;
         await select(template.path);
       } else {
-        writeDraft(template.path, template.content);
+        writeDraft(template.path, blank ? window.ArchifyEditor.edit(template.content, { op: 'clear' }) : template.content);
         view.newPath = template.path;
         await select(template.path);
       }
-      document.getElementById('artefactText')?.focus();
+      if (!isArchifyFile()) document.getElementById('artefactText')?.focus();
     } catch (error) {
       window.showToast?.(error.message, 'error');
     }
@@ -1436,33 +1346,28 @@
   }
 
   /**
-   * An older Mermaid diagram as an Archify diagram, by rule (public/archify-mermaid.js), no
-   * AI, checked by Archify on the server. It opens as a new .json draft beside the .mmd:
-   * nothing is written until Guardar, and the .mmd stays until someone removes it.
+   * An older Mermaid diagram as one the board edits, by rule (public/archify-mermaid.js), no
+   * AI. It opens as a new .json draft beside the .mmd: nothing is written until Guardar, and
+   * the .mmd stays until someone removes it.
    */
   async function convertToArchify(mermaidPath, type, button) {
     if (!mermaidPath || button.disabled) return;
     const target = mermaidPath.replace(/\.mmd$/, '.json');
     if (hasFile(target) && !window.confirm(`${target} já existe. Converter de novo e substituir o rascunho desse ficheiro? (Só muda ao Guardar.)`)) return;
     button.disabled = true;
-    button.textContent = 'A converter…';
     try {
-      // A Mermaid draft open in the editor converts as it is now, not as saved.
-      const draft = view.sel === mermaidPath && view.mode === 'edit' ? currentText() : null;
-      const outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/archify/from-mermaid`, {
-        method: 'POST', body: { path: mermaidPath, type, ...(draft !== null ? { content: draft } : {}) },
-      });
-      if (!outcome.ok) window.showToast?.('O Archify ainda aponta problemas: veja-os no desenho antes de guardar.', 'warn');
-      writeDraft(target, outcome.content);
+      const source = view.sel === mermaidPath ? currentText()
+        : (await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/file?path=${encodeURIComponent(mermaidPath)}`)).content;
+      const made = window.ArchifyMermaid.convertBest(source, type);
+      writeDraft(target, AD().stringify(made.diagram));
       if (!hasFile(target)) view.newPath = target;
       await select(target);
       Object.assign(view, { mode: 'edit', aiNote: null });
-      view.convertNote = [`Convertido de ${mermaidPath.split('/').pop()}.`, ...(outcome.notes || [])].join(' ');
+      view.convertNote = [`Convertido de ${mermaidPath.split('/').pop()}.`, ...(made.notes || [])].join(' ');
       paintArtefactos();
     } catch (error) {
       window.showToast?.(error.message, 'error');
       button.disabled = false;
-      button.textContent = 'Converter';
     }
   }
 
@@ -1658,8 +1563,11 @@
     const actions = [];
     if (isFile && canSync() && view.mode === 'view' && !view.loading && !proposalShown(target)) {
       if (/^yourlab\/diagrams\/.+\.(mmd|json)$/.test(target) || /^yourlab\/workflows\//.test(target)) {
-        actions.push(`<button type="button" class="btn primary" data-ws-action="studio">${icon('branch', 15)}Estúdio</button>`);
-        actions.push(`<button type="button" class="btn" data-ws-action="edit">Texto</button>`);
+        const board = !/\.md$/.test(target);
+        const edit = (primary) => `<button type="button" class="btn ${primary ? 'primary' : ''}" data-ws-action="edit">${primary ? 'Editar' : 'Texto'}</button>`;
+        if (board) actions.push(edit(true));
+        actions.push(`<button type="button" class="btn ${board ? '' : 'primary'}" data-ws-action="studio">${icon('branch', 15)}Estúdio</button>`);
+        if (!board) actions.push(edit(false));
       } else {
         actions.push(`<button type="button" class="btn primary" data-ws-action="edit">Editar</button>`);
       }
@@ -2127,7 +2035,6 @@
       </div>`;
     const again = document.getElementById('artefactText');
     if (again && caret) { [again.selectionStart, again.selectionEnd, again.scrollTop] = caret; }
-    if (view.mode === 'edit' && isArchifyFile()) mountArchifyEditor();
     if (view.mode === 'edit') paintLive();
     window.ArtefactViews.hydrate(host.querySelector('.av-viewer-body'));
   }
@@ -2570,22 +2477,6 @@
       else if (target === reqForm) closeReqForm();
       return;
     }
-    if (target?.closest?.('[data-ax-freeze], [data-ax-unfreeze]')) {
-      const unfix = Boolean(target.closest('[data-ax-unfreeze]'));
-      const inStage = stage.open;
-      const file = inStage ? stageCurrent()?.target : view.sel;
-      const text = inStage ? stageText(file) : currentText();
-      const apply = (next) => {
-        if (!next || next === text) return;
-        if (inStage) { writeDraft(file, next); paintStageDiagram({ editor: true }); } else replaceDraft(next);
-      };
-      if (unfix) { apply(AD().unfreeze(text)); return; }
-      if (fixing.running) return;
-      target.closest('[data-ax-freeze]').disabled = true;
-      target.closest('[data-ax-freeze]').textContent = 'A arrumar…';
-      fixPositions(file, text).then(apply).finally(() => { if (inStage) paintStageDiagram(); else paintLive(); });
-      return;
-    }
     const opener = target?.closest?.('[data-ax-open]');
     if (opener) { openArtefact(opener.dataset.axOpen); return; }
     if (target?.closest?.('[data-ax-links-close]')) { target.closest('.ax-links')?.remove(); return; }
@@ -2605,7 +2496,7 @@
       else if (action === 'rail') { stage.rail = !stage.rail; paintStage(); }
       else if (action === 'edit') { stage.edit = !stage.edit; paintStage(); }
       else if (action === 'save') saveStageDiagram();
-      else if (action === 'discard') { writeDraft(stageCurrent()?.target, null); stage.axShow = null; paintStageDiagram({ editor: true }); }
+      else if (action === 'discard') { writeDraft(stageCurrent()?.target, null); stage.axShow = null; paintStageDiagram(); }
       else if (action === 'impact') runImpact(stage.last, () => paintStageDiagram());
       else if (action === 'fullscreen') {
         const host = document.getElementById('artefactStage');
@@ -2629,6 +2520,13 @@
     const taskLink = target?.closest?.('[data-ws-task]');
     if (taskLink) { window.switchToTab?.('tarefas', { workItemId: taskLink.dataset.wsTask }); return; }
     const add = target?.closest?.('[data-ws-add]');
+    if (add?.dataset.wsAdd === 'diagram') {
+      window.DiagramCanvas.create({
+        suggested: window.ArchifyDiagram.TYPES.find((type) => !(snapshot()?.diagrams || []).some((entry) => entry.kind === type.id))?.id || '',
+        onCreate: ({ name, type, blank }) => createFile('diagram', name, type, { blank }),
+      });
+      return;
+    }
     if (add) {
       view.adding = add.dataset.wsAdd;
       paintArtefactos();
@@ -2665,7 +2563,7 @@
     if (addForm) {
       event.preventDefault();
       const name = addForm.querySelector('input')?.value?.trim();
-      if (name) createFile(addForm.dataset.wsAddForm, name, addForm.querySelector('select[name="type"]')?.value || '');
+      if (name) createFile(addForm.dataset.wsAddForm, name);
       return;
     }
     if (event.target?.closest?.('[data-ws-ask-form]')) {
@@ -2736,13 +2634,6 @@
   });
 
   // Typing only touches the draft: the file is written on Guardar and nowhere else.
-  document.addEventListener('change', (event) => {
-    const picker = event.target?.closest?.('[data-ws-type]');
-    if (!picker) return;
-    const hint = picker.parentElement?.querySelector('[data-ws-type-hint]');
-    if (hint) hint.textContent = picker.selectedOptions[0]?.dataset.question || '';
-  });
-
   document.addEventListener('input', (event) => {
     if (event.target?.id !== 'artefactText') return;
     writeDraft(view.sel, event.target.value);
@@ -2752,7 +2643,6 @@
     if (cancel) cancel.textContent = dirty ? 'Descartar' : 'Fechar';
     const note = document.getElementById('artefactDirty');
     if (note) note.textContent = dirty ? DIRTY_NOTE : 'Sem alterações.';
-    if (!axWriting && isArchifyFile()) axEditor?.refresh();
     previewDraft();
   });
 

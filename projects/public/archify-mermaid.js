@@ -706,5 +706,15 @@
       : `Um diagrama Mermaid deste tipo não passa a «${want}».`);
   }
 
-  return { kindOf, targets, convert, readFlow, readC4, componentType, slug };
+  /** `convert`, and when the chosen type cannot hold a flow, as an architecture, saying why. */
+  function convertBest(source, type) {
+    const want = type || targets(source)[0];
+    try { return convert(source, want); } catch (error) {
+      if (want === 'architecture' || !['flow', 'c4'].includes(kindOf(source))) throw error;
+      const made = convert(source, 'architecture');
+      return { ...made, notes: [`Como «${want}» não dava (${error.message}), ficou como arquitectura.`, ...(made.notes || [])] };
+    }
+  }
+
+  return { kindOf, targets, convert, convertBest, readFlow, readC4, componentType, slug };
 }));

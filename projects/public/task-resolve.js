@@ -148,7 +148,7 @@
     return `
       ${result.summary ? `<p class="ado-section-hint">${esc(result.summary)}</p>` : ''}
       ${window.ArtefactViews?.decisionsBlock?.(result.decisions) || ''}
-      ${result.refused ? `<div class="av-archify-error"><strong>O Archify ainda recusa:</strong><pre>${esc(result.refused)}</pre></div>` : ''}
+      ${result.refused ? `<div class="av-archify-error"><strong>O diagrama ainda tem problemas:</strong><pre>${esc(result.refused)}</pre></div>` : ''}
       ${checksMarkup(result.checks)}
       ${result.files.map((file) => `
         <details class="ado-advanced-details" open>

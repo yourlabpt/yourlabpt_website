@@ -1,11 +1,9 @@
 /**
- * The YourLab diagram editor: an Archify diagram (yourlab/diagrams/*.json) changed through
- * a form — its parts, the lines between them, its lanes or stages — not by typing JSON and
- * not by asking an AI. Archify still draws every version (public/archify-view.js); this
- * only writes the JSON it reads, inside what its schemas allow.
- *
- * `edit(text, op)` is pure (same in the browser and in tests); `mount(host, …)` draws the
- * form and calls `onChange(text)` after each change.
+ * What a person can change in a diagram (yourlab/diagrams/*.json): its parts, the lines
+ * between them, its lanes or stages, where each part sits. `edit(text, op)` is pure (same in
+ * the browser and in tests) and writes only fields the format has. The drawing board
+ * (public/diagram-canvas.js) is how most people use it; `mount(host, …)` is the same as a
+ * list, for a keyboard or a screen reader.
  */
 (function factory(root, build) {
   if (typeof module === 'object' && module.exports) module.exports = build();
@@ -30,7 +28,7 @@
     dataflow: { parts: 'nodes', links: 'flows', kinds: COMPONENT, sub: true, stage: true, linkLabel: true, layers: true },
     lifecycle: { parts: 'states', links: 'transitions', kinds: STATE, layers: true },
     erd: { parts: 'entities', links: 'relationships', fields: true },
-    class: { parts: 'types', links: 'relationships' },
+    class: { parts: 'types', links: 'relationships', fields: true },
     tree: { parts: 'nodes', parent: true },
     timeline: { parts: 'events', label: 'title' },
     waterfall: { parts: 'spans', label: 'name' },
@@ -107,21 +105,40 @@
   }
 
   /** «campo tipo pk, outro texto» ↔ an ERD entity's attributes. */
-  function fieldsText(attributes = []) {
-    return attributes.map((attr) => [attr.name, attr.type, ...[].concat(attr.key || [])].filter(Boolean).join(' ')).join(', ');
+  const KEYS = ['pk', 'fk', 'uk'];
+  function fieldsText(attributes = [], separator = ', ') {
+    return attributes.map((attr) => [attr.name, attr.type, ...[].concat(attr.key || []), ...(attr.references ? [attr.references] : [])].filter(Boolean).join(' ')).join(separator);
   }
-  function parseFields(text, previous = []) {
-    return String(text || '').split(',').map((chunk) => chunk.trim().split(/\s+/)).filter((words) => words[0]).map(([name, type = '', ...keys]) => {
+  /**
+   * «nome tipo pk» or «cliente_id inteiro fk clientes.id», one per comma (or per line when
+   * `separator` is a line break, so a type may hold a comma: decimal(10,2)).
+   */
+  function parseFields(text, previous = [], separator = ',') {
+    return String(text || '').split(separator).map((chunk) => chunk.trim().split(/\s+/)).filter((words) => words[0]).map(([name, ...rest]) => {
       const old = previous.find((attr) => attr.name === name) || {};
-      const key = keys.map((word) => word.toLowerCase()).filter((word) => ['pk', 'fk', 'uk'].includes(word));
-      return { ...old, name, ...(type ? { type } : {}), ...(key.length ? { key: key.length === 1 ? key[0] : key } : { key: undefined }) };
+      const key = rest.map((word) => word.toLowerCase()).filter((word) => KEYS.includes(word));
+      const at = rest.findIndex((word) => KEYS.includes(word.toLowerCase()));
+      const type = (at < 0 ? rest : rest.slice(0, at)).join(' ');
+      const target = at < 0 ? '' : rest.slice(at).find((word) => /^[^.\s]+\.[^.\s]+$/.test(word)) || '';
+      const references = key.includes('fk') ? target || old.references : undefined;
+      return { ...old, name, type: type || undefined, key: key.length ? (key.length === 1 ? key[0] : key) : undefined, references };
     }).map((attr) => JSON.parse(JSON.stringify(attr)));
+  }
+  /** «pagar(valor: number) void», one method per line. */
+  const methodsText = (methods = []) => methods.map((method) => `${method.name}(${method.parameters || ''})${method.returns ? ` ${method.returns}` : ''}`).join('\n');
+  function parseMethods(text, previous = []) {
+    return String(text || '').split('\n').map((line) => line.trim().match(/^([^(\s]+)\s*(?:\(([^)]*)\))?\s*:?\s*(.*)$/)).filter(Boolean).map(([, name, parameters, returns]) => {
+      const old = previous.find((method) => method.name === name) || {};
+      return JSON.parse(JSON.stringify({ ...old, name, parameters: parameters?.trim() || undefined, returns: returns.trim() || undefined }));
+    });
   }
 
   /**
    * One change to the diagram's text. Ops: title, part (id, field, value), addPart (label),
-   * removePart (id), link (index, field, value), addLink, removeLink (index), lane (index,
-   * label), addLane, stage (index, label), addStage. Unknown or impossible ops return `text`.
+   * removePart (id), duplicate (id), link (index, field, value), addLink, removeLink (index),
+   * swap (index), linkOrder (index, by), lane/stage (index, value), addLane, addStage,
+   * removeLane, removeStage, group (id, label), and where things sit: positions (value),
+   * cell (id, lane, col, row), order (id, to). Unknown or impossible ops return `text`.
    */
   function edit(text, op) {
     const got = read(text);
@@ -140,6 +157,22 @@
         const value = op.value;
         if (op.field === 'label') target[labelKey(spec)] = String(value).trim() || target.id;
         else if (op.field === 'fields') target.attributes = parseFields(value, target.attributes);
+        else if (op.field === 'fieldLines') target.attributes = parseFields(value, target.attributes, '\n');
+        else if (op.field === 'methodLines') { target.methods = parseMethods(value, target.methods); if (!target.methods.length) delete target.methods; }
+        else if (op.field === 'code') {
+          // The folder of the code this part is (Archify's `sources`).
+          const folder = String(value || '').trim().replace(/^\/+|\/+$/g, '');
+          if (folder) target.sources = [{ path: folder, label: 'código' }]; else delete target.sources;
+        } else if (op.field === 'start' || op.field === 'end') {
+          const number = Math.max(0, Number(String(value).replace(',', '.')) || 0);
+          target[op.field] = number;
+          if (op.field === 'end') delete target.duration;
+          if (target.end !== undefined && target.end < target.start) target.end = target.start;
+        } else if (op.field === 'at') {
+          const time = new Date(/T/.test(String(value)) ? `${String(value).slice(0, 16)}:00Z` : `${value}T00:00:00Z`);
+          if (Number.isNaN(time.getTime())) return text;
+          target.at = time.toISOString().replace(/\.\d+Z$/, 'Z');
+        }
         else if (op.field === 'drill') {
           // One child diagram per part: the layer below it. Archify's `href` is the same thing.
           delete target.href;
@@ -158,7 +191,82 @@
         break;
       case 'addPart': {
         const label = String(op.label || '').trim() || 'Nova parte';
-        parts.push(newPart(diagram, spec, label));
+        const made = newPart(diagram, spec, label);
+        if (op.type && spec.kinds?.some(([id]) => id === op.type)) made.type = op.type;
+        if (op.parent && spec.parent && part(op.parent)) made.parent = op.parent;
+        if (op.lane && spec.lane && list(diagram, 'lanes').some((lane) => lane.id === op.lane)) made.lane = op.lane;
+        if (Number.isInteger(op.col) && spec.col) made.col = Math.min(5, Math.max(0, op.col));
+        if (Number.isInteger(op.stage) && spec.stage) { made.stage = Math.max(0, op.stage); made.row = parts.filter((entry) => entry.stage === made.stage).length; }
+        parts.push(made);
+        if (Array.isArray(op.at) && diagram.meta?.canvas?.positions) diagram.meta.canvas.positions[made.id] = op.at.map(Math.round);
+        break;
+      }
+      case 'duplicate': {
+        const source = part(op.id);
+        if (!source) return text;
+        const name = `${source[labelKey(spec)] || source.id} (cópia)`;
+        const copy = { ...JSON.parse(JSON.stringify(source)), id: freeId(diagram, spec, name), [labelKey(spec)]: name };
+        delete copy.pos;
+        parts.splice(parts.indexOf(source) + 1, 0, copy);
+        const at = diagram.meta?.canvas?.positions?.[source.id];
+        if (at) diagram.meta.canvas.positions[copy.id] = [at[0] + 36, at[1] + 36];
+        if (diagram.layout?.mode === 'grid' && source.pos) copy.pos = [source.pos[0] + 36, source.pos[1] + 36];
+        break;
+      }
+      case 'positions': {
+        // Where a person put each part. Ours, not Archify's: it is taken out before Archify reads the file.
+        diagram.meta = { ...(diagram.meta || {}) };
+        if (op.value) diagram.meta.canvas = { ...(diagram.meta.canvas || {}), positions: Object.fromEntries(Object.entries(op.value).filter(([id]) => part(id)).map(([id, at]) => [id, at.map(Math.round)])) };
+        else {
+          delete diagram.meta.canvas;
+          if (diagram.diagram_type === 'architecture' && diagram.layout?.mode === 'grid') {
+            diagram.layout = { mode: 'auto' };
+            for (const entry of parts) { delete entry.pos; delete entry.size; delete entry.row; delete entry.col; }
+            for (const link of links) { delete link.labelAt; delete link.via; }
+            delete diagram.meta.viewBox;
+          }
+        }
+        break;
+      }
+      case 'cell': {
+        const target = part(op.id);
+        if (!target || !(spec.lane || spec.stage)) return text;
+        if (spec.lane) {
+          if (op.lane !== undefined && list(diagram, 'lanes')[op.lane]) target.lane = diagram.lanes[op.lane].id;
+          target.col = Math.min(5, Math.max(0, Math.round(op.col)));
+          if (Number.isInteger(op.row)) {
+            // The order inside one cell is the order in the file.
+            const mates = parts.filter((entry) => entry !== target && entry.lane === target.lane && entry.col === target.col);
+            parts.splice(parts.indexOf(target), 1);
+            const before = mates[op.row];
+            parts.splice(before ? parts.indexOf(before) : parts.length, 0, target);
+          }
+        } else {
+          target.stage = Math.min(Math.max(0, list(diagram, 'stages').length - 1), Math.max(0, Math.round(op.col)));
+          const mates = parts.filter((entry) => entry !== target && entry.stage === target.stage).sort((a, b) => (a.row || 0) - (b.row || 0));
+          mates.splice(Math.max(0, op.row || 0), 0, target);
+          mates.forEach((entry, row) => { entry.row = row; });
+        }
+        break;
+      }
+      case 'order': {
+        const from = parts.findIndex((entry) => entry.id === op.id);
+        if (from < 0) return text;
+        const [moved] = parts.splice(from, 1);
+        parts.splice(Math.min(parts.length, Math.max(0, op.to)), 0, moved);
+        break;
+      }
+      case 'group': {
+        // A box around several parts (architecture only): a part is in one group at most.
+        if (diagram.diagram_type !== 'architecture' || !part(op.id)) return text;
+        const label = String(op.label || '').trim();
+        const groups = list(diagram, 'boundaries').map((group) => ({ ...group, wraps: (group.wraps || []).filter((id) => id !== op.id) }));
+        if (label) {
+          const into = groups.find((group) => group.label === label);
+          if (into) into.wraps.push(op.id); else groups.push({ kind: 'region', label, wraps: [op.id] });
+        }
+        diagram.boundaries = groups.filter((group) => group.wraps.length);
+        if (!diagram.boundaries.length) delete diagram.boundaries;
         break;
       }
       case 'removePart': {
@@ -168,6 +276,8 @@
         if (spec.links) diagram[spec.links] = links.filter((link) => link.from !== op.id && link.to !== op.id);
         for (const entry of parts) if (entry.parent === op.id) delete entry.parent;
         if (Array.isArray(diagram.mainPath)) diagram.mainPath = diagram.mainPath.filter((id) => id !== op.id);
+        if (diagram.meta?.canvas?.positions) delete diagram.meta.canvas.positions[op.id];
+        if (Array.isArray(diagram.activations)) { diagram.activations = diagram.activations.filter((entry) => entry.participant !== op.id); if (!diagram.activations.length) delete diagram.activations; }
         if (Array.isArray(diagram.boundaries)) {
           diagram.boundaries = diagram.boundaries.map((boundary) => ({ ...boundary, wraps: (boundary.wraps || []).filter((id) => id !== op.id) })).filter((boundary) => boundary.wraps.length);
           if (!diagram.boundaries.length) delete diagram.boundaries;
@@ -178,6 +288,7 @@
         const target = links[op.index];
         if (!target) return text;
         if (op.field === 'label' && !String(op.value).trim() && !spec.linkLabel) delete target.label;
+        else if (op.field === 'variant' && (!op.value || op.value === 'default')) delete target.variant;
         else target[op.field] = op.field === 'label' && spec.linkLabel ? (String(op.value).trim() || '→') : String(op.value);
         break;
       }
@@ -192,6 +303,40 @@
         if (!links[op.index]) return text;
         links.splice(op.index, 1);
         break;
+      case 'swap': {
+        const target = links[op.index];
+        if (!target) return text;
+        [target.from, target.to] = [target.to, target.from];
+        if (target.fromCardinality) [target.fromCardinality, target.toCardinality] = [target.toCardinality, target.fromCardinality];
+        for (const key of ['fromSide', 'toSide', 'via', 'labelAt']) delete target[key];
+        break;
+      }
+      case 'linkOrder': {
+        // Messages are read by height: moving one is trading places with its neighbour.
+        const target = links[op.index];
+        if (!target || diagram.diagram_type !== 'sequence') return text;
+        const order = [...links].sort((a, b) => (Number(a.y) || 0) - (Number(b.y) || 0));
+        const other = order[order.indexOf(target) + (op.by > 0 ? 1 : -1)];
+        if (!other) return text;
+        [target.y, other.y] = [other.y, target.y];
+        break;
+      }
+      case 'removeLane': {
+        const lanes = list(diagram, 'lanes');
+        if (lanes.length < 2 || !lanes[op.index]) return text;
+        const [gone] = lanes.splice(op.index, 1);
+        const heir = lanes[Math.max(0, op.index - 1)].id;
+        for (const entry of parts) if (entry.lane === gone.id) entry.lane = heir;
+        if (Array.isArray(diagram.groups)) diagram.groups = diagram.groups.filter((group) => group.lane !== gone.id);
+        break;
+      }
+      case 'removeStage': {
+        const stages = list(diagram, 'stages');
+        if (stages.length < 2 || !stages[op.index]) return text;
+        stages.splice(op.index, 1);
+        for (const entry of parts) if (entry.stage >= op.index && entry.stage > 0) entry.stage -= entry.stage > op.index || op.index === stages.length ? 1 : 0;
+        break;
+      }
       case 'lane': case 'stage': {
         const key = op.op === 'lane' ? 'lanes' : 'stages';
         const target = list(diagram, key)[op.index];
@@ -213,137 +358,73 @@
         stages.push({ label: String(op.label || '').trim() || `Etapa ${stages.length + 1}` });
         break;
       }
+      case 'named': {
+        // A part just created gets its real name: its id follows, everywhere it is mentioned.
+        // (Later renames keep the id: other diagrams and requirements point at it.)
+        const target = part(op.id);
+        const label = String(op.label || '').trim();
+        if (!target || !label) return text;
+        target[labelKey(spec)] = '';
+        const to = freeId({ ...diagram, [spec.parts]: parts.filter((entry) => entry !== target) }, spec, label);
+        const follow = (value, key) => {
+          if (Array.isArray(value)) return value.map((entry) => follow(entry, key));
+          if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, entry]) => [key === 'positions' && name === op.id ? to : name, follow(entry, name)]));
+          return value === op.id && !['label', 'title', 'name', 'sublabel', 'detail'].includes(key) ? to : value;
+        };
+        const named = follow(diagram, '');
+        named[spec.parts].find((entry) => entry.id === to)[labelKey(spec)] = label;
+        return write(named);
+      }
+      case 'clear': {
+        // An empty board of the same type: the title, the lanes and the stages stay.
+        for (const key of Object.keys(diagram)) if (Array.isArray(diagram[key]) && !['lanes', 'stages'].includes(key)) delete diagram[key];
+        diagram[spec.parts] = [];
+        if (spec.links) diagram[spec.links] = [];
+        break;
+      }
       default:
         return text;
     }
     return write(diagram);
   }
 
-  /* ------------------------------------------------------------ the form */
-
-  function options(pairs, value) {
-    return pairs.map(([id, label]) => `<option value="${esc(id)}" ${String(value) === String(id) ? 'selected' : ''}>${esc(label)}</option>`).join('');
-  }
-
-  function partRow(diagram, spec, entry, selected, diagrams = []) {
-    const parts = diagram[spec.parts] || [];
-    const lanes = (diagram.lanes || []).map((lane) => [lane.id, lane.label]);
-    const stages = (diagram.stages || []).map((stage, index) => [index, stage.label]);
-    return `
-      <div class="ax-row ax-part ${entry.id === selected ? 'is-selected' : ''}" data-ax-part="${esc(entry.id)}">
-        <input class="ios-input ax-grow" data-ax-f="label" value="${esc(entry[labelKey(spec)] || '')}" aria-label="Nome" />
-        ${spec.kinds ? `<select class="ios-input" data-ax-f="type" aria-label="Tipo">${options(spec.kinds, entry.type)}</select>` : ''}
-        ${spec.lane ? `<select class="ios-input" data-ax-f="lane" aria-label="Raia">${options(lanes, entry.lane)}</select>` : ''}
-        ${spec.col ? `<select class="ios-input ax-narrow" data-ax-f="col" aria-label="Coluna">${options([0, 1, 2, 3, 4, 5].map((n) => [n, `col. ${n + 1}`]), entry.col)}</select>` : ''}
-        ${spec.stage ? `<select class="ios-input" data-ax-f="stage" aria-label="Etapa">${options(stages, entry.stage)}</select>` : ''}
-        ${spec.parent ? `<select class="ios-input" data-ax-f="parent" aria-label="Dentro de"><option value="">— raiz —</option>${options(parts.filter((other) => other.id !== entry.id).map((other) => [other.id, other.label || other.id]), entry.parent)}</select>` : ''}
-        <button type="button" class="btn tiny ax-x" data-ax-remove-part aria-label="Remover parte">×</button>
-        ${spec.sub ? `<input class="ios-input ax-sub" data-ax-f="sublabel" value="${esc(entry.sublabel || '')}" placeholder="detalhe (tecnologia, o que faz)" aria-label="Detalhe" />` : ''}
-        ${spec.layers && diagrams.length ? `<label class="ax-sub ax-drill">↓ Abre em<select class="ios-input" data-ax-f="drill" aria-label="Camada abaixo"><option value="">— nenhum diagrama —</option>${options(diagrams.map((d) => [d.href, d.label]), entry.drilldowns?.[0]?.href || entry.href || '')}</select></label>` : ''}
-        ${spec.fields ? `<input class="ios-input ax-sub" data-ax-f="fields" value="${esc(fieldsText(entry.attributes))}" placeholder="campos: id integer pk, nome text" aria-label="Campos" />` : ''}
-      </div>`;
-  }
-
-  function linkRow(diagram, spec, link, index) {
-    const parts = (diagram[spec.parts] || []).map((entry) => [entry.id, entry[labelKey(spec)] || entry.id]);
-    return `
-      <div class="ax-row ax-link" data-ax-link="${index}">
-        <select class="ios-input" data-ax-l="from" aria-label="De">${options(parts, link.from)}</select>
-        <span class="ax-arrow">→</span>
-        <select class="ios-input" data-ax-l="to" aria-label="Para">${options(parts, link.to)}</select>
-        <input class="ios-input ax-grow" data-ax-l="label" value="${esc(link.label || '')}" placeholder="${spec.linkLabel ? 'o que passa (obrigatório)' : 'o que pede ou envia'}" aria-label="Texto" />
-        <button type="button" class="btn tiny ax-x" data-ax-remove-link aria-label="Remover ligação">×</button>
-      </div>`;
-  }
-
-  function markup(text, selected = '', diagrams = []) {
-    const got = read(text);
-    if (!got) return '<p class="av-empty">O JSON tem um erro: corrija-o em «JSON» para voltar ao editor.</p>';
-    const { diagram, spec } = got;
-    const parts = diagram[spec.parts] || [];
-    const links = spec.links ? diagram[spec.links] || [] : [];
-    const group = (title, count, add, body) => `
-      <section class="ax-sec">
-        <header class="ax-head"><h3 class="av-label">${esc(title)}${count === null ? '' : ` · ${count}`}</h3>${add}</header>
-        <div class="ax-rows">${body}</div>
-      </section>`;
-    return `
-      <div class="ax" data-ax>
-        <label class="ax-title"><span class="av-label">Título</span><input class="ios-input" data-ax-title value="${esc(diagram.meta?.title || '')}" /></label>
-        ${spec.layers && diagrams.length ? `<label class="ax-title"><span class="av-label">↑ Camada acima</span><select class="ios-input" data-ax-parent><option value="">— nenhuma —</option>${options(diagrams.map((d) => [d.href, d.label]), diagram.meta?.parentHref || '')}</select></label>` : ''}
-        ${diagram.diagram_type === 'workflow' ? group('Raias', (diagram.lanes || []).length, '<button type="button" class="btn tiny" data-ax-add-lane>+ Raia</button>',
-    (diagram.lanes || []).map((lane, index) => `<div class="ax-row"><input class="ios-input ax-grow" data-ax-lane="${index}" value="${esc(lane.label)}" aria-label="Raia" /></div>`).join('')) : ''}
-        ${diagram.diagram_type === 'dataflow' ? group('Etapas', (diagram.stages || []).length, (diagram.stages || []).length < 5 ? '<button type="button" class="btn tiny" data-ax-add-stage>+ Etapa</button>' : '',
-    (diagram.stages || []).map((stage, index) => `<div class="ax-row"><input class="ios-input ax-grow" data-ax-stage="${index}" value="${esc(stage.label)}" aria-label="Etapa" /></div>`).join('')) : ''}
-        ${group('Partes', parts.length, '<button type="button" class="btn tiny" data-ax-add-part>+ Parte</button>', parts.map((entry) => partRow(diagram, spec, entry, selected, diagrams)).join('') || '<p class="av-empty">Sem partes.</p>')}
-        ${spec.links ? group('Ligações', links.length, parts.length > 1 ? '<button type="button" class="btn tiny" data-ax-add-link>+ Ligação</button>' : '', links.map((link, index) => linkRow(diagram, spec, link, index)).join('') || '<p class="av-empty">Sem ligações.</p>') : ''}
-        <p class="ios-footnote">Toque numa parte do desenho para a encontrar aqui. O Archify volta a desenhar a cada alteração.</p>
-      </div>`;
-  }
-
   /**
-   * Draws the form in `host`. `getText()` is the current JSON; `onChange(text)` gets each
-   * new version. Returns { select(id), refresh() } for the page around it.
+   * What is wrong with a diagram's text, one sentence each; [] when it can be drawn. This is
+   * the gate before a file is written (by a person or by the AI): a read of the JSON, at once.
    */
-  function mount(host, { getText, onChange, diagrams = [] }) {
-    let selected = '';
-    const paint = () => { host.innerHTML = markup(getText(), selected, diagrams); };
-    const apply = (op, { repaint = false } = {}) => {
-      const before = getText();
-      const after = edit(before, op);
-      if (after === before) return;
-      onChange(after);
-      if (repaint) paint();
-    };
-    host.oninput = (event) => {
-      const target = event.target;
-      if (target.matches('[data-ax-title]')) apply({ op: 'title', value: target.value });
-      else if (target.matches('[data-ax-lane]')) apply({ op: 'lane', index: Number(target.dataset.axLane), value: target.value });
-      else if (target.matches('[data-ax-stage]')) apply({ op: 'stage', index: Number(target.dataset.axStage), value: target.value });
-      else if (target.matches('input[data-ax-f]')) apply({ op: 'part', id: target.closest('[data-ax-part]').dataset.axPart, field: target.dataset.axF, value: target.value });
-      else if (target.matches('input[data-ax-l]')) apply({ op: 'link', index: Number(target.closest('[data-ax-link]').dataset.axLink), field: 'label', value: target.value });
-    };
-    host.onchange = (event) => {
-      const target = event.target;
-      // Names show up in other rows' pickers: draw again once the name is settled.
-      if (target.matches('input[data-ax-f="label"]')) { paint(); return; }
-      if (target.matches('[data-ax-parent]')) apply({ op: 'parentHref', value: target.value });
-      else if (target.matches('select[data-ax-f]')) apply({ op: 'part', id: target.closest('[data-ax-part]').dataset.axPart, field: target.dataset.axF, value: target.value, label: target.selectedOptions[0]?.textContent || '' }, { repaint: true });
-      else if (target.matches('select[data-ax-l]')) apply({ op: 'link', index: Number(target.closest('[data-ax-link]').dataset.axLink), field: target.dataset.axL, value: target.value }, { repaint: true });
-    };
-    host.onclick = (event) => {
-      const target = event.target;
-      if (target.closest('[data-ax-add-part]')) {
-        const label = window.prompt('Nome da nova parte');
-        if (label) { apply({ op: 'addPart', label }, { repaint: true }); host.querySelector('.ax-part:last-of-type input')?.focus(); }
-      } else if (target.closest('[data-ax-remove-part]')) {
-        apply({ op: 'removePart', id: target.closest('[data-ax-part]').dataset.axPart }, { repaint: true });
-      } else if (target.closest('[data-ax-add-link]')) {
-        apply({ op: 'addLink', from: selected || '' }, { repaint: true });
-      } else if (target.closest('[data-ax-remove-link]')) {
-        apply({ op: 'removeLink', index: Number(target.closest('[data-ax-link]').dataset.axLink) }, { repaint: true });
-      } else if (target.closest('[data-ax-add-lane]')) {
-        const label = window.prompt('Nome da raia (quem faz)');
-        if (label) apply({ op: 'addLane', label }, { repaint: true });
-      } else if (target.closest('[data-ax-add-stage]')) {
-        apply({ op: 'addStage' }, { repaint: true });
-      } else {
-        const row = target.closest('[data-ax-part]');
-        if (row && row.dataset.axPart !== selected) { selected = row.dataset.axPart; host.querySelectorAll('.ax-part').forEach((el) => el.classList.toggle('is-selected', el === row)); }
-      }
-    };
-    paint();
-    return {
-      refresh: paint,
-      select(id) {
-        selected = id;
-        paint();
-        const row = [...host.querySelectorAll('[data-ax-part]')].find((el) => el.dataset.axPart === id);
-        row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        row?.querySelector('input')?.focus();
-      },
-    };
+  function problems(text) {
+    let diagram;
+    try { diagram = JSON.parse(String(text || '')); } catch (error) { return [`Não é JSON válido: ${error.message}`]; }
+    const type = diagram?.diagram_type;
+    const spec = SPEC[type];
+    if (!spec) return [`diagram_type deve ser um de: ${Object.keys(SPEC).join(', ')}.`];
+    if (!Array.isArray(diagram[spec.parts])) return [`Falta a lista «${spec.parts}».`];
+    const out = [];
+    const ids = new Set();
+    const kinds = new Set((spec.kinds || []).map(([id]) => id));
+    diagram[spec.parts].forEach((part, index) => {
+      const at = `/${spec.parts}/${index}`;
+      if (!part || typeof part !== 'object' || typeof part.id !== 'string' || !part.id) { out.push(`${at}: falta o id.`); return; }
+      if (ids.has(part.id)) out.push(`${at}: o id «${part.id}» está repetido.`);
+      ids.add(part.id);
+      if (!part[labelKey(spec)]) out.push(`${at} («${part.id}»): falta «${labelKey(spec)}».`);
+      if (kinds.size && !kinds.has(part.type)) out.push(`${at}/type («${part.id}»): «${part.type ?? ''}» não existe; use um de: ${[...kinds].join(', ')}.`);
+      if (type === 'workflow' && !(diagram.lanes || []).some((lane) => lane?.id === part.lane)) out.push(`${at}/lane («${part.id}»): a raia «${part.lane ?? ''}» não existe.`);
+      if (type === 'dataflow' && !(diagram.stages || [])[Number(part.stage)]) out.push(`${at}/stage («${part.id}»): a etapa «${part.stage ?? ''}» não existe.`);
+    });
+    if (spec.links) {
+      (Array.isArray(diagram[spec.links]) ? diagram[spec.links] : []).forEach((link, index) => {
+        for (const end of ['from', 'to']) if (!ids.has(link?.[end])) out.push(`/${spec.links}/${index}/${end}: «${link?.[end] ?? ''}» não é nenhuma das partes.`);
+      });
+    }
+    const parents = new Map(diagram[spec.parts].filter((part) => part?.parent).map((part) => [part.id, part.parent]));
+    for (const [id, parent] of parents) {
+      if (!ids.has(parent)) { out.push(`«${id}» está dentro de «${parent}», que não existe.`); continue; }
+      const seen = new Set([id]);
+      for (let at = parent; at; at = parents.get(at)) { if (seen.has(at)) { out.push(`«${id}» está dentro de si próprio.`); break; } seen.add(at); }
+    }
+    return out;
   }
 
-  return { SPEC, edit, markup, mount, parseFields, fieldsText };
+  return { SPEC, problems, edit, parseFields, fieldsText, methodsText, parseMethods };
 }));

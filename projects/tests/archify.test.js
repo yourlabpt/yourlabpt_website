@@ -1,7 +1,7 @@
 /**
- * Archify inside the platform: the vendored renderers draw every type, the platform's
- * own settings go in before a render, a refusal comes back in Archify's words, and the AI
- * gets one repair round with them. Runs Archify's real renderers (about 0.2 s each).
+ * Archify inside the platform: its JSON is the file format, the platform checks and edits it
+ * by itself (no render), and Archify's own page is an option on demand, drawn from the
+ * platform's positions. Runs Archify's real renderers (about 0.2 s each).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -79,7 +79,7 @@ test('a .json diagram that is not Archify is a format error that names the file'
   assert.equal(snapshot.findings.filter((finding) => finding.level === 'error' && finding.file === 'yourlab/diagrams/x.json').length, 1);
 });
 
-test('an AI edit Archify refuses goes back once with its diagnostics, and the repaired answer wins', async () => {
+test('an AI edit that cannot be drawn goes back once with what is wrong, and the repaired answer wins', async () => {
   const current = ArchifyDiagram.template('architecture', 'Contentores');
   const broken = JSON.parse(current);
   broken.components[1].type = 'microservice';
@@ -99,7 +99,7 @@ test('an AI edit Archify refuses goes back once with its diagnostics, and the re
   assert.equal(prompts.length, 2);
   assert.match(prompts[0], /Formato: Archify, diagram_type «architecture»/);
   assert.match(prompts[0], /"diagram":\{/);
-  assert.match(prompts[1], /O Archify recusou-a ao desenhar:\n\nyourlab\/diagrams\/contentores\.json:\n- \/components\/1\/type/);
+  assert.match(prompts[1], /O diagrama não se consegue desenhar:\n\nyourlab\/diagrams\/contentores\.json:\n- \/components\/1\/type/);
   assert.equal(outcome.result.repaired, true);
   assert.equal(outcome.result.refused, undefined);
   assert.equal(JSON.parse(outcome.result.file.content).components.at(-1).id, 'fila');
@@ -237,16 +237,14 @@ test('the diagram editor adds, links and removes parts and Archify still draws e
   }
 });
 
-test('a type that cannot hold the diagram falls back to an architecture, and says why', async () => {
-  const fell = await archify.fromMermaid('flowchart LR\n  a-->b-->c-->d-->e-->f-->g-->h', 'workflow');
-  assert.equal(fell.ok, true);
-  assert.equal(fell.type, 'architecture');
-  assert.equal(fell.requestedType, 'workflow');
+test('a type that cannot hold the diagram falls back to an architecture, and says why', () => {
+  const fell = ArchifyMermaid.convertBest('flowchart LR\n  a-->b-->c-->d-->e-->f-->g-->h', 'workflow');
+  assert.equal(fell.diagram.diagram_type, 'architecture');
   assert.match(fell.notes[0], /6 colunas/);
-  const kept = await archify.fromMermaid(MERMAID.processo, 'workflow');
-  assert.equal(kept.type, 'workflow');
-  assert.deepEqual(kept.notes, []);
-  assert.match((await archify.fromMermaid('gantt\n  a :a, 2026-01-01, 3d', '')).message, /conversão automática/);
+  const kept = ArchifyMermaid.convertBest(MERMAID.processo, 'workflow');
+  assert.equal(kept.diagram.diagram_type, 'workflow');
+  assert.deepEqual(ArchifyEditor.problems(ArchifyDiagram.stringify(kept.diagram)), []);
+  assert.throws(() => ArchifyMermaid.convertBest('gantt\n  a :a, 2026-01-01, 3d', ''), /conversão automática/);
 });
 
 test('what changed is drawn by Archify as its change review, for every type, and never saved', async () => {
@@ -319,35 +317,19 @@ test('a part knows its code, its layers, the other diagrams, requirements, workf
   assert.equal(ArchifyDiagram.connections(snap, 'yourlab/diagrams/componentes.json', 'nao-existe'), null);
 });
 
-test('a diagram drawn once is kept on disk, and fixed positions are written in, kept and undone', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archify-cache-'));
-  archify.configure({ cacheDir: dir });
-  const text = ArchifyDiagram.template('architecture', 'Contentores fixos');
-  assert.equal((await archify.render(text)).ok, true);
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(fs.readdirSync(dir).filter((name) => name.endsWith('.json')).length, 1, 'the drawn page is kept on disk');
-
-  const fixed = await archify.freeze(text);
-  assert.equal(fixed.ok, true, JSON.stringify(fixed.diagnostics));
-  const diagram = JSON.parse(fixed.text);
-  assert.equal(ArchifyDiagram.isFrozen(diagram), true);
-  assert.ok(diagram.components.every((part) => part.pos.length === 2 && part.size.length === 2));
-  assert.ok(diagram.connections.every((line) => !line.label || line.labelAt), 'each label keeps its spot');
-  assert.ok(Array.isArray(diagram.meta.viewBox));
-  assert.equal(diagram.components[0].label, JSON.parse(text).components[0].label, 'the content is untouched');
-  assert.equal((await archify.render(fixed.text)).ok, true);
-
-  // A part added to a fixed layout gets a free spot, so it still draws without a layout search.
-  const grown = ArchifyEditor.edit(fixed.text, { op: 'addPart', label: 'Fila de trabalhos' });
-  assert.ok(Array.isArray(JSON.parse(grown).components.at(-1).pos));
-  assert.equal((await archify.render(grown)).ok, true);
-
-  const auto = JSON.parse(ArchifyDiagram.unfreeze(fixed.text));
-  assert.equal(auto.layout.mode, 'auto');
-  assert.ok(auto.components.every((part) => !part.pos && !part.size));
-  assert.equal(auto.meta.viewBox, undefined);
-  assert.equal((await archify.freeze(ArchifyDiagram.template('tree', 'Árvore'))).ok, false, 'only architecture lays itself out');
-  archify.configure({ cacheDir: '' });
+test('Archify gets the platform\'s positions: a big architecture is drawn without a search, hand-placed or not', async () => {
+  const big = JSON.parse(ArchifyDiagram.template('architecture', 'Grande'));
+  big.components = Array.from({ length: 24 }, (_, i) => ({ id: `p${i}`, type: 'backend', label: `Parte ${i}`, sublabel: 'um detalhe comprido que o Archify não deixa passar da caixa de uma parte' }));
+  big.connections = Array.from({ length: 34 }, (_, i) => ({ from: `p${i % 12}`, to: `p${12 + ((i * 5) % 12)}`, label: `pede ${i}` }));
+  big.boundaries = [];
+  const text = JSON.stringify(big);
+  const started = Date.now();
+  const drawn = await archify.render(text);
+  assert.ok(Date.now() - started < 10000, `${Date.now() - started} ms`);
+  assert.equal(drawn.ok, true, archify.problemsOf(drawn.diagnostics));
+  const ready = archify.prepared({ ...big, meta: { ...big.meta, canvas: { positions: { p0: [900, 900] } } } });
+  assert.equal(ready.meta.canvas, undefined, 'ours: Archify\'s schema would refuse it');
+  assert.ok(ready.components.every((part) => part.pos.length === 2 && part.size.length === 2));
 });
 
 test('the reader says when a diagram is too big to read, not when it lays itself out', () => {
@@ -363,18 +345,19 @@ test('the reader says when a diagram is too big to read, not when it lays itself
   assert.match(read(big), /31 partes num diagrama: divida-o em camadas/);
 });
 
-test('a kept page survives a commit, and a person is drawn before the pre-drawing', async () => {
-  const text = ArchifyDiagram.setLink(ArchifyDiagram.template('tree', 'Árvore kept'), 'clientes', 'src/clientes');
-  const pin = (revision) => ({ repository: { url: 'https://github.com/a/b', revision, provider: 'github', linkMode: 'web' } });
-  const first = await archify.render(text, pin('a'.repeat(40)));
-  const second = await archify.render(text, pin('b'.repeat(40)));
-  assert.equal(second, first, 'same diagram, new HEAD: the kept page');
-
-  // Pre-draw a queue, then open one: it does not wait for the queue to drain.
-  const queue = ArchifyDiagram.TYPES.map((type) => ArchifyDiagram.template(type.id, `Fila ${type.id}`));
-  archify.prewarm(queue);
-  const started = Date.now();
-  const opened = await archify.render(ArchifyDiagram.template('sequence', 'Aberto por uma pessoa'));
-  assert.equal(opened.ok, true);
-  assert.ok(Date.now() - started < 5000, `opened in ${Date.now() - started} ms`);
+test('a save is checked by reading the JSON: what cannot be drawn is named, at once', () => {
+  for (const type of ArchifyDiagram.TYPES) assert.deepEqual(ArchifyEditor.problems(ArchifyDiagram.template(type.id, 'X')), [], type.id);
+  const bad = JSON.parse(ArchifyDiagram.template('architecture', 'X'));
+  bad.components[1].id = bad.components[0].id;
+  bad.components[2].type = 'robot';
+  bad.connections.push({ from: 'fantasma', to: bad.components[0].id });
+  const said = ArchifyEditor.problems(JSON.stringify(bad)).join('\n');
+  assert.match(said, /repetido/);
+  assert.match(said, /«robot» não existe/);
+  assert.match(said, /«fantasma» não é nenhuma das partes/);
+  assert.match(ArchifyEditor.problems('{ nope')[0], /JSON/);
+  assert.match(ArchifyEditor.problems('{"diagram_type":"pie"}')[0], /diagram_type/);
+  const tree = { schema_version: 1, diagram_type: 'tree', meta: {}, nodes: [{ id: 'a', label: 'A', parent: 'b' }, { id: 'b', label: 'B', parent: 'a' }] };
+  assert.match(ArchifyEditor.problems(JSON.stringify(tree)).join(), /dentro de si próprio/);
+  assert.deepEqual(archify.checkFiles([{ path: 'yourlab/project.md', content: 'x' }, { path: 'yourlab/diagrams/ok.json', content: ArchifyDiagram.template('erd', 'X') }]), []);
 });

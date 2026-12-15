@@ -476,8 +476,8 @@
     return `
       ${review ? `<ul class="ax-change-list">${review.changes.slice(0, 14).map((item) => `<li class="ax-change is-${item.state}"><b>${glyph[item.state]}</b> <span>${esc(item.what)} <strong>${esc(item.label)}</strong>${item.from ? ` <em>(era «${esc(item.from)}»)</em>` : ''}${item.detail ? ` — ${esc(item.detail)}` : ''}</span></li>`).join('')}</ul>
       <p class="ios-footnote">No desenho: o que entra (+), muda (~) e sai (−, a tracejado); o resto fica esbatido.</p>` : '<p class="ios-footnote">A IA não mudou nada no desenho.</p>'}
-      ${change.outcome.result.refused ? `<div class="av-archify-error"><strong>O Archify ainda recusa:</strong><pre>${esc(change.outcome.result.refused)}</pre></div>` : ''}
-      ${change.outcome.result.repaired ? '<p class="ios-footnote">A primeira versão foi recusada pelo Archify e corrigida pela IA.</p>' : ''}`;
+      ${change.outcome.result.refused ? `<div class="av-archify-error"><strong>O diagrama ainda tem problemas:</strong><pre>${esc(change.outcome.result.refused)}</pre></div>` : ''}
+      ${change.outcome.result.repaired ? '<p class="ios-footnote">A primeira versão não se conseguia desenhar e a IA corrigiu-a.</p>' : ''}`;
   }
 
   /** The AI's version, drawn on the canvas with the changed parts marked. */
@@ -742,11 +742,7 @@
       ? A().fromModules(st.map?.modules || [], 'O código, lido dos imports', (st.map?.edges || []).map((edge) => ({ from: edge.from, to: edge.to, label: edge.count > 1 ? `importa · ${edge.count}` : 'importa' })))
       // The AI's version is drawn as Archify's change review of it against the current text.
       : (st.change?.content ? A().review(st.change.before, st.change.content)?.text || st.change.content : st.text);
-    const marks = [];
-    const key = `${content}\u0000${marks.join(',')}`;
-    if (host.dataset.key === key) return true;
-    host.dataset.key = key;
-    window.ArchifyView.mount(host, { projectId: ws().projectId(), path: st.path, content, marks, onPart: draw ? tapArchify : null, tall: true });
+    window.ArchifyView.mount(host, { projectId: ws().projectId(), path: st.path, content, onPart: draw ? tapArchify : () => {}, tall: true });
     return true;
   }
 
@@ -848,7 +844,7 @@
 
   /** Brings a node to the middle of what is visible of the canvas (the sheet covers the rest on a phone). */
   function centerOn(id) {
-    const canvas = document.querySelector('#artefactStudio [data-st-canvas]');
+    const canvas = document.querySelector('#artefactStudio [data-st-canvas]:not(.st-archify)');
     const group = [...(stageBox()?.querySelectorAll('g.node') || [])].find((entry) => nodeIdOf(entry) === id);
     if (!canvas || !group) return;
     const c = canvas.getBoundingClientRect();
@@ -867,7 +863,7 @@
   const pointers = new Map();
   let gesture = null;
   document.addEventListener('pointerdown', (event) => {
-    const canvas = event.target.closest?.('#artefactStudio [data-st-canvas]');
+    const canvas = event.target.closest?.('#artefactStudio [data-st-canvas]:not(.st-archify)');
     if (!canvas || event.target.closest('.st-float')) return;
     canvas.setPointerCapture?.(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -904,7 +900,7 @@
   document.addEventListener('pointerup', release);
   document.addEventListener('pointercancel', release);
   document.addEventListener('wheel', (event) => {
-    const canvas = event.target.closest?.('#artefactStudio [data-st-canvas]');
+    const canvas = event.target.closest?.('#artefactStudio [data-st-canvas]:not(.st-archify)');
     if (!canvas) return;
     event.preventDefault();
     const rect = canvas.getBoundingClientRect();

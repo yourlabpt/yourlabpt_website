@@ -170,12 +170,23 @@ test('a slow route answers 202 with a job, a quick one answers on the request, a
   const { GRACE_MS } = require('../lib/async-jobs');
   const app = express();
   app.use(express.json());
+  // As api.js does for anything over 32 KB: compress first, send a moment later.
+  app.use((req, res, next) => {
+    const json = res.json.bind(res);
+    res.json = (body) => {
+      if (JSON.stringify(body).length < 32768) return json(body);
+      setTimeout(() => { res.setHeader('Content-Type', 'application/json'); res.send(Buffer.from(JSON.stringify(body))); }, 5);
+      return res;
+    };
+    next();
+  });
   app.use(asyncJobs);
   const auth = (req, res, next) => { req.auth = { user: { id: req.get('X-User') || 'u1' } }; next(); };
   registerJobRoutes(app, { authMiddleware: auth });
   app.post('/api/projects/:projectId/packs/:packId', auth, async (req, res) => {
     await new Promise((resolve) => setTimeout(resolve, req.params.packId.startsWith('slow') ? GRACE_MS + 100 : 20));
     if (req.params.packId.endsWith('bad')) return res.status(400).json({ message: 'Diga numa frase.' });
+    if (req.params.packId === 'big') return res.json({ html: 'x'.repeat(1e6) });
     return res.json({ result: { summary: `ok ${req.params.packId}` } });
   });
   const server = app.listen(0);
@@ -187,6 +198,9 @@ test('a slow route answers 202 with a job, a quick one answers on the request, a
     assert.equal(quick.status, 200, 'an answer ready within the grace goes back on the request');
     assert.deepEqual(await quick.json(), { result: { summary: 'ok edit' } });
     assert.equal((await post('bad', { 'X-Prefer-Async': '1' })).status, 400);
+    // This one hung until Cloudflare's 524.
+    const big = await fetch(`${base}/p1/packs/big`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Prefer-Async': '1' }, body: '{}', signal: AbortSignal.timeout(3000) });
+    assert.equal((await big.json()).html.length, 1e6, 'a big answer within the grace arrives');
 
     const started = await post('slow', { 'X-Prefer-Async': '1' });
     assert.equal(started.status, 202);

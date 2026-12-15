@@ -230,8 +230,8 @@ What the feature does, in two or three lines.
 ## diagrams/name.json
 
 One diagram per file, written in [Archify](https://github.com/tt-a1i/archify)'s JSON
-format and drawn by Archify inside the platform: an interactive page where each part
-can be focused, searched and followed. Each file is one of Archify's ten types, chosen by
+format and drawn by the platform, which also edits it by hand: drag a part, pull a line to
+another, double-click to create. Archify's own page is an optional view. Each file is one of Archify's ten types, chosen by
 the question the diagram answers:
 
 | diagram_type | Responde a |
@@ -264,10 +264,11 @@ the question the diagram answers:
 **Rules** (Archify's authoring defaults, in short):
 
 - The file must pass Archify's schema for its type: no field the schema does not name.
-  The platform checks it with Archify itself before saving, and says what to fix.
+  Before saving the platform checks the JSON, the ids, the types and that every line joins
+  parts that exist, and says what to fix.
 - `schema_version` is 1, except `lifecycle` (3) and `workflow` (2).
 - A new `architecture` uses `"layout": {"mode": "auto"}` and leaves positions out:
-  Archify places the parts.
+  the platform places the parts.
 - Every line between parts says what passes along it (`label`): the action, the
   protocol, the direction. Avoid «usa».
 - The same part has the same `id` and name in every diagram.
@@ -285,11 +286,11 @@ part opens the layer below it with `"drilldowns": [{ "href": "name.html", "label
 `"meta": { "parentHref": "name.html" }`. Architecture, workflow, sequence, dataflow and
 lifecycle diagrams take both.
 
-**Positions.** `"layout": {"mode": "auto"}` lets Archify place the parts, which takes
-seconds and grows fast with the diagram. Once placed, the platform can fix them («Fixar
-as posições»): each part gets `pos` and `size`, each line `labelAt`, `meta` a `viewBox`, and
-the layout becomes `"grid"`. Keep those fields when you edit; a new part needs a free `pos`.
-To let Archify place everything again, remove them and set `"mode": "auto"`.
+**Positions.** Leave them out: the platform places the parts. When a person drags one, every
+part's place is kept in `"meta": { "canvas": { "positions": { "id": [x, y] } } }`. Keep that
+field when you edit; a new part left out of it is placed below the others. Remove it to
+have everything placed again. (`canvas` is the platform's: Archify never sees it. Older files
+may have Archify's fixed `pos` and `size` on each part; they are honoured.)
 
 ## diagrams/name.mmd (older diagrams)
 

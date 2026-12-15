@@ -335,8 +335,6 @@ function readArchifyDiagram(file, content, note) {
     if (count > BIG_DIAGRAM) {
       note(file, 1, 'warning', `${count} partes num diagrama: divida-o em camadas (uma parte abre noutro diagrama), até ${BIG_DIAGRAM} cada.`);
     }
-    // Automatic positions are no fault of the file: a version is drawn once and kept
-    // (lib/archify.js), and the editor offers «Fixar as posições» where it is slow.
     if (read.type.id === 'architecture') {
       for (const finding of c4Review(read.diagram, content)) note(file, finding.line, 'warning', `C4: ${finding.message}`);
     }

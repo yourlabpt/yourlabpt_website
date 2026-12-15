@@ -199,7 +199,7 @@
     if (piece.format === 'archify') {
       return `
         <div class="av-archify-wrap">
-          <div class="av-meta"><span class="ios-chip">Archify · ${esc(piece.kindLabel || 'diagrama')}</span>${piece.parts ? `<span class="ios-chip">${plural(piece.parts, 'parte', 'partes')}</span>` : ''}</div>
+          <div class="av-meta"><span class="ios-chip">${esc(piece.kindLabel || 'Diagrama')}</span>${piece.parts ? `<span class="ios-chip">${plural(piece.parts, 'parte', 'partes')}</span>` : ''}</div>
           <div data-av-archify="${esc(piece.file)}" data-av-archify-source="${esc(piece.source)}"></div>
         </div>`;
     }
@@ -207,13 +207,13 @@
     // among the types the converter can write from this Mermaid (public/archify-mermaid.js).
     const A = window.ArchifyDiagram;
     const possible = window.ArchifyMermaid?.targets(piece.source) || [];
-    if (!possible.length) return `${mermaidBlock(piece.source)}<p class="ios-footnote">Diagrama antigo, em Mermaid. Este tipo ainda não tem conversão automática para o Archify.</p>`;
+    if (!possible.length) return `${mermaidBlock(piece.source)}<p class="ios-footnote">Diagrama antigo, em Mermaid. Este tipo ainda não tem conversão automática: crie um diagrama novo para o editar no quadro.</p>`;
     const routed = A ? A.suggestType(piece.source, piece.title) : 'architecture';
     const suggested = possible.includes(routed) ? routed : possible[0];
     return `${mermaidBlock(piece.source)}
       <form class="av-mermaid-note" data-ws-convert-form="${esc(piece.file)}">
-        <span class="ios-footnote">Diagrama antigo, em Mermaid. Passar para o Archify (na hora, sem IA) como</span>
-        <select class="ios-input" name="type" aria-label="Tipo de diagrama no Archify">
+        <span class="ios-footnote">Diagrama antigo, em Mermaid. Para o editar no quadro, converta-o (na hora, sem IA) em</span>
+        <select class="ios-input" name="type" aria-label="Tipo de diagrama">
           ${(A?.TYPES || []).filter((type) => possible.includes(type.id)).map((type) => `<option value="${esc(type.id)}" ${type.id === suggested ? 'selected' : ''} title="${esc(type.question)}">${esc(type.label)}${type.id === suggested ? ' (sugerido)' : ''}</option>`).join('')}
         </select>
         <button type="submit" class="btn tiny primary">Converter</button>

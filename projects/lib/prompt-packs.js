@@ -10,8 +10,8 @@
  *
  * One job per call, never a chain. The answer is checked against the project before it
  * is shown (a named file must exist), and nothing is ever applied: a person reads it and
- * decides. A pack with `recheck` (Archify diagrams) has its answer drawn by Archify; a
- * refusal goes back to the model once with Archify's diagnostics, as Archify's own
+ * decides. A pack with `recheck` (Archify diagrams) has its answer checked; a
+ * refusal goes back to the model once with what is wrong, as Archify's own
  * finalize-and-repair loop does. Same call as lib/mockup-runner.js (lib/llm-call.js) — no work item, no persona
  * history.
  */
@@ -109,10 +109,9 @@ function archifyTypeOf(text, fallback = 'architecture') {
   return archifyDiagram.parse(text).type?.id || fallback;
 }
 
-/** What Archify refuses among a reply's files, as one block for the repair round. */
-async function archifyRecheck(files) {
-  const refused = await archify.checkFiles(files);
-  return refused.map((entry) => `${entry.path}:\n${entry.problems}`).join('\n\n');
+/** What cannot be drawn among a reply's diagrams, as one block for the repair round. */
+function archifyRecheck(files) {
+  return archify.checkFiles(files).map((entry) => `${entry.path}:\n${entry.problems}`).join('\n\n');
 }
 
 /** What the project holds, as one line per file — names and headings, never full text. */
@@ -792,9 +791,9 @@ function repairPrompt(prompt, previous, refused) {
     'A sua resposta anterior:',
     cap(previous, 60000),
     '---',
-    'O Archify recusou-a ao desenhar:',
+    'O diagrama não se consegue desenhar:',
     refused,
-    'Corrija só o que o Archify aponta, mantenha o resto, e responda de novo no mesmo formato JSON.',
+    'Corrija só o que está apontado, mantenha o resto, e responda de novo no mesmo formato JSON.',
   ].join('\n\n');
 }
 
@@ -849,7 +848,7 @@ function createPackRunner(deps) {
       let { result, dropped } = await pack.validate(answer, context);
       let costUsd = Math.max(0, Number(reply.costUsd) || 0);
       let tokens = tokensOf(reply);
-      // Archify draws the answer; what it refuses goes back once, with its diagnostics.
+      // A diagram that cannot be drawn goes back once, with what is wrong.
       const refused = pack.recheck ? await pack.recheck(result, context) : '';
       if (refused) {
         const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused), ...limits });

@@ -1,11 +1,13 @@
 /**
- * Archify, inside the platform: a diagram in yourlab/diagrams/*.json is Archify's JSON IR,
- * drawn by Archify's own renderers (vendor/archify, see VENDOR.md) into its interactive page.
+ * Archify, inside the platform, as an option: a diagram in yourlab/diagrams/*.json is in
+ * Archify's JSON format, and the platform draws and edits it itself, in the browser
+ * (public/diagram-layout.js, public/diagram-canvas.js). Nothing depends on this file to open
+ * or save a diagram; it makes Archify's own interactive page when a person asks for it.
  *
- * Each render is Archify's command line — `node render-<type>.mjs in.json out.html` — run in
- * a child process, as Archify runs it. The renderers keep process-wide state (diagnostics,
- * exit codes) and write files, so a process per render is the boundary they were built for.
- * A render takes about 0.2 s; the page (~0.9 MB) is kept by the content's hash.
+ * Each render is Archify's command line — `node render-<type>.mjs in.json out.html` — in a
+ * child process. Archify's search for positions took up to a minute and 500 MB per diagram
+ * (measured) and starved the small server; given the positions of the platform's own drawing
+ * it takes about 0.3 s. One at a time, and cut at RENDER_TIMEOUT_MS.
  *
  * Before a render the platform sets what is its to set: Portuguese, no Archify footer, no
  * logos fetched from the network, and — when the project has a git clone — the repository
@@ -17,78 +19,24 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const layout = require('../public/diagram-layout');
+const { isFrozen } = require('../public/archify-diagram');
+const { problems } = require('../public/archify-editor');
+
 const VENDOR = path.join(__dirname, '..', 'vendor', 'archify');
 const TYPES = ['architecture', 'workflow', 'sequence', 'dataflow', 'lifecycle', 'erd', 'class', 'tree', 'timeline', 'waterfall'];
-// A big diagram's first automatic layout can take minutes on a small server; nobody waits on
-// the request for it (lib/async-jobs.js), so the limit only stops a renderer that hangs.
-const RENDER_TIMEOUT_MS = 180000;
+const RENDER_TIMEOUT_MS = 30000;
 const CACHE_MAX = 24;
-// Pages kept on disk, by content hash: a diagram is drawn once per version, not once per view
-// or per restart. ~1 MB each; the oldest go past this many.
-const DISK_MAX = 300;
-let cacheDir = '';
-
-/** Where drawn pages are kept between restarts (api.js: <data>/archify-cache). */
-function configure(options = {}) {
-  if (options.cacheDir) {
-    cacheDir = options.cacheDir;
-    fs.mkdirSync(cacheDir, { recursive: true });
-  }
-}
-
-function diskRead(key) {
-  if (!cacheDir) return null;
-  try { return JSON.parse(fs.readFileSync(path.join(cacheDir, `${key}.json`), 'utf8')); } catch { return null; }
-}
-
-let writes = 0;
-function diskWrite(key, result) {
-  if (!cacheDir) return;
-  fs.writeFile(path.join(cacheDir, `${key}.json`), JSON.stringify(result), () => {
-    writes += 1;
-    if (writes % 20) return;
-    // ponytail: a sweep every 20 writes; an index file when the folder holds thousands.
-    fs.readdir(cacheDir, (error, names) => {
-      if (error || names.length <= DISK_MAX) return;
-      const aged = names.map((name) => ({ name, at: fs.statSync(path.join(cacheDir, name)).mtimeMs })).sort((a, b) => a.at - b.at);
-      for (const entry of aged.slice(0, names.length - DISK_MAX)) fs.rm(path.join(cacheDir, entry.name), { force: true }, () => {});
-    });
-  });
-}
-// ponytail: two renders at a time keep the small i5 server responsive; a queue beyond that.
-const MAX_PARALLEL = 2;
 
 const cache = new Map();
-let running = 0;
-let background = 0;
-// A person waiting on a diagram goes before any pre-drawing, and the pre-drawing never takes
-// both places: one is always free for whoever opens a diagram.
-const waiting = [];
+let last = Promise.resolve();
+// ponytail: one render at a time for everyone; a pool when people queue for this view.
+function inTurn(job) {
+  const run = last.then(job, job);
+  last = run.catch(() => {});
+  return run;
+}
 
-function slot({ urgent = true } = {}) {
-  const free = running < MAX_PARALLEL && (urgent || background < MAX_PARALLEL - 1);
-  if (free) {
-    running += 1;
-    if (!urgent) background += 1;
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => {
-    const entry = { urgent, resolve };
-    if (urgent) {
-      const at = waiting.findIndex((item) => !item.urgent);
-      if (at < 0) waiting.push(entry); else waiting.splice(at, 0, entry);
-    } else {
-      waiting.push(entry);
-    }
-  });
-}
-function release({ urgent = true } = {}) {
-  if (!urgent) background -= 1;
-  const index = waiting.findIndex((item) => item.urgent || background < MAX_PARALLEL - 1);
-  const [next] = index < 0 ? [] : waiting.splice(index, 1);
-  if (next && !next.urgent) background += 1;
-  return next ? next.resolve() : (running -= 1);
-}
 function rendererPath(type) {
   return path.join(VENDOR, 'renderers', type, `render-${type}.mjs`);
 }
@@ -119,10 +67,41 @@ function hasSources(diagram) {
   return partsOf(diagram).some(({ item }) => Array.isArray(item.sources) && item.sources.length);
 }
 
+/** An architecture with the positions of the platform's own drawing, so Archify searches none. */
+function placed(diagram) {
+  if (diagram.diagram_type !== 'architecture' || isFrozen(diagram)) return;
+  const drawn = layout.scene(diagram);
+  if (!drawn?.nodes.length) return;
+  const margin = 60;
+  const [dx, dy] = [margin - drawn.bounds.x, margin - drawn.bounds.y];
+  const boxes = new Map(drawn.nodes.map((node) => [node.id, node]));
+  diagram.layout = { mode: 'grid' };
+  // «showcase» refuses a drawing over small spacings; what a person arranged is shown as it is.
+  diagram.meta.quality_profile = 'standard';
+  diagram.meta.viewBox = [Math.max(320, Math.round(drawn.bounds.w + margin * 2)), Math.max(240, Math.round(drawn.bounds.h + margin * 2 + 40))];
+  for (const part of diagram.components) {
+    const box = boxes.get(part.id);
+    delete part.row; delete part.col;
+    part.pos = [Math.round(box.x + dx), Math.round(box.y + dy)];
+    part.size = [Math.round(Math.max(box.w, 160)), Math.round(Math.max(box.h, 60))];
+    // Archify writes the detail on one line, 3.7 px a letter at its smallest, and refuses what does not fit.
+    const room = Math.floor((part.size[0] - 16) / 3.7);
+    if (String(part.sublabel || '').length > room) part.sublabel = `${part.sublabel.slice(0, room - 1)}…`;
+  }
+  (diagram.connections || []).forEach((line, index) => {
+    const label = drawn.edges.find((edge) => edge.index === index)?.label;
+    delete line.via;
+    if (line.label && label) line.labelAt = [Math.round(label.x + dx + label.w / 2), Math.round(label.y + dy + label.h / 2)];
+  });
+}
+
 /** The diagram as the renderer will read it: the file plus what the platform sets. */
 function prepared(diagram, { repository } = {}) {
   const copy = JSON.parse(JSON.stringify(diagram));
   copy.meta = { ...(copy.meta || {}) };
+  placed(copy);
+  // Where the person put each part is the platform's, not Archify's: its schema refuses it.
+  delete copy.meta.canvas;
   if (!copy.meta.locale) copy.meta.locale = 'pt-PT';
   copy.meta.feedback_links = false;
   if (!copy.meta.output) copy.meta.output = 'diagrama.html';
@@ -153,7 +132,7 @@ function diagnosticsOf(stderr) {
   return text ? [{ code: 'render', severity: 'error', message: text.split('\n')[0].slice(0, 400), where: '', fixes: [] }] : [];
 }
 
-function runRenderer(type, input, { repoRoot, report = false } = {}) {
+function runRenderer(type, input, { repoRoot } = {}) {
   return new Promise((resolve) => {
     fs.mkdtemp(path.join(os.tmpdir(), 'archify-'), (mkError, dir) => {
       if (mkError) { resolve({ ok: false, diagnostics: [{ code: 'tmp', severity: 'error', message: mkError.message, where: '', fixes: [] }] }); return; }
@@ -162,16 +141,13 @@ function runRenderer(type, input, { repoRoot, report = false } = {}) {
       const done = (result) => { fs.rm(dir, { recursive: true, force: true }, () => resolve(result)); };
       fs.writeFile(inFile, JSON.stringify(input), (writeError) => {
         if (writeError) { done({ ok: false, diagnostics: [{ code: 'tmp', severity: 'error', message: writeError.message, where: '', fixes: [] }] }); return; }
-        const reportFile = path.join(dir, 'layout.json');
-        const env = { PATH: process.env.PATH || '', HOME: dir, ARCHIFY_DIAGNOSTIC_FORMAT: 'json', ...(repoRoot ? { ARCHIFY_REPO_ROOT: repoRoot } : {}), ...(report ? { ARCHIFY_LAYOUT_REPORT_PATH: reportFile } : {}) };
+        const env = { PATH: process.env.PATH || '', HOME: dir, ARCHIFY_DIAGNOSTIC_FORMAT: 'json', ...(repoRoot ? { ARCHIFY_REPO_ROOT: repoRoot } : {}) };
         execFile(process.execPath, [rendererPath(type), inFile, outFile], { cwd: dir, env, timeout: RENDER_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (error, _stdout, stderr) => {
           const diagnostics = diagnosticsOf(stderr);
           if (error) { done({ ok: false, diagnostics: diagnostics.length ? diagnostics : [{ code: 'render', severity: 'error', message: error.killed ? 'O Archify demorou demasiado a desenhar.' : error.message, where: '', fixes: [] }] }); return; }
           fs.readFile(outFile, 'utf8', (readError, html) => {
             if (readError) { done({ ok: false, diagnostics: [...diagnostics, { code: 'render/no-output', severity: 'error', message: 'O Archify não escreveu a página.', where: '', fixes: [] }] }); return; }
-            let layout = null;
-            if (report) { try { layout = JSON.parse(fs.readFileSync(reportFile, 'utf8')); } catch { /* the type writes none */ } }
-            done({ ok: true, html, diagnostics, ...(layout ? { layout } : {}) });
+            done({ ok: true, html, diagnostics });
           });
         });
       });
@@ -200,7 +176,7 @@ function parse(text) {
  * verify the parts' `sources`; when that check is what fails, the drawing is made without
  * them and the failure comes back as a warning, so a moved folder never hides the diagram.
  */
-async function render(text, { repository = null, repoRoot = '', urgent = true } = {}) {
+async function render(text, { repository = null, repoRoot = '' } = {}) {
   const read = parse(text);
   if (!read.ok) return { ok: false, diagnostics: [{ code: 'input', severity: 'error', message: read.error, where: '', fixes: [] }] };
   const input = prepared(read.diagram, { repository });
@@ -217,115 +193,25 @@ async function render(text, { repository = null, repoRoot = '', urgent = true } 
     cache.set(key, hit);
     return hit;
   }
-  const kept = diskRead(key);
-  if (kept) { cache.set(key, kept); return kept; }
-  // The same diagram asked twice while drawing (a view and a pre-draw) is drawn once.
-  if (drawing.has(key)) return drawing.get(key);
-  const pending = draw(read, input, verify, repoRoot, key, urgent);
-  drawing.set(key, pending);
-  try { return await pending; } finally { drawing.delete(key); }
+  return inTurn(() => draw(read, input, verify, repoRoot, key));
 }
 
-const drawing = new Map();
-
-async function draw(read, input, verify, repoRoot, key, urgent = true) {
-  await slot({ urgent });
-  let result;
-  try {
-    result = await runRenderer(read.type, input, { repoRoot: verify ? repoRoot : '' });
-    if (!result.ok && input.meta.repository && result.diagnostics.some((entry) => entry.code.startsWith('repository-evidence/'))) {
-      const evidence = result.diagnostics.filter((entry) => entry.code.startsWith('repository-evidence/'));
-      const bare = JSON.parse(JSON.stringify(input));
-      withoutSources(bare);
-      result = await runRenderer(read.type, bare, {});
-      result.diagnostics = [...evidence.map((entry) => ({ ...entry, severity: 'warning', message: `Ligação ao código por confirmar: ${entry.message}` })), ...result.diagnostics];
-    }
-  } finally {
-    release({ urgent });
+async function draw(read, input, verify, repoRoot, key) {
+  if (cache.has(key)) return cache.get(key);
+  let result = await runRenderer(read.type, input, { repoRoot: verify ? repoRoot : '' });
+  if (!result.ok && input.meta.repository && result.diagnostics.some((entry) => entry.code.startsWith('repository-evidence/'))) {
+    const evidence = result.diagnostics.filter((entry) => entry.code.startsWith('repository-evidence/'));
+    const bare = JSON.parse(JSON.stringify(input));
+    withoutSources(bare);
+    result = await runRenderer(read.type, bare, {});
+    result.diagnostics = [...evidence.map((entry) => ({ ...entry, severity: 'warning', message: `Ligação ao código por confirmar: ${entry.message}` })), ...result.diagnostics];
   }
   result.type = read.type;
   if (result.ok) {
     cache.set(key, result);
     while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
-    diskWrite(key, result);
   }
   return result;
-}
-
-/**
- * Draws diagrams nobody has opened yet, one after another, so opening them is instant
- * (after a sync). Never throws; a diagram Archify refuses is simply not kept.
- */
-// One pre-drawing at a time, whatever asks for it: each sync adds its diagrams to this queue
-// (once each) instead of starting another loop that would hold a render place.
-const prewarmQueue = new Map();
-let prewarming = false;
-
-async function prewarm(texts, options = {}) {
-  for (const text of texts) prewarmQueue.set(text, options);
-  if (prewarming) return;
-  prewarming = true;
-  try {
-    while (prewarmQueue.size) {
-      const [text, drawOptions] = prewarmQueue.entries().next().value;
-      prewarmQueue.delete(text);
-      try { await render(text, { ...drawOptions, urgent: false }); } catch { /* the next one */ }
-    }
-  } finally {
-    prewarming = false;
-  }
-}
-
-/* ------------------------------------------------------------ fixed positions */
-
-// Archify's automatic layout searches placements: seconds for a dozen parts, tens of seconds
-// for two dozen (measured: 12 parts 3 s, 24 parts and 37 lines 22 s). The same diagram with
-// each part's position and size and each label's spot written in draws in ~0.3 s.
-
-// The same test and its undo run in the browser (public/archify-diagram.js).
-const { isFrozen, unfreeze } = require('../public/archify-diagram');
-
-/**
- * Lays an architecture diagram out once, automatically, and writes where Archify put
- * everything into it — positions, sizes, label spots, the canvas — so every later draw skips
- * the search. Returns { ok, text, ms } or { ok: false, diagnostics }.
- */
-async function freeze(text) {
-  const read = parse(text);
-  if (!read.ok) return { ok: false, diagnostics: [{ code: 'input', severity: 'error', message: read.error, where: '', fixes: [] }] };
-  if (read.type !== 'architecture') return { ok: false, diagnostics: [{ code: 'freeze/type', severity: 'error', message: 'Só os diagramas de arquitectura escolhem as posições sozinhos: os outros tipos já desenham depressa.', where: '', fixes: [] }] };
-  const original = JSON.parse(JSON.stringify(read.diagram));
-  const auto = JSON.parse(JSON.stringify(original));
-  auto.layout = { mode: 'auto' };
-  for (const part of auto.components || []) { delete part.pos; delete part.size; delete part.row; delete part.col; }
-  for (const line of auto.connections || []) { delete line.labelAt; delete line.via; }
-  if (auto.meta) delete auto.meta.viewBox;
-  const started = Date.now();
-  await slot();
-  let laid;
-  try { laid = await runRenderer('architecture', prepared(auto, {}), { report: true }); } finally { release(); }
-  const layout = laid.layout;
-  if (!laid.ok || !layout) return { ok: false, diagnostics: laid.diagnostics || [] };
-  const boxes = new Map((layout.components || []).map((box) => [box.id, box]));
-  const frozen = original;
-  frozen.layout = { mode: 'grid' };
-  // The schema's floor for a canvas: 320 × 240.
-  frozen.meta = { ...(frozen.meta || {}), ...(Array.isArray(layout.viewBox) ? { viewBox: [Math.max(320, Math.round(layout.viewBox[0])), Math.max(240, Math.round(layout.viewBox[1]))] } : {}) };
-  for (const part of frozen.components || []) {
-    const box = boxes.get(part.id);
-    if (!box) continue;
-    delete part.row; delete part.col;
-    part.pos = [Math.round(box.x), Math.round(box.y)];
-    part.size = [Math.round(box.width), Math.round(box.height)];
-  }
-  (frozen.connections || []).forEach((line, index) => {
-    const placed = (layout.connections || [])[index];
-    delete line.via;
-    if (placed && placed.from === line.from && placed.to === line.to && Array.isArray(placed.labelAt) && line.label) line.labelAt = placed.labelAt.map(Math.round);
-  });
-  const textOut = `${JSON.stringify(frozen, null, 2)}\n`;
-  const check = await render(textOut);
-  return check.ok ? { ok: true, text: textOut, ms: Date.now() - started } : { ok: false, diagnostics: check.diagnostics };
 }
 
 /* ------------------------------------------------------------ what the AI is told */
@@ -378,40 +264,11 @@ function problemsOf(diagnostics) {
     .join('\n');
 }
 
-/** Each Archify diagram among `files` drawn by Archify; what it refuses, per file. */
-async function checkFiles(files) {
-  const out = [];
-  for (const file of files || []) {
-    if (!/^yourlab\/diagrams\/[a-z0-9-]+\.json$/.test(String(file?.path || ''))) continue;
-    const drawn = await render(file.content);
-    const problems = drawn.ok ? '' : problemsOf(drawn.diagnostics);
-    if (problems) out.push({ path: file.path, problems });
-  }
-  return out;
+/** What cannot be drawn among `files`' diagrams, per file (the check is ArchifyEditor.problems). */
+function checkFiles(files) {
+  return (files || []).filter((file) => /^yourlab\/diagrams\/[a-z0-9-]+\.json$/.test(String(file?.path || '')))
+    .map((file) => ({ path: file.path, problems: problems(file.content).map((line) => `- ${line}`).join('\n') }))
+    .filter((entry) => entry.problems);
 }
 
-/**
- * A Mermaid text as an Archify diagram, by rule (public/archify-mermaid.js), checked by
- * Archify. When the chosen type cannot hold it (too many columns, too wide), a flow or C4
- * diagram comes back as an architecture, which lays itself out, with a note saying why.
- * `{ ok, type, requestedType, content, diagnostics, notes }`, or `{ message }` when nothing fits.
- */
-async function fromMermaid(source, wantedType = '') {
-  const archifyMermaid = require('../public/archify-mermaid');
-  const archifyDiagram = require('../public/archify-diagram');
-  const wanted = wantedType || archifyMermaid.targets(source)[0] || 'architecture';
-  const tries = [...new Set([wanted, ...(['flow', 'c4'].includes(archifyMermaid.kindOf(source)) ? ['architecture'] : [])])];
-  const refusals = [];
-  for (const type of tries) {
-    let converted;
-    try { converted = archifyMermaid.convert(source, type); } catch (error) { refusals.push(error.message); continue; }
-    const content = archifyDiagram.stringify(converted.diagram);
-    const drawn = await render(content);
-    if (!drawn.ok && type !== tries[tries.length - 1]) { refusals.push(problemsOf(drawn.diagnostics).split('\n')[0].replace(/^- /, '')); continue; }
-    const why = refusals[0] ? `Como «${wanted}» não dava (${refusals[0]}), ficou como arquitectura.` : '';
-    return { ok: drawn.ok, type, requestedType: wanted, content, diagnostics: drawn.diagnostics, notes: [...(why ? [why] : []), ...converted.notes] };
-  }
-  return { message: refusals.join('\n') || 'Não foi possível converter este diagrama.' };
-}
-
-module.exports = { TYPES, VENDOR, configure, parse, render, prewarm, freeze, unfreeze, isFrozen, fromMermaid, prepared, partsOf, diagnosticsOf, promptNote, problemsOf, checkFiles };
+module.exports = { TYPES, VENDOR, parse, render, prepared, partsOf, diagnosticsOf, promptNote, problemsOf, checkFiles };
