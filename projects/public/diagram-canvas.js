@@ -851,7 +851,7 @@
    * The creator: a name, what it should answer (ten types, each shown as it looks), and
    * whether to start from the example or from an empty board. `onCreate({ name, type, blank })`.
    */
-  function create({ onCreate, suggested = '' }) {
+  function create({ onCreate, suggested = '', types = null, title = 'Novo diagrama' }) {
     style();
     document.getElementById('dgCreate')?.remove();
     const host = document.createElement('div');
@@ -859,9 +859,9 @@
     host.className = 'av-modal';
     host.innerHTML = `
       <form class="av-modal-card dgc-create" role="dialog" aria-modal="true" aria-labelledby="dgCreateTitle">
-        <header class="av-modal-head"><h2 id="dgCreateTitle">Novo diagrama</h2><button type="button" class="btn ios-round" data-dg-close aria-label="Fechar">×</button></header>
+        <header class="av-modal-head"><h2 id="dgCreateTitle">${esc(title)}</h2><button type="button" class="btn ios-round" data-dg-close aria-label="Fechar">×</button></header>
         <label class="dgc-field"><span>Nome</span><input class="ios-input" name="name" required maxlength="80" placeholder="ex.: Como se paga uma encomenda" autocomplete="off" /></label>
-        <fieldset class="dgc-types"><legend>O que quer mostrar?</legend>${A().TYPES.map((type, index) => `
+        <fieldset class="dgc-types"><legend>O que quer mostrar?</legend>${A().TYPES.filter((type) => !types || types.includes(type.id)).map((type, index) => `
           <label class="dgc-typecard"><input type="radio" name="type" value="${type.id}" ${(suggested ? type.id === suggested : !index) ? 'checked' : ''} />
             <span class="dgc-preview">${preview(type.id)}</span><strong>${esc(type.label)}</strong><small>${esc(type.question)}</small></label>`).join('')}</fieldset>
         <div class="ios-segmented dgc-start" role="radiogroup" aria-label="Como começar">

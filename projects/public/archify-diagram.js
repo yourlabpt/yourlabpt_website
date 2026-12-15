@@ -262,6 +262,56 @@
     });
   }
 
+  const slug = (text, fallback) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
+
+  /**
+   * An older workflows/*.md as an Archify workflow: one step per numbered line, in order, each
+   * linked to the workflow's `- Código:` folders (refine per step on the board).
+   */
+  function fromWorkflow({ title = '', steps = [], code = [] } = {}) {
+    const sources = code.map((path) => ({ path }));
+    const seen = new Set();
+    const nodes = steps.map((step, col) => {
+      let id = slug(step, `passo-${col + 1}`).slice(0, 40).replace(/-+$/, '');
+      while (seen.has(id)) id += '-2';
+      seen.add(id);
+      return { id, lane: 'passos', col, type: col === 0 || col === steps.length - 1 ? 'external' : 'backend', label: String(step).slice(0, 80), ...(sources.length ? { sources } : {}) };
+    });
+    return stringify({
+      schema_version: SCHEMA_VERSION.workflow, diagram_type: 'workflow',
+      meta: { title: String(title || 'Workflow'), output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'showcase' },
+      lanes: [{ id: 'passos', label: 'Passos' }],
+      nodes,
+      edges: nodes.slice(1).map((node, index) => ({ from: nodes[index].id, to: node.id })),
+    });
+  }
+
+  /**
+   * database.md as an Archify ERD: one entity per «## Entidade», its fields as attributes.
+   * `id` is the key; a field `<tabela>_id` points at that table's id, and draws the relation.
+   */
+  function fromDatabase(entities = [], title = 'Base de dados') {
+    const ids = new Map(entities.map((entity) => [slug(entity.name, 'tabela'), entity]));
+    const known = (name) => [...ids.keys()].find((id) => id === name || id === `${name}s` || `${id}s` === name || id === `${name}es`);
+    const relationships = [];
+    const list = [...ids.entries()].map(([id, entity], index) => ({
+      id, label: String(entity.name), row: Math.floor(index / 3), col: index % 3,
+      attributes: (entity.fields || []).map((field) => {
+        const name = String(field.name);
+        const target = /_id$/.test(name) ? known(slug(name.replace(/_id$/, ''), '')) : '';
+        if (target && target !== id) relationships.push({ from: target, to: id, fromCardinality: 'one', toCardinality: 'many', label: name });
+        return { name, type: String(field.type || 'text'), ...(name === 'id' ? { key: 'pk' } : target ? { key: 'fk', references: `${target}.id` } : {}) };
+      }),
+    }));
+    return stringify({
+      schema_version: 1, diagram_type: 'erd',
+      meta: { title, output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'showcase' },
+      layout: { mode: 'grid' },
+      entities: list,
+      relationships,
+    });
+  }
+
   /** The code's modules as an Archify architecture: one part per folder, linked to it. */
   function fromModules(modules, title, edges = [], note = '') {
     const id = (name) => String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'modulo';
@@ -530,6 +580,6 @@
   return {
     connections, insideOf, wholeOf, isFrozen, unfreeze,
     PATH, TYPES, TYPE, LAYERS, isPath, suggestType, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules,
-    review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf,
+    review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf, fromWorkflow, fromDatabase,
   };
 }));

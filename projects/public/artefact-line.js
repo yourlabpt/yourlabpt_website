@@ -31,10 +31,10 @@
   const STEPS = [
     { key: 'objetivos', label: 'Objetivos', question: 'Para quê, para quem, e o que conta como sucesso.', match: (file) => file === 'yourlab/project.md' },
     { key: 'requisitos', label: 'Requisitos', question: 'O que o sistema tem de fazer, verificável.', match: (file) => /^openspec\/specs\/[^/]+\/spec\.md$/.test(file) },
-    { key: 'arquitectura', label: 'Arquitectura', question: 'As peças, onde correm e como falam.', match: (file, snap) => isDiagram(file) && diagramType(file, snap) !== 'erd' },
+    { key: 'arquitectura', label: 'Arquitectura', question: 'As peças, onde correm e como falam.', match: (file, snap) => isDiagram(file) && sectionOf(diagramType(file, snap)) === 'arquitectura' },
     { key: 'decisoes', label: 'Decisões', question: 'O que se decidiu sobre a arquitectura, e porquê.', match: (file) => isAdr(file) },
-    { key: 'dados', label: 'Dados', question: 'O que se guarda e como se relaciona.', match: (file, snap) => file === 'yourlab/database.md' || (isDiagram(file) && diagramType(file, snap) === 'erd') },
-    { key: 'workflows', label: 'Workflows', question: 'Os processos, passo a passo.', match: (file) => /^yourlab\/workflows\//.test(file) },
+    { key: 'dados', label: 'Dados', question: 'O que se guarda, como se relaciona e por onde passa.', match: (file, snap) => file === 'yourlab/database.md' || (isDiagram(file) && sectionOf(diagramType(file, snap)) === 'dados') },
+    { key: 'workflows', label: 'Workflows', question: 'Os processos e o uso, passo a passo.', match: (file, snap) => /^yourlab\/workflows\//.test(file) || (isDiagram(file) && sectionOf(diagramType(file, snap)) === 'workflows') },
     { key: 'fases', label: 'Fases', question: 'Por que ordem se entrega.', match: (file) => /^yourlab\/phases\//.test(file) },
     { key: 'mockup', label: 'Mockup', question: 'Como fica para quem usa.', match: (file) => /^yourlab\/mockup\//.test(file) },
   ];
@@ -63,6 +63,14 @@
     const diagram = (snap?.diagrams || []).find((entry) => entry.file === file);
     return diagram?.kind === 'entidades' ? 'erd' : diagram?.kind || '';
   }
+
+  /**
+   * Where a diagram belongs, by the question it answers: the data (tables, where data goes),
+   * the workflows (processes, how people use it, states), or the architecture (everything
+   * else). One drawing, one editor and the same links to code and requirements for all three.
+   */
+  const SECTION = { erd: 'dados', dataflow: 'dados', entidades: 'dados', dados: 'dados', workflow: 'workflows', lifecycle: 'workflows', fluxo: 'workflows', jornada: 'workflows', estados: 'workflows' };
+  function sectionOf(type) { return SECTION[type] || 'arquitectura'; }
 
   function stepOf(file, snap) {
     return STEPS.findIndex((step) => step.match(file, snap));
@@ -172,5 +180,5 @@
     return { ready: !missing.length, items, missing };
   }
 
-  return { STEPS, buildLine, fileState, approvalsOf, approvedArtefacts, stepOf, gapsOf, isAdr, readiness };
+  return { STEPS, buildLine, fileState, approvalsOf, approvedArtefacts, stepOf, gapsOf, isAdr, readiness, sectionOf };
 }));

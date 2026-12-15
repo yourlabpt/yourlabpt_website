@@ -558,14 +558,22 @@
     { key: 'spec', label: 'Requisitos', kind: 'spec', noun: 'capacidade' },
     { key: 'diagram', label: 'Arquitectura', kind: 'diagram', noun: 'diagrama' },
     { key: 'decision', label: 'Decisões (ADR)', kind: 'decision', noun: 'decisão' },
-    { key: 'database', label: 'Base de dados', kind: 'database', noun: 'entidade' },
+    { key: 'database', label: 'Dados', kind: 'database', noun: 'diagrama' },
     { key: 'workflow', label: 'Workflows', kind: 'workflow', noun: 'workflow' },
     { key: 'mockup', label: 'Mockup', kind: 'mockup', noun: 'ecrã' },
     { key: 'questions', label: 'Perguntas', kind: 'questions', noun: 'pergunta' },
   ];
-  const ADD_WORD = { ideas: 'ideia', phase: 'fase', spec: 'capacidade', diagram: 'diagrama', decision: 'decisão', database: 'entidade', workflow: 'workflow', mockup: 'ecrã', questions: 'pergunta' };
+  const ADD_WORD = { ideas: 'ideia', phase: 'fase', spec: 'capacidade', diagram: 'diagrama', decision: 'decisão', database: 'diagrama de dados', workflow: 'workflow', mockup: 'ecrã', questions: 'pergunta' };
   // «Novo diagrama», «Nova fase»: the words that are masculine.
-  const MASCULINE = new Set(['diagrama', 'workflow', 'ecrã']);
+  const MASCULINE = new Set(['diagrama', 'diagrama de dados', 'workflow', 'ecrã']);
+  // Each section draws with the same board; «+» offers the diagram types that answer its question.
+  const SECTION_GROUP = { arquitectura: 'diagram', dados: 'database', workflows: 'workflow' };
+  const GROUP_TYPES = { diagram: ['architecture', 'sequence', 'class', 'tree', 'timeline', 'waterfall'], database: ['erd', 'dataflow'], workflow: ['workflow', 'lifecycle'] };
+  const GROUP_TITLE = { diagram: 'Novo diagrama de arquitectura', database: 'Novo diagrama de dados', workflow: 'Novo workflow' };
+  const sectionOf = (kind) => window.ArtefactLine.sectionOf(kind);
+  // Where an older text file goes once it is a diagram.
+  const convertedPath = (filePath) => (filePath === 'yourlab/database.md' ? 'yourlab/diagrams/base-de-dados.json'
+    : /^yourlab\/workflows\/[a-z0-9-]+\.md$/.test(filePath) ? `yourlab/diagrams/${filePath.split('/').pop().replace(/\.md$/, '')}.json` : '');
 
   // What is open on the right. `sel` is a file path, '@requisitos', or '@group:<kind>'.
   const view = {
@@ -618,7 +626,7 @@
       const order = [...(state.data?.diagramTypes || []), ...(state.data?.diagramKinds || [])].map((type) => type.id);
       const rank = (diagram) => (order.includes(diagram.kind) ? order.indexOf(diagram.kind) : order.length);
       const files = new Set(snap.diagrams.map((diagram) => diagram.file));
-      for (const diagram of [...snap.diagrams].sort((a, b) => rank(a) - rank(b))) {
+      for (const diagram of [...snap.diagrams].filter((entry) => sectionOf(entry.kind) === 'arquitectura').sort((a, b) => rank(a) - rank(b))) {
         // A Mermaid diagram already converted to Archify says so; the .json is the one to use.
         const converted = diagram.format === 'mermaid' && files.has(diagram.file.replace(/\.mmd$/, '.json'));
         rows.push({ target: diagram.file, title: diagram.title, sub: (diagram.kindLabel || '').replace(/\s*\(.*\)$/, ''), badge: converted ? k.badge('gray', 'convertido') : '' });
@@ -628,10 +636,15 @@
         rows.push({ target: adr.file, title: `${String(adr.number).padStart(4, '0')}. ${adr.title}` });
       }
     } else if (group.key === 'database') {
-      const count = snap.database?.entities?.length || 0;
-      rows.push({ target: 'yourlab/database.md', title: 'Entidades', sub: count ? `${count}` : 'Nenhuma', missing: !hasFile('yourlab/database.md') });
+      for (const diagram of sectionDiagrams(snap, 'dados')) rows.push(diagram);
+      // The older text form stays readable, and says when it already has its diagram.
+      if (hasFile('yourlab/database.md')) {
+        const count = snap.database?.entities?.length || 0;
+        rows.push({ target: 'yourlab/database.md', title: 'Entidades (texto)', sub: count ? `${count}` : 'Nenhuma', badge: hasFile(convertedPath('yourlab/database.md')) ? k.badge('gray', 'convertido') : '' });
+      }
     } else if (group.key === 'workflow') {
-      for (const workflow of snap.workflows) rows.push({ target: workflow.file, title: workflow.title, sub: `${workflow.steps.length} passos` });
+      for (const diagram of sectionDiagrams(snap, 'workflows')) rows.push(diagram);
+      for (const workflow of snap.workflows) rows.push({ target: workflow.file, title: workflow.title, sub: `${workflow.steps.length} passos · texto`, badge: hasFile(convertedPath(workflow.file)) ? k.badge('gray', 'convertido') : '' });
     } else if (group.key === 'mockup') {
       for (const screen of snap.mockup.screens) rows.push({ target: `yourlab/mockup/${screen.file}`, title: screen.title, sub: screen.entry ? 'primeiro ecrã' : '' });
     } else if (group.key === 'questions') {
@@ -646,10 +659,23 @@
     return rows;
   }
 
+  /** The diagrams of one section, as list rows. */
+  function sectionDiagrams(snap, section) {
+    return snap.diagrams.filter((diagram) => sectionOf(diagram.kind) === section)
+      .map((diagram) => ({ target: diagram.file, title: diagram.title, sub: (diagram.kindLabel || '').replace(/\s*\(.*\)$/, '') }));
+  }
+
+  /** A diagram's type, from the snapshot or, for one not saved yet, from its draft. */
+  function diagramKindOf(filePath) {
+    const known = (snapshot()?.diagrams || []).find((entry) => entry.file === filePath);
+    if (known) return known.kind;
+    try { return JSON.parse(readDraft(filePath) || '{}').diagram_type || ''; } catch { return ''; }
+  }
+
   function groupOf(filePath) {
     const kind = filePath.startsWith('openspec/specs/') ? 'spec'
       : /^yourlab\/phases\//.test(filePath) ? 'phase'
-        : /^yourlab\/diagrams\//.test(filePath) ? 'diagram'
+        : /^yourlab\/diagrams\//.test(filePath) ? SECTION_GROUP[sectionOf(diagramKindOf(filePath))]
         : /^yourlab\/decisions\//.test(filePath) ? 'decision'
           : /^yourlab\/workflows\//.test(filePath) ? 'workflow'
             : /^yourlab\/mockup\//.test(filePath) ? 'mockup'
@@ -1391,6 +1417,34 @@
     }
   }
 
+  /**
+   * An older workflow (.md) or database.md becomes an Archify diagram, by rule: same board,
+   * same links to code and requirements as every other diagram. A draft until Guardar; the
+   * text file stays, marked «convertido».
+   */
+  async function textToDiagram(filePath) {
+    const target = convertedPath(filePath);
+    if (!target) return;
+    if (hasFile(target)) { await select(target); return; }
+    const snap = snapshot();
+    const text = view.sel === filePath ? currentText() : '';
+    let made = '';
+    if (filePath === 'yourlab/database.md') {
+      made = AD().fromDatabase(snap?.database?.entities || [], 'Base de dados');
+    } else {
+      const workflow = (snap?.workflows || []).find((entry) => entry.file === filePath);
+      const source = text || workflow?.text || '';
+      const parsed = window.ArtefactEdit.parseWorkflow(source);
+      made = AD().fromWorkflow({ title: parsed.title || workflow?.title, steps: parsed.steps, code: parsed.code });
+    }
+    writeDraft(target, made);
+    view.newPath = target;
+    await select(target);
+    Object.assign(view, { mode: 'edit', aiNote: null });
+    view.convertNote = `Convertido de ${filePath.split('/').pop()}. Reveja as ligações ao código de cada parte e ligue os requisitos no quadro; depois Guardar.`;
+    paintArtefactos();
+  }
+
   /* ------------------------------------------------------------ after a save: impact */
 
   function impactPane() {
@@ -1585,6 +1639,9 @@
     const generated = view.saved?.generated;
     const actions = [];
     if (isFile && canSync() && view.mode === 'view' && !view.loading && !proposalShown(target)) {
+      if (convertedPath(target)) {
+        actions.push(`<button type="button" class="btn ${hasFile(convertedPath(target)) ? '' : 'primary'}" data-ws-action="to-diagram">${icon('branch', 15)}${hasFile(convertedPath(target)) ? 'Abrir o diagrama' : 'Converter para diagrama'}</button>`);
+      }
       if (/^yourlab\/diagrams\/.+\.(mmd|json)$/.test(target) || /^yourlab\/workflows\//.test(target)) {
         const board = !/\.md$/.test(target);
         const edit = (primary) => `<button type="button" class="btn ${primary ? 'primary' : ''}" data-ws-action="edit">${primary ? 'Editar' : 'Texto'}</button>`;
@@ -1802,7 +1859,7 @@
     const urgency = { review: 0, changed: 1, incomplete: 2, draft: 3, approved: 4 };
     const pick = [...step.files].sort((a, b) => urgency[a.state] - urgency[b.state])[0];
     if (pick) { select(pick.file); return; }
-    const group = { objetivos: 'yourlab/project.md', requisitos: '@group:spec', arquitectura: '@group:diagram', decisoes: '@group:decision', dados: 'yourlab/database.md', workflows: '@group:workflow', fases: '@group:phase', mockup: '@group:mockup' }[key];
+    const group = { objetivos: 'yourlab/project.md', requisitos: '@group:spec', arquitectura: '@group:diagram', decisoes: '@group:decision', dados: (snapshot()?.diagrams || []).find((entry) => sectionOf(entry.kind) === 'dados')?.file || 'yourlab/database.md', workflows: '@group:workflow', fases: '@group:phase', mockup: '@group:mockup' }[key];
     if (group) select(group);
   }
 
@@ -2191,6 +2248,7 @@
       else if (name === 'save') saveFile();
       else if (name === 'cancel') cancelEdit();
       else if (name === 'impact') runImpact();
+      else if (name === 'to-diagram') textToDiagram(view.sel);
       else if (name === 'open-task') {
         const project = window.state?.selectedProject;
         if (project && view.lastEdit?.task) window.WorkItemsUI?.openTask?.(project, view.lastEdit.task.id);
@@ -2320,9 +2378,12 @@
     const taskLink = target?.closest?.('[data-ws-task]');
     if (taskLink) { window.switchToTab?.('tarefas', { workItemId: taskLink.dataset.wsTask }); return; }
     const add = target?.closest?.('[data-ws-add]');
-    if (add?.dataset.wsAdd === 'diagram') {
+    if (add && GROUP_TYPES[add.dataset.wsAdd]) {
+      const types = GROUP_TYPES[add.dataset.wsAdd];
       window.DiagramCanvas.create({
-        suggested: window.ArchifyDiagram.TYPES.find((type) => !(snapshot()?.diagrams || []).some((entry) => entry.kind === type.id))?.id || '',
+        types,
+        title: GROUP_TITLE[add.dataset.wsAdd],
+        suggested: types.find((type) => !(snapshot()?.diagrams || []).some((entry) => entry.kind === type)) || types[0],
         onCreate: ({ name, type, blank }) => createFile('diagram', name, type, { blank }),
       });
       return;

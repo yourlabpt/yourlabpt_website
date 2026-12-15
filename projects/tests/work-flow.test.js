@@ -216,3 +216,29 @@ test('a slow route answers 202 with a job, a quick one answers on the request, a
     server.close();
   }
 });
+
+test('workflows and data are diagrams too: converted by rule, listed in their own step, valid for Archify', () => {
+  const { checkFiles } = require('../lib/archify');
+  const flow = ArchifyDiagram.fromWorkflow({ title: 'Validar cupão', steps: ['O parceiro lê o QR code.', 'O cupão fica usado.'], code: ['src/coupons'] });
+  const data = ArchifyDiagram.fromDatabase([
+    { name: 'Cliente', fields: [{ name: 'id', type: 'uuid' }, { name: 'nome', type: 'texto' }] },
+    { name: 'Cupão', fields: [{ name: 'id', type: 'uuid' }, { name: 'cliente_id', type: 'uuid' }] },
+  ]);
+  assert.deepEqual(checkFiles([{ path: 'yourlab/diagrams/validar.json', content: flow }, { path: 'yourlab/diagrams/base-de-dados.json', content: data }]), []);
+  const read = JSON.parse(flow);
+  assert.deepEqual(read.nodes.map((node) => node.sources), [[{ path: 'src/coupons' }], [{ path: 'src/coupons' }]]);
+  assert.deepEqual(read.edges, [{ from: read.nodes[0].id, to: read.nodes[1].id }]);
+  const erd = JSON.parse(data);
+  assert.deepEqual(erd.relationships, [{ from: 'cliente', to: 'cupao', fromCardinality: 'one', toCardinality: 'many', label: 'cliente_id' }]);
+  assert.equal(erd.entities[1].attributes[1].references, 'cliente.id');
+
+  const snap = format.readWorkspace([
+    { path: 'yourlab/project.md', content: PROJECT },
+    { path: 'yourlab/diagrams/validar.json', content: flow },
+    { path: 'yourlab/diagrams/base-de-dados.json', content: data },
+    { path: 'yourlab/diagrams/contentores.json', content: DIAGRAM },
+  ]);
+  const step = (file) => ArtefactLine.STEPS[ArtefactLine.stepOf(file, snap)].key;
+  assert.deepEqual(['yourlab/diagrams/validar.json', 'yourlab/diagrams/base-de-dados.json', 'yourlab/diagrams/contentores.json'].map(step), ['workflows', 'dados', 'arquitectura']);
+  assert.deepEqual(['dataflow', 'lifecycle', 'sequence'].map(ArtefactLine.sectionOf), ['dados', 'workflows', 'arquitectura']);
+});

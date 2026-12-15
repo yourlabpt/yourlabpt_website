@@ -19,8 +19,8 @@ yourlab/
 ├── phases/NN-name.md        one file per fase, NN = delivery order (01, 02, …)
 ├── diagrams/name.json       one diagram per file, in Archify's format (older ones: name.mmd, Mermaid)
 ├── decisions/NNNN-name.md   one architecture decision (ADR) per file, numbered in order
-├── database.md              entities and their fields
-├── workflows/name.md        one workflow per file
+├── database.md              entities and their fields (older; now an `erd` diagram)
+├── workflows/name.md        one workflow per file (older; now a `workflow` diagram)
 ├── mockup/name.html         static screens; mockup/index.html is the first one
 └── versions.md              approved versions of every artefact (platform-written)
 openspec/specs/<capability>/spec.md   requirements, in OpenSpec format
@@ -130,10 +130,10 @@ the next one leans on it:
 
 1. **Objetivos** — `project.md` (purpose, success, the 3 characteristics, what is deferred)
 2. **Requisitos** — `openspec/specs/*/spec.md`
-3. **Arquitectura** — `diagrams/*` (except the data model)
+3. **Arquitectura** — `diagrams/*` that answer how the system is built
 4. **Decisões** — `decisions/*` (the architecture decisions, ruled on one by one)
-5. **Dados** — `database.md`, or a `diagrams/*.json` of type `erd`
-6. **Workflows** — `workflows/*`
+5. **Dados** — `diagrams/*.json` of type `erd` or `dataflow` (or the older `database.md`)
+6. **Workflows** — `diagrams/*.json` of type `workflow` or `lifecycle` (or the older `workflows/*.md`)
 7. **Fases** — `phases/*`
 8. **Mockup** — `mockup/*`
 9. **Código** — built from the approved steps
@@ -270,6 +270,15 @@ format and drawn by the platform, which also edits it by hand: drag a part, pull
 another, double-click to create. Archify's own page is an optional view. Each file is one of Archify's ten types, chosen by
 the question the diagram answers:
 
+**Three sections, one board.** Architecture, data and workflows are all diagrams here, drawn
+and edited the same way and linked to the code and the requirements the same way. The type
+says which section a diagram is listed in:
+
+- **Dados** — `erd` (the tables) and `dataflow` (where the data goes).
+- **Workflows** — `workflow` (a process, or how a person uses the app: one lane per actor,
+  e.g. «Utilizador» and «Aplicação») and `lifecycle` (the states of a thing).
+- **Arquitectura** — every other type.
+
 | diagram_type | Responde a |
 |---|---|
 | `architecture` | De que peças o sistema é feito, onde corre cada uma e como falam entre si. Os níveis do C4 (contexto, contentores, componentes, implantação) são todos `architecture`: o título diz qual. |
@@ -337,6 +346,11 @@ List all of a block's code, or its lines cannot be checked. A diagram of what is
 says so itself: `"meta": { "parentHref": "componentes.html", "canvas": { "part": "agenda", "of":
 [{ "path": "src/agenda" }] } }`. Keep `canvas` when you edit.
 
+**Requirements.** A part says which requirements it carries in
+`"meta": { "canvas": { "requirements": { "id": ["FR-01", "FR-03"] } } }` — on the board, «+ ligar
+um requisito» in the part's panel. A step of a workflow, a table of an ERD and a box of an
+architecture are tied to requirements the same way; keep the field when you edit.
+
 A requirement reaches its function when its text names the code in backticks: `agenda.criar`
 (file and function), `POST …/agenda/bloquear` (a route by its end), or when the code cites its
 id in a comment (`// FR-04.02`). Write requirements and code this way.
@@ -387,7 +401,7 @@ the first statement (a `flowchart` is a `fluxo`). The C4 levels come first: draw
 
 **Checks** (the C4 review checklist, the part a machine can read): every diagram has a
 title; every C4 arrow (`Rel`) has a label; every `Container` and `Component` names its
-technology. Entities are never drawn here: they live in `database.md`.
+technology. Entities are drawn as an `erd` Archify diagram (or the older `database.md`).
 
 ## decisions/NNNN-name.md
 
@@ -449,7 +463,10 @@ What we gain, what we give up, what becomes harder.
 Anything else about the entity, in prose.
 ```
 
-One `## Entidade: Name` section per entity, with one table of its fields.
+One `## Entidade: Name` section per entity, with one table of its fields. This is the older
+form: on the platform, «Converter para diagrama» turns it into `diagrams/base-de-dados.json`
+(type `erd`; `id` is the key, a field `<tabela>_id` points at that table). New data models
+are drawn as diagrams.
 
 ## workflows/name.md
 
@@ -463,7 +480,9 @@ One `## Entidade: Name` section per entity, with one table of its fields.
 A `#` title, then numbered steps. Prose around them is kept.
 
 `- Código: src/auth, src/routes` (one line, under the title) links the workflow to the
-folders that implement it, the same way `%% code:` does for a diagram node.
+folders that implement it, the same way `%% code:` does for a diagram node. This is the older
+form: «Converter para diagrama» turns it into `diagrams/<name>.json` (type `workflow`, one
+part per step, each linked to those folders — refine per step). New workflows are diagrams.
 
 ## mockup/*.html
 

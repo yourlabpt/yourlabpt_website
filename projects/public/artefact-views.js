@@ -489,14 +489,18 @@
     const openQuestions = (snap.questions || []).filter((q) => q.state !== 'answered').length;
     const inProgress = (snap.phases || []).filter((p) => p.status === 'in_progress').length;
     const entities = snap.database?.entities?.length || 0;
+    // Diagrams sit in the section their type answers (ArtefactLine.sectionOf).
+    const sectionOf = (kind) => window.ArtefactLine?.sectionOf?.(kind) || 'arquitectura';
+    const drawn = (section) => (snap.diagrams || []).filter((entry) => sectionOf(entry.kind) === section);
+    const [architecture, data, flows] = [drawn('arquitectura'), drawn('dados'), drawn('workflows')];
     return [
       { key: 'project', icon: 'sparkle', label: 'Propósito', target: 'yourlab/project.md', sub: snap.project?.purpose ? snap.project.purpose.split('\n')[0] : 'Por escrever' },
       { key: 'ideas', icon: 'notes', label: 'Ideias', target: 'yourlab/ideas.md', sub: snap.ideas?.length ? plural(snap.ideas.length, 'ideia', 'ideias') : 'Nenhuma' },
       { key: 'phases', icon: 'plan', label: 'Fases', target: snap.phases?.[0]?.file || '@group:phase', sub: snap.phases?.length ? `${plural(snap.phases.length, 'fase', 'fases')}${inProgress ? ` · ${inProgress} em curso` : ''}` : 'Nenhuma' },
       { key: 'requirements', icon: 'list', label: 'Requisitos', target: '@requisitos', sub: reqs.length ? `${plural(reqs.length, 'requisito', 'requisitos')}${untyped ? ` · ${untyped} por definir` : ''}` : 'Nenhum' },
-      { key: 'diagrams', icon: 'branch', label: 'Arquitectura', target: snap.diagrams?.[0]?.file || '@group:diagram', sub: snap.diagrams?.length ? plural(snap.diagrams.length, 'diagrama', 'diagramas') : 'Nenhum' },
-      { key: 'database', icon: 'layers', label: 'Base de dados', target: 'yourlab/database.md', sub: entities ? plural(entities, 'entidade', 'entidades') : 'Nenhuma' },
-      { key: 'workflows', icon: 'refresh', label: 'Workflows', target: snap.workflows?.[0]?.file || '@group:workflow', sub: snap.workflows?.length ? plural(snap.workflows.length, 'workflow', 'workflows') : 'Nenhum' },
+      { key: 'diagrams', icon: 'branch', label: 'Arquitectura', target: architecture[0]?.file || '@group:diagram', sub: architecture.length ? plural(architecture.length, 'diagrama', 'diagramas') : 'Nenhum' },
+      { key: 'database', icon: 'layers', label: 'Dados', target: data[0]?.file || (entities ? 'yourlab/database.md' : '@group:database'), sub: data.length ? plural(data.length, 'diagrama', 'diagramas') : entities ? `${plural(entities, 'entidade', 'entidades')} · texto` : 'Nenhum' },
+      { key: 'workflows', icon: 'refresh', label: 'Workflows', target: flows[0]?.file || snap.workflows?.[0]?.file || '@group:workflow', sub: flows.length + (snap.workflows?.length || 0) ? plural(flows.length + snap.workflows.length, 'workflow', 'workflows') : 'Nenhum' },
       { key: 'mockup', icon: 'image', label: 'Mockup', target: snap.mockup?.screens?.length ? `yourlab/mockup/${snap.mockup.entry || snap.mockup.screens[0].file}` : '@group:mockup', sub: snap.mockup?.screens?.length ? plural(snap.mockup.screens.length, 'ecrã', 'ecrãs') : 'Nenhum' },
       { key: 'questions', icon: 'help', label: 'Perguntas', target: 'yourlab/questions.md', sub: snap.questions?.length ? `${plural(snap.questions.length, 'pergunta', 'perguntas')}${openQuestions ? ` · ${openQuestions} em aberto` : ''}` : 'Nenhuma' },
     ];
