@@ -55,7 +55,10 @@ var d=t.dataset;parent.postMessage(d.nodeId?{source:c.source,kind:'node',id:d.no
     const key = `${projectId}\u0000${body.path || ''}\u0000${body.content ?? ''}`;
     if (!inflight.has(key)) {
       inflight.set(key, window.apiRequest(`/${encodeURIComponent(projectId)}/archify/render`, { method: 'POST', body })
-        .catch((error) => ({ ok: false, diagnostics: error.payload?.diagnostics || [{ code: 'render', message: error.message }] }))
+        // A gateway page (Cloudflare 524, an HTML error) is never shown as it is: say what happened.
+        .catch((error) => ({ ok: false, diagnostics: error.payload?.diagnostics || [{ code: 'render', message: /<html|<!doctype/i.test(error.message) || [502, 503, 504, 524].includes(error.status)
+          ? 'O servidor demorou demasiado a desenhar este diagrama e o pedido foi cortado. Tente de novo daqui a pouco; se voltar a acontecer, divida-o em camadas ou use «Fixar as posições».'
+          : error.message }] }))
         .finally(() => setTimeout(() => inflight.delete(key), 0)));
     }
     return inflight.get(key);
