@@ -21,7 +21,12 @@ Hard rules:
 - If the files already do what the task asks, return no files and say so.
 - Portuguese (pt-PT) for `summary`, one or two sentences a non-programmer understands.
 - Every choice the request did not fix — a name, a structure, a library, a field, a
-  folder — is a decision: list it in `decisions` (what, why, the files it touches). A
-  person rules on each one; an unlisted choice is a hidden one.
+  folder — is a decision: list it in `decisions` (what, why, the files it touches, its
+  `kind`). A person rules on each one; an unlisted choice is a hidden one.
+- A decision that changes the structure, a characteristic, the dependencies, an interface
+  or how the system is built (platform, framework, tool) is an architecture decision: the
+  platform writes it as an ADR proposal. Do not write files in `yourlab/decisions/` yourself.
+- «Decisões de arquitectura aceites» are fixed like approved artefacts: follow them. To go
+  against one, propose a new decision instead; never work around it.
 - Artefacts listed as «Aprovados» are fixed: the engineers set them. Never change one to
   make your work fit; if one must change, leave it as it is and say so in `decisions`.

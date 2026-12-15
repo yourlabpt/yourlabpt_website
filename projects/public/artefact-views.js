@@ -56,9 +56,57 @@
         <div class="av-meta">${meta.map((entry) => `<span class="ios-chip">${esc(entry)}</span>`).join('')}${opts.generated ? k.badge('amber', 'Gerado do código · por rever') : ''}</div>
       </header>
       ${block('Propósito', prose(piece.purpose, 'is-lead') || empty('Ainda sem propósito.'))}
+      ${block('Sucesso', bullets(piece.success) || empty('Ainda sem medida de sucesso: o que fica verdade, para quem, até quando.'))}
+      ${block('Características', characteristics(piece.characteristics) || empty('Ainda sem características: as 3 qualidades que a arquitectura tem de garantir.'))}
       ${block('Contexto', prose(piece.context))}
       ${block('Riscos', bullets(piece.risks))}
-      ${block('Assunções', bullets(piece.assumptions))}`;
+      ${block('Assunções', bullets(piece.assumptions))}
+      ${block('Adiado', deferred(piece.deferred))}`;
+  }
+
+  const ADR_BADGE = { proposed: ['amber', 'Proposta'], accepted: ['green', 'Aceite'], rejected: ['gray', 'Rejeitada'], superseded: ['gray', 'Substituída'] };
+  const ADR_KIND = { structure: 'Estrutura', characteristics: 'Características', dependencies: 'Dependências', interfaces: 'Interfaces', construction: 'Construção' };
+  const adrNumber = (n) => String(n || 0).padStart(4, '0');
+
+  /** One architecture decision: what forced it, what was decided and why, what it costs, how it is checked. */
+  function decision(piece) {
+    const k = kit();
+    const [tone, word] = ADR_BADGE[piece.status] || ['gray', piece.status || 'Sem estado'];
+    const who = [piece.author && `Proposta por ${piece.author}${piece.date ? ` a ${piece.date}` : ''}`,
+      piece.approvedBy && `${piece.status === 'rejected' ? 'Rejeitada' : 'Aceite'} por ${piece.approvedBy}${piece.decided ? ` a ${piece.decided}` : ''}`].filter(Boolean);
+    const links = [piece.supersedes && `Substitui o ADR ${adrNumber(piece.supersedes)}.`, piece.supersededBy && `Substituída pelo ADR ${adrNumber(piece.supersededBy)}.`].filter(Boolean);
+    return `
+      <header class="av-hero">
+        <h2 class="av-title">${esc(adrNumber(piece.number))}. ${esc(piece.title)}</h2>
+        <div class="av-meta">${k.badge(tone, word)}${piece.kind ? `<span class="ios-chip">${esc(ADR_KIND[piece.kind] || piece.kind)}</span>` : ''}${piece.task ? '<span class="ios-chip">De uma tarefa</span>' : ''}</div>
+        ${who.length ? `<p class="ios-footnote">${esc(who.join(' · '))}</p>` : ''}
+        ${links.length ? `<p class="ios-footnote">${esc(links.join(' '))}</p>` : ''}
+      </header>
+      ${block('Decisão', prose(piece.decision, 'is-lead') || empty('Ainda sem decisão.'))}
+      ${block('Contexto', prose(piece.context))}
+      ${block('Consequências', prose(piece.consequences))}
+      ${block('Conformidade', bullets(piece.checks) || empty('Diga como se verifica que a decisão se cumpre.'))}`;
+  }
+
+  /** The qualities the architecture holds, each with how it is checked. */
+  function characteristics(list) {
+    if (!list?.length) return '';
+    return `<ul class="av-traits">${list.map((entry) => `
+      <li>
+        <span class="av-trait-name">${esc(entry.name)}${entry.implicit ? ' <span class="ios-chip">implícita</span>' : ''}</span>
+        ${entry.why ? `<span class="av-trait-why">${esc(entry.why)}</span>` : ''}
+        <span class="av-trait-check">${entry.check ? `Verifica-se: ${esc(entry.check)}` : 'Falta dizer como se verifica.'}</span>
+      </li>`).join('')}</ul>`;
+  }
+
+  /** Decisions left open on purpose, and what will force each. */
+  function deferred(list) {
+    if (!list?.length) return '';
+    return `<ul class="av-traits">${list.map((entry) => `
+      <li>
+        <span class="av-trait-name">${esc(entry.decision)}</span>
+        <span class="av-trait-check">${entry.trigger ? `Decide-se quando: ${esc(entry.trigger)}` : 'Falta dizer o que obriga a decidir.'}</span>
+      </li>`).join('')}</ul>`;
   }
 
   function ideas(list) {
@@ -119,7 +167,10 @@
       </header>
       ${block('Objetivo', prose(piece.objective, 'is-lead'))}
       ${block(`Features${piece.features?.length ? ` · ${piece.features.length}` : ''}`, features || empty('Ainda sem features.'))}
-      ${block('Entregáveis', piece.deliverables?.length ? `<ul class="av-checklist">${piece.deliverables.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : '')}`;
+      ${block('Entregáveis', piece.deliverables?.length ? `<ul class="av-checklist">${piece.deliverables.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : '')}
+      ${block('Critérios de fecho', piece.closeCriteria?.length ? `<ul class="av-checklist">${piece.closeCriteria.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>` : empty('Diga o que tem de ser verdade, e verificável, para esta fase fechar.'))}
+      ${piece.lesson ? block('Lição', prose(piece.lesson)) : ''}
+      ${piece.measurement ? block('Medição', prose(piece.measurement)) : ''}`;
   }
 
   /** A Mermaid diagram with its tools: zoom, fit, export, copy. The canvas pans and zooms. */
@@ -331,12 +382,21 @@
    * What the AI decided on its own, shown with its proposal. Once the work is written each
    * one waits on the task for a person to accept or reject it.
    */
+  // A decision that changes the architecture (or security) becomes an ADR when written.
+  function adrTag(entry) {
+    const significant = entry.kind && (entry.kind !== 'design' || entry.security);
+    if (!significant) return '';
+    const word = [ADR_KIND[entry.kind], entry.security && 'Segurança'].filter(Boolean).join(' · ');
+    return ` <span class="ios-chip" title="Muda a arquitectura: ao escrever fica como ADR proposto, que uma pessoa decide em Decisões">${esc(word)} · vira ADR</span>`;
+  }
+
   function decisionsBlock(decisions) {
     if (!Array.isArray(decisions) || !decisions.length) return '';
     return `
       <div class="av-decisions">
-        <strong>${decisions.length === 1 ? 'Uma decisão da IA' : `${decisions.length} decisões da IA`} — ficam na tarefa para aceitar ou rejeitar</strong>
-        <ul>${decisions.map((entry) => `<li><span>${esc(entry.decision)}</span>${entry.why ? `<small>${esc(entry.why)}</small>` : ''}${entry.affects?.length ? `<small>${entry.affects.map((path) => `<code>${esc(path)}</code>`).join(' ')}</small>` : ''}</li>`).join('')}</ul>
+        <strong>${decisions.length === 1 ? 'Uma decisão da IA' : `${decisions.length} decisões da IA`} — ${decisions.some((entry) => adrTag(entry))
+    ? 'as que mudam a arquitectura viram ADR, as outras ficam na tarefa; uma pessoa decide todas' : 'ficam na tarefa para aceitar ou rejeitar'}</strong>
+        <ul>${decisions.map((entry) => `<li><span>${esc(entry.decision)}${adrTag(entry)}</span>${entry.why ? `<small>${esc(entry.why)}</small>` : ''}${entry.affects?.length ? `<small>${entry.affects.map((path) => `<code>${esc(path)}</code>`).join(' ')}</small>` : ''}</li>`).join('')}</ul>
       </div>`;
   }
 
@@ -366,6 +426,7 @@
                   : kind === 'workflow' ? workflow(piece)
                     : kind === 'mockup' ? mockup(piece)
                       : kind === 'spec' ? spec(piece, opts)
+                        : kind === 'decision' ? decision(piece)
                         : empty('Formato desconhecido.');
     // `av-kind-…`, not `av-…`: `av-diagram` is the Mermaid canvas, and its rules (centred
     // grid, grab cursor, wheel zoom) would take hold of the whole document — an Archify

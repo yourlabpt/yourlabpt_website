@@ -730,6 +730,22 @@ textarea {
   margin-bottom: 10px;
 }
 
+.ado-action-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.ado-change { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line, #e5e5ea); border-radius: 12px; }
+.ado-change-head { display: flex; flex-direction: column; gap: 2px; }
+.ado-gate { padding: 8px 10px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.08)); font-size: 14px; }
+.ado-gate ul { margin: 4px 0 0; padding-left: 18px; }
+.ado-gate.is-ready { background: rgba(52, 199, 89, .12); }
+.ado-change-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ado-change-actions .ios-input { flex: 1; min-width: 220px; }
+.ado-checks { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, #e5e5ea); display: flex; flex-direction: column; gap: 6px; }
+.ado-checks.has-errors { border-color: var(--danger, #d70015); }
+.ado-checks ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ado-checks li.is-error strong { color: var(--danger, #d70015); }
+.ado-checks li.is-warning strong { color: var(--warn, #b25000); }
+.dec-adrs { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+.dec-adrs > .btn { align-self: flex-start; }
+.dec-section-title { margin: 8px 0 4px; font-size: 15px; font-weight: 600; }
 .dec-row {
   padding: 8px 0 8px 10px;
   border-bottom: 0.5px solid var(--line);

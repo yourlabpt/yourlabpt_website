@@ -16,7 +16,8 @@ const SERVER_INFO = { name: 'yourlab', version: '1.0.0' };
 const INSTRUCTIONS = [
   'Plataforma de projectos da YourLab. Cada projecto tem tarefas e um repositório com a pasta yourlab/ (artefactos: diagramas, fases, requisitos em openspec/specs/).',
   'Para resolver uma tarefa: ler_tarefa (traz a tarefa, os artefactos e o código ligado, e onde se pode escrever) → faça a alteração →',
-  'escrever_ficheiros (a plataforma escreve no repositório e fecha a tarefa) ou, se alterou o repositório local você mesmo, concluir_tarefa com um resumo.',
+  'escrever_ficheiros (a plataforma escreve num ramo da tarefa, nunca no ramo principal, e uma pessoa revê e junta) ou, se trabalhou no repositório local você mesmo, faça push de um ramo à parte (nunca do principal) e chame concluir_tarefa com o resumo e o ramo.',
+  'Nada chega ao ramo principal sem uma pessoa: escrever de novo na mesma tarefa acrescenta uma ronda ao mesmo ramo.',
   'Artefactos mantêm o formato de yourlab/GUIDE.md. Código só nas pastas que ler_tarefa indica.',
   'Os artefactos aprovados (ler_tarefa → approved) foram fixados pelos engenheiros: não os mude; se um tiver de mudar, diga-o em decisoes.',
 ].join(' ');
@@ -39,7 +40,7 @@ const TOOLS = [
   },
   {
     name: 'ler_tarefa',
-    description: 'Uma tarefa com tudo o que é preciso para a fazer: descrição, artefactos a que aponta (conteúdo completo), código ligado, onde se pode escrever e o resumo do projecto.',
+    description: 'Uma tarefa com tudo o que é preciso para a fazer: descrição, artefactos a que aponta (conteúdo completo), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
     annotations: { readOnlyHint: true },
   },
@@ -51,7 +52,7 @@ const TOOLS = [
   },
   {
     name: 'escrever_ficheiros',
-    description: 'Escreve ficheiros inteiros no repositório (commit no ramo principal) e fecha a tarefa. Só artefactos do projecto e código nas pastas que ler_tarefa indica. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
+    description: 'Escreve ficheiros inteiros no ramo da tarefa (yourlab/t-…), nunca no ramo principal: a tarefa fica à espera de revisão, e uma pessoa junta, pede outra ronda ou rejeita. Escrever de novo na mesma tarefa acrescenta uma ronda. Antes de escrever, as verificações da plataforma correm: uma regra de um ADR aceite quebrada, um pacote novo sem decisão (tipo dependencies) ou um segredo no código recusam a escrita, com o ficheiro e a linha — corrija e volte a escrever. Só artefactos do projecto e código nas pastas que ler_tarefa indica. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -64,7 +65,21 @@ const TOOLS = [
         decisoes: {
           type: 'array',
           description: 'As escolhas que a tarefa não fixava (um nome, uma estrutura, uma biblioteca, um campo). [] se nenhuma.',
-          items: { type: 'object', properties: { decisao: { type: 'string' }, porque: { type: 'string' }, afecta: { type: 'array', items: { type: 'string' } } }, required: ['decisao'] },
+          items: {
+            type: 'object',
+            properties: {
+              decisao: { type: 'string' },
+              porque: { type: 'string' },
+              afecta: { type: 'array', items: { type: 'string' } },
+              tipo: {
+                type: 'string',
+                enum: ['structure', 'characteristics', 'dependencies', 'interfaces', 'construction', 'design'],
+                description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras viram um ADR proposto, que uma pessoa decide.',
+              },
+              seguranca: { type: 'boolean', description: 'true se toca em autenticação, permissões, segredos ou dados pessoais (vira ADR proposto).' },
+            },
+            required: ['decisao'],
+          },
         },
       },
       required: ['projeto', 'tarefa', 'ficheiros'],
@@ -73,8 +88,8 @@ const TOOLS = [
   },
   {
     name: 'concluir_tarefa',
-    description: 'Fecha uma tarefa que resolveu directamente no repositório, com uma frase sobre o que foi feito.',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' } }, required: ['projeto', 'tarefa', 'resumo'] },
+    description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. Sem ramo, só regista o resumo (por exemplo, quando não havia nada a mudar).',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' } }, required: ['projeto', 'tarefa', 'resumo'] },
   },
 ];
 
@@ -123,14 +138,14 @@ function registerMcpRoutes(app, { authMiddleware }) {
     async escrever_ficheiros(req, args) {
       const id = await projectId(req, args.projeto);
       const files = (Array.isArray(args.ficheiros) ? args.ficheiros : []).map((file) => ({ path: file.caminho, content: file.conteudo }));
-      const decisions = (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta }));
+      const decisions = (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true }));
       const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/resolve/apply`, { files, decisions });
-      return { written: result.written, taskStatus: result.task?.status || '' };
+      return { written: result.written, branch: result.change?.branch || '', round: result.change?.round || 0, adrs: result.adrs || [], taskStatus: result.task?.status || '' };
     },
     async concluir_tarefa(req, args) {
       const id = await projectId(req, args.projeto);
-      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo });
-      return { taskStatus: result.task?.status || '' };
+      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '' });
+      return { taskStatus: result.task?.status || '', branch: result.change?.branch || '' };
     },
   };
 

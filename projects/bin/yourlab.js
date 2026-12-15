@@ -20,6 +20,7 @@ const format = require('../lib/workspace-format');
 const workspaceSync = require('../lib/workspace-sync');
 const codeMap = require('../lib/code-map');
 const { driftReport } = require('../lib/artefact-drift');
+const fitness = require('../lib/fitness');
 
 // Appended to an AGENTS.md or CLAUDE.md someone already wrote — never a replacement.
 const POINTER_SECTION = [
@@ -89,7 +90,9 @@ async function check(dir) {
   const reader = workspaceSync.createLocalReader(root);
   const map = await codeMap.buildCodeMap(reader, null, { maxFiles: 400 });
   const report = await driftReport({ root, snapshot, modules: map.modules.filter((entry) => entry.files > 0).map((entry) => entry.name) });
-  return { initialized: snapshot.initialized, ...report };
+  // The accepted ADRs' rules (boundary, exists) over the whole repository.
+  const rules = await fitness.checkRepository({ snapshot, reader });
+  return { initialized: snapshot.initialized, ...report, fitness: rules, clean: report.clean && !rules.errors };
 }
 
 function printCheck(report) {
@@ -104,6 +107,7 @@ function printCheck(report) {
   section('Artefacts older than their code — update them', report.stale, (s) => `${s.artefact} («${s.what}») describes ${s.folder}, changed after it in ${s.codeCommit}`);
   section('Links to folders that do not exist', report.missing, (m) => `${m.artefact} («${m.what}») → ${m.folder}`);
   section('Folders of code no diagram points at', report.undrawn, (u) => u);
+  section('Rules of the accepted ADRs, broken', report.fitness?.results || [], (r) => `${r.file}${r.line ? `:${r.line}` : ''} — ${r.message}`);
   if (!report.git) out.push('', '(no git here: staleness is not checked)');
   out.push('', report.clean ? 'OK — the artefacts match the code.' : 'Fix the lists above, or say in the commit message why not.');
   return out.join('\n');

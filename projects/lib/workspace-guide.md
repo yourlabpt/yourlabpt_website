@@ -18,6 +18,7 @@ yourlab/
 ├── questions.md             open questions, and their answers once known
 ├── phases/NN-name.md        one file per fase, NN = delivery order (01, 02, …)
 ├── diagrams/name.json       one diagram per file, in Archify's format (older ones: name.mmd, Mermaid)
+├── decisions/NNNN-name.md   one architecture decision (ADR) per file, numbered in order
 ├── database.md              entities and their fields
 ├── workflows/name.md        one workflow per file
 ├── mockup/name.html         static screens; mockup/index.html is the first one
@@ -69,6 +70,14 @@ nothing is written until a person presses Escrever. Bigger changes — a refacto
 modules at once — are done locally (by a person or a local AI) on a working copy,
 following the rules above, then pushed; the next sync reads them.
 
+**Nothing an AI writes reaches the main branch on its own.** The platform writes an AI's
+work to the task's branch, `yourlab/t-<task>` (a *Change*), and opens a pull request when it
+can. A person reviews it — the files, the checks, the CI, the decisions — and merges it, asks
+for another round on the same branch, or rejects it. An AI working in a local copy does the
+same: it pushes a branch of its own (never the main one) and names it when it closes the
+task. Proposed ADRs are the exception: they go to the main branch at once, because a
+proposal changes nothing and can be ruled on before the work is merged.
+
 **Before you commit,** if the YourLab command is available, run it on the repository:
 `node <platform>/bin/yourlab.js check .` — it lists format errors, links to folders that
 do not exist, folders nobody drew, and artefacts whose code changed after them. Fix
@@ -83,21 +92,22 @@ Engineers set the objectives and the architecture; an AI builds from what they a
 So the artefacts are written in an order, and each step is reviewed and approved before
 the next one leans on it:
 
-1. **Objetivos** — `project.md` (purpose, context, risks)
+1. **Objetivos** — `project.md` (purpose, success, the 3 characteristics, what is deferred)
 2. **Requisitos** — `openspec/specs/*/spec.md`
 3. **Arquitectura** — `diagrams/*` (except the data model)
-4. **Dados** — `database.md`, or a `diagrams/*.json` of type `erd`
-5. **Workflows** — `workflows/*`
-6. **Fases** — `phases/*`
-7. **Mockup** — `mockup/*`
-8. **Código** — built from the approved steps
+4. **Decisões** — `decisions/*` (the architecture decisions, ruled on one by one)
+5. **Dados** — `database.md`, or a `diagrams/*.json` of type `erd`
+6. **Workflows** — `workflows/*`
+7. **Fases** — `phases/*`
+8. **Mockup** — `mockup/*`
+9. **Código** — built from the approved steps
 
 **Versions.** Every save is a git commit: that is the revision history. An *approved
 version* (v1, v2, …) is one revision a person fixed, recorded as a row of
 `versions.md` (artefact, version, content hash, commit, date, who, note). The platform
 writes that file when someone presses «Aprovar»; never edit it by hand.
 
-**States.** A file is a *rascunho* until approved; *aprovado* while its text is an
+**States.** A file is *incompleto* while a section the step needs is missing (it says which); a *rascunho* until approved; *aprovado* while its text is an
 approved version; *alterado* once edited after its approval (the change waits for a new
 approval); *por rever* when an earlier step was approved again or changed after it.
 
@@ -127,13 +137,30 @@ What someone joining needs to know: the business, the constraints, what exists a
 
 ## Assunções
 - One assumption per bullet.
+
+## Sucesso
+- One measurable result per bullet: what is true, for whom, by when.
+
+## Características
+- Simplicidade (implícita): orçamento fechado e primeira versão em 4–6 semanas — cada módulo novo tem uma decisão «porque não uma ferramenta que já existe?»
+- Disponibilidade: as reservas chegam a qualquer hora — o site responde 99% do mês, medido por um alerta
+
+## Adiado
+- Postgres em vez de SQLite: mais de 20 escritas por segundo, medidas
 ```
 
 - `type`: `ideia` (new build), `resgate` (rescue an existing codebase), `consolidacao`
   (bring scattered work into one system) or `interno` (YourLab's own tools).
 - `stage`: where the project is now — one of `idea`, `discovery`, `requirements`,
   `architecture`, `roadmap`, `implementation`, `validation`, `delivery`, `operations`.
-- `## Propósito` is required. The others may be left out.
+- `## Propósito` is required. The others may be left out, but the step *Objetivos* stays
+  *incompleto* — and cannot be approved — until `## Sucesso` and `## Características` exist.
+- `## Características`: the qualities the architecture must hold, **at most 3** — the ones that
+  weigh most. Each bullet is `Nome: porquê — como se verifica`. Mark `(implícita)` the ones the
+  client never said but expects; a new project starts with the three every YourLab project holds
+  (closed budget, 4–6 weeks, the client owns and runs it). Confirm, replace or drop them.
+- `## Adiado`: decisions left open on purpose, each `Decisão: o que obriga a decidir`. When that
+  happens, the decision is taken and written down; until then, nothing depends on it.
 
 ## ideas.md
 
@@ -182,6 +209,9 @@ What the feature does, in two or three lines.
 
 ## Entregáveis
 - App do cliente com o fluxo base
+
+## Critérios de fecho
+- 30 lojas conseguem validar um cupão no telemóvel
 ```
 
 - The file name gives the order: `01-mvp.md`, `02-mapa-e-roteiros.md`.
@@ -190,6 +220,12 @@ What the feature does, in two or three lines.
   capabilities (the folder names under `openspec/specs/`) that hold its requirements,
   separated by commas.
 - Fases are the only way work is grouped. There are no epics, layers or levels.
+- A fase is an increment: it closes on the platform («Fechar fase»), not by editing
+  `status`. Closing checks that its tasks are done, its Changes merged or rejected, every
+  decision ruled, the accepted ADRs' rules hold, its files approved, and that a person ticked
+  each `## Critérios de fecho` and each manual compliance line. Then the platform sets
+  `status: concluída`, appends `## Lição` and `## Medição` (what was learnt, what was
+  measured), and records a project version `fase-NN` in `versions.md` — one commit.
 
 ## diagrams/name.json
 
@@ -302,6 +338,55 @@ the first statement (a `flowchart` is a `fluxo`). The C4 levels come first: draw
 **Checks** (the C4 review checklist, the part a machine can read): every diagram has a
 title; every C4 arrow (`Rel`) has a label; every `Container` and `Component` names its
 technology. Entities are never drawn here: they live in `database.md`.
+
+## decisions/NNNN-name.md
+
+```markdown
+---
+status: proposta
+kind: construção
+supersedes: 0002
+author: Ana
+date: 2026-12-14
+---
+
+# 0003. Validar entradas com zod
+
+## Contexto
+What forces the decision, and the alternatives considered.
+
+## Decisão
+Vamos … — in the active voice, and why: the technical reason and the business one.
+
+## Consequências
+What we gain, what we give up, what becomes harder.
+
+## Conformidade
+- Verificação: manual — what a person checks, and when
+```
+
+- One decision per file. `NNNN` is the next free number; never reuse one.
+- `topic` (optional) says which decision due before code this ADR settles: `estilo`
+  (style and containers), `comprar` (build or buy), `dados` (data store), `fronteiras`
+  (module boundaries), `integracoes` (external systems), `seguranca` (who logs in, who sees
+  what, secrets, personal data) or `entrega` (where it runs, deploy, rollback, backups). The
+  platform reads it to know whether the project is ready to build (*Pronto para construir*).
+- An architecture decision is one that changes the **structure**, a **characteristic**
+  (`project.md`), the **dependencies**, the **interfaces**, or **how it is built** (platforms,
+  frameworks, tools). `kind`: `estrutura`, `características`, `dependências`, `interfaces`
+  or `construção`. Smaller choices stay on the task that made them.
+- `status`: `proposta` → `aceite` or `rejeitada`; an accepted one becomes `substituída` when a
+  newer one says `supersedes` it. **Write every new ADR as `proposta`.** `status`,
+  `approved_by` and `superseded_by` are set by the platform when a person rules in
+  *Decisões*; a save or an AI write that changes them is refused.
+- Never edit the decision of an accepted ADR to say something else: write a new one that
+  supersedes it. The old one stays, so nobody asks the same question again.
+- `## Conformidade` says how the decision is checked. Two forms are checked by the
+  platform on every change and by `yourlab.js check`, once the ADR is accepted:
+  `- Verificação: boundary src/domain !-> src/db` (no file under the first folder imports
+  from the second) and `- Verificação: exists docs/runbook.md` (the path must exist). A write
+  that breaks one is refused, with the file and line. Anything else is
+  `- Verificação: manual — …`, reviewed by a person.
 
 ## database.md
 

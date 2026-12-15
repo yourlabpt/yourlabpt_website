@@ -183,6 +183,7 @@
     host.innerHTML = `
       ${header(project, entry, stage)}
       ${window.WorkspaceUI?.lineCard?.(project) || ''}
+      ${client ? '' : measuresLine(project)}
       <div class="ios-home-aside">
         <div class="ios-home-col">
           ${client ? '' : attention(entry)}
@@ -197,9 +198,23 @@
       <div class="ios-home-sections">${sections(project, entry)}</div>`;
   }
 
+  // How the way of working is doing (lib/measures.js): one line, read once per visit.
+  const numbers = { projectId: '', sentence: '' };
+  function measuresLine(project) {
+    if (numbers.projectId !== project.id) {
+      numbers.projectId = project.id;
+      numbers.sentence = '';
+      window.apiRequest?.(`/${encodeURIComponent(project.id)}/measures`)
+        .then((response) => { if (numbers.projectId === project.id) { numbers.sentence = response.sentence || ''; paint(); } })
+        .catch(() => {});
+    }
+    return numbers.sentence ? `<p class="ios-footnote ios-home-measures"><strong>Como corre:</strong> ${kit().escapeHtml(numbers.sentence)}</p>` : '';
+  }
+
   function render(project) {
     if (!project) return;
     state.project = project;
+    numbers.projectId = '';
     paint();
     window.WorkspaceUI?.load?.(project.id);
     // The persona chain is on hold; Resumo no longer reads the orchestration.

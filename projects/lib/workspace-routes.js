@@ -41,6 +41,9 @@ const ArtefactLine = require('../public/artefact-line');
 const { buildScope } = require('./agent-code-commit');
 const { promptDiff } = require('./work-snapshot');
 const { RENDER_HEADERS } = require('./mockup-routes');
+const fitness = require('./fitness');
+const changes = require('./changes');
+const measures = require('./measures');
 
 // Long enough to click through a mockup's screens; a new link is one click away.
 const MOCKUP_TICKET_TTL_MS = 30 * 60 * 1000;
@@ -119,10 +122,10 @@ function registerWorkspaceRoutes(app, deps) {
    * An artefact's code: the folders it is linked to (one node's, or all), as a scope,
    * and the source files inside them. Read here — the browser never says where to write.
    */
-  async function loadArtefactCode(repository, artefactPath, nodeId = '') {
+  async function loadArtefactCode(repository, artefactPath, nodeId = '', readerOverride = null) {
     if (!/^yourlab\/diagrams\/[a-z0-9-]+\.(mmd|json)$/.test(artefactPath) && !/^yourlab\/workflows\//.test(artefactPath)) throw new Error('Só diagramas e workflows se ligam ao código.');
     if (!workspaceFormat.isWritablePath(artefactPath)) throw new Error('Ficheiro fora do formato yourlab/.');
-    const reader = await workspaceSync.pickReader(repository, { remoteClient });
+    const reader = readerOverride || await workspaceSync.pickReader(repository, { remoteClient });
     const content = await reader.readFile(artefactPath).catch(() => '');
     const paths = artefactEdit.codeLinksOf(artefactPath, content, nodeId)
       .map((entry) => String(entry).trim().replace(/^\/+|\/+$/g, ''))
@@ -367,11 +370,15 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const filePath = String(req.body?.path || '');
       if (!workspaceFormat.isWritablePath(filePath)) return res.status(400).json({ message: 'Só artefactos de yourlab/ e openspec/specs/ se aprovam.' });
+      if (workspaceFormat.kindOf(filePath) === 'decision') return res.status(400).json({ message: 'Um ADR não se aprova: aceita-se ou rejeita-se em Decisões.' });
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       if (!repository) return noRepository(res);
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
       const content = await reader.readFile(filePath);
       if (!content.trim()) return res.status(400).json({ message: 'O ficheiro está vazio ou ainda não foi guardado.' });
+      // Objectives without success or characteristics give the architecture nothing to lean on.
+      const gaps = ArtefactLine.gapsOf(workspaceFormat.readWorkspace([{ path: filePath, content }]), filePath);
+      if (gaps.length) return res.status(422).json({ message: `Antes de aprovar, escreva ${gaps.map((name) => `## ${name}`).join(' e ')} (yourlab/GUIDE.md diz como).` });
       const existing = await reader.readFile(workspaceFormat.VERSIONS_PATH).catch(() => '');
       const approvals = workspaceFormat.readVersions(workspaceFormat.VERSIONS_PATH, existing, () => {}).filter((entry) => entry.file === filePath);
       const sha = workspaceFormat.fileSha(content);
@@ -395,6 +402,121 @@ function registerWorkspaceRoutes(app, deps) {
         details: { path: filePath, version: entry.version, sha },
       }));
       return res.json({ approval: entry, workspace: forViewer(workspace, req.auth.user), git: written.git || null });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /**
+   * Rules on an ADR: «aceite» or «rejeitada», by a signed-in person — never by an access key,
+   * so an AI cannot approve its own decision. Accepting one that supersedes another marks the
+   * old one «substituída» in the same commit; task decisions it came from are ruled with it.
+   */
+  app.post('/api/projects/:projectId/workspace/decisions/rule', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Uma decisão é de uma pessoa: aceite-a ou rejeite-a na plataforma.' });
+      const filePath = String(req.body?.path || '');
+      if (workspaceFormat.kindOf(filePath) !== 'decision') return res.status(400).json({ message: 'Só ADRs (yourlab/decisions/) se decidem aqui.' });
+      const accepted = req.body?.accepted !== false;
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      const content = await reader.readFile(filePath).catch(() => '');
+      const all = (await reader.listTree('yourlab/decisions/').catch(() => [])).filter((entry) => workspaceFormat.kindOf(entry) === 'decision');
+      const read = workspaceFormat.readWorkspace(await Promise.all(all.map(async (entry) => ({ path: entry, content: entry === filePath ? content : await reader.readFile(entry).catch(() => '') }))));
+      const adr = read.decisions.find((entry) => entry.file === filePath);
+      if (!adr) return res.status(404).json({ message: 'ADR não encontrado.' });
+      if (adr.status !== 'proposed') return res.status(409).json({ message: `Este ADR já está ${workspaceFormat.decisionStatusWord(adr.status)}.` });
+      const who = req.auth.user.name || req.auth.user.email || '';
+      const today = new Date().toISOString().slice(0, 10);
+      const files = [{ path: filePath, content: workspaceFormat.setDecisionFields(content, { status: accepted ? 'aceite' : 'rejeitada', approved_by: who, decided: today }) }];
+      const old = accepted && adr.supersedes ? read.decisions.find((entry) => entry.number === adr.supersedes) : null;
+      if (old && old.status === 'accepted') {
+        files.push({ path: old.file, content: workspaceFormat.setDecisionFields(await reader.readFile(old.file), { status: 'substituída', superseded_by: String(adr.number).padStart(4, '0') }) });
+      }
+      const number = String(adr.number).padStart(4, '0');
+      const written = await workspaceIo.writeFiles(dataDir, repository, files, `decisão ${number} ${accepted ? 'aceite' : 'rejeitada'}${old ? `, substitui ${String(old.number).padStart(4, '0')}` : ''}`);
+      // The task decisions this ADR came from are ruled with it: one ruling, not two.
+      await updateStore(async (store) => {
+        const project = store.projects.find((entry) => entry.id === req.params.projectId);
+        const list = workItems.getWorkItems(project);
+        let changed = false;
+        const next = list.map((item) => {
+          let current = item;
+          for (const update of item.updates || []) {
+            if (update.decision?.adr !== number || update.decision.status !== 'proposed') continue;
+            current = workItems.decideWorkItemUpdate(current, update.id, { accepted, actorUserId: req.auth.user.id, viaAdr: true }).item;
+            changed = true;
+          }
+          return current;
+        });
+        if (changed) workItems.setWorkItems(project, next);
+        appendActivity(store, { projectId: req.params.projectId, actorUserId: req.auth.user.id, action: accepted ? 'adr_accepted' : 'adr_rejected', details: { path: filePath, supersedes: old?.file || '' } });
+      });
+      const workspace = await readAndStore(req.params.projectId, repository, req.auth.user.id, () => null);
+      return res.json({ ruled: filePath, superseded: old?.file || '', workspace: forViewer(workspace, req.auth.user), git: written.git || null });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /**
+   * Writes new ADRs as proposals: the two every project starts from (`starter`), or one
+   * from a decision recorded on a task (`taskId` + `updateId`), which is then linked to it.
+   */
+  app.post('/api/projects/:projectId/workspace/decisions', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      if (!repository) return noRepository(res);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      const existing = (await reader.listTree('yourlab/decisions/').catch(() => [])).filter((entry) => workspaceFormat.kindOf(entry) === 'decision');
+      const who = req.auth.user.name || req.auth.user.email || '';
+      const today = new Date().toISOString().slice(0, 10);
+      let files = [];
+      let link = null;
+      if (req.body?.starter) {
+        if (existing.length) return res.status(409).json({ message: 'Este projecto já tem ADRs.' });
+        files = workspaceFormat.starterDecisions(existing, { author: who, date: today });
+      } else {
+        const task = workItems.findWorkItem(project, String(req.body?.taskId || ''));
+        const update = (task?.updates || []).find((entry) => entry.id === String(req.body?.updateId || ''));
+        if (!update?.decision) return res.status(404).json({ message: 'Decisão não encontrada na tarefa.' });
+        if (update.decision.adr) return res.status(409).json({ message: `Esta decisão já é o ADR ${update.decision.adr}.` });
+        const decision = update.decision;
+        const title = decision.proposal.replace(/\s+/g, ' ').slice(0, 90);
+        const { number, path: filePath } = workspaceFormat.nextDecisionPath(existing, title);
+        files = [{
+          path: filePath,
+          content: workspaceFormat.serializeDecision({
+            number,
+            title,
+            status: 'proposed',
+            kind: decision.kind || '',
+            author: decision.changedBy === 'agent' ? 'IA' : who,
+            date: today,
+            task: task.id,
+            context: `Decidido ${decision.changedBy === 'agent' ? 'pela IA' : 'numa revisão'} na tarefa «${task.title}»${decision.artifact ? `, ao escrever ${decision.artifact}` : ''}.`,
+            decision: [decision.proposal, decision.rationale].filter(Boolean).join(' — '),
+            consequences: (decision.affects || []).length ? `Toca em: ${decision.affects.join(', ')}.` : '',
+          }),
+        }];
+        link = { taskId: task.id, updateId: update.id, adr: String(number).padStart(4, '0') };
+      }
+      const written = await workspaceIo.writeFiles(dataDir, repository, files, link ? `decisão ${link.adr} proposta (da tarefa)` : 'decisões iniciais propostas');
+      await updateStore(async (store) => {
+        const target = store.projects.find((entry) => entry.id === project.id);
+        if (link) {
+          const list = workItems.getWorkItems(target);
+          const item = list.find((entry) => entry.id === link.taskId);
+          const update = (item?.updates || []).find((entry) => entry.id === link.updateId);
+          if (update?.decision) update.decision.adr = link.adr;
+          workItems.setWorkItems(target, list);
+        }
+        appendActivity(store, { projectId: project.id, actorUserId: req.auth.user.id, action: 'adr_proposed', details: { paths: files.map((file) => file.path), from: link?.taskId || '' } });
+      });
+      const workspace = await readAndStore(project.id, repository, req.auth.user.id, () => null);
+      return res.json({ written: files.map((file) => file.path), workspace: forViewer(workspace, req.auth.user), git: written.git || null });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -475,6 +597,8 @@ function registerWorkspaceRoutes(app, deps) {
 
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
       const before = await reader.readFile(filePath);
+      const adrProblem = workspaceFormat.decisionWriteProblem(filePath, before, content);
+      if (adrProblem) return res.status(422).json({ message: adrProblem });
       const previousSha = String(req.body?.previousSha || '');
       if (previousSha && previousSha !== workspaceFormat.fileSha(before)) {
         return res.status(409).json({ message: 'O ficheiro mudou no repositório desde que o abriu. Actualize e volte a aplicar as suas alterações.' });
@@ -482,7 +606,9 @@ function registerWorkspaceRoutes(app, deps) {
 
       // Working copy when there is one, a commit on the default branch otherwise — so
       // the next read, from either place, already shows this save.
-      const written = await workspaceIo.writeFiles(dataDir, repository, [{ path: filePath, content }], 'yourlab');
+      // A draft the AI wrote may carry architecture decisions: their ADRs go in the same commit.
+      const ai = await adrProposals(reader, req.body?.decisions, { written: [filePath] });
+      const written = await workspaceIo.writeFiles(dataDir, repository, [{ path: filePath, content }, ...ai.files], ai.files.length ? `yourlab, com ${ai.files.length} ADR proposto${ai.files.length > 1 ? 's' : ''}` : 'yourlab');
       const changeRequest = null;
 
       const workspace = await readAndStore(req.params.projectId, repository, req.auth.user.id, () => ({
@@ -559,8 +685,8 @@ function registerWorkspaceRoutes(app, deps) {
       }
 
       // A draft the AI wrote comes with its decisions: they go on the review task this save left.
-      if (task?.id && Array.isArray(req.body?.decisions) && req.body.decisions.length) {
-        await recordAiDecisions(req.params.projectId, task.id, req.auth.user.id, req.body.decisions, [filePath]);
+      if (task?.id && ai.decisions.length) {
+        await recordAiDecisions(req.params.projectId, task.id, req.auth.user.id, ai.decisions, [filePath]);
       }
       return res.json({ workspace: forViewer(workspace, req.auth.user), sha: workspaceFormat.fileSha(content), changeRequest, written: written.source, branch: written.branch || '', git: written.git || null, task, diff: draft?.diff || '' });
     } catch (error) {
@@ -728,6 +854,8 @@ function registerWorkspaceRoutes(app, deps) {
       if (!result.files.length || result.files.length !== incoming.length) {
         return res.status(400).json({ message: `Só código dentro de ${scope.prefixes.join(', ')} — nunca testes, configuração ou lockfiles.` });
       }
+      const checks = await changeChecks(req.loadedProject, reader, result.files, req.body?.decisions);
+      if (checks.errors) { await countRefusals(req.loadedProject.id, checks); return res.status(422).json({ message: fitness.refusal(checks), checks }); }
 
       const written = await workspaceIo.writeFiles(dataDir, repository, result.files, 'código a partir dos testes');
       const changeRequest = null;
@@ -858,7 +986,10 @@ function registerWorkspaceRoutes(app, deps) {
   async function taskContext(project, task) {
     const repository = gitRepositories.normalizeProjectRepository(project.repository);
     if (!repository) return { repository: null };
-    const reader = await workspaceSync.pickReader(repository, { remoteClient });
+    const mainReader = await workspaceSync.pickReader(repository, { remoteClient });
+    // A task with an open Change is read from its branch: the next round builds on the last one.
+    const open = openChange(task);
+    const reader = open ? await branchReader(repository, open) : mainReader;
     const paths = [...new Set((task.sourceRefs || [])
       .filter((ref) => ref.type === 'artifact' && workspaceFormat.isWritablePath(String(ref.id)))
       .map((ref) => String(ref.id)))].slice(0, 4);
@@ -869,11 +1000,73 @@ function registerWorkspaceRoutes(app, deps) {
       artefacts.push({ path: filePath, content: await reader.readFile(filePath).catch(() => '') });
       // ponytail: the first linked artefact sets the code scope; merge scopes if tasks start spanning two.
       if (!scope && (/^yourlab\/diagrams\/.+\.(mmd|json)$/.test(filePath) || /^yourlab\/workflows\//.test(filePath))) {
-        const linked = await loadArtefactCode(repository, filePath).catch(() => null);
+        const linked = await loadArtefactCode(repository, filePath, '', reader).catch(() => null);
         if (linked?.scope?.prefixes?.length) ({ scope, codeFiles } = linked);
       }
     }
-    return { repository, reader, artefacts, codeFiles, scope };
+    return { repository, reader, mainReader, artefacts, codeFiles, scope, change: open };
+  }
+
+  /**
+   * The readiness gate (plan I6): what the project still lacks before code, unless a person
+   * let this task build anyway — that override is a decision on the task, with its reason.
+   */
+  function buildGate(project, task) {
+    const { ready, missing } = ArtefactLine.readiness(project.workspace?.snapshot || null);
+    const override = (task?.updates || []).find((update) => update.decision?.gateOverride);
+    return { open: ready || Boolean(override), missing: ready ? [] : missing, override: override?.decision?.rationale || '' };
+  }
+
+  function gateMessage(missing) {
+    return `Antes de construir código, o projecto ainda não decidiu: ${missing.map((item) => `${item.id} ${item.label}`).join('; ')}. Complete-os (Resumo → Pronto para construir), ou uma pessoa autoriza esta tarefa na plataforma com a razão.`;
+  }
+
+  /** Records «Construir mesmo assim»: an accepted decision of the person, never silent. */
+  async function recordGateOverride(projectId, taskId, actorUserId, reason, missing) {
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0) return;
+      const now = new Date().toISOString();
+      const { item, update } = workItems.addWorkItemDecision(list[index], {
+        proposal: `Construir antes de estar pronto: falta ${missing.map((entry) => entry.label).join(', ')}`,
+        rationale: reason,
+        changedBy: 'human',
+        status: 'accepted',
+        decidedBy: actorUserId,
+        decidedAt: now,
+        kind: 'design',
+        gateOverride: true,
+      }, { actorUserId, nowIso: () => now });
+      list[index] = item;
+      workItems.setWorkItems(target, list);
+      appendActivity(store, { projectId, actorUserId, action: 'gate_override', details: { workItemId: taskId, updateId: update.id, missing: missing.map((entry) => entry.id) } });
+    });
+  }
+
+  /** The task's Change while it is still open (not merged, not rejected). */
+  function openChange(task) {
+    return task?.change?.status === 'open' ? task.change : null;
+  }
+
+  function branchReader(repository, change) {
+    return changes.readerFor({ dataDir, repository, change, remoteClient, createLocalReader: workspaceSync.createLocalReader, createRemoteReader: workspaceSync.createRemoteReader });
+  }
+
+  /** Saves the task's Change (and anything else on the task) in one store update. */
+  async function saveChange(projectId, taskId, patch) {
+    let saved = null;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0) return;
+      list[index] = { ...list[index], change: { ...(list[index].change || {}), ...patch, updatedAt: new Date().toISOString() } };
+      workItems.setWorkItems(target, list);
+      saved = workItems.findWorkItem(target, taskId);
+    });
+    return saved;
   }
 
   /** Adds one note to a task and, when given, moves its status. */
@@ -898,9 +1091,9 @@ function registerWorkspaceRoutes(app, deps) {
    * What the AI decided on its own, on the task as proposed decisions: each waits for a
    * person to accept or reject it (Tarefas, Decisões). Returns how many were recorded.
    */
-  async function recordAiDecisions(projectId, taskId, actorUserId, rawDecisions, files = []) {
-    const decisions = promptPacks.decisionsOf({ decisions: rawDecisions });
-    if (!taskId || !decisions.length) return 0;
+  async function recordAiDecisions(projectId, taskId, actorUserId, decisions, files = []) {
+    // `decisions` come from adrProposals: normalised, the significant ones with their ADR.
+    if (!taskId || !decisions?.length) return 0;
     await updateStore(async (store) => {
       const target = store.projects.find((entry) => entry.id === projectId);
       const list = workItems.getWorkItems(target);
@@ -916,6 +1109,8 @@ function registerWorkspaceRoutes(app, deps) {
           proposal: entry.decision,
           rationale: entry.why,
           changedBy: 'agent',
+          kind: entry.kind,
+          adr: entry.adr || '',
         }, { actorUserId, nowIso: () => now });
         item = result.item;
         appendActivity(store, { projectId, actorUserId, action: 'work_item_decision_proposed', details: { workItemId: taskId, updateId: result.update.id, artifact: result.update.decision.artifact } });
@@ -924,6 +1119,71 @@ function registerWorkspaceRoutes(app, deps) {
       workItems.setWorkItems(target, list);
     });
     return decisions.length;
+  }
+
+  /**
+   * The ADR proposals an AI's decisions call for (fosa ch19 p.304–305): one file for each
+   * decision that changes the architecture or touches security, written in the same commit
+   * as the work it came with. Returns the decisions — normalised, each significant one with
+   * its ADR number — and the files. A person rules on each ADR in Decisões.
+   */
+  async function adrProposals(reader, rawDecisions, { taskId = '', taskTitle = '', written = [] } = {}) {
+    const decisions = promptPacks.decisionsOf({ decisions: rawDecisions });
+    const significant = decisions.filter(promptPacks.isSignificant);
+    if (!significant.length) return { decisions, files: [] };
+    const existing = (await reader.listTree('yourlab/decisions/').catch(() => [])).filter((entry) => workspaceFormat.kindOf(entry) === 'decision');
+    const today = new Date().toISOString().slice(0, 10);
+    const files = [];
+    for (const entry of significant) {
+      const title = entry.decision.slice(0, 90);
+      const { number, path: filePath } = workspaceFormat.nextDecisionPath([...existing, ...files.map((file) => file.path)], title);
+      entry.adr = String(number).padStart(4, '0');
+      files.push({
+        path: filePath,
+        content: workspaceFormat.serializeDecision({
+          number,
+          title,
+          status: 'proposed',
+          // Security alone is a quality the system must hold: a characteristic.
+          kind: entry.kind === 'design' ? 'characteristics' : entry.kind,
+          author: 'IA',
+          date: today,
+          task: taskId,
+          context: `Decidido pela IA${taskTitle ? ` na tarefa «${taskTitle}»` : ''}${written.length ? `, ao escrever ${written.join(', ')}` : ''}.${entry.security ? ' Toca na segurança: decide sempre uma pessoa.' : ''}`,
+          decision: [entry.decision, entry.why].filter(Boolean).join(' — '),
+          consequences: entry.affects.length ? `Toca em: ${entry.affects.join(', ')}.` : '',
+        }),
+      });
+    }
+    return { decisions, files };
+  }
+
+  /**
+   * The fitness functions on a change before it is written (lib/fitness.js): what a person
+   * sees above «Escrever», and what refuses a write — from the platform or from the MCP.
+   */
+  /** Counts the checks that refused a proposal or a write: which rule the AI breaks most (plan I8). */
+  async function countRefusals(projectId, report) {
+    const ids = [...new Set(report.results.filter((entry) => entry.level === 'error').map((entry) => entry.id))];
+    if (!ids.length) return;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      if (!target) return;
+      target.checkRefusals = { ...(target.checkRefusals || {}) };
+      for (const id of ids) target.checkRefusals[id] = (Number(target.checkRefusals[id]) || 0) + 1;
+    });
+  }
+
+  async function changeChecks(project, reader, files, rawDecisions) {
+    const before = new Map(await Promise.all(files.map(async (file) => [file.path, await reader.readFile(file.path).catch(() => '')])));
+    return fitness.checkChange({
+      files,
+      before,
+      snapshot: project.workspace?.snapshot || null,
+      decisions: promptPacks.decisionsOf({ decisions: rawDecisions }),
+      packages: await fitness.packagesWith(reader),
+      exists: fitness.existsWith(reader),
+    });
   }
 
   /** Everything needed to do a task elsewhere (Claude, through the MCP): read here, as «Resolver com IA» reads it. */
@@ -941,7 +1201,11 @@ function registerWorkspaceRoutes(app, deps) {
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
         // Fixed by the engineers (yourlab/versions.md): change only through a decision.
         approved: ArtefactLine.approvedArtefacts(project.workspace?.snapshot),
-        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json é do Archify: tem de passar o esquema do seu tipo (veja archify), e a plataforma recusa-o se o Archify não o conseguir desenhar.',
+        // Accepted architecture decisions: follow them; to go against one, propose a new one.
+        decisions: promptPacks.acceptedDecisions(project.workspace?.snapshot),
+        // What the project has not decided yet: no code while this is not empty (unless authorised).
+        notReadyToBuild: buildGate(project, task).missing.map((item) => `${item.id} ${item.label}: ${item.how}`),
+        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json é do Archify: tem de passar o esquema do seu tipo (veja archify), e a plataforma recusa-o se o Archify não o conseguir desenhar. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as que mudam a arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
         // A diagram the task touches comes with Archify's rules for its type, as «Resolver com IA» gets them.
         archify: Object.fromEntries(artefacts.filter((file) => archifyDiagram.isPath(file.path)).map((file) => {
           const type = archifyDiagram.parse(file.content).type?.id || 'architecture';
@@ -962,12 +1226,32 @@ function registerWorkspaceRoutes(app, deps) {
     return res.json({ prompt: `Com o MCP yourlab: resolve a tarefa ${task.id} do projecto «${project.name}» («${task.title}»).` });
   });
 
-  /** Closes a task done outside the platform (Claude in the repository) with what was done. */
+  /**
+   * Closes a task done outside the platform (Claude in the repository) with what was done.
+   * With `branch`, the work is on a branch someone pushed: it becomes the task's Change and
+   * waits for review like any other — nothing reaches the main branch without a person.
+   */
   app.post('/api/projects/:projectId/work-items/:workItemId/done', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     const summary = String(req.body?.summary || '').trim().slice(0, 2000);
     if (!summary) return res.status(400).json({ message: 'Diga numa frase o que foi feito.' });
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    const branch = String(req.body?.branch || '').trim();
+    if (branch) {
+      try {
+        if (!/^[A-Za-z0-9._/-]{1,120}$/.test(branch) || branch.includes('..')) return res.status(400).json({ message: 'Nome de ramo inválido.' });
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        if (!repository) return noRepository(res);
+        if (branch === repository.defaultBranch) return res.status(400).json({ message: 'Esse é o ramo principal: o trabalho tem de estar num ramo à parte, para ser revisto.' });
+        const adopted = await changes.adopt({ repository, task, branch, remoteClient });
+        const now = new Date().toISOString();
+        await saveChange(req.loadedProject.id, task.id, { ...adopted, origin: 'branch', round: 1, status: 'open', reason: '', openedAt: now, roundAt: now });
+        const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `${req.auth.viaAccessKey ? 'O Claude' : 'Alguém'} trabalhou no ramo ${branch}: ${summary} Reveja a alteração e junte-a, ou rejeite-a.`, 'waiting_review');
+        return res.json({ task: saved, change: saved?.change || null });
+      } catch (error) {
+        return res.status(400).json({ message: error.message });
+      }
+    }
     const via = req.auth.viaAccessKey ? 'pelo Claude' : '';
     const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `Resolvida${via ? ` ${via}` : ''} — ${summary}`, 'completed');
     return res.json({ task: saved });
@@ -982,7 +1266,18 @@ function registerWorkspaceRoutes(app, deps) {
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
       const { repository, reader, artefacts, codeFiles, scope } = await taskContext(project, task);
       if (!repository) return noRepository(res);
-      const outcome = await runPack('resolve_task', { projectId: project.id, snapshot: project.workspace?.snapshot || null, task, artefacts, codeFiles, scope, input: {} });
+      // The readiness gate: a task that may write code waits for the decisions due before code.
+      if (scope?.prefixes?.length) {
+        const gate = buildGate(project, task);
+        if (!gate.open) {
+          const reason = String(req.body?.override || '').trim().slice(0, 500);
+          if (!reason || req.auth.viaAccessKey) return res.status(409).json({ message: gateMessage(gate.missing), needsOverride: true, missing: gate.missing });
+          await recordGateOverride(project.id, task.id, req.auth.user.id, reason, gate.missing);
+        }
+      }
+      // «Pedir alteração»: the same call, on the Change's branch, with what the person asked for.
+      const revision = String(req.body?.feedback || '').trim().slice(0, 1500);
+      const outcome = await runPack('resolve_task', { projectId: project.id, snapshot: project.workspace?.snapshot || null, task, artefacts, codeFiles, scope, input: revision ? { revision } : {} });
       if (outcome.error) {
         // The task says it: «Falhou», and why — not only a toast that is gone in seconds.
         await recordAiRun(project.id, req.auth.user.id, { title: 'Resolver tarefa', taskId: task.id, error: outcome.error }).catch(() => null);
@@ -994,7 +1289,9 @@ function registerWorkspaceRoutes(app, deps) {
         file.diff = promptDiff(before, file.content);
       }
       await recordAiRun(project.id, req.auth.user.id, { title: 'Resolver tarefa', target: outcome.result.files.map((file) => file.path).join(', '), outcome, taskId: task.id });
-      return res.json({ files: outcome.result.files, summary: outcome.result.summary, decisions: outcome.result.decisions || [], refused: outcome.result.refused || '', dropped: outcome.dropped, costUsd: outcome.costUsd, model: outcome.model });
+      const checks = await changeChecks(project, reader, outcome.result.files, outcome.result.decisions || []);
+      await countRefusals(project.id, checks);
+      return res.json({ checks, files: outcome.result.files, summary: outcome.result.summary, decisions: outcome.result.decisions || [], refused: outcome.result.refused || '', dropped: outcome.dropped, costUsd: outcome.costUsd, model: outcome.model });
     } catch (error) {
       await recordAiRun(req.params.projectId, req.auth.user.id, { title: 'Resolver tarefa', taskId: req.params.workItemId, error: error.message }).catch(() => null);
       return res.status(502).json({ message: error.message });
@@ -1007,9 +1304,15 @@ function registerWorkspaceRoutes(app, deps) {
       const project = req.loadedProject;
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-      const { repository, scope } = await taskContext(project, task);
+      const { repository, reader, mainReader, scope } = await taskContext(project, task);
       if (!repository) return noRepository(res);
+      if (task.status === 'completed' || task.status === 'cancelled') return res.status(409).json({ message: 'A tarefa já está fechada.' });
       const incoming = (Array.isArray(req.body?.files) ? req.body.files : []).map((entry) => ({ path: entry?.path, content: entry?.content }));
+      // An AI proposes ADRs; it never accepts one (fosa ch19 p.307–308).
+      for (const file of incoming) {
+        const problem = workspaceFormat.decisionWriteProblem(String(file.path || ''), await reader.readFile(String(file.path || '')).catch(() => ''), String(file.content ?? ''));
+        if (problem) return res.status(422).json({ message: problem });
+      }
       const { result } = promptPacks.PACKS.resolve_task.validate({ files: incoming }, { scope });
       if (!incoming.length || result.files.length !== incoming.length) {
         return res.status(400).json({ message: 'Só artefactos do projecto e código dentro das pastas ligadas à tarefa.' });
@@ -1019,23 +1322,278 @@ function registerWorkspaceRoutes(app, deps) {
       if (refused.length) {
         return res.status(422).json({ message: `O Archify não consegue desenhar:\n${refused.map((entry) => `${entry.path}\n${entry.problems}`).join('\n')}` });
       }
-      const written = await workspaceIo.writeFiles(dataDir, repository, result.files, `tarefa: ${task.title}`.slice(0, 120));
-      const paths = result.files.map((file) => file.path);
-      if (paths.some((filePath) => workspaceFormat.isWritablePath(filePath))) {
-        await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'workspace_file_saved', details: { paths, source: written.source } }));
+      // No code before the decisions due before code — or a person's recorded override.
+      if (result.files.some((file) => !workspaceFormat.isWritablePath(file.path))) {
+        const gate = buildGate(project, task);
+        if (!gate.open) return res.status(409).json({ message: gateMessage(gate.missing), missing: gate.missing });
       }
-      if (paths.some((filePath) => !workspaceFormat.isWritablePath(filePath))) codeMaps.delete(project.id);
-      // The AI's own decisions wait for a person: the task stays in review until they are ruled on.
-      const decisions = promptPacks.decisionsOf({ decisions: req.body?.decisions });
+      // The fitness functions refuse what breaks an accepted rule — the MCP's writes included.
+      const checks = await changeChecks(project, reader, result.files, req.body?.decisions);
+      if (checks.errors) { await countRefusals(project.id, checks); return res.status(422).json({ message: fitness.refusal(checks), checks }); }
+      // Decisions that change the architecture are ADR proposals, on the main branch: a proposal
+      // changes nothing, and it can be ruled on before the work is merged.
+      const ai = await adrProposals(mainReader, req.body?.decisions, { taskId: task.id, taskTitle: task.title, written: result.files.map((file) => file.path) });
+      const adrs = ai.files.map((file) => file.path);
+      if (adrs.length) {
+        await workspaceIo.writeFiles(dataDir, repository, ai.files, `decisões propostas: ${task.title}`.slice(0, 120));
+        await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'adr_proposed', details: { paths: adrs, from: task.id } }));
+      }
+      // The work goes to the task's Change — its own branch — never to the main branch.
+      const previous = openChange(task);
+      const round = previous ? previous.round + 1 : 1;
+      const opened = await changes.write({ dataDir, repository, task, files: result.files, message: `${task.title} (ronda ${round})`.slice(0, 120), remoteClient, previous });
+      const now = new Date().toISOString();
+      await saveChange(project.id, task.id, {
+        ...opened,
+        origin: req.auth.viaAccessKey ? 'mcp' : 'deepinfra',
+        round,
+        status: 'open',
+        reason: '',
+        openedAt: previous?.openedAt || now,
+        roundAt: now,
+      });
+      // The AI's own decisions wait for a person; the Change waits for review either way.
+      const { decisions } = ai;
       let saved = await noteOnTask(project.id, task.id, req.auth.user.id, [
-        `Resolvida${req.auth.viaAccessKey ? ' pelo Claude' : ' com IA'} — escrito: ${paths.join(', ')}`,
-        decisions.length ? `\n${decisions.length === 1 ? 'Uma decisão da IA espera' : `${decisions.length} decisões da IA esperam`} a sua revisão (abaixo, ou em Decisões).` : '',
-      ].join(''), decisions.length ? 'waiting_review' : 'completed');
-      if (decisions.length) {
-        await recordAiDecisions(project.id, task.id, req.auth.user.id, decisions, paths);
-        saved = workItems.findWorkItem(await loadProject(project.id), task.id) || saved;
+        `${req.auth.viaAccessKey ? 'O Claude' : 'A IA'} escreveu no ramo ${opened.branch} (ronda ${round}): ${result.files.map((file) => file.path).join(', ')}. Reveja a alteração e junte-a, peça outra ronda ou rejeite-a.`,
+        decisions.length ? `\n${decisions.length === 1 ? 'Uma decisão da IA espera' : `${decisions.length} decisões da IA esperam`} a sua revisão.` : '',
+        adrs.length ? `\n${adrs.length === 1 ? 'Uma muda a arquitectura: ficou como ADR proposto' : `${adrs.length} mudam a arquitectura: ficaram como ADRs propostos`} (${adrs.map((file) => file.split('/').pop()).join(', ')}).` : '',
+      ].join(''), 'waiting_review');
+      if (decisions.length) await recordAiDecisions(project.id, task.id, req.auth.user.id, decisions, result.files.map((file) => file.path));
+      saved = workItems.findWorkItem(await loadProject(project.id), task.id) || saved;
+      return res.json({ written: result.files.map((file) => file.path), adrs, checks, change: saved?.change || null, task: saved, decisions: decisions.length });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /* ------------------------------------------------------------ closing a phase (plan I7) */
+
+  // ponytail: a task belongs to a phase by its links (the phase file, the phase's requirement
+  // files) or a legacy planPhaseId «F<n>»; give tasks an explicit phase if that misses some.
+  function phaseTasks(project, phase) {
+    const files = new Set([phase.file, ...phase.features.flatMap((feature) => feature.requirements).map((capability) => `openspec/specs/${capability}/spec.md`)]);
+    return workItems.getWorkItems(project).filter((task) => (task.sourceRefs || []).some((ref) => ref.type === 'artifact' && files.has(String(ref.id)))
+      || [`F${phase.number}`, phase.file].includes(String(task.planPhaseId || '')));
+  }
+
+  /**
+   * What stands between a phase and its close: open tasks and Changes, decisions waiting,
+   * the accepted ADRs' rules broken in the repository, files not approved; and what a person
+   * must tick — the phase's close criteria and the manual compliance lines of accepted ADRs.
+   */
+  async function phaseCloseCheck(project, phasePath) {
+    const snapshot = project.workspace?.snapshot || null;
+    const phase = (snapshot?.phases || []).find((entry) => entry.file === phasePath);
+    if (!phase) throw new Error('Fase não encontrada no repositório.');
+    const blockers = [];
+    if (phase.status === 'done') blockers.push({ what: phase.title, why: 'Já está fechada.', open: phase.file });
+    const line = ArtefactLine.buildLine(snapshot).steps.flatMap((step) => step.files);
+    const capabilities = [...new Set(phase.features.flatMap((feature) => feature.requirements))];
+    for (const file of [phase.file, ...capabilities.map((capability) => `openspec/specs/${capability}/spec.md`)]) {
+      const entry = line.find((state) => state.file === file);
+      if (entry?.state !== 'approved') blockers.push({ what: file, why: entry?.why || 'Ainda não aprovado.', open: file });
+    }
+    const tasks = phaseTasks(project, phase);
+    for (const task of tasks) {
+      if (!['completed', 'cancelled'].includes(task.status)) {
+        blockers.push({ what: task.title, why: task.change?.status === 'open' ? 'Tem uma alteração por juntar ou rejeitar.' : 'Tarefa por concluir.', open: `task:${task.id}` });
       }
-      return res.json({ written: paths, task: saved, decisions: decisions.length, source: written.source, git: written.git || null });
+      const waiting = (task.updates || []).filter((update) => update.decision?.status === 'proposed' && !update.decision.adr).length;
+      if (waiting) blockers.push({ what: task.title, why: `${waiting === 1 ? 'Uma decisão espera' : `${waiting} decisões esperam`} na tarefa.`, open: `task:${task.id}` });
+    }
+    for (const adr of (snapshot?.decisions || []).filter((entry) => entry.status === 'proposed')) {
+      blockers.push({ what: `ADR ${String(adr.number).padStart(4, '0')} ${adr.title}`, why: 'Proposto: aceite-o ou rejeite-o.', open: adr.file });
+    }
+    const repository = gitRepositories.normalizeProjectRepository(project.repository);
+    const rules = await fitness.checkRepository({ snapshot, reader: await workspaceSync.pickReader(repository, { remoteClient }) });
+    for (const result of rules.results.filter((entry) => entry.level === 'error')) {
+      blockers.push({ what: `${result.file}${result.line ? `:${result.line}` : ''}`, why: result.message, open: result.file });
+    }
+    const manual = [];
+    for (const adr of (snapshot?.decisions || []).filter((entry) => entry.status === 'accepted')) {
+      adr.checks.forEach((check, index) => {
+        // Rules the platform runs itself, and the placeholder nobody filled in, are not ticked.
+        if (/^(boundary|exists)\s/i.test(check) || check.includes(workspaceFormat.MANUAL_PLACEHOLDER)) return;
+        manual.push({ id: `adr${adr.number}-${index}`, text: check.replace(/^manual\s*[—-]\s*/i, ''), source: `ADR ${String(adr.number).padStart(4, '0')} ${adr.title}` });
+      });
+    }
+    // The phase's own numbers, to start its «Medição» from (plan I8).
+    const numbers = measures.measure({ tasks, snapshot });
+    return {
+      phase: { file: phase.file, number: phase.number, title: phase.title, status: phase.status },
+      measured: measures.sentence(numbers),
+      tasks: tasks.length,
+      blockers,
+      criteria: phase.closeCriteria.map((text, index) => ({ id: `c${index}`, text })),
+      manual,
+    };
+  }
+
+  /** The project's numbers (lib/measures.js): Resumo shows them as one line. */
+  app.get('/api/projects/:projectId/measures', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, (req, res) => {
+    const project = req.loadedProject;
+    const numbers = measures.measure({ tasks: workItems.getWorkItems(project), snapshot: project.workspace?.snapshot || null, refusals: project.checkRefusals || {} });
+    return res.json({ numbers, sentence: measures.sentence(numbers) });
+  });
+
+  app.get('/api/projects/:projectId/workspace/phases/close', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      return res.json(await phaseCloseCheck(req.loadedProject, String(req.query?.path || '')));
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /**
+   * «Fechar fase»: when nothing blocks and a person ticked every criterion and manual check,
+   * the phase becomes «concluída» with its lesson and measurement, and versions.md records
+   * the phase file's new version and the project version `fase-NN` — one commit.
+   */
+  app.post('/api/projects/:projectId/workspace/phases/close', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Fechar uma fase é de uma pessoa.' });
+      const project = req.loadedProject;
+      const filePath = String(req.body?.path || '');
+      const check = await phaseCloseCheck(project, filePath);
+      if (check.blockers.length) return res.status(409).json({ message: `A fase ainda não fecha: ${check.blockers.map((entry) => `${entry.what} — ${entry.why}`).join('; ')}`, check });
+      const confirmed = new Set((Array.isArray(req.body?.confirmed) ? req.body.confirmed : []).map(String));
+      const unticked = [...check.criteria, ...check.manual].filter((entry) => !confirmed.has(entry.id));
+      if (unticked.length) return res.status(422).json({ message: `Confirme cada critério e verificação manual: ${unticked.map((entry) => entry.text).join('; ')}`, check });
+      const lesson = String(req.body?.lesson || '').trim().slice(0, 2000);
+      const measurement = String(req.body?.measurement || '').trim().slice(0, 2000);
+      if (!lesson || !measurement) return res.status(400).json({ message: 'Escreva a lição e a medição: é o que esta fase deixa para as próximas.' });
+
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      const content = workspaceFormat.closePhase(await reader.readFile(filePath), { lesson, measurement });
+      const existing = await reader.readFile(workspaceFormat.VERSIONS_PATH).catch(() => '');
+      const approvals = workspaceFormat.readVersions(workspaceFormat.VERSIONS_PATH, existing, () => {});
+      const snapshot = project.workspace?.snapshot || null;
+      const who = req.auth.user.name || req.auth.user.email || '';
+      const at = `${new Date().toISOString().slice(0, 16)}Z`;
+      const number = String(check.phase.number).padStart(2, '0');
+      const phaseVersion = Math.max(0, ...approvals.filter((entry) => entry.file === filePath).map((entry) => entry.version)) + 1;
+      let versions = workspaceFormat.appendVersion(existing, {
+        file: filePath,
+        version: phaseVersion,
+        sha: workspaceFormat.fileSha(content),
+        commit: '',
+        at,
+        by: who,
+        note: 'Fase fechada.',
+      });
+      // The project as it stood when this increment closed: every approved artefact and its version.
+      versions = workspaceFormat.appendVersion(versions, {
+        file: `fase-${number}`,
+        version: 1,
+        sha: snapshot?.contentHash || workspaceFormat.fileSha(versions),
+        commit: '',
+        at,
+        by: who,
+        note: `Fase ${check.phase.number} fechada: ${ArtefactLine.approvedArtefacts(snapshot).map((entry) => (entry.startsWith(`${filePath} `) ? `${filePath} v${phaseVersion}` : entry)).join('; ')}`,
+      });
+      const written = await workspaceIo.writeFiles(dataDir, repository, [{ path: filePath, content }, { path: workspaceFormat.VERSIONS_PATH, content: versions }], `fase ${number} fechada`);
+      const workspace = await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'phase_closed', details: { path: filePath, lesson, measurement } }));
+      return res.json({ closed: filePath, workspace: forViewer(workspace, req.auth.user), git: written.git || null });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /* ------------------------------------------------------------ a Change: review, merge, reject */
+
+  /**
+   * Everything a person needs to rule on a Change, and whether it may be merged: the files
+   * (before and after), the checks run again now (an ADR may have been accepted since), the
+   * client's CI, and the task's decisions still waiting or rejected in this round.
+   */
+  async function changeReview(project, task) {
+    const repository = gitRepositories.normalizeProjectRepository(project.repository);
+    const change = task.change;
+    const snapshot = project.workspace?.snapshot || null;
+    const changed = await changes.files({ dataDir, repository, change, remoteClient });
+    const kept = changed.filter((file) => file.after !== '' || file.before === '');
+    const reader = change.status === 'open' ? await branchReader(repository, change) : await workspaceSync.pickReader(repository, { remoteClient });
+    const mainReader = await workspaceSync.pickReader(repository, { remoteClient });
+    const taskDecisions = (task.updates || []).filter((update) => update.decision).map((update) => ({ ...update.decision, at: update.createdAt, id: update.id }));
+    const checks = await fitness.checkChange({
+      files: kept.map((file) => ({ path: file.path, content: file.after })),
+      before: new Map(kept.map((file) => [file.path, file.before])),
+      snapshot,
+      // A dependency already decided on this task counts as declared.
+      decisions: taskDecisions.filter((entry) => entry.status !== 'rejected').map((entry) => ({ kind: entry.kind || 'design' })),
+      packages: await fitness.packagesWith(mainReader),
+      exists: fitness.existsWith(reader),
+    });
+    const ci = change.status === 'open' ? await changes.ci({ repository, change, remoteClient }) : { state: 'none', url: '' };
+    const pending = taskDecisions.filter((entry) => entry.status === 'proposed');
+    const rejected = taskDecisions.filter((entry) => entry.status === 'rejected' && entry.adr && (!change.roundAt || entry.at >= change.roundAt));
+    const reasons = [];
+    if (change.status !== 'open') reasons.push(change.status === 'merged' ? 'Já foi juntada.' : 'Foi rejeitada.');
+    if (!changed.length) reasons.push('A alteração não muda nada em relação ao ramo principal.');
+    if (checks.errors) reasons.push(`${checks.errors === 1 ? 'Uma verificação falha' : `${checks.errors} verificações falham`}.`);
+    if (ci.state === 'failure') reasons.push('O CI falhou.');
+    if (ci.state === 'pending') reasons.push('O CI ainda está a correr.');
+    if (pending.length) reasons.push(`${pending.length === 1 ? 'Uma decisão espera' : `${pending.length} decisões esperam`} que alguém a${pending.length > 1 ? 's' : ''} aceite ou rejeite.`);
+    for (const entry of rejected) reasons.push(`A decisão «${entry.proposal}» foi rejeitada: peça uma alteração sem ela.`);
+    return {
+      change,
+      files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after) })),
+      checks,
+      ci,
+      decisions: { pending: pending.length, rejected: rejected.map((entry) => entry.proposal) },
+      gate: { canMerge: !reasons.length, reasons },
+    };
+  }
+
+  app.get('/api/projects/:projectId/work-items/:workItemId/change', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+      if (!task?.change) return res.status(404).json({ message: 'Esta tarefa não tem alteração.' });
+      return res.json(await changeReview(req.loadedProject, task));
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** «Aprovar e juntar»: a signed-in person merges a Change that passes the gate. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/change/merge', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Juntar é de uma pessoa: a IA não aprova o seu próprio trabalho.' });
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (!task?.change) return res.status(404).json({ message: 'Esta tarefa não tem alteração.' });
+      const review = await changeReview(project, task);
+      if (!review.gate.canMerge) return res.status(409).json({ message: `Ainda não se junta: ${review.gate.reasons.join(' ')}`, review });
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      const who = req.auth.user.name || req.auth.user.email || '';
+      const merged = await changes.merge({ dataDir, repository, change: task.change, message: `Juntar: ${task.title} (aprovado por ${who})`.slice(0, 160), remoteClient });
+      const now = new Date().toISOString();
+      await saveChange(project.id, task.id, { status: 'merged', closedAt: now, closedBy: req.auth.user.id, mergedSha: merged.sha });
+      const saved = await noteOnTask(project.id, task.id, req.auth.user.id, `Juntada a ${task.change.base} por ${who} (${task.change.round} ronda${task.change.round > 1 ? 's' : ''}).`, 'completed');
+      codeMaps.delete(project.id);
+      const workspace = await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'change_merged', details: { workItemId: task.id, branch: task.change.branch, sha: merged.sha } }));
+      return res.json({ task: saved, workspace: forViewer(workspace, req.auth.user) });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** «Rejeitar»: the branch and its PR go; the task is ready again, with the reason kept. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/change/reject', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Rejeitar uma alteração é de uma pessoa.' });
+      const reason = String(req.body?.reason || '').trim().slice(0, 1000);
+      if (!reason) return res.status(400).json({ message: 'Diga numa frase porque rejeita: fica na tarefa para a próxima tentativa.' });
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (task?.change?.status !== 'open') return res.status(409).json({ message: 'Não há alteração aberta nesta tarefa.' });
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      await changes.discard({ dataDir, repository, change: task.change, remoteClient });
+      await saveChange(project.id, task.id, { status: 'rejected', reason, closedAt: new Date().toISOString(), closedBy: req.auth.user.id });
+      const saved = await noteOnTask(project.id, task.id, req.auth.user.id, `Alteração rejeitada: ${reason}`, 'ready');
+      return res.json({ task: saved });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1074,9 +1632,12 @@ function registerWorkspaceRoutes(app, deps) {
       const { map } = await codeMapFor(project, repository, req.query?.refresh === '1');
       const modules = map.modules.filter((entry) => entry.files > 0).map((entry) => entry.name);
       const local = workspaceSync.localPathUsable(repository);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
       return res.json({
         local,
         ...(await driftReport({ root: local ? repository.localPath : '', snapshot, modules, knownFolders: map.modules.map((entry) => entry.name) })),
+        // The rules of the accepted ADRs, over the whole repository.
+        fitness: await fitness.checkRepository({ snapshot, reader }),
       });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -1115,7 +1676,13 @@ function registerWorkspaceRoutes(app, deps) {
       if (!result.files.length || result.files.length !== incoming.length) {
         return res.status(400).json({ message: `Só código dentro de ${scope.prefixes.join(', ')} — nunca testes, configuração ou lockfiles.` });
       }
-      const written = await workspaceIo.writeFiles(dataDir, repository, result.files, `código a partir de ${artefactPath}`);
+      const taskId = String(req.body?.taskId || '');
+      const codeReader = await workspaceSync.pickReader(repository, { remoteClient });
+      const checks = await changeChecks(req.loadedProject, codeReader, result.files, req.body?.decisions);
+      if (checks.errors) { await countRefusals(req.loadedProject.id, checks); return res.status(422).json({ message: fitness.refusal(checks), checks }); }
+      const ai = await adrProposals(codeReader, req.body?.decisions, { taskId, written: result.files.map((file) => file.path) });
+      const written = await workspaceIo.writeFiles(dataDir, repository, [...result.files, ...ai.files], `código a partir de ${artefactPath}`);
+      if (ai.files.length) await readAndStore(req.params.projectId, repository, req.auth.user.id, () => ({ action: 'adr_proposed', details: { paths: ai.files.map((file) => file.path) } }));
       codeMaps.delete(req.params.projectId);
       await updateStore(async (store) => {
         appendActivity(store, {
@@ -1125,8 +1692,8 @@ function registerWorkspaceRoutes(app, deps) {
           details: { files: result.files.map((file) => file.path), artefact: artefactPath, source: written.source },
         });
       });
-      const decided = await recordAiDecisions(req.params.projectId, String(req.body?.taskId || ''), req.auth.user.id, req.body?.decisions, result.files.map((file) => file.path));
-      return res.json({ written: result.files.map((file) => file.path), decisions: decided, git: written.git || null, branch: written.branch || '', source: written.source });
+      const decided = await recordAiDecisions(req.params.projectId, taskId, req.auth.user.id, ai.decisions, result.files.map((file) => file.path));
+      return res.json({ written: result.files.map((file) => file.path), adrs: ai.files.map((file) => file.path), decisions: decided, git: written.git || null, branch: written.branch || '', source: written.source });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

@@ -1442,6 +1442,8 @@ function registerWorkItemRoutes(app, deps) {
   app.post('/api/projects/projects/:projectId/work-items/:workItemId/decisions/:updateId', authMiddleware, loadProjectLiteForUser, requireProjectEditor, async (req, res) => {
     try {
       const { projectId, workItemId, updateId } = req.params;
+      // A decision is ruled by a signed-in person; an access key (an AI) only proposes.
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Uma decisão é de uma pessoa: decida-a na plataforma.' });
       const accepted = req.body?.accepted !== false;
       let decided = null;
       let updated = null;

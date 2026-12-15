@@ -562,12 +562,13 @@
     { key: 'phase', label: 'Plano', kind: 'phase', noun: 'fase' },
     { key: 'spec', label: 'Requisitos', kind: 'spec', noun: 'capacidade' },
     { key: 'diagram', label: 'Arquitectura', kind: 'diagram', noun: 'diagrama' },
+    { key: 'decision', label: 'Decisões (ADR)', kind: 'decision', noun: 'decisão' },
     { key: 'database', label: 'Base de dados', kind: 'database', noun: 'entidade' },
     { key: 'workflow', label: 'Workflows', kind: 'workflow', noun: 'workflow' },
     { key: 'mockup', label: 'Mockup', kind: 'mockup', noun: 'ecrã' },
     { key: 'questions', label: 'Perguntas', kind: 'questions', noun: 'pergunta' },
   ];
-  const ADD_WORD = { ideas: 'ideia', phase: 'fase', spec: 'capacidade', diagram: 'diagrama', database: 'entidade', workflow: 'workflow', mockup: 'ecrã', questions: 'pergunta' };
+  const ADD_WORD = { ideas: 'ideia', phase: 'fase', spec: 'capacidade', diagram: 'diagrama', decision: 'decisão', database: 'entidade', workflow: 'workflow', mockup: 'ecrã', questions: 'pergunta' };
   // «Novo diagrama», «Nova fase»: the words that are masculine.
   const MASCULINE = new Set(['diagrama', 'workflow', 'ecrã']);
 
@@ -627,6 +628,10 @@
         const converted = diagram.format === 'mermaid' && files.has(diagram.file.replace(/\.mmd$/, '.json'));
         rows.push({ target: diagram.file, title: diagram.title, sub: (diagram.kindLabel || '').replace(/\s*\(.*\)$/, ''), badge: converted ? k.badge('gray', 'convertido') : '' });
       }
+    } else if (group.key === 'decision') {
+      for (const adr of [...(snap.decisions || [])].sort((a, b) => a.number - b.number)) {
+        rows.push({ target: adr.file, title: `${String(adr.number).padStart(4, '0')}. ${adr.title}` });
+      }
     } else if (group.key === 'database') {
       const count = snap.database?.entities?.length || 0;
       rows.push({ target: 'yourlab/database.md', title: 'Entidades', sub: count ? `${count}` : 'Nenhuma', missing: !hasFile('yourlab/database.md') });
@@ -650,6 +655,7 @@
     const kind = filePath.startsWith('openspec/specs/') ? 'spec'
       : /^yourlab\/phases\//.test(filePath) ? 'phase'
         : /^yourlab\/diagrams\//.test(filePath) ? 'diagram'
+        : /^yourlab\/decisions\//.test(filePath) ? 'decision'
           : /^yourlab\/workflows\//.test(filePath) ? 'workflow'
             : /^yourlab\/mockup\//.test(filePath) ? 'mockup'
               : filePath === 'yourlab/database.md' ? 'database'
@@ -665,7 +671,7 @@
     if (phase) return `Fase ${phase.number} · ${phase.title}`;
     const spec = target.match(/^openspec\/specs\/([^/]+)\/spec\.md$/);
     if (spec) return snap?.requirements.find((entry) => entry.capability === spec[1])?.title || spec[1];
-    const named = [...(snap?.diagrams || []), ...(snap?.workflows || [])].find((entry) => entry.file === target);
+    const named = [...(snap?.diagrams || []), ...(snap?.workflows || []), ...(snap?.decisions || [])].find((entry) => entry.file === target);
     if (named) return named.title;
     const fixed = { 'yourlab/project.md': 'Propósito', 'yourlab/ideas.md': 'Ideias', 'yourlab/database.md': 'Base de dados', 'yourlab/questions.md': 'Perguntas' }[target];
     if (fixed) return fixed;
@@ -692,6 +698,7 @@
   function lineBadge(snap, target) {
     const entry = target.startsWith('@') ? null : stateOf(snap, target);
     // A draft is the default: only what says a version or asks for a look is shown.
+    if (entry?.label) return kit().badge(ADR_TONE[entry.label] || 'gray', entry.label);
     if (!entry || entry.state === 'missing' || entry.state === 'draft') return '';
     return kit().badge(LINE_TONE[entry.state], entry.state === 'approved' ? `v${entry.version}` : LINE_WORD[entry.state]);
   }
@@ -1157,6 +1164,7 @@
 
   function kindOfPath(filePath) {
     return filePath.startsWith('openspec/') ? 'spec'
+      : /^yourlab\/decisions\//.test(filePath) ? 'decision'
       : /^yourlab\/phases\//.test(filePath) ? 'phase'
         : /^yourlab\/diagrams\//.test(filePath) ? 'diagram'
           : /^yourlab\/workflows\//.test(filePath) ? 'workflow'
@@ -1665,12 +1673,24 @@
     // Versions: every revision from git; approval fixes one for the next steps to build on.
     if (isFile && view.mode === 'view' && !view.loading && view.content && !proposalShown(target)) {
       const entry = stateOf(snapshot(), target);
-      if (canSync() && entry && entry.state !== 'approved' && !versions.approveOpen) {
+      // Not while a section the step needs is missing: the server would refuse it anyway.
+      const adr = window.ArtefactLine?.isAdr(target);
+      if (adr && canSync() && entry?.label === 'proposta') {
+        // An ADR is ruled, not approved: accepting fixes it for the AI and for the next steps.
+        for (let index = 0; index < actions.length; index += 1) actions[index] = actions[index].replace('class="btn primary"', 'class="btn"');
+        actions.unshift(`<button type="button" class="btn primary" data-ws-action="adr-accept" ${versions.approving ? 'disabled' : ''}>${icon('check', 15)}Aceitar</button>`,
+          `<button type="button" class="btn" data-ws-action="adr-reject" ${versions.approving ? 'disabled' : ''}>Rejeitar</button>`);
+      }
+      if (!adr && canSync() && entry && entry.state !== 'approved' && !entry.missing?.length && !versions.approveOpen) {
         // Approving is the next step on the line: it is the one primary action here.
         for (let index = 0; index < actions.length; index += 1) actions[index] = actions[index].replace('class="btn primary"', 'class="btn"');
         actions.unshift(`<button type="button" class="btn primary" data-ws-action="approve-open" title="Fixa esta versão: os passos seguintes e a IA partem dela">${icon('check', 15)}Aprovar${entry.state === 'review' ? ' de novo' : ''}</button>`);
       }
       actions.push(`<button type="button" class="btn" data-ws-action="versions" title="Todas as versões deste ficheiro (git)">${icon('clock', 15)}Versões</button>`);
+      const phase = (snapshot()?.phases || []).find((entry) => entry.file === target);
+      if (phase && phase.status !== 'done' && canSync() && closing.path !== target) {
+        actions.push(`<button type="button" class="btn" data-ws-action="phase-close-open" title="Fechar este incremento: tudo juntado, decidido e aprovado; lição e medição">${icon('check', 15)}Fechar fase</button>`);
+      }
     }
     return `
       <header class="av-viewer-head">
@@ -1682,6 +1702,7 @@
         <div class="av-viewer-actions">${generated && !['approved', 'review'].includes(stateOf(snapshot(), target)?.state) ? k.badge('amber', 'gerado · por rever') : ''}${actions.join('')}</div>
       </header>
       ${isFile ? versionLine(snapshot()) : ''}
+      ${isFile && closing.path === target ? closePanel() : ''}
       ${view.ask.open ? `
         <form class="av-ask" data-ws-ask-form>
           <input class="ios-input" data-ws-ask-text placeholder="O que mudar, numa frase — ex.: acrescenta um risco sobre RGPD" value="${esc(view.ask.text || '')}" ${view.ask.running ? 'disabled' : ''} autocomplete="off" />
@@ -1753,6 +1774,11 @@
       ...d.stale.map((s) => ({ path: s.artefact, title: `${s.title} — «${s.what}»`, sub: `o código em ${s.folder} mudou depois (${s.codeCommit})`, badge: k.badge('amber', 'desactualizado') })),
       ...d.missing.map((m) => ({ path: m.artefact, title: `${m.title} — «${m.what}»`, sub: `liga a ${m.folder}, que não existe`, badge: k.badge('red', 'ligação partida') })),
       ...d.undrawn.map((u) => ({ path: (snapshot()?.diagrams || [])[0]?.file || '@group:diagram', title: u, sub: 'pasta de código que nenhum diagrama mostra', badge: k.badge('gray', 'sem nó') })),
+      // An accepted ADR's rule the code breaks: opens the ADR that states it.
+      ...(d.fitness?.results || []).map((r) => {
+        const adr = (snapshot()?.decisions || []).find((entry) => `ADR ${String(entry.number).padStart(4, '0')}` === r.source);
+        return { path: adr?.file || r.file, title: `${r.file}${r.line ? `:${r.line}` : ''}`, sub: r.message, badge: k.badge('red', 'regra quebrada') };
+      }),
     ];
     if (!rows.length) {
       return `<div class="av-drift is-clean">${icon('check', 16)}<span>Os artefactos estão de acordo com o código${d.local ? '' : ' (sem cópia local: a data das alterações não é verificada)'}.</span></div>`;
@@ -1770,8 +1796,10 @@
 
   /* ------------------------------------------------------------ the line, versions, approvals */
 
-  const LINE_WORD = { missing: 'por fazer', draft: 'rascunho', changed: 'alterado', review: 'por rever', approved: 'aprovado' };
-  const LINE_TONE = { missing: 'gray', draft: 'gray', changed: 'amber', review: 'red', approved: 'green' };
+  const LINE_WORD = { missing: 'por fazer', incomplete: 'incompleto', draft: 'rascunho', changed: 'alterado', review: 'por rever', approved: 'aprovado' };
+  const LINE_TONE = { missing: 'gray', incomplete: 'amber', draft: 'gray', changed: 'amber', review: 'red', approved: 'green' };
+  // An ADR says where it stands in its own words.
+  const ADR_TONE = { proposta: 'amber', aceite: 'green', rejeitada: 'gray', 'substituída': 'gray' };
   // The open file's versions (git) and the one picked to look at.
   const versions = { path: '', open: false, loading: false, list: [], error: '', picked: null, approving: false, approveOpen: false };
 
@@ -1790,27 +1818,50 @@
     const next = line.steps.find((step) => step.key === line.next);
     const hint = !next ? 'Todos os passos estão aprovados: a IA constrói o código a partir deles, e cada mudança volta a passar por aqui.'
       : next.state === 'missing' ? `Escreva-o (ou peça à IA) e aprove-o: os passos seguintes apoiam-se nele.`
+        : next.key === 'decisoes' && next.state === 'draft' ? 'Há decisões propostas: aceite-as ou rejeite-as (aqui, ou na página Decisões). A IA trata as aceites como fixas.'
         : next.state === 'review' ? 'Um passo anterior mudou depois da aprovação: reveja e aprove de novo.'
           : next.state === 'changed' ? 'Foi alterado depois da última aprovação: reveja a alteração e aprove a nova versão.'
+            : next.state === 'incomplete' ? `Faltam secções (${next.files.flatMap((entry) => entry.missing || []).join(', ')}): escreva-as e aprove — a arquitectura apoia-se nelas.`
             : 'Reveja-o e aprove-o: a IA só constrói a partir de versões aprovadas.';
     return `
       <section class="av-linecard" aria-label="Linha dos artefactos">
         <ol class="av-line-steps">
           ${line.steps.map((step, index) => {
     const single = step.files.length === 1 ? step.files[0] : null;
-    const word = step.state === 'approved' && single ? `v${single.version}` : LINE_WORD[step.state];
+    // Decisões counts what waits for a ruling; the other steps count their files.
+    const waiting = step.key === 'decisoes' ? step.files.filter((entry) => entry.label === 'proposta').length : 0;
+    const word = single?.label || (step.state === 'approved' && single ? `v${single.version}`
+      : step.key === 'decisoes' ? (waiting ? `${waiting} por decidir` : step.state === 'approved' ? `${step.files.length} decidida${step.files.length > 1 ? 's' : ''}` : LINE_WORD[step.state])
+        : LINE_WORD[step.state]);
     return `
             <li class="av-line-step is-${step.state} ${line.next === step.key ? 'is-next' : ''}">
               <button type="button" data-ws-line="${esc(step.key)}" title="${esc(step.question)}">
                 <span class="av-line-n">${step.state === 'approved' ? icon('check', 12) : index + 1}</span>
                 <span class="av-line-label">${esc(step.label)}</span>
-                <span class="av-line-state">${esc(word)}${step.files.length > 1 ? ` · ${step.files.length}` : ''}</span>
+                <span class="av-line-state">${esc(word)}${step.files.length > 1 && step.key !== 'decisoes' ? ` · ${step.files.length}` : ''}</span>
               </button>
             </li>`;
   }).join('')}
         </ol>
         <p class="ios-footnote av-line-next">${next ? `<strong>A seguir: ${esc(next.label)}</strong> — ${esc(next.question)} ` : ''}${esc(hint)}</p>
+        ${readinessBlock(snap)}
       </section>`;
+  }
+
+  /** «Pronto para construir»: the decisions due before code, and what to open for each missing one. */
+  function readinessBlock(snap) {
+    const gate = window.ArtefactLine?.readiness?.(snap);
+    if (!gate) return '';
+    if (gate.ready) return `<div class="av-ready is-ready">${icon('check', 14)}<strong>Pronto para construir.</strong><span class="ios-footnote">As decisões de antes do código estão tomadas: a IA pode escrever código.</span></div>`;
+    return `
+      <div class="av-ready">
+        <strong>Antes de construir código · ${gate.missing.length} por decidir</strong>
+        <span class="ios-footnote">Sem isto, «Resolver com IA» numa tarefa de código pergunta porquê, e o Claude não escreve código.</span>
+        <div class="av-ready-items">${gate.items.map((item) => `
+          <button type="button" class="av-ready-item ${item.ok ? 'is-ok' : item.required ? '' : 'is-optional'}" data-ws-file="${esc(item.open)}" title="${esc(item.how)}">
+            ${item.ok ? icon('check', 12) : ''}<span>${esc(item.label)}</span>${item.required ? '' : '<small>se houver</small>'}
+          </button>`).join('')}</div>
+      </div>`;
   }
 
   /** The step's first file that needs a person, else its first file, else its group. */
@@ -1818,10 +1869,10 @@
     const step = lineOf(snapshot())?.steps.find((entry) => entry.key === key);
     if (!step) return;
     // The most urgent first: what is in doubt, then what waits for approval, then drafts.
-    const urgency = { review: 0, changed: 1, draft: 2, approved: 3 };
+    const urgency = { review: 0, changed: 1, incomplete: 2, draft: 3, approved: 4 };
     const pick = [...step.files].sort((a, b) => urgency[a.state] - urgency[b.state])[0];
     if (pick) { select(pick.file); return; }
-    const group = { objetivos: 'yourlab/project.md', requisitos: '@group:spec', arquitectura: '@group:diagram', dados: 'yourlab/database.md', workflows: '@group:workflow', fases: '@group:phase', mockup: '@group:mockup' }[key];
+    const group = { objetivos: 'yourlab/project.md', requisitos: '@group:spec', arquitectura: '@group:diagram', decisoes: '@group:decision', dados: 'yourlab/database.md', workflows: '@group:workflow', fases: '@group:phase', mockup: '@group:mockup' }[key];
     if (group) select(group);
   }
 
@@ -1830,11 +1881,14 @@
     const entry = stateOf(snap, view.sel);
     if (!entry || view.mode !== 'view') return '';
     const k = kit();
-    const badge = entry.state === 'approved' ? k.badge('green', `v${entry.version} aprovada`)
+    const badge = entry.label ? k.badge(ADR_TONE[entry.label] || 'gray', entry.label)
+      : entry.state === 'approved' ? k.badge('green', `v${entry.version} aprovada`)
       : entry.state === 'review' ? k.badge('red', `v${entry.version} · por rever`)
         : entry.state === 'changed' ? k.badge('amber', `alterado desde a v${entry.version}`)
-          : k.badge('gray', 'rascunho');
-    const when = entry.approvedAt ? ` · aprovada ${esc(String(entry.approvedAt).replace('T', ' ').replace('Z', ''))}${entry.by ? ` por ${esc(entry.by)}` : ''}` : '';
+          : entry.state === 'incomplete' ? k.badge('amber', entry.version ? `v${entry.version} · incompleto` : 'incompleto')
+            : k.badge('gray', 'rascunho');
+    const when = entry.label ? (entry.by ? ` · decidida${entry.approvedAt ? ` a ${esc(entry.approvedAt)}` : ''} por ${esc(entry.by)}` : '')
+      : entry.approvedAt ? ` · aprovada ${esc(String(entry.approvedAt).replace('T', ' ').replace('Z', ''))}${entry.by ? ` por ${esc(entry.by)}` : ''}` : '';
     return `
       <div class="av-version-line">
         ${badge}<span class="ios-footnote">${esc(entry.why)}${when}</span>
@@ -1859,6 +1913,102 @@
       versions.list = [];
       window.showToast?.(`v${response.approval.version} aprovada. Os passos seguintes da linha apoiam-se nela.`, 'ok');
       notifyOthers();
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    } finally {
+      versions.approving = false;
+      paintArtefactos();
+    }
+  }
+
+  /* ------------------------------------------------------------ closing a phase */
+
+  // The close check of the open phase (GET …/phases/close), and the person's ticks.
+  const closing = { path: '', loading: false, data: null, error: '', busy: false };
+
+  async function openClose(filePath) {
+    Object.assign(closing, { path: filePath, loading: true, data: null, error: '' });
+    paintArtefactos();
+    try {
+      closing.data = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/phases/close?path=${encodeURIComponent(filePath)}`);
+    } catch (error) {
+      closing.error = error.message;
+    }
+    closing.loading = false;
+    paintArtefactos();
+  }
+
+  function closePanel() {
+    if (closing.loading) return '<div class="av-close"><p class="ios-footnote">A verificar o que falta para fechar…</p></div>';
+    if (closing.error) return `<div class="av-close"><p class="ios-footnote">${esc(closing.error)}</p></div>`;
+    const d = closing.data;
+    if (!d) return '';
+    const open = (target) => (target.startsWith('task:') ? `data-ws-task="${esc(target.slice(5))}"` : `data-ws-file="${esc(target)}"`);
+    // UI-RULES §1: a checkbox is a pill (.checkline), never the browser's own tick.
+    const tick = (entry, source = '') => `<label class="checkline av-close-tick"><input type="checkbox" data-close-tick="${esc(entry.id)}" /> <span>${esc(entry.text)}${source ? ` <small>${esc(source)}</small>` : ''}</span></label>`;
+    return `
+      <section class="av-close">
+        <strong>Fechar a fase ${d.phase.number} · ${esc(d.phase.title)}</strong>
+        <span class="ios-footnote">${d.tasks} tarefa${d.tasks === 1 ? '' : 's'} ligada${d.tasks === 1 ? '' : 's'} a esta fase.</span>
+        ${d.blockers.length ? `
+          <div class="ado-gate"><strong>Ainda não fecha:</strong>
+            <ul>${d.blockers.map((entry) => `<li><button type="button" class="av-link" ${open(entry.open)}>${esc(entry.what)}</button> — ${esc(entry.why)}</li>`).join('')}</ul>
+          </div>` : `
+          <div class="ado-gate is-ready"><strong>Nada bloqueia.</strong> Confirme cada ponto e diga o que esta fase ensinou e mediu.</div>
+          ${d.criteria.length ? `<div class="av-close-group"><span class="ios-footnote">Critérios de fecho</span>${d.criteria.map((entry) => tick(entry)).join('')}</div>` : ''}
+          ${d.manual.length ? `<div class="av-close-group"><span class="ios-footnote">Verificações manuais das decisões aceites</span>${d.manual.map((entry) => tick(entry, entry.source)).join('')}</div>` : ''}
+          <textarea class="ios-input" data-close-lesson rows="2" placeholder="Lição: o que fica para o próximo projecto ou a próxima fase"></textarea>
+          ${d.measured ? `<p class="ios-footnote">Números desta fase na plataforma: ${esc(d.measured)} <button type="button" class="av-link" data-ws-action="phase-close-measured">Usar na medição</button></p>` : ''}
+          <textarea class="ios-input" data-close-measure rows="2" placeholder="Medição: o que foi medido, antes e depois (ex.: 30 lojas activas, tempo de validação 4 s)"></textarea>`}
+        <div class="av-close-actions">
+          ${d.blockers.length ? '' : `<button type="button" class="btn primary" data-ws-action="phase-close" ${closing.busy ? 'disabled' : ''}>${closing.busy ? 'A fechar…' : 'Fechar a fase'}</button>`}
+          <button type="button" class="btn" data-ws-action="phase-close-cancel">Cancelar</button>
+        </div>
+      </section>`;
+  }
+
+  async function closePhase() {
+    const panel = document.querySelector('.av-close');
+    const confirmed = [...panel.querySelectorAll('[data-close-tick]:checked')].map((input) => input.dataset.closeTick);
+    const lesson = panel.querySelector('[data-close-lesson]')?.value.trim() || '';
+    const measurement = panel.querySelector('[data-close-measure]')?.value.trim() || '';
+    closing.busy = true;
+    paintArtefactos();
+    // The panel is drawn again: keep what the person typed and ticked.
+    const restore = () => {
+      const again = document.querySelector('.av-close');
+      if (!again) return;
+      for (const id of confirmed) { const box = again.querySelector(`[data-close-tick="${CSS.escape(id)}"]`); if (box) box.checked = true; }
+      if (again.querySelector('[data-close-lesson]')) again.querySelector('[data-close-lesson]').value = lesson;
+      if (again.querySelector('[data-close-measure]')) again.querySelector('[data-close-measure]').value = measurement;
+    };
+    restore();
+    try {
+      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/phases/close`, { method: 'POST', body: { path: closing.path, confirmed, lesson, measurement } });
+      state.data = { ...(state.data || {}), workspace: response.workspace };
+      Object.assign(closing, { path: '', data: null, busy: false });
+      window.showToast?.('Fase fechada: versão do projecto registada, com a lição e a medição.', 'ok');
+      notifyOthers();
+      await select(response.closed);
+    } catch (error) {
+      closing.busy = false;
+      window.showToast?.(error.message, 'error');
+      paintArtefactos();
+      restore();
+    }
+  }
+
+  /** Aceitar / Rejeitar an ADR: one commit; the file is read again with its new status. */
+  async function ruleAdr(filePath, accepted) {
+    if (versions.approving) return;
+    versions.approving = true;
+    paintArtefactos();
+    try {
+      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/workspace/decisions/rule`, { method: 'POST', body: { path: filePath, accepted } });
+      state.data = { ...(state.data || {}), workspace: response.workspace };
+      window.showToast?.(accepted ? `Aceite.${response.superseded ? ` Substitui ${response.superseded.split('/').pop()}.` : ''} A IA trata-a como fixa.` : 'Rejeitada. Fica registada, com quem decidiu.', 'ok');
+      notifyOthers();
+      if (view.sel === filePath) await select(filePath);
     } catch (error) {
       window.showToast?.(error.message, 'error');
     } finally {
@@ -2342,6 +2492,14 @@
       else if (name === 'step-write') writeStep();
       else if (name === 'step-discard') { reportOutcome(steps.outcome?.runId, 'discarded'); steps.outcome = null; paintArtefactos(); }
       else if (name === 'step-diff') { view.showDiff = !view.showDiff; paintArtefactos(); }
+      else if (name === 'adr-accept' || name === 'adr-reject') ruleAdr(view.sel, name === 'adr-accept');
+      else if (name === 'phase-close-open') openClose(view.sel);
+      else if (name === 'phase-close') closePhase();
+      else if (name === 'phase-close-measured') {
+        const box = document.querySelector('[data-close-measure]');
+        if (box && closing.data?.measured) box.value = [box.value.trim(), `Na plataforma: ${closing.data.measured}.`].filter(Boolean).join('\n');
+      }
+      else if (name === 'phase-close-cancel') { Object.assign(closing, { path: '', data: null }); paintArtefactos(); }
       else if (name === 'approve-open') { versions.approveOpen = true; paintArtefactos(); document.querySelector('[data-ws-approve-form] input')?.focus(); }
       else if (name === 'approve-cancel') { versions.approveOpen = false; paintArtefactos(); }
       else if (name === 'versions') openVersions();
@@ -2468,6 +2626,8 @@
     if (open) { openArtefact(open.dataset.wsOpen || open.dataset.wsEdit); return; }
     const file = target?.closest?.('[data-ws-file]');
     if (file) { select(file.dataset.wsFile); return; }
+    const taskLink = target?.closest?.('[data-ws-task]');
+    if (taskLink) { window.switchToTab?.('tarefas', { workItemId: taskLink.dataset.wsTask }); return; }
     const add = target?.closest?.('[data-ws-add]');
     if (add) {
       view.adding = add.dataset.wsAdd;

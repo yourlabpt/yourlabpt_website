@@ -368,6 +368,71 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
       return { number: Number(raw?.iid) || 0, url: text(raw?.web_url), branch: head };
     },
 
+    /** Merges an open pull/merge request (plan I5: only after a person approved it). */
+    async mergeChangeRequest(owner, name, number, { message = '' } = {}) {
+      if (providerId === 'github') {
+        return request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${Number(number)}/merge`, {
+          method: 'PUT',
+          body: { merge_method: 'merge', ...(message ? { commit_title: message } : {}) },
+        });
+      }
+      return request(`/projects/${encodedProjectPath(owner, name)}/merge_requests/${Number(number)}/merge`, {
+        method: 'PUT',
+        body: message ? { merge_commit_message: message } : {},
+      });
+    },
+
+    /** Closes a pull/merge request without merging it (a rejected Change). */
+    async closeChangeRequest(owner, name, number) {
+      if (providerId === 'github') {
+        return request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${Number(number)}`, { method: 'PATCH', body: { state: 'closed' } });
+      }
+      return request(`/projects/${encodedProjectPath(owner, name)}/merge_requests/${Number(number)}`, { method: 'PUT', body: { state_event: 'close' } });
+    },
+
+    async deleteBranch(owner, name, branch) {
+      if (providerId === 'github') {
+        return request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/refs/heads/${String(branch).split('/').map(encodeURIComponent).join('/')}`, { method: 'DELETE' });
+      }
+      return request(`/projects/${encodedProjectPath(owner, name)}/repository/branches/${encodeURIComponent(branch)}`, { method: 'DELETE' });
+    },
+
+    /** The paths that differ between two refs. */
+    async compareFiles(owner, name, base, head) {
+      if (providerId === 'github') {
+        const raw = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`);
+        return (raw?.files || []).map((file) => text(file.filename)).filter(Boolean);
+      }
+      const raw = await request(`/projects/${encodedProjectPath(owner, name)}/repository/compare?from=${encodeURIComponent(base)}&to=${encodeURIComponent(head)}`);
+      return (raw?.diffs || []).map((diff) => text(diff.new_path || diff.old_path)).filter(Boolean);
+    },
+
+    /**
+     * The CI on a commit or branch, in one word: none (no checks), pending, success, failure.
+     * GitHub: check runs and the combined status together; GitLab: the latest pipeline.
+     */
+    async ciStatus(owner, name, ref) {
+      if (providerId === 'github') {
+        const repo = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+        const [runs, combined] = await Promise.all([
+          request(`${repo}/commits/${encodeURIComponent(ref)}/check-runs?per_page=100`).catch(() => null),
+          request(`${repo}/commits/${encodeURIComponent(ref)}/status`).catch(() => null),
+        ]);
+        const states = [
+          ...(runs?.check_runs || []).map((run) => (run.status !== 'completed' ? 'pending'
+            : ['success', 'neutral', 'skipped'].includes(run.conclusion) ? 'success' : 'failure')),
+          ...(combined?.total_count ? [combined.state === 'success' ? 'success' : combined.state === 'pending' ? 'pending' : 'failure'] : []),
+        ];
+        const url = text(runs?.check_runs?.[0]?.html_url);
+        if (!states.length) return { state: 'none', url: '' };
+        return { state: states.includes('failure') ? 'failure' : states.includes('pending') ? 'pending' : 'success', url };
+      }
+      const [pipeline] = await request(`/projects/${encodedProjectPath(owner, name)}/pipelines?ref=${encodeURIComponent(ref)}&per_page=1`).catch(() => []) || [];
+      if (!pipeline) return { state: 'none', url: '' };
+      const state = pipeline.status === 'success' ? 'success' : ['failed', 'canceled'].includes(pipeline.status) ? 'failure' : 'pending';
+      return { state, url: text(pipeline.web_url) };
+    },
+
     /** Reads one file at a ref; returns null when it does not exist. */
     async readFile(owner, name, filePath, ref = '') {
       try {

@@ -39,6 +39,14 @@ const PHASE_STATUS = { planeada: 'planned', 'em curso': 'in_progress', concluida
 const PHASE_STATUS_WORD = { planned: 'planeada', in_progress: 'em curso', done: 'concluída' };
 const QUESTION_STATE = { aberta: 'open', respondida: 'answered' };
 const QUESTION_AUDIENCE = { cliente: 'client', equipa: 'team' };
+// ADR status and kind as written in the file (pt-PT) → as the platform reads them.
+const DECISION_STATUS = { proposta: 'proposed', aceite: 'accepted', rejeitada: 'rejected', substituida: 'superseded' };
+const DECISION_STATUS_WORD = { proposed: 'proposta', accepted: 'aceite', rejected: 'rejeitada', superseded: 'substituída' };
+// Nygard's five (fosa ch19 p.304–305): what makes a decision architecturally significant.
+const DECISION_KIND = { estrutura: 'structure', caracteristicas: 'characteristics', dependencias: 'dependencies', interfaces: 'interfaces', construcao: 'construction' };
+const DECISION_KIND_WORD = { structure: 'estrutura', characteristics: 'características', dependencies: 'dependências', interfaces: 'interfaces', construction: 'construção' };
+// What an ADR settles among the decisions due before code (plan §2, the readiness gate).
+const DECISION_TOPICS = ['estilo', 'comprar', 'dados', 'fronteiras', 'integracoes', 'seguranca', 'entrega'];
 const IDEA_STATE = { nova: 'new', 'a explorar': 'exploring', aceite: 'accepted', rejeitada: 'rejected' };
 
 // The requirement types the platform already works in — same ids as REQUIREMENT_TYPE_META
@@ -57,6 +65,8 @@ const PATHS = {
   diagram: /^yourlab\/diagrams\/[a-z0-9-]+\.(mmd|json)$/,
   workflow: /^yourlab\/workflows\/[a-z0-9-]+\.md$/,
   mockup: /^yourlab\/mockup\/[a-z0-9-]+\.html$/,
+  // One architecture decision per file (ADR), numbered in the order they were raised.
+  decision: /^yourlab\/decisions\/(\d{4})-[a-z0-9-]+\.md$/,
   // The approved versions of every artefact: written by the platform, read by everyone.
   versions: /^yourlab\/versions\.md$/,
   spec: /^openspec\/specs\/([^/]+)\/spec\.md$/,
@@ -178,7 +188,49 @@ function readProject(file, content, note) {
     context: proseOf(map.get('contexto')?.lines),
     risks: bulletsOf(map.get('riscos')?.lines),
     assumptions: bulletsOf(map.get('assuncoes')?.lines),
+    success: bulletsOf(map.get('sucesso')?.lines),
+    characteristics: characteristicsOf(file, map.get('caracteristicas'), note),
+    deferred: deferredOf(file, map.get('adiado'), note),
   };
+}
+
+// `- Nome: porquê — como se verifica`; the verification may also follow ` -- `.
+const CHECK_SPLIT = /\s+(?:—|–|--)\s+/;
+const MAX_CHARACTERISTICS = 3;
+
+/** Each bullet with the line it is on, so a finding can point at it. */
+function bulletEntries(section) {
+  if (!section) return [];
+  return section.lines.map((text, index) => ({ match: text.match(/^\s*[-*]\s+(.*)$/), line: section.offset + index + 1 }))
+    .filter((entry) => entry.match && clean(entry.match[1]))
+    .map((entry) => ({ text: clean(entry.match[1]), line: entry.line }));
+}
+
+/** The few qualities the architecture must hold, and how each is checked (fosa ch5). */
+function characteristicsOf(file, section, note) {
+  const out = bulletEntries(section).map(({ text, line }) => {
+    const colon = text.indexOf(':');
+    const head = colon > 0 ? text.slice(0, colon) : text;
+    const [why = '', ...rest] = (colon > 0 ? text.slice(colon + 1) : '').split(CHECK_SPLIT);
+    const implicit = /\(impl[ií]cita\)/i.test(head);
+    const entry = { name: clean(head.replace(/\(impl[ií]cita\)/i, '')), why: clean(why), check: clean(rest.join(' — ')), implicit, line };
+    if (!entry.check) note(file, line, 'warning', `${entry.name}: diga como se verifica, depois de « — » (ex.: «- ${entry.name}: porquê — como se verifica»).`);
+    return entry;
+  });
+  if (out.length > MAX_CHARACTERISTICS) {
+    note(file, out[MAX_CHARACTERISTICS].line, 'warning', `${out.length} características: fique com as ${MAX_CHARACTERISTICS} que mais pesam. As outras passam a riscos ou assunções.`);
+  }
+  return out;
+}
+
+/** Decisions left open on purpose, each with what will force it (clean-arch ch15). */
+function deferredOf(file, section, note) {
+  return bulletEntries(section).map(({ text, line }) => {
+    const colon = text.indexOf(':');
+    const entry = { decision: clean(colon > 0 ? text.slice(0, colon) : text), trigger: clean(colon > 0 ? text.slice(colon + 1) : ''), line };
+    if (!entry.trigger) note(file, line, 'warning', `${entry.decision}: diga o que obriga a decidir, depois de «:».`);
+    return entry;
+  });
 }
 
 function readIdeas(file, content, note) {
@@ -248,7 +300,24 @@ function readPhase(file, content, note) {
     objective: proseOf(map.get('objetivo')?.lines),
     features,
     deliverables: bulletsOf(map.get('entregaveis')?.lines),
+    // What must be true to close it; on close, what was learnt and measured (plan I7).
+    closeCriteria: bulletsOf(map.get('criterios de fecho')?.lines),
+    lesson: proseOf(map.get('licao')?.lines),
+    measurement: proseOf(map.get('medicao')?.lines),
   };
+}
+
+/**
+ * A phase as it is closed: status «concluída», and the lesson and the measurement appended.
+ * Everything a person wrote stays as it was.
+ */
+function closePhase(content, { lesson, measurement }) {
+  const lines = linesOf(content);
+  const end = lines[0]?.trim() === '---' ? lines.findIndex((line, index) => index > 0 && line.trim() === '---') : -1;
+  if (end < 0) throw new Error('A fase não tem o bloco inicial ---.');
+  const head = lines.slice(1, end).filter((line) => key(line.split(':')[0]) !== 'status');
+  const body = lines.slice(end + 1).join('\n').replace(/\s*$/, '');
+  return `${['---', ...head, 'status: concluída', '---'].join('\n')}\n${body}\n\n## Lição\n${clean(lesson)}\n\n## Medição\n${clean(measurement)}\n`;
 }
 
 const MERMAID_START = /^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram(-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|C4Context|C4Container|C4Component|C4Dynamic|C4Deployment|quadrantChart|gitGraph)\b/;
@@ -370,6 +439,51 @@ function readMockupScreen(file, content, note) {
   return { file: name, title: title || humanize(baseName(file)), entry: name === 'index.html' };
 }
 
+/** One ADR (fosa ch19 p.305–311): title, status, context, decision, consequences, compliance. */
+function readDecision(file, content, note) {
+  const number = Number(file.match(PATHS.decision)[1]);
+  const fm = frontmatter(content);
+  if (!fm.present) note(file, 1, 'error', 'Falta o bloco inicial --- com status e kind ---.');
+  if (fm.broken) note(file, 1, 'error', 'O bloco inicial --- não fecha. Termine-o com uma linha só com ---.');
+  const status = DECISION_STATUS[key(fm.data.status)] || '';
+  if (!status) note(file, 1, 'error', 'status deve ser proposta, aceite, rejeitada ou substituída.');
+  const kind = DECISION_KIND[key(fm.data.kind)] || '';
+  if (!kind) note(file, 1, 'warning', 'kind deve ser estrutura, características, dependências, interfaces ou construção.');
+  const topic = key(fm.data.topic).replace(/ç/g, 'c');
+  if (topic && !DECISION_TOPICS.includes(topic)) note(file, 1, 'warning', `topic deve ser um de: ${DECISION_TOPICS.join(', ')}.`);
+  const ref = (value) => { const n = Number(String(value || '').replace(/\D/g, '')); return n > 0 ? n : 0; };
+
+  const { sections, before } = sectionsOf(fm.body, fm.offset, 2);
+  const heading = before.find((line) => line.startsWith('# '));
+  const title = clean(heading ? heading.slice(2).replace(/^\d+\.?\s*/, '') : '') || humanize(baseName(file).replace(/^\d{4}-/, ''));
+  const map = byTitle(sections);
+  const decision = proseOf(map.get('decisao')?.lines);
+  if (!decision) note(file, 1, 'error', 'Falta a secção ## Decisão: «Vamos …» e porquê.');
+  const checks = bulletsOf(map.get('conformidade')?.lines).map((line) => clean(line.replace(/^verifica[cç][aã]o:\s*/i, ''))).filter(Boolean);
+  const approvedBy = clean(fm.data.approved_by);
+  if (status === 'accepted' && !approvedBy) note(file, 1, 'warning', 'Aceite sem approved_by: aceite-a na plataforma (Decisões), que regista quem.');
+
+  return {
+    file,
+    number,
+    title,
+    status,
+    kind,
+    topic: DECISION_TOPICS.includes(topic) ? topic : '',
+    supersedes: ref(fm.data.supersedes),
+    supersededBy: ref(fm.data.superseded_by),
+    author: clean(fm.data.author),
+    approvedBy,
+    date: clean(fm.data.date),
+    decided: clean(fm.data.decided),
+    task: clean(fm.data.task),
+    context: proseOf(map.get('contexto')?.lines),
+    decision,
+    consequences: proseOf(map.get('consequencias')?.lines),
+    checks,
+  };
+}
+
 function readSpec(file, content, note) {
   const capability = file.match(PATHS.spec)[1];
   const spec = openspecFormat.parseSpec(content, { capability });
@@ -453,6 +567,7 @@ function readWorkspace(files = []) {
     workflows: [],
     mockup: { entry: '', screens: [] },
     requirements: [],
+    decisions: [],
     files: [],
     approvals: [],
     findings,
@@ -488,6 +603,7 @@ function readWorkspace(files = []) {
     else if (kind === 'workflow') snapshot.workflows.push(readWorkflow(filePath, content, note));
     else if (kind === 'mockup') snapshot.mockup.screens.push(readMockupScreen(filePath, content, note));
     else if (kind === 'spec') snapshot.requirements.push(readSpec(filePath, content, note));
+    else if (kind === 'decision') snapshot.decisions.push(readDecision(filePath, content, note));
     else if (kind === 'versions') snapshot.approvals = readVersions(filePath, content, note);
   }
 
@@ -510,6 +626,18 @@ function readWorkspace(files = []) {
   snapshot.mockup.entry = snapshot.mockup.screens.find((screen) => screen.entry)?.file || '';
   if (snapshot.mockup.screens.length && !snapshot.mockup.entry) {
     note(`${ROOT}/mockup`, 0, 'warning', 'O mockup não tem index.html — é o primeiro ecrã que a plataforma abre.');
+  }
+
+  // ADRs: one number each, and a supersede is written on both sides.
+  const byNumber = new Map();
+  for (const adr of snapshot.decisions) {
+    if (byNumber.has(adr.number)) note(adr.file, 0, 'warning', `Dois ADRs com o número ${String(adr.number).padStart(4, '0')}: ${byNumber.get(adr.number).file} e este.`);
+    else byNumber.set(adr.number, adr);
+  }
+  for (const adr of snapshot.decisions) {
+    const old = adr.supersedes ? byNumber.get(adr.supersedes) : null;
+    if (adr.supersedes && !old) note(adr.file, 1, 'warning', `supersedes: o ADR ${adr.supersedes} não existe.`);
+    if (old && adr.status === 'accepted' && old.supersededBy !== adr.number) note(old.file, 1, 'warning', `O ADR ${adr.number} substitui este: falta superseded_by: ${adr.number}.`);
   }
 
   // A feature pointing at a capability that does not exist is a broken link.
@@ -576,6 +704,8 @@ function impactOfEdit(filePath, snapshot) {
  * the text did not actually change, so saving twice never makes two tasks.
  */
 function taskFromEdit({ filePath, before, after, snapshot }) {
+  // An ADR waits for its ruling (Aceitar / Rejeitar): a review task on top would be the same thing twice.
+  if (kindOf(filePath) === 'decision') return null;
   const diff = promptDiff(String(before ?? ''), String(after ?? ''));
   if (!diff) return null;
   const impact = impactOfEdit(filePath, snapshot);
@@ -644,7 +774,127 @@ function serializeProject(project = {}) {
   if (risks.length) parts.push('', '## Riscos', bulletLines(risks));
   const assumptions = (project.assumptions || []).map((entry) => (typeof entry === 'string' ? entry : entry?.description || entry?.title)).filter(Boolean);
   if (assumptions.length) parts.push('', '## Assunções', bulletLines(assumptions));
+  const success = (project.success || []).filter((entry) => clean(entry));
+  if (success.length) parts.push('', '## Sucesso', bulletLines(success));
+  const characteristics = Array.isArray(project.characteristics) ? project.characteristics : IMPLICIT_CHARACTERISTICS;
+  if (characteristics.length) {
+    parts.push('', '## Características', characteristics.map((entry) => (typeof entry === 'string' ? `- ${clean(entry)}`
+      : `- ${clean(entry.name)}${entry.implicit ? ' (implícita)' : ''}: ${clean(entry.why)} — ${clean(entry.check)}`)).join('\n'));
+  }
+  const deferred = (project.deferred || []).map((entry) => (typeof entry === 'string' ? entry : `${clean(entry.decision)}: ${clean(entry.trigger)}`)).filter(Boolean);
+  if (deferred.length) parts.push('', '## Adiado', bulletLines(deferred));
   return `${parts.join('\n')}\n`;
+}
+
+// What every YourLab project holds without the client saying it: a closed budget and a first
+// version in 4–6 weeks (simplicity, feasibility), and a system the client owns and runs (fosa ch5,
+// «time and budget» → simplicity, feasibility). A person confirms or replaces them.
+const IMPLICIT_CHARACTERISTICS = [
+  { name: 'Simplicidade', implicit: true, why: 'orçamento fechado e primeira versão em 4–6 semanas', check: 'cada módulo novo tem uma decisão «porque não uma ferramenta que já existe?»' },
+  { name: 'Exequibilidade', implicit: true, why: 'equipa pequena e prazo curto', check: 'a primeira fase cabe nas semanas combinadas' },
+  { name: 'Facilidade de entrega', implicit: true, why: 'o cliente fica com o sistema e o código', check: 'instala-se e actualiza-se com um comando, com volta atrás' },
+];
+
+/* ------------------------------------------------------------------ ADRs */
+
+const DECISION_DIR = `${ROOT}/decisions/`;
+// The compliance line a new ADR starts with, until a person says how it is checked.
+const MANUAL_PLACEHOLDER = 'o que se revê, e quando';
+// Only the platform moves these: a person or an AI proposes, a signed-in person rules (fosa ch19 p.307–308).
+const DECISION_OWNED = ['status', 'approved_by', 'superseded_by'];
+
+/** An ADR as a file. `status`/`kind` in the platform's words (proposed, construction…). */
+function serializeDecision(adr = {}) {
+  const head = frontmatterBlock([
+    ['status', DECISION_STATUS_WORD[adr.status] || 'proposta'],
+    ['kind', DECISION_KIND_WORD[adr.kind] || ''],
+    ['topic', DECISION_TOPICS.includes(adr.topic) ? adr.topic : ''],
+    ['supersedes', adr.supersedes ? String(adr.supersedes).padStart(4, '0') : ''],
+    ['superseded_by', adr.supersededBy ? String(adr.supersededBy).padStart(4, '0') : ''],
+    ['author', clean(adr.author)],
+    ['approved_by', clean(adr.approvedBy)],
+    ['date', clean(adr.date)],
+    ['task', clean(adr.task)],
+  ]);
+  const checks = (adr.checks || []).map((check) => `- Verificação: ${clean(check)}`);
+  return [
+    head, '',
+    `# ${String(adr.number || 0).padStart(4, '0')}. ${clean(adr.title)}`, '',
+    '## Contexto', clean(adr.context) || 'O que obriga a decidir, e as alternativas.', '',
+    '## Decisão', clean(adr.decision) || 'Vamos … — e porquê (técnico e para o negócio).', '',
+    '## Consequências', clean(adr.consequences) || 'O que ganhamos, o que perdemos, o que fica mais difícil.', '',
+    '## Conformidade', checks.length ? checks.join('\n') : `- Verificação: manual — ${MANUAL_PLACEHOLDER}`, '',
+  ].join('\n');
+}
+
+/** The next free ADR number and its path, from the files the project has. */
+function nextDecisionPath(existingPaths = [], title = '') {
+  const numbers = existingPaths.map((p) => String(p).match(PATHS.decision)).filter(Boolean).map((m) => Number(m[1]));
+  const number = (numbers.length ? Math.max(...numbers) : 0) + 1;
+  const slug = openspecFormat.slugify(clean(title) || 'decisao').slice(0, 50).replace(/-+$/, '') || 'decisao';
+  return { number, path: `${DECISION_DIR}${String(number).padStart(4, '0')}-${slug}.md` };
+}
+
+/** Sets frontmatter fields in an ADR's text, keeping everything else as it was written. */
+function setDecisionFields(content, patch = {}) {
+  const lines = linesOf(content);
+  const end = lines[0]?.trim() === '---' ? lines.findIndex((line, index) => index > 0 && line.trim() === '---') : -1;
+  if (end < 0) throw new Error('O ADR não tem o bloco inicial ---.');
+  const head = lines.slice(1, end);
+  for (const [field, value] of Object.entries(patch)) {
+    const at = head.findIndex((line) => key(line.split(':')[0]) === key(field));
+    const line = `${field}: ${value}`;
+    if (at >= 0) head[at] = line; else head.push(line);
+  }
+  return ['---', ...head.filter((line) => !/^\s*[^:]+:\s*$/.test(line)), '---', ...lines.slice(end + 1)].join('\n');
+}
+
+/**
+ * Why a write to an ADR is refused, or '' when it is fine. A new ADR starts as a proposal;
+ * an existing one keeps its status, approver and supersede link: only the rule route moves them.
+ */
+function decisionWriteProblem(filePath, before, after) {
+  if (!PATHS.decision.test(filePath)) return '';
+  const was = frontmatter(before || '').data;
+  const now = frontmatter(after || '').data;
+  if (!String(before || '').trim()) {
+    if (key(now.status) !== 'proposta' || clean(now.approved_by) || clean(now.superseded_by)) {
+      return `${filePath}: um ADR novo é sempre status: proposta, sem approved_by nem superseded_by. Aceitar é de uma pessoa, em Decisões.`;
+    }
+    return '';
+  }
+  const moved = DECISION_OWNED.filter((field) => key(was[key(field)]) !== key(now[key(field)]));
+  return moved.length ? `${filePath}: ${moved.join(', ')} só ${moved.length > 1 ? 'mudam' : 'muda'} em Decisões (Aceitar, Rejeitar), não ao editar.` : '';
+}
+
+/** The two decisions every project starts from: ARC-01 and USE-01, proposed for the team to rule on. */
+function starterDecisions(existingPaths = [], { author = 'YourLab', date = '' } = {}) {
+  const paths = [...existingPaths];
+  const out = [];
+  const add = (fields) => {
+    const { number, path: filePath } = nextDecisionPath(paths, fields.title);
+    paths.push(filePath);
+    out.push({ path: filePath, content: serializeDecision({ ...fields, number, status: 'proposed', author, date }) });
+  };
+  add({
+    title: 'Monólito modular, SQLite até medir',
+    kind: 'structure',
+    topic: 'estilo',
+    context: 'Uma equipa pequena, orçamento fechado e primeira versão em 4–6 semanas. Microserviços ou uma base de dados distribuída custam operação que a primeira versão não paga.',
+    decision: 'Vamos construir uma única aplicação web, dividida em módulos (um por sistema externo), com SQLite. Passamos a Postgres quando a concorrência ou o volume medidos o pedirem. Regra ARC-01.',
+    consequences: 'Um só deploy e uma só base para fazer backup. Os módulos não se importam uns aos outros por dentro; se um dia um sair, sai por essa fronteira. Escritas muito concorrentes ficam como limite conhecido.',
+    checks: ['manual — revisto no fecho de cada fase: há um só processo a correr e uma só base de dados'],
+  });
+  add({
+    title: 'Porque não uma ferramenta que já existe?',
+    kind: 'construction',
+    topic: 'comprar',
+    context: 'Cada módulo construído é código para manter. Muitas necessidades já têm uma ferramenta pronta que o cliente pode usar.',
+    decision: 'Vamos escrever, antes de construir um módulo novo, um ADR que responda «porque não uma ferramenta que já existe?». Sem resposta, usamos a ferramenta. Regra USE-01.',
+    consequences: 'Menos código nosso e entregas mais rápidas; em troca, mais integrações para ligar e vigiar.',
+    checks: ['manual — cada módulo novo tem o seu ADR antes do primeiro commit de código'],
+  });
+  return out;
 }
 
 function serializePhase(phase = {}) {
@@ -669,6 +919,8 @@ function serializePhase(phase = {}) {
   }
   const deliverables = (phase.deliverables || []).map(clean).filter(Boolean);
   if (deliverables.length) parts.push('', '## Entregáveis', bulletLines(deliverables));
+  const criteria = (phase.closeCriteria || []).map(clean).filter(Boolean);
+  parts.push('', '## Critérios de fecho', criteria.length ? bulletLines(criteria) : '- O que tem de ser verdade, e verificável, para esta fase fechar');
   return `${parts.join('\n')}\n`;
 }
 
@@ -712,6 +964,7 @@ function pieceOf(filePath, content, { capabilities = [] } = {}) {
     diagram: snap.diagrams[0],
     workflow: snap.workflows[0],
     spec: snap.requirements[0] ? { ...snap.requirements[0], file: filePath } : null,
+    decision: snap.decisions[0],
     mockup: { file: path.posix.basename(filePath), html: String(content) },
   }[kind] || null;
   return { kind, piece, findings, generated: String(content).includes(GENERATED_MARK) };
@@ -750,6 +1003,10 @@ function templateFor(kind, name, existingPaths = [], diagramKind = '') {
       features: [{ title: 'Nome da feature', text: 'O que faz, em duas ou três linhas.' }],
       deliverables: ['O que o cliente recebe'],
     }));
+  }
+  if (kind === 'decision') {
+    const { number, path: filePath } = nextDecisionPath(existingPaths, title);
+    return fresh(filePath, serializeDecision({ number, title, status: 'proposed', date: new Date().toISOString().slice(0, 10) }));
   }
   // A new diagram is Archify's. The older Mermaid kinds still name the question it answers.
   if (kind === 'diagram') return fresh(`${ROOT}/diagrams/${slug}.json`, archifyDiagram.template(archifyTypeFor(diagramKind), title));
@@ -860,6 +1117,10 @@ function skeletonFiles(project = {}, { existing = new Set(), survey = null, requ
     add(`${ROOT}/project.md`, serializeProject(project));
   }
 
+  if (![...existing].some((filePath) => PATHS.decision.test(filePath))) {
+    for (const file of starterDecisions([...existing], { date: new Date().toISOString().slice(0, 10) })) add(file.path, file.content);
+  }
+
   const questions = (project.clarificationQuestions || []).map((question) => ({
     question: question.question || question.title,
     answer: question.answer || question.resolution || '',
@@ -923,4 +1184,14 @@ module.exports = {
   serializeProject,
   serializePhase,
   serializeQuestions,
+  serializeDecision,
+  setDecisionFields,
+  decisionWriteProblem,
+  nextDecisionPath,
+  starterDecisions,
+  closePhase,
+  MANUAL_PLACEHOLDER,
+  DECISION_KIND_WORD,
+  DECISION_TOPICS,
+  decisionStatusWord: (status) => DECISION_STATUS_WORD[status] || status,
 };

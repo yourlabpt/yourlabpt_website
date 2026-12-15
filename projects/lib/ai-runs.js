@@ -38,7 +38,8 @@ async function recordAiRun({ updateStore, appendActivity }, projectId, actorUser
       const before = list[index];
       // A failure marks the task; a success clears a failure the task still carries.
       const status = failure ? 'failed' : before.status === 'failed' ? 'in_progress' : before.status;
-      list[index] = workItems.addWorkItemUpdate({ ...before, status, agentStatus: '' }, `IA · ${title}\n\n${body}`, { actorUserId, nowIso: () => now });
+      const aiCostUsd = (Number(before.aiCostUsd) || 0) + (Number(outcome?.costUsd) || 0);
+      list[index] = workItems.addWorkItemUpdate({ ...before, status, agentStatus: '', aiCostUsd }, `IA · ${title}\n\n${body}`, { actorUserId, nowIso: () => now });
       recorded = list[index].id;
     } else {
       const record = workItems.normalizeWorkItem({
@@ -52,6 +53,7 @@ async function recordAiRun({ updateStore, appendActivity }, projectId, actorUser
         executorMode: 'human',
         deliveryStageId: 'unclassified',
         sourceRefs: [{ type: 'ai_run', id: crypto.randomUUID(), label: target || title }],
+        aiCostUsd: Number(outcome?.costUsd) || 0,
         createdAt: now,
         updatedAt: now,
         createdBy: actorUserId,

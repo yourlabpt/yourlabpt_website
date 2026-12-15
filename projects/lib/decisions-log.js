@@ -58,6 +58,7 @@ function fromTasks(project) {
         status: decision.status,
         decidedBy: decision.decidedBy,
         decidedAt: decision.decidedAt,
+        adr: decision.adr || '',
         raisedAt: update.createdAt,
       });
     }
@@ -118,7 +119,8 @@ function summarise(entries, since = '') {
     total: entries.length,
     unread: unread.length,
     // Open decisions are the ones that actually need someone; unread is only novelty.
-    pending: entries.filter((entry) => entry.status === 'proposed').length,
+    // A task decision that became an ADR waits there, not twice.
+    pending: entries.filter((entry) => entry.status === 'proposed' && !entry.adr).length,
     latestAt: entries.length ? movedAt(entries[0]) : '',
   };
 }

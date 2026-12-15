@@ -15,7 +15,7 @@ const ArchifyDiagram = require('../public/archify-diagram');
 const packs = require('../lib/prompt-packs');
 const { asyncJobs, registerJobRoutes } = require('../lib/async-jobs');
 
-const PROJECT = '---\ntitle: City Pass\nclient: Impakta\ntype: ideia\nstage: requirements\n---\n\n## Propósito\nCupões.\n';
+const PROJECT = '---\ntitle: City Pass\nclient: Impakta\ntype: ideia\nstage: requirements\n---\n\n## Propósito\nCupões.\n\n## Sucesso\n- 100 cupões usados no primeiro mês\n\n## Características\n- Simplicidade (implícita): orçamento fechado — cada módulo novo tem uma decisão\n';
 const SPEC = '# Cupões\n\n## Purpose\nCupões.\n\n## Requirements\n\n### Requirement: Gerar cupão\nThe system SHALL gerar um cupão.\n\n#### Scenario: um\n- WHEN x\n- THEN y\n';
 const DIAGRAM = ArchifyDiagram.template('architecture', 'Contentores');
 
@@ -58,6 +58,67 @@ test('the line reads each step\'s state from versions.md: draft, approved, chang
   assert.deepEqual(ArtefactLine.approvedArtefacts(snap), ['yourlab/project.md v2', 'yourlab/diagrams/contentores.json v1']);
 });
 
+test('objectives without success or characteristics are incomplete, and cannot be approved', () => {
+  const bare = '---\nname: X\ntype: ideia\nstage: idea\n---\n\n## Propósito\nCupões.\n';
+  // Never approved: incomplete, naming what is missing.
+  let snap = format.readWorkspace([{ path: 'yourlab/project.md', content: bare }]);
+  let entry = ArtefactLine.buildLine(snap).steps[0].files[0];
+  assert.equal(entry.state, 'incomplete');
+  assert.deepEqual(entry.missing, ['Sucesso', 'Características']);
+  assert.match(entry.why, /Faltam as secções Sucesso e Características/);
+  assert.deepEqual(ArtefactLine.gapsOf(snap, 'yourlab/project.md'), ['Sucesso', 'Características']);
+
+  // Approved before the rule existed: keeps its version, stays fixed for the AI, asks for more.
+  const versions = approve('', 'yourlab/project.md', bare, 1, '2026-12-09T10:00Z');
+  snap = format.readWorkspace([{ path: 'yourlab/project.md', content: bare }, { path: 'yourlab/versions.md', content: versions }]);
+  entry = ArtefactLine.buildLine(snap).steps[0].files[0];
+  assert.deepEqual([entry.state, entry.version], ['incomplete', 1]);
+  assert.deepEqual(ArtefactLine.approvedArtefacts(snap), ['yourlab/project.md v1']);
+  assert.equal(ArtefactLine.buildLine(snap).next, 'objetivos');
+
+  // Complete: a draft like any other; other files are never incomplete.
+  snap = format.readWorkspace([{ path: 'yourlab/project.md', content: PROJECT }]);
+  assert.equal(ArtefactLine.buildLine(snap).steps[0].files[0].state, 'draft');
+  assert.deepEqual(ArtefactLine.gapsOf(snap, 'yourlab/database.md'), []);
+});
+
+test('characteristics and deferred decisions are read with their checks, and reach the AI', () => {
+  const content = [
+    '---', 'name: X', 'type: ideia', 'stage: idea', '---', '', '## Propósito', 'Reservas.', '',
+    '## Características',
+    '- Disponibilidade: reservas a qualquer hora — 99% do mês, medido por um alerta',
+    '- Segurança (implícita): dados de clientes -- revisão ASVS antes de entregar',
+    '- Rapidez: ecrãs leves',
+    '- Custo: barato — fatura mensal abaixo de 20 €',
+    '', '## Adiado', '- Postgres: mais de 20 escritas por segundo', '- Cache', '',
+  ].join('\n');
+  const snap = format.readWorkspace([{ path: 'yourlab/project.md', content }]);
+  const [first, second, third] = snap.project.characteristics;
+  assert.deepEqual(first, { name: 'Disponibilidade', why: 'reservas a qualquer hora', check: '99% do mês, medido por um alerta', implicit: false, line: 11 });
+  assert.deepEqual([second.name, second.implicit, second.check], ['Segurança', true, 'revisão ASVS antes de entregar']);
+  assert.equal(third.check, '');
+  assert.deepEqual(snap.project.deferred.map((entry) => [entry.decision, entry.trigger]), [['Postgres', 'mais de 20 escritas por segundo'], ['Cache', '']]);
+  const messages = snap.findings.map((finding) => `${finding.line} ${finding.message}`);
+  assert.ok(messages.some((m) => /^13 Rapidez: diga como se verifica/.test(m)));
+  assert.ok(messages.some((m) => /^14 4 características: fique com as 3/.test(m)));
+  assert.ok(messages.some((m) => /^18 Cache: diga o que obriga a decidir/.test(m)));
+
+  const outline = packs.projectOutline(snap);
+  assert.match(outline, /características a garantir: Disponibilidade \(verifica-se: 99% do mês/);
+  assert.match(outline, /adiado de propósito .*: Postgres; Cache/);
+});
+
+test('a new project.md starts with the three implicit characteristics, and reads back', () => {
+  const content = format.serializeProject({ name: 'Y', type: 'ideia', purpose: 'P', success: ['10 reservas por semana'] });
+  const snap = format.readWorkspace([{ path: 'yourlab/project.md', content }]);
+  assert.deepEqual(snap.project.characteristics.map((entry) => [entry.name, entry.implicit, Boolean(entry.check)]),
+    [['Simplicidade', true, true], ['Exequibilidade', true, true], ['Facilidade de entrega', true, true]]);
+  assert.deepEqual(snap.project.success, ['10 reservas por semana']);
+  assert.equal(snap.findings.filter((finding) => finding.level !== 'info').length, 0);
+  assert.equal(ArtefactLine.buildLine(snap).steps[0].files[0].state, 'draft');
+  assert.match(format.guide(), /## Características/);
+});
+
 test('versions.md is platform-owned: read, appended, never written by a person or an AI', () => {
   assert.equal(format.isWritablePath('yourlab/versions.md'), false);
   assert.equal(format.isReadablePath('yourlab/versions.md'), true);
@@ -70,7 +131,7 @@ test('versions.md is platform-owned: read, appended, never written by a person o
 test('the AI\'s decisions come back with its work, and approved artefacts are fixed in its prompt', () => {
   const decisions = packs.decisionsOf({ decisions: [{ decision: 'Usar Redis para sessões', why: 'já existe no servidor', affects: ['server/lib'] }, { why: 'sem decisão' }, ...Array(10).fill({ decision: 'x' })] });
   assert.equal(decisions.length, 6);
-  assert.deepEqual(decisions[0], { decision: 'Usar Redis para sessões', why: 'já existe no servidor', affects: ['server/lib'] });
+  assert.deepEqual(decisions[0], { decision: 'Usar Redis para sessões', why: 'já existe no servidor', affects: ['server/lib'], kind: 'design', security: false });
   const versions = approve('', 'yourlab/project.md', PROJECT, 3, '2026-12-09T10:00Z');
   const snapshot = format.readWorkspace([{ path: 'yourlab/project.md', content: PROJECT }, { path: 'yourlab/versions.md', content: versions }]);
   assert.match(packs.fixedArtefacts(snapshot), /yourlab\/project\.md v3/);

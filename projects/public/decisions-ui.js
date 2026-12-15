@@ -63,7 +63,13 @@
       : entry.artifact ? `${files([entry.artifact])} mudou` : '';
     const doubt = entry.changedBy !== 'agent' && others.length ? ` · põe em causa ${files(others)}` : '';
     // Ruled here, where the decisions are read; the task keeps the record.
-    const rule = entry.source === 'task' && entry.status === 'proposed' && entry.updateId
+    // Once it is an ADR it is ruled there; until then it can become one.
+    const asAdr = entry.adr
+      ? `<p class="muted-text dec-meta">É o ADR ${escapeHtml(entry.adr)}: decide-se lá, em cima.</p>`
+      : entry.source === 'task' && entry.status !== 'rejected' && entry.updateId
+        ? `<button type="button" class="btn tiny" data-dec-adr data-task="${escapeHtml(entry.workItemId)}" data-update="${escapeHtml(entry.updateId)}" title="Muda a arquitectura? Passa a ser um ADR no repositório, para uma pessoa aceitar">Tornar ADR</button>`
+        : '';
+    const rule = entry.source === 'task' && entry.status === 'proposed' && entry.updateId && !entry.adr
       ? `<div class="dec-rule">
           <button type="button" class="btn tiny primary" data-dec-rule="1" data-task="${escapeHtml(entry.workItemId)}" data-update="${escapeHtml(entry.updateId)}">Aceitar</button>
           <button type="button" class="btn tiny" data-dec-rule="0" data-task="${escapeHtml(entry.workItemId)}" data-update="${escapeHtml(entry.updateId)}">Rejeitar</button>
@@ -81,10 +87,55 @@
         ${entry.rationale ? `<p class="muted-text dec-why">${escapeHtml(entry.rationale)}</p>` : ''}
         ${(entry.opened || []).length ? `<p class="dec-opened">${escapeHtml(entry.openedWhy)} <strong>${
   (entry.opened || []).map(escapeHtml).join(', ')}</strong> pode ter de rever.</p>` : ''}
-        ${rule}
+        ${rule}${asAdr}
         <p class="muted-text dec-meta">${origin}${
   entry.decidedBy ? ` · decidida por ${escapeHtml(entry.decidedBy)}` : ''}</p>
       </article>`;
+  }
+
+  const ADR_STATUS = {
+    proposed: { badge: 'badge-amber', label: 'proposta' },
+    accepted: { badge: 'badge-green', label: 'aceite' },
+    rejected: { badge: 'badge-gray', label: 'rejeitada' },
+    superseded: { badge: 'badge-gray', label: 'substituída' },
+  };
+  const number = (n) => String(n || 0).padStart(4, '0');
+
+  /** One ADR: the decision first, then why; a proposal is ruled here. */
+  function adrRow(adr) {
+    const status = ADR_STATUS[adr.status] || { badge: 'badge-gray', label: adr.status };
+    const links = [adr.supersedes && `substitui o ${number(adr.supersedes)}`, adr.supersededBy && `substituída pelo ${number(adr.supersededBy)}`].filter(Boolean).join(' · ');
+    return `
+      <article class="dec-row">
+        <div class="dec-head">
+          <span class="section-badge ${status.badge}">${escapeHtml(status.label)}</span>
+          <span class="muted-text">ADR ${escapeHtml(number(adr.number))}${adr.date ? ` · ${escapeHtml(adr.date)}` : ''}</span>
+        </div>
+        <p class="dec-proposal">${escapeHtml(adr.title)}</p>
+        ${adr.decision ? `<p class="muted-text dec-why">${escapeHtml(adr.decision)}</p>` : ''}
+        ${links ? `<p class="muted-text dec-meta">${escapeHtml(links)}</p>` : ''}
+        ${adr.status === 'proposed' ? `<div class="dec-rule">
+          <button type="button" class="btn tiny primary" data-adr-rule="1" data-path="${escapeHtml(adr.file)}">Aceitar</button>
+          <button type="button" class="btn tiny" data-adr-rule="0" data-path="${escapeHtml(adr.file)}">Rejeitar</button>
+        </div>` : ''}
+        <p class="muted-text dec-meta"><button type="button" class="btn tiny" data-adr-open="${escapeHtml(adr.file)}">Abrir o ficheiro</button>${
+  adr.approvedBy ? ` · decidida por ${escapeHtml(adr.approvedBy)}` : ''}${adr.author ? ` · proposta por ${escapeHtml(adr.author)}` : ''}</p>
+      </article>`;
+  }
+
+  /** The architecture decisions: proposals waiting first, then what stands, then history. */
+  function adrSection(adrs) {
+    const rank = { proposed: 0, accepted: 1, superseded: 2, rejected: 3 };
+    const sorted = [...adrs].sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4) || a.number - b.number);
+    return `
+      <section class="dec-adrs">
+        <h3 class="dec-section-title">Decisões de arquitectura (ADR)</h3>
+        <p class="muted-text">No repositório, em yourlab/decisions/. A IA trata as aceites como fixas; para mudar uma, propõe outra que a substitui.</p>
+        ${sorted.length ? sorted.map(adrRow).join('') : `
+          <p class="muted-text">Ainda sem ADRs. Comece pelas duas que todo o projecto YourLab decide: monólito modular com SQLite (ARC-01) e «porque não uma ferramenta que já existe?» (USE-01).</p>
+          <button type="button" class="btn tiny primary" data-adr-starter>Propor as decisões iniciais</button>`}
+      </section>
+      <h3 class="dec-section-title">Decisões nas tarefas</h3>`;
   }
 
   function paint() {
@@ -92,9 +143,10 @@
     if (!host) return;
     const summary = state.summary;
     if (!summary) { host.innerHTML = '<p class="muted-text">Não foi possível ler o registo de decisões.</p>'; return; }
+    const adrs = adrSection(summary.adrs || []);
 
     if (!state.entries.length) {
-      host.innerHTML = '<p class="muted-text">Ainda não há decisões. Aparecem aqui quando uma alteração puser outra coisa em causa.</p>';
+      host.innerHTML = `${adrs}<p class="muted-text">Ainda não há decisões nas tarefas. Aparecem aqui quando a IA escolhe algo por sua conta, ou quando uma alteração põe outra coisa em causa.</p>`;
       return;
     }
 
@@ -104,6 +156,7 @@
       : state.entries;
 
     host.innerHTML = `
+      ${adrs}
       <div class="dec-toolbar">
         <button type="button" class="btn tiny ${state.filter === 'all' ? 'primary' : 'ghost'}" data-dec-filter="all">Todas ${state.entries.length}</button>
         <button type="button" class="btn tiny ${state.filter === 'pending' ? 'primary' : 'ghost'}" data-dec-filter="pending">À espera de si ${summary.pending}</button>
@@ -151,6 +204,34 @@
 
     const open = target.closest('[data-dec-open]')?.getAttribute('data-dec-open');
     if (open) { window.switchToTab?.('tarefas', { workItemId: open }); return; }
+
+    const adrOpen = target.closest('[data-adr-open]')?.getAttribute('data-adr-open');
+    if (adrOpen) { window.WorkspaceUI?.openArtefact?.(adrOpen); return; }
+
+    // Aceitar / Rejeitar an ADR, «Tornar ADR», the starter pair: each one commit, then read again.
+    const busy = (button, request, done) => {
+      button.disabled = true;
+      request.then(() => { window.showToast?.(done, 'ok'); return load(state.projectId); })
+        .catch((error) => { button.disabled = false; window.showToast?.(error.message, 'error'); });
+    };
+    const adrRule = target.closest('[data-adr-rule]');
+    if (adrRule && !adrRule.disabled) {
+      const accepted = adrRule.dataset.adrRule === '1';
+      busy(adrRule, api(`/${encodeURIComponent(state.projectId)}/workspace/decisions/rule`, { method: 'POST', body: { path: adrRule.dataset.path, accepted } }),
+        accepted ? 'ADR aceite: a IA passa a tratá-lo como fixo.' : 'ADR rejeitado.');
+      return;
+    }
+    const toAdr = target.closest('[data-dec-adr]');
+    if (toAdr && !toAdr.disabled) {
+      busy(toAdr, api(`/${encodeURIComponent(state.projectId)}/workspace/decisions`, { method: 'POST', body: { taskId: toAdr.dataset.task, updateId: toAdr.dataset.update } }),
+        'Escrito como ADR proposto, no repositório.');
+      return;
+    }
+    const starter = target.closest('[data-adr-starter]');
+    if (starter && !starter.disabled) {
+      busy(starter, api(`/${encodeURIComponent(state.projectId)}/workspace/decisions`, { method: 'POST', body: { starter: true } }), 'Duas decisões propostas. Aceite-as ou rejeite-as.');
+      return;
+    }
 
     const rule = target.closest('[data-dec-rule]');
     if (rule && !rule.disabled) {

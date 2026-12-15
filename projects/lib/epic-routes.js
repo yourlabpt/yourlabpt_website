@@ -126,9 +126,14 @@ function registerEpicRoutes(app, deps) {
     const entries = decisionsLog.collect(project);
     const names = userNames ? await userNames().catch(() => new Map()) : new Map();
     for (const entry of entries) if (names.get(entry.decidedBy)) entry.decidedBy = names.get(entry.decidedBy);
+    // The architecture decisions (ADRs) live in the repository; the snapshot has them read.
+    const adrs = [...(project.workspace?.snapshot?.decisions || [])].sort((a, b) => b.number - a.number);
+    const summary = decisionsLog.summarise(entries, String(req.query?.since || ''));
     return res.json({
       entries,
-      ...decisionsLog.summarise(entries, String(req.query?.since || '')),
+      adrs,
+      ...summary,
+      pending: summary.pending + adrs.filter((adr) => adr.status === 'proposed').length,
     });
   });
 

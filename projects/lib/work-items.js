@@ -81,6 +81,42 @@ function normalizeDecision(raw) {
     status: DECISION_STATUSES.has(status) ? status : 'proposed',
     decidedBy: textOr(raw.decidedBy),
     decidedAt: textOr(raw.decidedAt),
+    // The kind the AI gave it (fosa ch19 p.304), and the ADR it became, when it became one.
+    kind: textOr(raw.kind),
+    adr: textOr(raw.adr),
+    // A person let this task build code before the project was ready (the gate, plan I6).
+    gateOverride: raw.gateOverride === true,
+  };
+}
+
+const CHANGE_STATUSES = new Set(['open', 'merged', 'rejected']);
+/**
+ * The task's Change (lib/changes.js): the branch the AI's work is on, its rounds, its PR, and
+ * where it ended. Null when the task never had one.
+ */
+function normalizeChange(raw) {
+  if (!raw || typeof raw !== 'object' || !textOr(raw.branch)) return null;
+  const pr = raw.pr && Number(raw.pr.number) ? { number: Number(raw.pr.number), url: textOr(raw.pr.url) } : null;
+  return {
+    branch: textOr(raw.branch),
+    base: textOr(raw.base, 'main'),
+    baseSha: textOr(raw.baseSha),
+    headSha: textOr(raw.headSha),
+    source: textOr(raw.source),
+    origin: ['deepinfra', 'mcp', 'branch'].includes(raw.origin) ? raw.origin : 'deepinfra',
+    adopted: raw.adopted === true,
+    round: Math.max(1, Number(raw.round) || 1),
+    paths: ensureArray(raw.paths).map((entry) => textOr(entry)).filter(Boolean).slice(0, 200),
+    pr,
+    status: CHANGE_STATUSES.has(raw.status) ? raw.status : 'open',
+    reason: textOr(raw.reason),
+    costUsd: Number(raw.costUsd) || 0,
+    openedAt: textOr(raw.openedAt),
+    roundAt: textOr(raw.roundAt),
+    updatedAt: textOr(raw.updatedAt),
+    closedAt: textOr(raw.closedAt),
+    closedBy: textOr(raw.closedBy),
+    mergedSha: textOr(raw.mergedSha),
   };
 }
 
@@ -424,6 +460,9 @@ function normalizeWorkItem(raw, options = {}) {
     executionPlanTaskId: textOr(src.executionPlanTaskId), agentJobId: textOr(src.agentJobId), promptRunId: textOr(src.promptRunId),
     agentStatus: textOr(src.agentStatus), resultSummaryMarkdown: textOr(src.resultSummaryMarkdown),
     automationRuleId: textOr(src.automationRuleId), updates: normalizeUpdates(src.updates, options),
+    change: normalizeChange(src.change),
+    // What the AI calls for this task cost, summed (plan I8).
+    aiCostUsd: Math.max(0, Number(src.aiCostUsd) || 0),
     createdAt: textOr(src.createdAt, now), updatedAt: textOr(src.updatedAt, now),
     createdBy: textOr(src.createdBy, actor), updatedBy: textOr(src.updatedBy, actor),
   });
@@ -856,7 +895,7 @@ function patchWorkItemUpdate(item, id, bodyMarkdown, options = {}) {
  * Rules on a proposed decision. This is the moment the human keeps control of the
  * chain: nothing a persona proposes about an earlier phase counts until it is accepted.
  */
-function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso } = {}) {
+function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, viaAdr = false } = {}) {
   const now = nowIso ? nowIso() : new Date().toISOString();
   let found = null;
   const updates = ensureArray(item.updates).map((entry) => {
@@ -865,6 +904,8 @@ function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso } =
     if (entry.decision.status !== 'proposed') {
       throw new Error('Esta decisao ja foi decidida.');
     }
+    // Once it is an ADR, it is ruled there (and this one with it).
+    if (entry.decision.adr && !viaAdr) throw new Error(`Esta decisão é o ADR ${entry.decision.adr}: decida-a lá.`);
     found = {
       ...entry,
       updatedAt: now,

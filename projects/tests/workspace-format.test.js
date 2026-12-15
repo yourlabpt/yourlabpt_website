@@ -194,6 +194,9 @@ test('the starting folder is written from the platform and reads back the same',
     'AGENTS.md',
     'CLAUDE.md',
     'yourlab/GUIDE.md',
+    // Every project starts with ARC-01 and USE-01 proposed, for the team to rule on.
+    'yourlab/decisions/0001-monolito-modular-sqlite-ate-medir.md',
+    'yourlab/decisions/0002-porque-nao-uma-ferramenta-que-ja-existe.md',
     'yourlab/phases/01-mvp-fundacao.md',
     'yourlab/phases/02-mapa.md',
     'yourlab/project.md',
@@ -366,7 +369,7 @@ const SURVEY = {
 
 test('a project that already has code starts from what the survey found, marked for review', () => {
   const files = format.skeletonFiles({ name: 'City Pass', clientName: 'Impakta' }, { survey: SURVEY });
-  assert.deepEqual(files.map((f) => f.path), ['AGENTS.md', 'CLAUDE.md', 'yourlab/GUIDE.md', 'yourlab/diagrams/modulos.json', 'yourlab/project.md']);
+  assert.deepEqual(files.map((f) => f.path), ['AGENTS.md', 'CLAUDE.md', 'yourlab/GUIDE.md', 'yourlab/decisions/0001-monolito-modular-sqlite-ate-medir.md', 'yourlab/decisions/0002-porque-nao-uma-ferramenta-que-ja-existe.md', 'yourlab/diagrams/modulos.json', 'yourlab/project.md']);
 
   const projectMd = files.find((f) => f.path === 'yourlab/project.md').content;
   assert.match(projectMd, /<!-- gerado do código, por rever -->/);

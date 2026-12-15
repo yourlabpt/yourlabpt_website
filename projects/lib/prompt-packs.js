@@ -46,27 +46,54 @@ function cap(text, max) {
  * change one only as a decision.
  */
 const DECISIONS_CONTRACT = [
-  '"decisions":[{"decision":"<o que decidiu que o pedido não fixava, numa frase>","why":"<porquê>","affects":["<caminho de um ficheiro>"]}]',
-  'Em `decisions` ponha cada escolha que fez por sua conta (um nome, uma estrutura, uma biblioteca, um campo, um caminho que o pedido não dizia). [] se não houve nenhuma.',
+  '"decisions":[{"decision":"<o que decidiu que o pedido não fixava, numa frase>","why":"<porquê>","affects":["<caminho de um ficheiro>"],"kind":"<structure|characteristics|dependencies|interfaces|construction|design>","security":<true|false>}]',
+  'Em `decisions` ponha cada escolha que fez por sua conta (um nome, uma estrutura, uma biblioteca, um campo, um caminho que o pedido não dizia). [] se não houve nenhuma. `kind`: structure se muda as peças ou como se ligam; characteristics se mexe numa característica de yourlab/project.md (desempenho, disponibilidade…); dependencies se acrescenta ou troca uma dependência (biblioteca, serviço externo, módulo de que outro passa a depender); interfaces se muda um contrato que outros usam (API, formato de ficheiro, evento); construction se escolhe plataforma, framework, ferramenta ou processo; design para tudo o resto (um nome, um campo, uma função). `security`: true se toca em autenticação, permissões, segredos ou dados pessoais. As cinco primeiras e as de segurança viram um ADR proposto que uma pessoa decide: não escreva ficheiros em yourlab/decisions/, a plataforma escreve-os.',
 ].join('\n');
 const MAX_DECISIONS = 6;
 
-/** The decisions in an answer: at most six, each one sentence, with the files it touches. */
+// Nygard's five (fosa ch19 p.304–305) and «design» for the rest; the AI may answer in Portuguese.
+const DECISION_KINDS = new Set(['structure', 'characteristics', 'dependencies', 'interfaces', 'construction', 'design']);
+const KIND_ALIAS = { estrutura: 'structure', caracteristicas: 'characteristics', dependencias: 'dependencies', construcao: 'construction', desenho: 'design' };
+function decisionKindOf(value) {
+  const word = String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  return DECISION_KINDS.has(word) ? word : KIND_ALIAS[word] || 'design';
+}
+
+/** The decisions in an answer: at most six, each one sentence, with the files it touches and its kind. */
 function decisionsOf(answer) {
   const raw = Array.isArray(answer?.decisions) ? answer.decisions : [];
   return raw.map((entry) => ({
     decision: String(entry?.decision || entry?.title || '').replace(/\s+/g, ' ').trim().slice(0, 300),
     why: String(entry?.why || entry?.rationale || '').replace(/\s+/g, ' ').trim().slice(0, 400),
     affects: (Array.isArray(entry?.affects) ? entry.affects : []).map((path) => String(path || '').trim()).filter(Boolean).slice(0, 6),
+    kind: decisionKindOf(entry?.kind),
+    security: entry?.security === true || entry?.security === 'true',
   })).filter((entry) => entry.decision).slice(0, MAX_DECISIONS);
+}
+
+/** Whether a decision changes the architecture (or security): then it is an ADR a person rules on. */
+function isSignificant(entry) {
+  return Boolean(entry) && (entry.kind !== 'design' || entry.security === true);
 }
 
 /** The approved artefacts, for the slice: what the AI must hold fixed. */
 function fixedArtefacts(snapshot) {
   const approved = ArtefactLine.approvedArtefacts(snapshot);
-  return approved.length
-    ? `Aprovados por uma pessoa (fixos: não os mude; se um tiver de mudar, diga-o em \`decisions\`):\n${approved.join('\n')}`
-    : '';
+  const adrs = acceptedDecisions(snapshot);
+  return [
+    approved.length ? `Aprovados por uma pessoa (fixos: não os mude; se um tiver de mudar, diga-o em \`decisions\`):\n${approved.join('\n')}` : '',
+    adrs.length ? `Decisões de arquitectura aceites (fixas: siga-as; para mudar uma, proponha outra em \`decisions\`, com kind):\n${adrs.map(adrLine).join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** The accepted ADRs, for every AI call and for ler_tarefa: number, title, decision, checks. */
+function acceptedDecisions(snapshot) {
+  return (snapshot?.decisions || []).filter((adr) => adr.status === 'accepted').sort((a, b) => a.number - b.number)
+    .map((adr) => ({ number: String(adr.number).padStart(4, '0'), file: adr.file, title: adr.title, decision: adr.decision, checks: adr.checks }));
+}
+
+function adrLine(adr) {
+  return `ADR ${adr.number} ${adr.title}: ${String(adr.decision).split('\n')[0]}${adr.checks.length ? ` (verifica-se: ${adr.checks.join('; ')})` : ''}`;
 }
 
 // Archify's rules for a type run to ~30k characters: a pack that carries them lifts its cap.
@@ -104,7 +131,17 @@ function projectOutline(snapshot) {
   }
   for (const workflow of snapshot?.workflows || []) lines.push(`${workflow.file} — workflow: ${workflow.title}`);
   for (const screen of snapshot?.mockup?.screens || []) lines.push(`yourlab/mockup/${screen.file} — ecrã: ${screen.title}`);
-  if (snapshot?.project) lines.push(`yourlab/project.md — propósito: ${String(snapshot.project.purpose).split('\n')[0]}`);
+  const project = snapshot?.project;
+  if (project) {
+    lines.push(`yourlab/project.md — propósito: ${String(project.purpose).split('\n')[0]}`);
+    // What every choice is weighed against, and what must not be decided yet.
+    if (project.characteristics?.length) {
+      lines.push(`yourlab/project.md — características a garantir: ${project.characteristics.map((entry) => `${entry.name}${entry.check ? ` (verifica-se: ${entry.check})` : ''}`).join('; ')}`);
+    }
+    if (project.deferred?.length) {
+      lines.push(`yourlab/project.md — adiado de propósito (não decida; se a tarefa o exigir, diga-o em decisions): ${project.deferred.map((entry) => entry.decision).join('; ')}`);
+    }
+  }
   return lines.join('\n');
 }
 
@@ -452,10 +489,12 @@ PACKS.resolve_task = {
     ...codeFiles.map((file) => `### ${file.path}\n${file.content}`),
     `O resto do projecto, uma linha por ficheiro:\n${projectOutline(snapshot)}`,
   ].join('\n\n'),
-  change: ({ task, artefacts = [] }) => {
+  change: ({ task, artefacts = [], input = {} }) => {
     // A task on an Archify diagram carries Archify's rules for that diagram's type.
     const diagram = artefacts.find((file) => archifyDiagram.isPath(file.path));
     return [
+      // Another round on the same Change: the files above are the last round; the person says what to change.
+      input.revision ? `Uma pessoa reviu a ronda anterior (os ficheiros acima já a incluem) e pede: ${String(input.revision).slice(0, 1500)}\nDevolva os ficheiros que mudam, inteiros.` : '',
       `A tarefa: ${task.title}`,
       task.descriptionMarkdown ? `Descrição:\n${task.descriptionMarkdown}` : '',
       task.acceptanceCriteriaMarkdown ? `Critérios de aceitação:\n${task.acceptanceCriteriaMarkdown}` : '',
@@ -815,4 +854,4 @@ function createPackRunner(deps) {
   };
 }
 
-module.exports = { PACKS, decisionsOf, fixedArtefacts, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, testPath, detectTestFramework, importTargets, codeScopeFor, createPackRunner, MAX_SLICE_CHARS, MAX_TEST_FILE_CHARS, MAX_CODE_FILE_CHARS };
+module.exports = { PACKS, decisionsOf, isSignificant, acceptedDecisions, fixedArtefacts, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, testPath, detectTestFramework, importTargets, codeScopeFor, createPackRunner, MAX_SLICE_CHARS, MAX_TEST_FILE_CHARS, MAX_CODE_FILE_CHARS };
