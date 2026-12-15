@@ -110,7 +110,7 @@
   }
 
   // The fitness functions (lib/fitness.js), in the words a reviewer reads.
-  const CHECK_WORD = { format: 'formato', boundary: 'fronteiras', 'adr-needed': 'dependências', secrets: 'segredos', links: 'ligações', size: 'tamanho', fixed: 'aprovados' };
+  const CHECK_WORD = { format: 'formato', boundary: 'fronteiras', 'adr-needed': 'dependências', secrets: 'segredos', links: 'ligações', size: 'tamanho', fixed: 'aprovados', c4: 'diagrama (C4)' };
   function checksMarkup(checks) {
     if (!checks) return '';
     const failed = new Set(checks.results.map((entry) => entry.id));

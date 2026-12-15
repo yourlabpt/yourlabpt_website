@@ -234,6 +234,7 @@ const els = {
   projectCode: document.getElementById('projectCode'),
   projectCurrency: document.getElementById('projectCurrency'),
   projectLanguage: document.getElementById('projectLanguage'),
+  projectAiCap: document.getElementById('projectAiCap'),
   projectDescription: document.getElementById('projectDescription'),
   uploadDocForm: document.getElementById('uploadDocForm'),
   docFile: document.getElementById('docFile'),
@@ -1802,6 +1803,7 @@ function renderProjectDetails(options = {}) {
   fill(els.projectCode, project.proposalCode || '');
   fill(els.projectCurrency, project.currency || 'EUR');
   fill(els.projectLanguage, project.language || 'pt-PT');
+  fill(els.projectAiCap, project.aiMonthlyCapUsd ? String(project.aiMonthlyCapUsd) : '');
   fill(els.projectDescription, project.description || '');
 
   const sourceTextEl = document.getElementById('sourceText');
@@ -3167,6 +3169,7 @@ function readProjectPatchFromForm() {
     currency: els.projectCurrency.value.trim() || 'EUR',
     language: els.projectLanguage.value.trim() || 'pt-PT',
     description: els.projectDescription.value,
+    ...(els.projectAiCap ? { aiMonthlyCapUsd: Number(els.projectAiCap.value) || 0 } : {}),
   };
 }
 

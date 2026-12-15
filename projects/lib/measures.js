@@ -84,6 +84,10 @@ function sentence(numbers) {
   if (cost.perMergedUsd !== null && cost.totalUsd > 0) parts.push(`custo de IA por alteração juntada: ${cost.perMergedUsd.toFixed(2).replace(".", ",")} $`);
   if (numbers.gateOverrides) parts.push(`${numbers.gateOverrides} tarefa${numbers.gateOverrides === 1 ? '' : 's'} construída${numbers.gateOverrides === 1 ? '' : 's'} antes de estar pronto`);
   if (numbers.refusals.length) parts.push(`verificação que mais recusou: ${numbers.refusals[0].id} (${numbers.refusals[0].count})`);
+  const money = (value) => value.toFixed(2).replace('.', ',');
+  if (numbers.month && (numbers.month.spentUsd || numbers.month.capUsd)) {
+    parts.push(`IA este mês: ${money(numbers.month.spentUsd)} $${numbers.month.capUsd ? ` de ${money(numbers.month.capUsd)} $` : ''}`);
+  }
   return parts.join(' · ');
 }
 

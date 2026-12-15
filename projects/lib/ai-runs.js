@@ -22,7 +22,7 @@ async function recordAiRun({ updateStore, appendActivity }, projectId, actorUser
     request && `Pedido: ${request}`,
     target && `Alvo: ${target}`,
     failure && `Falhou: ${failure}`,
-    !failure && `Modelo: ${outcome?.model || '—'} · custo: $${(Number(outcome?.costUsd) || 0).toFixed(4)}`,
+    !failure && `Modelo: ${outcome?.model || '—'} · custo: $${(Number(outcome?.costUsd) || 0).toFixed(4)}${outcome?.seconds ? ` · ${outcome.seconds} s` : ''}${outcome?.tokens ? ` · ${outcome.tokens} tokens` : ''}`,
     summary && `Resposta: ${summary}`,
     // What the AI chose on its own; recorded as decisions only once the work is written.
     (outcome?.result?.decisions || []).length && `Decisões da IA:\n${outcome.result.decisions.map((entry) => `- ${entry.decision}${entry.why ? ` — ${entry.why}` : ''}`).join('\n')}`,

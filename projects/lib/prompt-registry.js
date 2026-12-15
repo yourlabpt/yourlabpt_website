@@ -87,6 +87,9 @@ async function recordRun(dataDir, run) {
       projectId: run.projectId || '',
       at: new Date().toISOString(),
       costUsd: Math.max(0, Number(run.costUsd) || 0),
+      // How long the call took and how many tokens it used (plan I9).
+      seconds: Math.max(0, Number(run.seconds) || 0),
+      tokens: Math.max(0, Number(run.tokens) || 0),
       model: String(run.model || ''),
       ok: run.ok !== false,
       dropped: Number(run.dropped) || 0,
@@ -105,6 +108,15 @@ async function recordOutcome(dataDir, runId, outcome, projectId = '') {
     if (!run.outcome) Object.assign(run, { outcome, outcomeAt: new Date().toISOString() });
     return run.outcome;
   });
+}
+
+/** What a project's AI calls cost this calendar month (UTC), in dollars. */
+async function spentThisMonth(dataDir, projectId, now = new Date()) {
+  if (!projectId) return 0;
+  const month = now.toISOString().slice(0, 7);
+  const registry = await read(dataDir);
+  return registry.runs.filter((run) => run.projectId === projectId && String(run.at).startsWith(month))
+    .reduce((sum, run) => sum + (Number(run.costUsd) || 0), 0);
 }
 
 /** Per version: how often it ran, failed, and what people did with its answers. */
@@ -127,4 +139,4 @@ function statsFor(registry, packId) {
   return out;
 }
 
-module.exports = { FILE_NAME, read, activeMethod, saveVersion, activate, recordRun, recordOutcome, statsFor };
+module.exports = { FILE_NAME, read, activeMethod, saveVersion, activate, recordRun, recordOutcome, statsFor, spentThisMonth };

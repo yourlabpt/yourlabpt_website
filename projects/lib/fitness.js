@@ -103,8 +103,10 @@ async function checkChange({ files = [], before = new Map(), snapshot = null, de
   // format — the artefacts in the change still read.
   const capabilities = (snapshot?.requirements || []).map((spec) => spec.capability);
   for (const file of files.filter((entry) => isArtefact(entry.path))) {
-    for (const finding of format.pieceOf(file.path, file.content, { capabilities }).findings.filter((entry) => entry.level === 'error')) {
-      results.push({ id: 'format', level: 'error', file: file.path, line: finding.line, message: finding.message, source: 'yourlab/GUIDE.md' });
+    for (const finding of format.pieceOf(file.path, file.content, { capabilities }).findings) {
+      if (finding.level === 'error') results.push({ id: 'format', level: 'error', file: file.path, line: finding.line, message: finding.message, source: 'yourlab/GUIDE.md' });
+      // c4 — the diagram review checklist (c4 ch18), as warnings for the reviewer.
+      else if (finding.message.startsWith('C4: ')) results.push({ id: 'c4', level: 'warning', file: file.path, line: finding.line, message: finding.message.slice(4), source: 'C4' });
     }
   }
 

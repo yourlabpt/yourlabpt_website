@@ -1431,9 +1431,11 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   /** The project's numbers (lib/measures.js): Resumo shows them as one line. */
-  app.get('/api/projects/:projectId/measures', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, (req, res) => {
+  app.get('/api/projects/:projectId/measures', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     const project = req.loadedProject;
     const numbers = measures.measure({ tasks: workItems.getWorkItems(project), snapshot: project.workspace?.snapshot || null, refusals: project.checkRefusals || {} });
+    // This month's AI spend against the project's budget (plan I9).
+    numbers.month = { spentUsd: Math.round((await promptRegistry.spentThisMonth(dataDir, project.id)) * 100) / 100, capUsd: Number(project.aiMonthlyCapUsd) || 0 };
     return res.json({ numbers, sentence: measures.sentence(numbers) });
   });
 

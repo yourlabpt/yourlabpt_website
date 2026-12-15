@@ -800,13 +800,27 @@ function repairPrompt(prompt, previous, refused) {
 
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */
 function createPackRunner(deps) {
-  const { dataDir, complete = llmCall.complete } = deps;
+  // `capOf(projectId)`: the project's monthly AI budget in dollars (0 = none), plan I9.
+  const { dataDir, complete = llmCall.complete, capOf = null } = deps;
 
   return async function runPack(packId, context) {
     const pack = PACKS[packId];
     if (!pack) return { error: `Pacote desconhecido: ${packId}`, status: 404 };
     const inputError = pack.inputError?.(context);
     if (inputError) return { error: inputError, status: 400 };
+
+    // Over the month's budget, the call is not made: the person sees why, not a bill.
+    if (context.projectId && typeof capOf === 'function') {
+      const cap = Math.max(0, Number(await capOf(context.projectId)) || 0);
+      if (cap) {
+        const spent = await promptRegistry.spentThisMonth(dataDir, context.projectId);
+        if (spent >= cap) {
+          return { error: `Este projecto já gastou ${spent.toFixed(2).replace('.', ',')} $ em IA este mês; o limite é ${String(cap).replace('.', ',')} $. Aumente-o em Definições do projecto, ou espere pelo próximo mês.`, status: 402, capReached: true };
+        }
+      }
+    }
+    const started = Date.now();
+    const tokensOf = (reply) => Number(reply?.usage?.total_tokens) || (Number(reply?.usage?.prompt_tokens) || 0) + (Number(reply?.usage?.completion_tokens) || 0);
 
     // The method is the registry's active version; the other three blocks are code.
     let prompt;
@@ -827,26 +841,29 @@ function createPackRunner(deps) {
       if (reply.error) return reply;
       const answer = parseAnswer(reply.text);
       if (!answer) {
-        await record({ ok: false, costUsd: reply.costUsd, model: reply.model });
+        await record({ ok: false, costUsd: reply.costUsd, model: reply.model, seconds: (Date.now() - started) / 1000, tokens: tokensOf(reply) });
         return reply.finishReason === 'length'
           ? { error: 'A resposta do modelo foi cortada a meio (passou o limite de tamanho). Peça uma alteração mais pequena, ou divida o diagrama.', status: 502 }
           : { error: 'O modelo não devolveu o JSON pedido.', status: 502 };
       }
       let { result, dropped } = await pack.validate(answer, context);
       let costUsd = Math.max(0, Number(reply.costUsd) || 0);
+      let tokens = tokensOf(reply);
       // Archify draws the answer; what it refuses goes back once, with its diagnostics.
       const refused = pack.recheck ? await pack.recheck(result, context) : '';
       if (refused) {
         const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused), ...limits });
         const again = retry.error ? null : parseAnswer(retry.text);
         costUsd += Math.max(0, Number(retry.costUsd) || 0);
+        tokens += tokensOf(retry);
         if (again) ({ result, dropped } = await pack.validate(again, context));
         const still = again ? await pack.recheck(result, context) : refused;
         if (still) result.refused = still;
         result.repaired = Boolean(again) && !still;
       }
-      const runId = await record({ costUsd, model: reply.model, dropped });
-      return { result, dropped, costUsd, model: reply.model, runId, promptVersion: version, prompt };
+      const seconds = Math.round((Date.now() - started) / 100) / 10;
+      const runId = await record({ costUsd, model: reply.model, dropped, seconds, tokens });
+      return { result, dropped, costUsd, seconds, tokens, model: reply.model, runId, promptVersion: version, prompt };
     } catch (error) {
       await record({ ok: false });
       return { error: `A DeepInfra não respondeu: ${error.message}`, status: 502 };

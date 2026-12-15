@@ -337,6 +337,9 @@ function readArchifyDiagram(file, content, note) {
     }
     // Automatic positions are no fault of the file: a version is drawn once and kept
     // (lib/archify.js), and the editor offers «Fixar as posições» where it is slow.
+    if (read.type.id === 'architecture') {
+      for (const finding of c4Review(read.diagram, content)) note(file, finding.line, 'warning', `C4: ${finding.message}`);
+    }
   }
   const title = clean(read.diagram?.meta?.title) || humanize(baseName(file).replace(/\.json$/, ''));
   return {
@@ -345,6 +348,39 @@ function readArchifyDiagram(file, content, note) {
     parts: read.diagram && read.type ? archifyDiagram.parts(read.diagram).length : 0,
     source: String(content).trim(),
   };
+}
+
+/**
+ * The C4 diagram review checklist (c4 ch18) on an architecture diagram, where the file can
+ * answer it: a legend, every element named, every arrow labelled with its intent, and — on a
+ * container diagram, where technology is the point — the technology of parts and arrows.
+ * Warnings: a person reviews them; nothing is refused.
+ */
+const C4_TECH_TYPES = new Set(['frontend', 'backend', 'database', 'messagebus', 'cloud']);
+function c4Review(diagram, content) {
+  const lines = linesOf(content);
+  const lineOf = (...needles) => {
+    const index = lines.findIndex((line, at) => needles.every((needle, offset) => (lines[at + offset] || '').includes(needle) || lines.slice(at, at + 6).some((near) => near.includes(needle))) && line.includes(needles[0]));
+    return index + 1;
+  };
+  const out = [];
+  if (diagram.meta?.legend?.mode === 'hidden') out.push({ line: lineOf('"legend"'), message: 'a legenda está escondida: sem ela, as cores e formas não se lêem.' });
+  const containers = /contentor|container/i.test(clean(diagram.meta?.title));
+  for (const part of diagram.components || []) {
+    if (!clean(part.label)) out.push({ line: lineOf(`"id": "${part.id}"`), message: `a peça «${part.id}» não tem nome (label).` });
+    else if (containers && C4_TECH_TYPES.has(part.type) && !clean(part.sublabel)) {
+      out.push({ line: lineOf(`"id": "${part.id}"`), message: `«${part.label}»: diga o que faz e com que tecnologia (sublabel), num diagrama de contentores.` });
+    }
+  }
+  for (const link of diagram.connections || []) {
+    const line = lineOf(`"from": "${link.from}"`, `"to": "${link.to}"`);
+    const label = clean(link.label);
+    if (!label) out.push({ line, message: `a seta ${link.from} → ${link.to} não diz para quê (label).` });
+    else if (containers && !/·|\bvia\b|https?|sql|grpc|json|amqp|smtp|tcp|websocket|rest|browser/i.test(label)) {
+      out.push({ line, message: `a seta ${link.from} → ${link.to} («${label}»): acrescente a tecnologia, ex.: «${label} · HTTPS».` });
+    }
+  }
+  return out;
 }
 
 function readDiagram(file, content, note) {

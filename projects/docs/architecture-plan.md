@@ -344,6 +344,8 @@ are how the plan itself is judged (strategy guide principle 8). The delivery num
 
 ### I9 — Diagram review and AI budget · S
 
+**Done 2026-12-15.** C4 review on Archify architecture diagrams as warnings (hidden legend, unnamed part, unlabelled arrow; on a diagram titled «Contentores», parts without a sublabel and arrows without a technology), in the file's findings and as the `c4` check on a change. Every pack call records seconds and tokens; `aiMonthlyCapUsd` per project (Definições do projecto) stops calls once the calendar month's spend reaches it (402, with the reason); Resumo shows «IA este mês: X $ de Y $». The cap covers the platform's own calls (packs); Claude through the MCP is paid outside it.
+
 - `c4` check (§6) on save, as warnings in the studio.
 - AI runs record time and tokens (cost exists); a monthly cap per project in settings; over the cap,
   AI buttons say so instead of calling.

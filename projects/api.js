@@ -1745,6 +1745,8 @@ function registerRequirementsPlatform(app, options) {
           : null;
 
         if (patch.projectType !== undefined) project.projectType = projectPayload.normalizeProjectType(patch.projectType);
+        // The monthly AI budget in dollars; 0 or empty means no limit (plan I9).
+        if (patch.aiMonthlyCapUsd !== undefined) project.aiMonthlyCapUsd = Math.max(0, Math.round((Number(patch.aiMonthlyCapUsd) || 0) * 100) / 100);
 
         for (const field of writableFields) {
           if (patch[field] !== undefined && field !== 'phases') {
@@ -4058,7 +4060,7 @@ function registerRequirementsPlatform(app, options) {
     appendActivity,
     dataDir,
     loadProject: ensureProjectLoaded,
-    runPack: options.packRunner || createPackRunner({ dataDir }),
+    runPack: options.packRunner || createPackRunner({ dataDir, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 }),
   });
 
   registerOpenspecRoutes(app, {
