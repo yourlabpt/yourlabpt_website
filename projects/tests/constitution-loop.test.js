@@ -16,9 +16,6 @@ const { execFileSync } = require('child_process');
 const cli = require('../bin/yourlab');
 const io = require('../lib/workspace-io');
 const edit = require('../public/artefact-edit');
-const packs = require('../lib/prompt-packs');
-const registry = require('../lib/prompt-registry');
-const { buildScope } = require('../lib/agent-code-commit');
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@x.y', ...args], { cwd, stdio: 'pipe' }).toString().trim();
 // Commits one second apart, so «changed after» is never a tie.
@@ -58,43 +55,17 @@ test('artefacts and code stay true to each other, in small platform steps and bi
   assert.deepEqual([report.stale, report.missing, report.undrawn], [[], [], []], 'starts clean');
   assert.equal(report.clean, true);
 
-  // 3. A small change through the platform: one workflow, its linked code, one AI call.
+  // 3. Code changes come from Claude Code (the MCP, or a local working copy): one commit.
   const workflowPath = 'yourlab/workflows/validar.md';
   const workflow = fs.readFileSync(path.join(ours, workflowPath), 'utf8');
-  const scope = buildScope({ modulePaths: edit.codeLinksOf(workflowPath, workflow) });
-  let sent = '';
-  const run = packs.createPackRunner({
-    dataDir,
-    complete: async ({ prompt }) => {
-      sent = prompt;
-      if (/O artefacto e o código/.test(prompt)) {
-        return { text: JSON.stringify({ files: [{ path: 'src/coupons/index.js', content: "const db = require('../db');\nexports.use = (at) => db.mark(at);\n" }, { path: 'src/db/index.js', content: 'fora' }], summary: 'Guarda a data.' }), costUsd: 0.001, model: 'm' };
-      }
-      return { text: JSON.stringify({ proposals: [{ path: workflowPath, why: 'a data é guardada', suggestion: 'Passo 2: o cupão fica usado, com data.' }, { path: 'yourlab/inventado.md', why: 'x', suggestion: 'y' }], summary: 's' }), costUsd: 0.001, model: 'm' };
-    },
-  });
-  const proposal = await run('code_from_artefact', {
-    projectId: 'p1', artefact: { path: workflowPath, content: workflow }, scope,
-    codeFiles: [{ path: 'src/coupons/index.js', content: fs.readFileSync(path.join(ours, 'src/coupons/index.js'), 'utf8') }],
-    input: { request: 'guardar a data de uso' },
-  });
-  assert.ok(sent.length < 32000, 'one artefact, its code: a small call');
-  assert.deepEqual(proposal.result.files.map((f) => f.path), ['src/coupons/index.js'], 'only inside the linked folder');
   tick();
-  const written = await io.writeFiles(dataDir, repoFor(ours), proposal.result.files, `código a partir de ${workflowPath}`);
+  const written = await io.writeFiles(dataDir, repoFor(ours), [{ path: 'src/coupons/index.js', content: "const db = require('../db');\nexports.use = (at) => db.mark(at);\n" }], 'código: guardar a data de uso');
   assert.deepEqual([written.git.committed, written.git.pushed], [true, true]);
-  await registry.recordOutcome(dataDir, proposal.runId, 'accepted', 'p1');
 
   // 4. The code is now newer than what describes it: check says which artefacts.
   report = await cli.check(ours);
   assert.deepEqual(report.stale.map((s) => s.artefact).sort(), ['yourlab/diagrams/arquitectura.mmd', workflowPath]);
   assert.equal(report.clean, false);
-
-  // 5. The AI cross-check back: proposals only for artefacts that exist.
-  const snapshot = (await require('../lib/workspace-sync').syncWorkspace({ localPath: ours })).snapshot;
-  const back = await run('sync_back', { projectId: 'p1', snapshot, input: { changes: [{ path: 'src/coupons/index.js', diff: '+ (at)' }] } });
-  assert.deepEqual(back.result.proposals.map((p) => p.path), [workflowPath]);
-  assert.equal(back.dropped, 1, 'the invented path is dropped');
 
   // 6. The artefacts are updated (the same edits the studio makes) — clean again.
   const flow = edit.parseWorkflow(workflow);
@@ -123,8 +94,6 @@ test('artefacts and code stay true to each other, in small platform steps and bi
   report = await cli.check(ours);
   assert.equal(report.clean, true);
   assert.deepEqual(report.undrawn, []);
-  const runs = (await registry.read(dataDir)).runs;
-  assert.deepEqual(runs.map((r) => [r.packId, r.version, r.outcome]), [['code_from_artefact', 'base', 'accepted'], ['sync_back', 'base', '']]);
 
   delete process.env.GIT_COMMITTER_DATE;
   delete process.env.GIT_AUTHOR_DATE;

@@ -201,6 +201,8 @@ function buildProjectListItem(project) {
     members: ensureArray(project.members),
     requirementCount: ensureArray(project.requirements).length,
     deliveryLevel: project.deliveryLevel,
+    // owner/name, so a local Claude finds its project from `git remote`.
+    repositoryFullName: project.repositoryFullName || project.repository?.fullName || '',
   };
 }
 

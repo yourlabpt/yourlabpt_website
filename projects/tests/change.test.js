@@ -46,7 +46,8 @@ async function server(t) {
   const app = express();
   app.use(express.json());
   registerWorkspaceRoutes(app, {
-    authMiddleware: (req, res, next) => { req.auth = { user: { id: 'u1', name: 'Rui' }, viaAccessKey }; next(); },
+    // Code reaches a task only from Claude Code (an access key, the MCP): these writes are its.
+    authMiddleware: (req, res, next) => { req.auth = { user: { id: 'u1', name: 'Rui' }, viaAccessKey: viaAccessKey || req.path.endsWith('/resolve/apply') }; next(); },
     requireRole: () => (req, res, next) => next(),
     loadProjectForUser: (req, res, next) => { req.loadedProject = store.projects[0]; next(); },
     updateStore: async (fn) => fn(store),

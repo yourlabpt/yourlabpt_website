@@ -170,9 +170,9 @@ async function checkChange({ files = [], before = new Map(), snapshot = null, de
     results.push({ id: 'size', level: 'warning', file: '', line: 0, source: 'incrementos pequenos', message: `${files.length} ficheiros e ${changed} linhas novas: acima de ${LIMITS.files} ficheiros ou ${LIMITS.lines} linhas, divida a tarefa («Dividir em tarefas pequenas»).` });
   }
 
-  // ponytail: no «code without tests» check yet — resolve and code-from-artefact may not write
-  // tests (they come from the requirements, repository/tests), so it would always warn. Add it
-  // when a Change (plan I5) can carry tests with its code.
+  // ponytail: no «code without tests» check yet — a task's code may not write tests
+  // (prompt-packs codeFileOk keeps them out), so it would always warn. Add it when a Change
+  // (plan I5) can carry tests with its code.
 
   // fixed — approved artefacts and accepted ADRs are the engineers': a change waits for them.
   const approved = new Map((snapshot ? require('../public/artefact-line').approvedArtefacts(snapshot) : []).map((entry) => {

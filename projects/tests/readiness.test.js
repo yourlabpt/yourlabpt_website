@@ -61,7 +61,7 @@ test('the gate lists what is not decided yet, and opens when every required deci
   assert.match(format.guide(), /`topic` \(optional\)/);
 });
 
-async function server(t) {
+async function server(t, runPackFor = null) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-'));
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-data-'));
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(dataDir, { recursive: true, force: true }); });
@@ -84,7 +84,7 @@ async function server(t) {
     appendActivity: () => {},
     loadProject: async () => store.projects[0],
     dataDir,
-    runPack: async () => { packCalls += 1; return { result: { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = () => true;\n' }], summary: 'ok', decisions: [] } }; },
+    runPack: async (packId, context) => { packCalls += 1; if (runPackFor) return runPackFor(packId, context); return { result: { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = () => true;\n' }], summary: 'ok', decisions: [] } }; },
   });
   const listener = app.listen(0);
   t.after(() => listener.close());
@@ -97,34 +97,73 @@ async function server(t) {
   return { call, store, asKey: (value) => { viaAccessKey = value; }, packCalls: () => packCalls };
 }
 
-test('code waits for the gate: resolve asks for a reason, the AI cannot give one, a person can', async (t) => {
+test('code waits for the gate, and only Claude Code writes it: a person authorises at «Enviar ao Claude Code»', async (t) => {
   const { call, store, asKey, packCalls } = await server(t);
   const code = { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = () => true;\n' }] };
 
-  // The MCP's write (and «Escrever») refuse code while the gate is closed.
+  // The platform's own AI never writes code: a person's «Escrever» with code is refused.
   let res = await call('POST', '/work-items/witem_1/resolve/apply', code);
+  assert.equal(res.status, 403);
+  assert.match(res.body.message, /Claude Code/);
+
+  // The MCP's write refuses code while the gate is closed.
+  asKey(true);
+  res = await call('POST', '/work-items/witem_1/resolve/apply', code);
   assert.equal(res.status, 409);
   assert.match(res.body.message, /^Antes de construir código, o projecto ainda não decidiu: B1 Propósito e sucesso; B2/);
   const context = await call('GET', '/work-items/witem_1/context');
   assert.ok(context.body.notReadyToBuild.some((line) => /^B10 Segurança/.test(line)));
 
-  // «Resolver com IA» asks first; an access key cannot authorise itself.
-  res = await call('POST', '/work-items/witem_1/resolve', {});
-  assert.deepEqual([res.status, res.body.needsOverride], [409, true]);
-  asKey(true);
-  assert.equal((await call('POST', '/work-items/witem_1/resolve', { override: 'quero já' })).status, 409);
+  // «Enviar ao Claude Code» asks first; an access key cannot authorise itself.
+  assert.equal((await call('POST', '/work-items/witem_1/claude', { override: 'quero já' })).status, 409);
   asKey(false);
-  assert.equal(packCalls(), 0);
-
-  res = await call('POST', '/work-items/witem_1/resolve', { override: 'Demonstração ao cliente na sexta.' });
+  res = await call('POST', '/work-items/witem_1/claude', {});
+  assert.deepEqual([res.status, res.body.needsOverride], [409, true]);
+  res = await call('POST', '/work-items/witem_1/claude', { override: 'Demonstração ao cliente na sexta.' });
   assert.equal(res.status, 200, res.body.message);
-  assert.equal(packCalls(), 1);
+  assert.match(res.body.prompt, /MCP yourlab/);
   const decision = store.projects[0].workItems[0].updates.find((update) => update.decision?.gateOverride).decision;
   assert.deepEqual([decision.status, decision.changedBy, decision.rationale], ['accepted', 'human', 'Demonstração ao cliente na sexta.']);
   assert.match(decision.proposal, /^Construir antes de estar pronto: falta Propósito e sucesso/);
 
-  // With the override on record, the write goes through (to the task's branch).
+  // «Documentar com IA» runs with no gate and no code scope; what it proposes as code is dropped.
+  res = await call('POST', '/work-items/witem_1/resolve', {});
+  assert.equal(packCalls(), 1);
+
+  // With the override on record, Claude's write goes through (to the task's branch).
+  asKey(true);
   res = await call('POST', '/work-items/witem_1/resolve/apply', code);
   assert.equal(res.status, 200, res.body.message);
   assert.equal(res.body.change.branch, 'yourlab/t-1');
+});
+
+test('the flow: a save leaves a task, the impact plan lands in it, a person queues it, Claude reads the pile', async (t) => {
+  const plan = { summary: 'A validação muda.', artefacts: [{ path: 'yourlab/project.md', why: 'o propósito fala de cupões' }], codeAreas: [{ area: 'src/coupons', why: 'validar a data' }] };
+  const { call, store, asKey } = await server(t, (packId) => (packId === 'impact' ? { result: plan, costUsd: 0, model: 'small' } : { error: 'não' }));
+  const workflow = '# Cupões\n- Código: src/coupons\n1. Validar.\n2. Guardar a data de uso.\n';
+  let res = await call('PUT', '/workspace/file', { path: 'yourlab/workflows/cupoes.md', content: workflow });
+  assert.equal(res.status, 200, res.body.message);
+  const taskId = res.body.task.id;
+
+  res = await call('POST', '/packs/impact', { path: 'yourlab/workflows/cupoes.md', diff: res.body.diff, taskId });
+  assert.equal(res.status, 200, res.body.message);
+  const task = () => store.projects[0].workItems.find((entry) => entry.id === taskId);
+  assert.match(task().descriptionMarkdown, /## Plano de impacto \(IA · rever\)[\s\S]*src\/coupons — validar a data/);
+
+  // Queued by a person: the gate asks first (linked to code), then the pile has it.
+  res = await call('POST', `/work-items/${taskId}/claude`, {});
+  assert.equal(res.status, 409);
+  res = await call('POST', `/work-items/${taskId}/claude`, { override: 'Cliente quer já.' });
+  assert.deepEqual([res.status, res.body.queued], [200, 1]);
+  assert.match(res.body.prompt, /fila_claude/);
+  assert.equal(task().status, 'ready');
+
+  asKey(true);
+  res = await call('GET', '/claude-queue');
+  assert.deepEqual(res.body.tasks.map((entry) => entry.id), [taskId]);
+  assert.match(res.body.tasks[0].description, /Plano de impacto/);
+  asKey(false);
+
+  res = await call('DELETE', `/work-items/${taskId}/claude`);
+  assert.deepEqual([res.status, res.body.queued, res.body.prompt], [200, 0, '']);
 });

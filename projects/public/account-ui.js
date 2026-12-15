@@ -111,7 +111,7 @@
         <section class="ios-section" id="accountClaude">
           <h2 class="ios-group-label">Claude (MCP)</h2>
           <div class="ios-list" data-access-keys><p class="ios-footnote">A carregar…</p></div>
-          <p class="ios-footnote">Com uma chave, o Claude lê as tarefas dos seus projectos e resolve-as no repositório.</p>
+          <p class="ios-footnote">Com uma chave, o Claude (em qualquer repositório) lê e grava os documentos e diagramas dos seus projectos e resolve as tarefas, sem git do seu lado.</p>
           <div class="ios-form-actions"><button type="button" class="btn" data-account-action="new-key">Criar chave</button></div>
           <div data-new-key></div>
         </section>`}
@@ -163,10 +163,11 @@
     const k = kit();
     try {
       const { key } = await window.apiRequest('/auth/access-keys', { method: 'POST', body: { label: 'Claude' } });
-      const command = `claude mcp add --transport http yourlab ${window.location.origin}/api/projects/mcp --header "Authorization: Bearer ${key}"`;
+      const command = `claude mcp add --scope user --transport http yourlab ${window.location.origin}/api/projects/mcp --header "Authorization: Bearer ${key}"`;
       out.innerHTML = `
-        <p class="ios-footnote"><strong>Copie agora: a chave não volta a aparecer.</strong> No terminal, para o Claude Code:</p>
+        <p class="ios-footnote"><strong>Copie agora: a chave não volta a aparecer.</strong> No terminal, uma vez, para o Claude Code em todos os repositórios:</p>
         <pre class="account-key-command">${k.escapeHtml(command)}</pre>
+        <p class="ios-footnote">Confirme com <code>claude mcp list</code> («yourlab … Connected»). Depois, num repositório, peça: «Actualiza os diagramas deste projecto pelo MCP yourlab».</p>
         <div class="ios-form-actions"><button type="button" class="btn primary" data-copy-key>Copiar comando</button></div>`;
       out.querySelector('[data-copy-key]').addEventListener('click', () => navigator.clipboard?.writeText(command).then(() => window.showToast?.('Copiado.', 'ok')));
       loadKeys();

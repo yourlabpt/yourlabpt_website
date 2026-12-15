@@ -57,14 +57,14 @@ describe('agent persona registry', () => {
     assert.equal(developer.requiresUpstream.includes('tech_lead'), true);
   });
 
-  it('only lets the build and test roles write code', () => {
+  it('lets no platform agent write code: code is Claude Code\'s, through the MCP', () => {
     const byId = new Map(personas.listPersonas().map((persona) => [persona.id, persona]));
     assert.equal(byId.get('product_owner').canWriteCode, false);
     assert.equal(byId.get('ux').canWriteCode, false);
     assert.equal(byId.get('module_architect').canWriteCode, false);
     assert.equal(byId.get('orchestrator').canWriteCode, false);
-    assert.equal(byId.get('developer').canWriteCode, true);
-    assert.equal(byId.get('tester').canWriteCode, true);
+    assert.equal(byId.get('developer').canWriteCode, false);
+    assert.equal(byId.get('tester').canWriteCode, false);
   });
 
   it('maps platform model profiles onto runtime tiers', () => {
@@ -145,7 +145,8 @@ describe('agent persona registry', () => {
 
   it('rejects out-of-scope work before a package is frozen', () => {
     assert.deepEqual(personas.personaViolations('product_owner', { writesCode: true }), ['write-scope:spec']);
-    assert.deepEqual(personas.personaViolations('developer', { writesCode: true, moduleIds: ['m1'] }), []);
+    assert.deepEqual(personas.personaViolations('developer', { writesCode: true, moduleIds: ['m1'] }), ['write-scope:module_code']);
+    assert.deepEqual(personas.personaViolations('developer', { moduleIds: ['m1'] }), []);
     assert.ok(personas.personaViolations('developer', { moduleIds: ['m1', 'm2'] }).includes('multi-modulo'));
     assert.ok(personas.personaViolations('ux', { deliveryStageId: 'implementation' }).includes('fase:implementation'));
     assert.ok(personas

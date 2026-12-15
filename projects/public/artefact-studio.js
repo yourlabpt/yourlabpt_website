@@ -4,12 +4,12 @@
  * An Archify diagram (.json) is drawn by Archify itself (public/archify-view.js): its own
  * reader on the canvas, a tap on any part picks it, and the change is asked in a sentence —
  * Archify's way of editing. The AI's version is drawn by Archify with the changed parts
- * marked; Aceitar, then Guardar, runs the same impact and code proposals as any diagram.
+ * marked; Aceitar, then Guardar, runs the same impact check as any diagram.
  *
  * Every edit is a text edit (window.ArtefactEdit) on the same draft the Artefactos editor
  * keeps, so closing the studio loses nothing and «Guardar» is the same save — pull,
- * write, commit, push. The code is one tap away from each node: its folder, its files,
- * the map the imports draw, and a proposal that changes it when the drawing changes.
+ * write, commit, push. The code is one tap away from each node: its folder, its files and
+ * the map the imports draw — read here, changed only by Claude Code through the MCP.
  */
 (function initArtefactStudio() {
   const E = () => window.ArtefactEdit;
@@ -22,8 +22,7 @@
   const st = {
     open: false, path: '', kind: '', text: '', saved: '', history: [], tab: 'draw', selected: '',
     zoom: { k: 1, x: 0, y: 0 }, fitted: false, map: null, mapError: '', file: null,
-    proposal: null, proposing: false, writing: false, saving: false, renderSeq: 0, sheet: false,
-    consequences: null,
+    codeNote: false, saving: false, renderSeq: 0, sheet: false,
     // Archify's way of editing: tap a part, say what changes; the AI redraws it and the
     // changed parts are marked; Guardar then asks what else the change puts in doubt.
     part: null, change: null, after: null,
@@ -44,7 +43,7 @@
     Object.assign(st, {
       open: true, path, kind: /^yourlab\/diagrams\/.+\.(mmd|json)$/.test(path) ? 'diagram' : 'workflow', text: ctx.text, saved: ctx.saved,
       history: [], tab: 'draw', selected: '', zoom: { k: 1, x: 0, y: 0 }, fitted: false, file: null,
-      proposal: null, proposing: false, writing: false, saving: false, sheet: false, consequences: null,
+      codeNote: false, saving: false, sheet: false,
       part: null, change: null, after: null,
     });
     document.body.classList.add('av-stage-open');
@@ -94,7 +93,7 @@
       // in doubt and, for a drawing linked to code, the code. Proposals only, both at once.
       if (diff) {
         afterSave(diff);
-        if (E().codeLinksOf(st.path, st.text).length) propose('', '', diff);
+        st.codeNote = E().codeLinksOf(st.path, st.text).length > 0;
       }
     }
     paint();
@@ -215,52 +214,6 @@
     paint();
   }
 
-  async function propose(nodeId, request, diff = '') {
-    st.proposing = true;
-    st.proposal = { nodeId, request };
-    paint();
-    try {
-      const outcome = await api('/packs/code_from_artefact', {
-        method: 'POST',
-        body: { path: st.path, nodeId, request, diff, taskId: diff ? ws().savedTaskId?.(st.path) || '' : '' },
-      });
-      st.proposal = { nodeId, request, outcome };
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-      st.proposal = null;
-    } finally {
-      st.proposing = false;
-      paint();
-    }
-  }
-
-  async function writeProposal() {
-    const outcome = st.proposal?.outcome;
-    if (!outcome?.result?.files?.length || st.writing) return;
-    st.writing = true;
-    paint();
-    try {
-      const response = await api('/repository/code-from-artefact', {
-        method: 'POST',
-        body: { path: st.path, nodeId: st.proposal.nodeId || '', files: outcome.result.files.map(({ path, content }) => ({ path, content })), taskId: outcome.taskId || '', decisions: outcome.result.decisions || [] },
-      });
-      const git = response.git;
-      window.showToast?.(git?.pushed ? `Código escrito e enviado (${git.commit}).`
-        : git?.committed ? `Código com commit ${git.commit}; ${git.message}`
-          : `Código escrito em ${response.written.length} ficheiro(s).`, git?.committed && !git?.pushed ? 'warn' : 'ok');
-      window.WorkspaceUI.reportOutcome(outcome.runId, 'accepted');
-      st.consequences = { files: outcome.result.files.map(({ path, diff, content }) => ({ path, diff: diff || content.slice(0, 2000) })), check: null, checking: false };
-      st.proposal = null;
-      st.map = null;
-      loadMap(true);
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      st.writing = false;
-      paint();
-    }
-  }
-
   /* ------------------------------------------------------------ painting */
 
   function head() {
@@ -326,7 +279,6 @@
     const link = parsed().links[id] || '';
     const files = filesOf(link);
     const modules = st.map?.modules || [];
-    const proposalHere = st.proposal && (st.proposal.nodeId === id);
     return `
       <section class="st-block">
         <h3 class="av-label">Código ligado</h3>
@@ -338,115 +290,16 @@
           <button type="submit" class="btn">Ligar</button>
         </form>
         ${files.length ? `<div class="ios-list st-files">${files.slice(0, 20).map((file) => `<button type="button" class="ios-row" data-st-file="${esc(file)}"><span class="ios-row-main"><span class="ios-row-title">${esc(file.split('/').pop())}</span><span class="ios-row-sub">${esc(file)}</span></span>${icon('chevron', 14)}</button>`).join('')}</div>` : ''}
-        ${link ? `
-          <form class="st-ask" data-st-propose>
-            <textarea class="ios-input" name="request" placeholder="O que mudar no código ${isArchify() ? 'desta parte' : 'deste nó'} — ex.: acrescenta o envio de SMS">${esc(proposalHere ? st.proposal.request || '' : '')}</textarea>
-            <button type="submit" class="btn primary" ${st.proposing ? 'disabled' : ''}>${st.proposing && proposalHere ? 'A preparar…' : `${icon('sparkle', 14)} Propor mudança no código`}</button>
-          </form>` : ''}
-        ${proposalHere ? proposalView() : ''}
       </section>`;
   }
 
-  function proposalView() {
-    const outcome = st.proposal?.outcome;
-    if (!outcome) return '';
-    const files = outcome.result?.files || [];
-    return `
-      <div class="st-proposal">
-        <div class="av-ai-note">${icon('sparkle', 16)}<span><strong>Proposta · por rever.</strong> ${esc(outcome.result?.summary || '')}</span></div>
-        ${window.ArtefactViews.decisionsBlock(outcome.result?.decisions)}
-        ${window.ArtefactViews.promptFold(outcome)}
-        ${files.length ? files.map((file) => `
-          <details class="ios-fold" open>
-            <summary class="ios-row"><span class="ios-row-main"><span class="ios-row-title">${esc(file.path)}</span></span></summary>
-            <pre class="ios-code">${esc(file.diff || file.content)}</pre>
-          </details>`).join('') : '<p class="av-empty">Sem alterações ao código.</p>'}
-        ${outcome.dropped ? `<p class="ios-footnote">${outcome.dropped} ficheiro(s) fora das pastas ligadas foram recusados.</p>` : ''}
-        <div class="ios-card-actions">
-          ${files.length ? `<button type="button" class="btn primary" data-st="write-code" ${st.writing ? 'disabled' : ''}>${st.writing ? 'A escrever…' : 'Escrever, commit e push'}</button>` : ''}
-          <button type="button" class="btn" data-st="drop-proposal">Descartar</button>
-        </div>
-      </div>`;
-  }
-
-  /**
-   * After code was written: every other artefact linked to the folders that changed
-   * (read from the files, no AI), and — on request — whether they still say the same.
-   */
-  function linkedArtefacts(paths) {
-    const snap = ws().snapshot();
-    if (!snap) return [];
-    const covers = (link) => paths.some((filePath) => filePath === link || filePath.startsWith(`${link}/`));
-    const out = [];
-    for (const diagram of snap.diagrams || []) {
-      const flow = diagram.format === 'archify' ? A().asFlow(diagram.source || '') : E().parseFlowchart(diagram.source || '');
-      const nodes = Object.entries(flow.links).filter(([, link]) => covers(link))
-        .map(([id]) => flow.nodes.find((node) => node.id === id)?.label || id);
-      if (nodes.length) out.push({ path: diagram.file, title: diagram.title, detail: `nó(s): ${nodes.join(', ')}` });
-    }
-    for (const workflow of snap.workflows || []) {
-      const code = E().parseWorkflow(workflow.text || '').code.filter(covers);
-      if (code.length) out.push({ path: workflow.file, title: workflow.title, detail: `ligado a ${code.join(', ')}` });
-    }
-    return out;
-  }
-
-  async function checkConsequences() {
-    const c = st.consequences;
-    if (!c || c.checking) return;
-    c.checking = true;
-    paint();
-    try {
-      c.check = await api('/packs/sync_back', { method: 'POST', body: { changes: c.files.slice(0, 4) } });
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      c.checking = false;
-      paint();
-    }
-  }
-
-  function consequencesCard() {
-    const c = st.consequences;
-    if (!c) return '';
-    const linked = linkedArtefacts(c.files.map((file) => file.path)).filter((entry) => entry.path !== st.path);
-    const proposals = c.check?.result?.proposals || [];
-    return `
-      <section class="st-block st-consequences">
-        <h3 class="av-label">Consequências do código escrito</h3>
-        <p class="ios-footnote">${c.files.map((file) => `<code>${esc(file.path)}</code>`).join(', ')}</p>
-        <div class="ios-list">
-          ${linked.length ? linked.map((entry) => `
-            <button type="button" class="ios-row" data-st-open="${esc(entry.path)}">
-              <span class="ios-row-main"><span class="ios-row-title">${esc(entry.title)}</span><span class="ios-row-sub">${esc(entry.detail)}</span></span>
-              ${icon('chevron', 14)}
-            </button>`).join('') : '<p class="av-empty st-pad">Nenhum outro artefacto está ligado a estas pastas.</p>'}
-        </div>
-        ${c.check ? `
-          ${window.ArtefactViews.promptFold(c.check)}
-          ${proposals.length ? `<div class="ios-list">${proposals.map((entry) => `
-            <button type="button" class="ios-row" data-st-open="${esc(entry.path)}">
-              <span class="ios-row-main"><span class="ios-row-title">${esc(entry.path)}</span><span class="ios-row-sub ios-wrap">${esc(entry.suggestion || entry.why || '')}</span></span>
-              ${icon('chevron', 14)}
-            </button>`).join('')}</div>` : `<p class="av-empty">${esc(c.check.result?.summary || 'Os artefactos continuam a dizer o que o código faz.')}</p>`}` : ''}
-        <div class="ios-card-actions">
-          ${c.check ? '' : `<button type="button" class="btn primary" data-st="check-consequences" ${c.checking ? 'disabled' : ''}>${c.checking ? 'A comparar…' : `${icon('sparkle', 14)} Os artefactos ainda dizem o mesmo?`}</button>`}
-          <button type="button" class="btn" data-st="drop-consequences">Fechar</button>
-        </div>
-      </section>`;
-  }
-
-  /** After a save of a linked drawing: bring the code along, or not — and its answer. */
+  /** After a save of a drawing linked to code: the code follows through Claude Code, not here. */
   function pendingCard() {
-    if (st.proposal && !st.proposal.nodeId && !st.proposal.pendingDiff) {
-      return st.proposal.outcome ? proposalView() : (st.proposing ? '<p class="av-empty">A preparar a mudança no código…</p>' : '');
-    }
-    if (!st.proposal?.pendingDiff) return '';
+    if (!st.codeNote) return '';
     return `
       <div class="st-pending">
-        <span>${isDiagram() ? 'O diagrama mudou' : 'O workflow mudou'} e está ligado ao código.</span>
-        <button type="button" class="btn primary" data-st="propose-diff" ${st.proposing ? 'disabled' : ''}>${st.proposing ? 'A preparar…' : 'Propor a mudança no código'}</button>
-        <button type="button" class="btn" data-st="drop-proposal">Agora não</button>
+        <span>${isDiagram() ? 'O diagrama mudou' : 'O workflow mudou'} e está ligado ao código. A gravação deixou uma tarefa: o código muda pelo Claude Code (MCP), não aqui.</span>
+        <button type="button" class="btn" data-st="drop-note">Fechar</button>
       </div>`;
   }
 
@@ -538,7 +391,7 @@
       return `
         <div class="st-work">
           ${canvasMarkup(flow)}
-          <aside class="st-inspector">${afterCard()}${consequencesCard()}${pendingCard()}${changeCard()}${askBlock()}${partCode}</aside>
+          <aside class="st-inspector">${afterCard()}${pendingCard()}${changeCard()}${askBlock()}${partCode}</aside>
         </div>
         ${st.file ? fileView() : ''}`;
     }
@@ -555,7 +408,7 @@
     return `
       <div class="st-work">
         ${canvasMarkup(flow)}
-        <aside class="st-inspector ${st.selected ? 'has-node' : ''}">${afterCard()}${consequencesCard()}${pendingCard()}${inspector}${legacy}</aside>
+        <aside class="st-inspector ${st.selected ? 'has-node' : ''}">${afterCard()}${pendingCard()}${inspector}${legacy}</aside>
       </div>
       ${st.file ? fileView() : ''}`;
   }
@@ -642,11 +495,9 @@
         </div>`;
     }
     const modules = st.map?.modules || [];
-    const proposal = st.proposal && !st.proposal.nodeId ? st.proposal : null;
     return `
       <div class="st-scroll">
         <div class="st-steps-page">
-          ${consequencesCard()}
           ${pendingCard()}
           <label class="st-field st-title"><span>Título</span><input class="ios-input" data-wf-title value="${esc(flow.title)}" /></label>
           <ol class="st-steps">${flow.steps.map((step, index) => `
@@ -669,11 +520,6 @@
               <datalist id="stModulesWf">${modules.map((entry) => `<option value="${esc(entry.name)}"></option>`).join('')}</datalist>
               <button type="submit" class="btn">Ligar</button>
             </form>
-            ${flow.code.length ? `
-              <form class="st-ask" data-st-propose>
-                <textarea class="ios-input" name="request" placeholder="O que mudar no código para seguir este workflow">${esc(proposal?.request || '')}</textarea>
-                <button type="submit" class="btn primary" ${st.proposing ? 'disabled' : ''}>${st.proposing ? 'A preparar…' : `${icon('sparkle', 14)} Propor mudança no código`}</button>
-              </form>` : ''}
           </section>
         </div>
       </div>`;
@@ -952,15 +798,11 @@
     else if (action === 'undo') undo();
     else if (action === 'save') save();
     else if (action === 'close-file') { st.file = null; paint(); }
-    else if (action === 'write-code') writeProposal();
-    else if (action === 'drop-proposal') { window.WorkspaceUI.reportOutcome(st.proposal?.outcome?.runId, 'discarded'); st.proposal = null; paint(); }
-    else if (action === 'check-consequences') checkConsequences();
+    else if (action === 'drop-note') { st.codeNote = false; paint(); }
     else if (action === 'accept-change') settleChange(true);
     else if (action === 'drop-change') settleChange(false);
     else if (action === 'drop-part') { st.part = null; paint(); }
     else if (action === 'drop-after') { st.after = null; paint(); }
-    else if (action === 'drop-consequences') { st.consequences = null; paint(); }
-    else if (action === 'propose-diff') propose('', '', st.proposal?.pendingDiff || '');
     else if (action === 'reload-map') { st.map = null; paint(); loadMap(true); }
     else if (action === 'link-all') {
       let text = st.text;
@@ -1053,10 +895,6 @@
       const request = String(data.get('request') || '').trim();
       if (request.length < 3) { window.showToast?.('Diga numa frase o que muda.', 'error'); return; }
       askChange(request);
-    } else if (form.matches('[data-st-propose]')) {
-      const request = String(data.get('request') || '').trim();
-      if (request.length < 3) { window.showToast?.('Diga numa frase o que mudar.', 'error'); return; }
-      propose(isDiagram() ? st.selected : '', request);
     } else if (form.matches('[data-wf-code]')) {
       const path = String(data.get('path') || '').trim().replace(/^\/+|\/+$/g, '');
       if (!path) return;

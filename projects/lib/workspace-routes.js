@@ -162,24 +162,6 @@ function registerWorkspaceRoutes(app, deps) {
   /** The code changed here: what was read of it is old. */
   const forgetCode = (projectId) => { codeMaps.delete(projectId); codeIndexes.delete(projectId); };
 
-  /**
-   * The tests named, read from the repository, and the code they import. The scope a
-   * code pack may write in is derived here, on the server, from the tests themselves.
-   */
-  async function loadTestsAndCode(repository, testPaths) {
-    const reader = await workspaceSync.pickReader(repository, { remoteClient });
-    const testFiles = [];
-    for (const raw of testPaths.slice(0, 3)) {
-      const filePath = promptPacks.testPath(raw);
-      const content = filePath ? await reader.readFile(filePath) : '';
-      if (content) testFiles.push({ path: filePath, content: content.slice(0, 6000) });
-    }
-    const targets = [...new Set(testFiles.flatMap((file) => promptPacks.importTargets(file.path, file.content)))].slice(0, 4);
-    const codeFiles = [];
-    for (const target of targets) codeFiles.push({ path: target, content: (await reader.readFile(target)).slice(0, 6000) });
-    return { reader, testFiles, codeFiles, scope: promptPacks.codeScopeFor(targets) };
-  }
-
   const noRepository = (res) => res.status(409).json({
     message: 'Este projecto não tem repositório ligado. Ligue um em Definições do projecto.',
   });
@@ -661,10 +643,6 @@ function registerWorkspaceRoutes(app, deps) {
       taskId: String(req.body?.taskId || ''),
       area: String(req.body?.area || ''),
       capability: String(req.body?.capability || ''),
-      testPaths: (Array.isArray(req.body?.testPaths) ? req.body.testPaths : []).map(String),
-      failure: String(req.body?.failure || '').slice(0, 3000),
-      changes: (Array.isArray(req.body?.changes) ? req.body.changes : []).slice(0, 4)
-        .map((change) => ({ path: String(change?.path || '').slice(0, 300), diff: String(change?.diff || '').slice(0, 4000) })),
       request: String(req.body?.request || '').trim().slice(0, 1000),
       // The part of a diagram the person tapped: the source line(s) the change is about.
       // An Archify part comes as its JSON and the lines touching it, so it gets more room.
@@ -683,35 +661,6 @@ function registerWorkspaceRoutes(app, deps) {
       // An unsaved studio draft is what the person is looking at; the change starts there.
       if (typeof req.body?.draft === 'string' && req.body.draft.length <= 60000) current = req.body.draft;
     }
-    let testsAndCode = {};
-    if (promptPacks.PACKS[req.params.packId]?.needsTestsAndCode) {
-      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      if (!repository) return noRepository(res);
-      testsAndCode = await loadTestsAndCode(repository, input.testPaths);
-    }
-    let framework = '';
-    let existingTests = [];
-    if (promptPacks.PACKS[req.params.packId]?.needsTestContext) {
-      framework = promptPacks.detectTestFramework(req.loadedProject.repositorySurvey);
-      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      if (repository) {
-        const reader = await workspaceSync.pickReader(repository, { remoteClient }).catch(() => null);
-        for (const folder of ['tests/', 'test/', '__tests__/']) {
-          if (reader) existingTests.push(...(await reader.listTree(folder).catch(() => [])));
-        }
-        existingTests = existingTests.filter((filePath) => promptPacks.testPath(filePath)).slice(0, 30);
-      }
-    }
-    if (promptPacks.PACKS[req.params.packId]?.needsArtefactCode) {
-      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      if (!repository) return noRepository(res);
-      try {
-        testsAndCode = await loadArtefactCode(repository, input.path, String(req.body?.nodeId || '').slice(0, 80));
-      } catch (error) {
-        return res.status(400).json({ message: error.message });
-      }
-      input.nodeId = String(req.body?.nodeId || '').slice(0, 80);
-    }
     let code = null;
     if (promptPacks.PACKS[req.params.packId]?.needsCode && input.area) {
       // Only an area the survey found — never a path typed in.
@@ -726,10 +675,7 @@ function registerWorkspaceRoutes(app, deps) {
       snapshot: req.loadedProject.workspace?.snapshot || null,
       task: input.taskId ? workItems.findWorkItem(req.loadedProject, input.taskId) : null,
       code,
-      framework,
-      existingTests,
       current,
-      ...testsAndCode,
       input,
     });
     if (outcome.error) {
@@ -739,9 +685,16 @@ function registerWorkspaceRoutes(app, deps) {
       }
       return res.status(outcome.status || 400).json({ message: outcome.error });
     }
-    // Proposed code is shown against what is there now, so the person reviews a change.
-    if (testsAndCode.reader && Array.isArray(outcome.result?.files)) {
-      for (const file of outcome.result.files) file.diff = promptDiff(await testsAndCode.reader.readFile(file.path), file.content);
+    // The impact plan goes into the save's task, where the person adds detail before Claude Code.
+    if (req.params.packId === 'impact' && input.taskId && outcome.result) {
+      await updateStore(async (store) => {
+        const target = store.projects.find((entry) => entry.id === req.params.projectId);
+        const list = workItems.getWorkItems(target);
+        const index = list.findIndex((entry) => entry.id === input.taskId);
+        if (index < 0) return;
+        list[index] = { ...list[index], descriptionMarkdown: workItems.withImpactPlan(list[index].descriptionMarkdown, outcome.result), updatedAt: new Date().toISOString() };
+        workItems.setWorkItems(target, list);
+      });
     }
     if (outcome.result?.file) {
       outcome.result.file.view = workspaceFormat.pieceOf(outcome.result.file.path, outcome.result.file.content, { capabilities: capabilitiesOf(req.loadedProject) });
@@ -749,86 +702,11 @@ function registerWorkspaceRoutes(app, deps) {
     outcome.taskId = await recordAiRun(req.params.projectId, req.auth.user.id, {
       title: promptPacks.PACKS[req.params.packId].label || req.params.packId,
       request: input.request,
-      target: input.path || input.capability || input.area || (input.testPaths || []).join(', '),
+      target: input.path || input.capability || input.area,
       outcome,
       taskId: input.taskId,
     });
     return res.json(outcome);
-  });
-
-  /**
-   * Writes the test files a person accepted from tests_from_artefacts. Same rule as
-   * saving an artefact: working copy when there is one, change request otherwise. Only
-   * test-shaped paths, and never over a file that already exists — tests someone wrote
-   * are not replaced by generated ones.
-   */
-  app.post('/api/projects/:projectId/repository/tests', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      if (!repository) return noRepository(res);
-      const files = (Array.isArray(req.body?.files) ? req.body.files : [])
-        .map((entry) => ({ path: promptPacks.testPath(entry?.path), content: String(entry?.content || '') }));
-      if (!files.length || files.length > 3) return res.status(400).json({ message: 'Entre 1 e 3 ficheiros de teste.' });
-      const bad = files.find((file) => !file.path || !file.content.trim() || file.content.length > promptPacks.MAX_TEST_FILE_CHARS);
-      if (bad) return res.status(400).json({ message: 'Só ficheiros de teste, com conteúdo, dentro de tests/, test/ ou __tests__/ (ou *.test.* / *.spec.*).' });
-
-      const reader = await workspaceSync.pickReader(repository, { remoteClient });
-      for (const file of files) {
-        if (await reader.readFile(file.path)) return res.status(409).json({ message: `${file.path} já existe. Os testes gerados não substituem testes escritos.` });
-      }
-
-      // Same as every write: pull first, then commit and push (lib/workspace-io.js).
-      const written = await workspaceIo.writeFiles(dataDir, repository, files, 'testes a partir dos requisitos');
-      const changeRequest = null;
-      await updateStore(async (store) => {
-        appendActivity(store, {
-          projectId: req.params.projectId,
-          actorUserId: req.auth.user.id,
-          action: 'tests_written',
-          details: { files: files.map((file) => file.path), source: written.source },
-        });
-      });
-      return res.json({ written: files.map((file) => file.path), changeRequest, git: written.git || null, branch: written.branch || '' });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
-  /**
-   * Writes the code a person accepted from code_from_tests. The scope is worked out
-   * again from the tests on the server; a file outside it, a test, a config or a
-   * lockfile is refused whatever the request says.
-   */
-  app.post('/api/projects/:projectId/repository/code', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      if (!repository) return noRepository(res);
-      const testPaths = (Array.isArray(req.body?.testPaths) ? req.body.testPaths : []).map(String);
-      const { reader, scope } = await loadTestsAndCode(repository, testPaths);
-      if (!scope || scope.unrestricted) return res.status(400).json({ message: 'Sem testes que importem código, não há onde escrever.' });
-
-      const incoming = (Array.isArray(req.body?.files) ? req.body.files : []).map((entry) => ({ path: entry?.path, content: entry?.content }));
-      const { result } = promptPacks.PACKS.code_from_tests.validate({ files: incoming }, { scope });
-      if (!result.files.length || result.files.length !== incoming.length) {
-        return res.status(400).json({ message: `Só código dentro de ${scope.prefixes.join(', ')} — nunca testes, configuração ou lockfiles.` });
-      }
-      const checks = await changeChecks(req.loadedProject, reader, result.files, req.body?.decisions);
-      if (checks.errors) { await countRefusals(req.loadedProject.id, checks); return res.status(422).json({ message: fitness.refusal(checks), checks }); }
-
-      const written = await workspaceIo.writeFiles(dataDir, repository, result.files, 'código a partir dos testes');
-      const changeRequest = null;
-      await updateStore(async (store) => {
-        appendActivity(store, {
-          projectId: req.params.projectId,
-          actorUserId: req.auth.user.id,
-          action: 'code_written',
-          details: { files: result.files.map((file) => file.path), tests: testPaths, source: written.source },
-        });
-      });
-      return res.json({ written: result.files.map((file) => file.path), changeRequest, git: written.git || null, branch: written.branch || '' });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
   });
 
   // Creates the smaller tasks a person accepted from split_task, under the original.
@@ -976,7 +854,7 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   function gateMessage(missing) {
-    return `Antes de construir código, o projecto ainda não decidiu: ${missing.map((item) => `${item.id} ${item.label}`).join('; ')}. Complete-os (Resumo → Pronto para construir), ou uma pessoa autoriza esta tarefa na plataforma com a razão.`;
+    return `Antes de construir código, o projecto ainda não decidiu: ${missing.map((item) => `${item.id} ${item.label}`).join('; ')}. Complete-os (Resumo → Pronto para construir), ou uma pessoa autoriza esta tarefa na plataforma («Enviar ao Claude Code» → «Construir mesmo assim») com a razão.`;
   }
 
   /** Records «Construir mesmo assim»: an accepted decision of the person, never silent. */
@@ -1028,6 +906,27 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   /** Adds one note to a task and, when given, moves its status. */
+  /** Into (or out of) Claude Code's pile. Queued means ready: the person has said what to do. */
+  async function setForClaude(projectId, taskId, actorUserId, on) {
+    let pile = 0;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0) return;
+      const now = new Date().toISOString();
+      const before = list[index];
+      const status = on && ['planned', 'waiting_review', 'waiting_input', 'blocked'].includes(before.status) ? 'ready' : before.status;
+      list[index] = workItems.addWorkItemUpdate({ ...before, forClaude: on, status, agentStatus: '', updatedAt: now }, on ? 'Na fila do Claude Code (MCP).' : 'Tirada da fila do Claude Code.', { actorUserId, nowIso: () => now });
+      workItems.setWorkItems(target, list);
+      appendActivity(store, { projectId, actorUserId, action: 'work_item_updated', details: { workItemId: taskId, forClaude: on } });
+      pile = workItems.claudeQueue(list).length;
+    });
+    return pile;
+  }
+
+  const claudePrompt = (project, pile) => `Com o MCP yourlab: resolve a fila do Claude do projecto «${project.name}» (${pile} tarefa${pile === 1 ? '' : 's'}) — fila_claude, depois cada uma por ordem.`;
+
   async function noteOnTask(projectId, taskId, actorUserId, body, status = '') {
     let saved = null;
     await updateStore(async (store) => {
@@ -1180,8 +1079,37 @@ function registerWorkspaceRoutes(app, deps) {
     const project = req.loadedProject;
     const task = workItems.findWorkItem(project, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-    await noteOnTask(project.id, task.id, req.auth.user.id, 'Enviada ao Claude (MCP da YourLab).', 'in_progress');
-    return res.json({ prompt: `Com o MCP yourlab: resolve a tarefa ${task.id} do projecto «${project.name}» («${task.title}»).` });
+    // The readiness gate is asked here, where the code is handed over: a task linked to code
+    // waits for the decisions due before code — or a person's reason, kept on the task.
+    const { scope } = await taskContext(project, task).catch(() => ({}));
+    if (scope?.prefixes?.length) {
+      const gate = buildGate(project, task);
+      if (!gate.open) {
+        const reason = String(req.body?.override || '').trim().slice(0, 500);
+        // A person authorises; an access key (an AI) cannot authorise itself.
+        if (!reason || req.auth.viaAccessKey) return res.status(409).json({ message: gateMessage(gate.missing), needsOverride: true, missing: gate.missing });
+        await recordGateOverride(project.id, task.id, req.auth.user.id, reason, gate.missing);
+      }
+    }
+    const pile = await setForClaude(project.id, task.id, req.auth.user.id, true);
+    return res.json({ queued: pile, prompt: claudePrompt(project, pile) });
+  });
+
+  /** Out of the pile again, untouched. */
+  app.delete('/api/projects/:projectId/work-items/:workItemId/claude', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    if (!workItems.findWorkItem(req.loadedProject, req.params.workItemId)) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    const pile = await setForClaude(req.loadedProject.id, req.params.workItemId, req.auth.user.id, false);
+    return res.json({ queued: pile, prompt: pile ? claudePrompt(req.loadedProject, pile) : '' });
+  });
+
+  /** Claude Code's pile, whole: what a person queued, with the details they wrote. */
+  app.get('/api/projects/:projectId/claude-queue', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, (req, res) => {
+    const tasks = workItems.claudeQueue(workItems.getWorkItems(req.loadedProject)).map((item) => ({
+      id: item.id, title: item.title, status: item.status, priority: item.priority || '',
+      description: item.descriptionMarkdown || '', acceptance: item.acceptanceCriteriaMarkdown || '',
+      artefacts: (item.sourceRefs || []).filter((ref) => ref.type === 'artifact').map((ref) => ref.id),
+    }));
+    return res.json({ tasks });
   });
 
   /**
@@ -1216,24 +1144,21 @@ function registerWorkspaceRoutes(app, deps) {
     return res.json({ task: saved });
   });
 
-  /** «Resolver com IA»: one DeepInfra call proposes the files that do the task. Writes nothing. */
+  /**
+   * «Resolver com IA»: one DeepInfra call proposes the artefacts that do the task — text,
+   * diagrams, documentation — reading the linked code but never writing it. Code is Claude
+   * Code's, through the MCP (resolve/apply with an access key). Writes nothing.
+   */
   app.post('/api/projects/:projectId/work-items/:workItemId/resolve', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     if (typeof runPack !== 'function') return res.status(503).json({ message: 'A IA não está ligada nesta instalação.' });
     try {
       const project = req.loadedProject;
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-      const { repository, reader, artefacts, codeFiles, scope } = await taskContext(project, task);
+      const { repository, reader, artefacts, codeFiles } = await taskContext(project, task);
       if (!repository) return noRepository(res);
-      // The readiness gate: a task that may write code waits for the decisions due before code.
-      if (scope?.prefixes?.length) {
-        const gate = buildGate(project, task);
-        if (!gate.open) {
-          const reason = String(req.body?.override || '').trim().slice(0, 500);
-          if (!reason || req.auth.viaAccessKey) return res.status(409).json({ message: gateMessage(gate.missing), needsOverride: true, missing: gate.missing });
-          await recordGateOverride(project.id, task.id, req.auth.user.id, reason, gate.missing);
-        }
-      }
+      // No code scope: the small model reads the code and writes only artefacts.
+      const scope = { prefixes: [] };
       // «Pedir alteração»: the same call, on the Change's branch, with what the person asked for.
       const revision = String(req.body?.feedback || '').trim().slice(0, 1500);
       const outcome = await runPack('resolve_task', { projectId: project.id, snapshot: project.workspace?.snapshot || null, task, artefacts, codeFiles, scope, input: revision ? { revision } : {} });
@@ -1272,9 +1197,13 @@ function registerWorkspaceRoutes(app, deps) {
         const problem = workspaceFormat.decisionWriteProblem(String(file.path || ''), await reader.readFile(String(file.path || '')).catch(() => ''), String(file.content ?? ''));
         if (problem) return res.status(422).json({ message: problem });
       }
-      const { result } = promptPacks.PACKS.resolve_task.validate({ files: incoming }, { scope });
+      // Code only from Claude Code (an access key, the MCP); the platform's own AI writes artefacts.
+      const codeAllowed = req.auth.viaAccessKey === true;
+      const { result } = promptPacks.PACKS.resolve_task.validate({ files: incoming }, { scope: codeAllowed ? scope : { prefixes: [] } });
       if (!incoming.length || result.files.length !== incoming.length) {
-        return res.status(400).json({ message: 'Só artefactos do projecto e código dentro das pastas ligadas à tarefa.' });
+        return res.status(codeAllowed ? 400 : 403).json({ message: codeAllowed
+          ? 'Só artefactos do projecto e código dentro das pastas ligadas à tarefa.'
+          : 'Aqui só se escrevem artefactos (texto, diagramas, documentação). O código muda pelo Claude Code, com o MCP da plataforma.' });
       }
       // The same gate as a save: a diagram is written only if it can be drawn.
       const refused = archify.checkFiles(result.files);
@@ -1640,45 +1569,6 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
-  /**
-   * Writes the code a person accepted from code_from_artefact. The scope is read again
-   * from the artefact's links here; files outside it are refused, not dropped quietly.
-   */
-  app.post('/api/projects/:projectId/repository/code-from-artefact', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    try {
-      const repository = workspaceIo.repositoryOf(req.loadedProject);
-      if (!repository) return noRepository(res);
-      const artefactPath = String(req.body?.path || '');
-      const { scope } = await loadArtefactCode(repository, artefactPath, String(req.body?.nodeId || ''));
-      if (!scope.prefixes.length) return res.status(400).json({ message: 'Este artefacto não está ligado a nenhuma pasta do código.' });
-      const incoming = (Array.isArray(req.body?.files) ? req.body.files : []).map((entry) => ({ path: entry?.path, content: entry?.content }));
-      const { result } = promptPacks.PACKS.code_from_tests.validate({ files: incoming }, { scope });
-      if (!result.files.length || result.files.length !== incoming.length) {
-        return res.status(400).json({ message: `Só código dentro de ${scope.prefixes.join(', ')} — nunca testes, configuração ou lockfiles.` });
-      }
-      const taskId = String(req.body?.taskId || '');
-      const codeReader = await workspaceSync.pickReader(repository, { remoteClient });
-      const checks = await changeChecks(req.loadedProject, codeReader, result.files, req.body?.decisions);
-      if (checks.errors) { await countRefusals(req.loadedProject.id, checks); return res.status(422).json({ message: fitness.refusal(checks), checks }); }
-      const ai = await adrProposals(codeReader, req.body?.decisions, { taskId, written: result.files.map((file) => file.path) });
-      const written = await workspaceIo.writeFiles(dataDir, repository, [...result.files, ...ai.files], `código a partir de ${artefactPath}`);
-      if (ai.files.length) await readAndStore(req.params.projectId, repository, req.auth.user.id, () => ({ action: 'adr_proposed', details: { paths: ai.files.map((file) => file.path) } }));
-      forgetCode(req.params.projectId);
-      await updateStore(async (store) => {
-        appendActivity(store, {
-          projectId: req.params.projectId,
-          actorUserId: req.auth.user.id,
-          action: 'code_written',
-          details: { files: result.files.map((file) => file.path), artefact: artefactPath, source: written.source },
-        });
-      });
-      const decided = await recordAiDecisions(req.params.projectId, taskId, req.auth.user.id, ai.decisions, result.files.map((file) => file.path));
-      return res.json({ written: result.files.map((file) => file.path), adrs: ai.files.map((file) => file.path), decisions: decided, git: written.git || null, branch: written.branch || '', source: written.source });
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
-    }
-  });
-
   /* ------------------------------------------------------------ the prompts, as an interface */
 
   /** One pack, as a person reads it: its four blocks, its versions and how each did. */
@@ -1799,7 +1689,8 @@ function registerWorkspaceRoutes(app, deps) {
       ]);
       // AGENTS.md and CLAUDE.md are written only where there is none.
       for (const pointer of Object.keys(workspaceFormat.POINTERS)) {
-        if (await reader.readFile(pointer).catch(() => '')) existing.add(pointer);
+        const current = await reader.readFile(pointer).catch(() => '');
+        if (current && !workspaceFormat.isFormerPointer(current)) existing.add(pointer);
       }
       // A project that already has code starts from what the survey found in it; one
       // with requirements on the platform takes them along as openspec/specs/.

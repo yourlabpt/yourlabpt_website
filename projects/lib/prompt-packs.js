@@ -25,7 +25,7 @@ const diagramKinds = require('./diagram-kinds');
 const archify = require('./archify');
 const archifyDiagram = require('../public/archify-diagram');
 const ArtefactLine = require('../public/artefact-line');
-const { normalizeRepoPath, buildScope, isInScope } = require('./agent-code-commit');
+const { normalizeRepoPath, isInScope } = require('./agent-code-commit');
 const posix = require('path').posix;
 
 // ~2k tokens of project context. A job that needs more is a job to split.
@@ -421,53 +421,6 @@ function mermaidToArchifyType(source, chosen = '') {
 }
 
 /**
- * From an artefact to code: a diagram node or a workflow changed (or a sentence asked
- * for a change), and the code in the folders it is linked to follows. The route reads
- * the artefact, its links and the code; the scope comes from the links, never from the
- * browser.
- */
-PACKS.code_from_artefact = {
-  label: 'Código a partir do artefacto',
-  describe: { slice: 'O artefacto (diagrama ou workflow) e até 6 ficheiros das pastas a que está ligado.', change: 'A frase da pessoa ou o diff do artefacto guardado.' },
-  skill: '_packs/code-from-artefact',
-  needsArtefactCode: true,
-  sliceLabel: 'O artefacto e o código ligado a ele:',
-  sliceMax: 30000,
-  slice: ({ artefact, codeFiles = [], scope, input, snapshot }) => [
-    `Pode escrever em: ${(scope?.prefixes || []).join(', ')}`,
-    fixedArtefacts(snapshot),
-    '',
-    `### ${artefact.path} (o artefacto${input.nodeId ? `; o nó em causa é «${input.nodeId}»` : ''})`,
-    ...[archifyDiagram.isPath(artefact.path)
-      ? `Diagrama Archify (${archifyTypeOf(artefact.content)}). Cada parte aponta para o código em \`sources\`.`
-      : diagramKinds.oneLine(artefact.content)].filter(Boolean),
-    artefact.content,
-    ...codeFiles.map((file) => `### ${file.path}\n${file.content}`),
-  ].join('\n\n'),
-  change: ({ input }) => [
-    input.request ? `O pedido: ${input.request}` : '',
-    input.diff ? `O que mudou no artefacto:\n${input.diff}` : '',
-    !input.request && !input.diff ? 'Faça o código fazer o que o artefacto diz.' : '',
-  ].filter(Boolean).join('\n\n'),
-  contract: [
-    'Responda APENAS com este JSON, sem texto antes ou depois:',
-    `{"files":[{"path":"<caminho>","content":"<ficheiro completo>"}],"summary":"<uma frase>",${DECISIONS_CONTRACT.split('\n')[0]}}`,
-    'No máximo 4 ficheiros, só dentro de «Pode escrever em».',
-    DECISIONS_CONTRACT.split('\n')[1],
-  ].join('\n'),
-  validate(answer, { scope }) {
-    const checked = PACKS.code_from_tests.validate(answer, { scope });
-    checked.result.decisions = decisionsOf(answer);
-    return checked;
-  },
-  inputError: ({ artefact, scope, input }) => {
-    if (!artefact?.content) return 'Artefacto não encontrado.';
-    if (!scope || scope.unrestricted || !scope.prefixes.length) return 'Ligue este nó ou workflow a uma pasta do código primeiro (no estúdio, «Código ligado»).';
-    return input.request || input.diff ? '' : 'Diga numa frase o que mudar, ou guarde primeiro a alteração ao diagrama.';
-  },
-};
-
-/**
  * One task done: the task, the artefacts it points to and, when one of them is linked to
  * code, that code. Answers whole files; the route shows them as diffs and writes nothing
  * until a person accepts. Artefacts keep their format (yourlab/GUIDE.md); code stays
@@ -517,8 +470,7 @@ PACKS.resolve_task = {
       const content = String(entry?.content || '');
       if (!path || seen.has(path) || !content.trim()) continue;
       const artefact = isWritablePath(path) && content.length <= MAX_ARTEFACT_CHARS;
-      const code = !artefact && scope?.prefixes?.length
-        && PACKS.code_from_tests.validate({ files: [{ path, content }] }, { scope }).result.files.length === 1;
+      const code = !artefact && codeFileOk(path, content, scope);
       if (!artefact && !code) continue;
       seen.add(path);
       files.push({ path, content });
@@ -532,191 +484,16 @@ PACKS.resolve_task = {
   },
 };
 
-// Where a test file may live. Anything else a pack returns is not a test and is dropped.
+// Where a test file may live: a task's code never rewrites the tests that judge it.
 const TEST_PATH = /(^|\/)(tests?|__tests__|spec)\/.+\.[a-z]+$|\.(test|spec)\.[a-z]+$|(^|\/)test_[^/]+\.py$|_test\.(go|py)$/i;
-const MAX_TEST_FILE_CHARS = 20000;
-
-/** A safe, test-shaped repository path, or '' when it is not one. */
-function testPath(raw) {
-  const clean = normalizeRepoPath(raw);
-  return clean && TEST_PATH.test(clean) && !clean.startsWith('yourlab/') ? clean : '';
-}
-
-// The frameworks whose name in package.json says how tests are run here.
-const TEST_FRAMEWORKS = ['vitest', 'jest', 'mocha', 'ava', 'tap', '@playwright/test', 'cypress', 'supertest'];
-
-PACKS.tests_from_artefacts = {
-  label: 'Testes a partir dos requisitos',
-  describe: { slice: 'Os requisitos e cenários de uma capacidade, a ferramenta de testes e os testes que já existem.', change: 'O pedido fixo: testes que provam estes requisitos.' },
-  skill: '_packs/tests-from-artefacts',
-  sliceLabel: 'Os requisitos a testar:',
-  needsTestContext: true,
-  slice: ({ snapshot, input, framework, existingTests }) => {
-    const spec = (snapshot?.requirements || []).find((entry) => entry.capability === input.capability);
-    const requirements = (spec?.requirements || []).map((requirement) => [
-      `- ${requirement.id ? `[${requirement.id}] ` : ''}${requirement.title} (${requirement.type}): ${requirement.shall}`,
-      ...requirement.scenarios.map((scenario) => `  - Cenário «${scenario.title}»: QUANDO ${scenario.when} ENTÃO ${scenario.then}`),
-    ].join('\n'));
-    return [
-      `Capacidade: ${input.capability} (openspec/specs/${input.capability}/spec.md)`,
-      `Framework de testes: ${framework || 'não detectado — use o runner padrão da linguagem'}`,
-      existingTests?.length ? `Testes que já existem: ${existingTests.join(', ')}` : 'Ainda não há testes no repositório.',
-      '',
-      ...requirements,
-    ].join('\n');
-  },
-  change: () => 'Escreva os testes que verificam estes requisitos e cenários, antes do código.',
-  contract: [
-    'Responda APENAS com este JSON, sem texto antes ou depois:',
-    '{"files":[{"path":"tests/…","content":"<ficheiro completo>"}],',
-    ' "covers":[{"requirement":"<título>","scenario":"<título ou vazio>"}],"summary":"<uma frase>"}',
-    'No máximo 3 ficheiros, só de testes.',
-  ].join('\n'),
-  validate(answer) {
-    const raw = Array.isArray(answer?.files) ? answer.files : [];
-    const seen = new Set();
-    const files = [];
-    for (const entry of raw) {
-      const path = testPath(entry?.path);
-      const content = String(entry?.content || '');
-      if (!path || seen.has(path) || !content.trim() || content.length > MAX_TEST_FILE_CHARS) continue;
-      seen.add(path);
-      files.push({ path, content });
-    }
-    const kept = files.slice(0, 3);
-    return {
-      result: {
-        files: kept,
-        covers: (Array.isArray(answer?.covers) ? answer.covers : []).slice(0, 40)
-          .map((entry) => ({ requirement: String(entry?.requirement || '').slice(0, 140), scenario: String(entry?.scenario || '').slice(0, 140) }))
-          .filter((entry) => entry.requirement),
-        summary: String(answer?.summary || '').slice(0, 300),
-      },
-      dropped: raw.length - kept.length,
-    };
-  },
-  inputError: ({ snapshot, input }) => {
-    if (!snapshot?.initialized) return 'O projecto ainda não foi lido do repositório. Toque em Actualizar em Artefactos.';
-    const spec = (snapshot.requirements || []).find((entry) => entry.capability === input?.capability);
-    return spec?.requirements?.length ? '' : 'Essa capacidade não tem requisitos para testar.';
-  },
-};
-
-// Files a code pack never writes, whatever the scope says.
+// Files a task's code never writes, whatever the scope says.
 const NEVER_CODE = /(^|\/)(package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|\.env[^/]*)$|^(yourlab|openspec)\//i;
 const MAX_CODE_FILE_CHARS = 40000;
 
-/**
- * The code files a test file imports by relative path, resolved even when they do not
- * exist yet — tests come first. JS/TS only.
- * ponytail: relative require/import only; add language-specific resolvers when a Python or Go project needs it.
- */
-function importTargets(testFilePath, content) {
-  const dir = posix.dirname(testFilePath);
-  const found = new Set();
-  const patterns = [/require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g, /from\s+['"](\.{1,2}\/[^'"]+)['"]/g, /import\s+['"](\.{1,2}\/[^'"]+)['"]/g];
-  for (const pattern of patterns) {
-    for (const match of String(content || '').matchAll(pattern)) {
-      let target = normalizeRepoPath(posix.join(dir, match[1]));
-      if (!target) continue;
-      if (!/\.[a-z]+$/i.test(target)) target += posix.extname(testFilePath).replace(/^\.(test|spec)/, '') || '.js';
-      if (!testPath(target) && !NEVER_CODE.test(target)) found.add(target);
-    }
-  }
-  return [...found].sort();
-}
-
-/** Where a code pack may write: the folders of what the tests import. Empty = nowhere. */
-function codeScopeFor(targets) {
-  return buildScope({ modulePaths: [...new Set(targets.map((target) => posix.dirname(target)).filter((dir) => dir && dir !== '.'))] });
-}
-
-PACKS.code_from_tests = {
-  label: 'Código a partir dos testes',
-  describe: { slice: 'Os testes escolhidos e o código que eles importam.', change: 'A falha dos testes, se a pessoa a colou.' },
-  skill: '_packs/code-from-tests',
-  sliceLabel: 'Os testes e o código que eles usam:',
-  needsTestsAndCode: true,
-  slice: ({ testFiles = [], codeFiles = [], scope }) => [
-    `Pode escrever em: ${(scope?.prefixes || []).join(', ')}`,
-    '',
-    ...testFiles.map((file) => `### ${file.path} (teste — não alterar)\n${file.content}`),
-    ...codeFiles.map((file) => `### ${file.path}${file.content ? '' : ' (ainda não existe)'}\n${file.content}`),
-  ].join('\n\n'),
-  change: ({ input }) => (input.failure
-    ? `Estes testes falham com:\n${String(input.failure).slice(0, 3000)}`
-    : 'Escreva o código que faz estes testes passar.'),
-  contract: [
-    'Responda APENAS com este JSON, sem texto antes ou depois:',
-    '{"files":[{"path":"<caminho>","content":"<ficheiro completo>"}],"summary":"<uma frase>"}',
-    'No máximo 4 ficheiros, só dentro de «Pode escrever em».',
-  ].join('\n'),
-  validate(answer, { scope }) {
-    const raw = Array.isArray(answer?.files) ? answer.files : [];
-    const seen = new Set();
-    const files = [];
-    for (const entry of raw) {
-      const path = normalizeRepoPath(entry?.path);
-      const content = String(entry?.content || '');
-      if (!path || seen.has(path) || testPath(path) || NEVER_CODE.test(path)) continue;
-      if (!content.trim() || content.length > MAX_CODE_FILE_CHARS || !isInScope(path, scope)) continue;
-      seen.add(path);
-      files.push({ path, content });
-    }
-    const kept = files.slice(0, 4);
-    return { result: { files: kept, summary: String(answer?.summary || '').slice(0, 400) }, dropped: raw.length - kept.length };
-  },
-  inputError: ({ testFiles, scope }) => {
-    if (!testFiles?.length) return 'Escolha os testes a fazer passar.';
-    // Fail closed: with nowhere declared, nothing is written.
-    return scope && !scope.unrestricted ? '' : 'Os testes não importam código que eu consiga localizar (import/require relativo). Acrescente o import e tente de novo.';
-  },
-};
-
-/**
- * From code back to the artefacts: which written artefacts the new code makes untrue,
- * and a short edit for each. Proposals only — a person makes the edit in Artefactos,
- * and saving it leaves a task like any other edit.
- */
-PACKS.sync_back = {
-  label: 'Os artefactos ainda dizem o mesmo?',
-  describe: { slice: 'O índice do projecto: nomes e títulos dos artefactos.', change: 'Os diffs do código acabado de escrever.' },
-  skill: '_packs/sync-back',
-  slice: ({ snapshot }) => projectOutline(snapshot),
-  change: ({ input }) => (input.changes || []).slice(0, 4)
-    .map((change) => `### ${change.path}\n${cap(change.diff, 2000)}`).join('\n\n'),
-  contract: [
-    'Responda APENAS com este JSON, sem texto antes ou depois:',
-    '{"proposals":[{"path":"<caminho da lista>","why":"<o que deixou de ser verdade>","suggestion":"<o que mudar, 1–2 frases>"}],',
-    ' "summary":"<uma frase>"}',
-    'No máximo 6 propostas. Lista vazia se os artefactos continuam certos.',
-  ].join('\n'),
-  validate(answer, { snapshot }) {
-    const paths = knownPaths(snapshot);
-    const raw = Array.isArray(answer?.proposals) ? answer.proposals : [];
-    const seen = new Set();
-    const proposals = [];
-    for (const entry of raw) {
-      const path = String(entry?.path || '');
-      const suggestion = String(entry?.suggestion || '').trim().slice(0, 600);
-      // Only a real, editable artefact; never the guide; one proposal per file.
-      if (!paths.has(path) || path === 'yourlab/GUIDE.md' || seen.has(path) || !suggestion) continue;
-      seen.add(path);
-      proposals.push({ path, why: String(entry?.why || '').trim().slice(0, 300), suggestion });
-    }
-    const kept = proposals.slice(0, 6);
-    return { result: { proposals: kept, summary: String(answer?.summary || '').slice(0, 300) }, dropped: raw.length - kept.length };
-  },
-  inputError: ({ snapshot, input }) => {
-    if (!snapshot?.initialized) return 'O projecto ainda não foi lido do repositório. Toque em Actualizar em Artefactos.';
-    return (input?.changes || []).some((change) => change.path && change.diff) ? '' : 'Falta a alteração de código a comparar.';
-  },
-};
-
-/** Which test framework the project already uses, read from its package.json. */
-function detectTestFramework(survey) {
-  const deps = survey?.packageJson?.dependencies || [];
-  return TEST_FRAMEWORKS.find((name) => deps.includes(name)) || '';
+/** A code file a task may write: inside the scope, not a test, lockfile, secret or artefact. */
+function codeFileOk(path, content, scope) {
+  return Boolean(scope?.prefixes?.length) && !TEST_PATH.test(path) && !NEVER_CODE.test(path)
+    && content.length <= MAX_CODE_FILE_CHARS && isInScope(path, scope);
 }
 
 /**
@@ -870,4 +647,4 @@ function createPackRunner(deps) {
   };
 }
 
-module.exports = { PACKS, decisionsOf, isSignificant, acceptedDecisions, fixedArtefacts, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, testPath, detectTestFramework, importTargets, codeScopeFor, createPackRunner, MAX_SLICE_CHARS, MAX_TEST_FILE_CHARS, MAX_CODE_FILE_CHARS };
+module.exports = { PACKS, decisionsOf, isSignificant, acceptedDecisions, fixedArtefacts, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, codeFileOk, createPackRunner, MAX_SLICE_CHARS, MAX_CODE_FILE_CHARS };

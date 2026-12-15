@@ -137,7 +137,7 @@ test('the AI\'s decisions come back with its work, and approved artefacts are fi
   assert.match(packs.fixedArtefacts(snapshot), /yourlab\/project\.md v3/);
   const slice = packs.PACKS.resolve_task.slice({ artefacts: [], codeFiles: [], scope: null, snapshot });
   assert.match(slice, /Aprovados por uma pessoa \(fixos/);
-  for (const id of ['resolve_task', 'code_from_artefact', 'edit_artefact', 'archify_from_mermaid', 'artefact_from_code']) {
+  for (const id of ['resolve_task', 'edit_artefact', 'archify_from_mermaid', 'artefact_from_code']) {
     const contract = typeof packs.PACKS[id].contract === 'function' ? packs.PACKS[id].contract({ input: { path: 'yourlab/diagrams/x.json' } }) : packs.PACKS[id].contract;
     assert.match(contract, /"decisions"/, id);
   }

@@ -27,9 +27,11 @@ const POINTER_SECTION = [
   '',
   '## YourLab constitution',
   '',
-  'This repository documents itself in `yourlab/`. Before changing code, read',
-  '`yourlab/GUIDE.md`; after changing code, update the artefacts linked to it in the same',
-  'commit («The constitution» in the GUIDE). Check with `yourlab.js check .`.',
+  'This repository documents itself in `yourlab/`. Before changing anything, read',
+  '`yourlab/GUIDE.md`. With the YourLab MCP connected, change documents through it',
+  '(`ler_artefacto` → `guardar_artefacto` → `verificar`), not through git; code through a',
+  'task (`ler_tarefa` → `escrever_ficheiros`). Without it, update the artefacts linked to',
+  'the code in the same commit and check with `yourlab.js check .`.',
   '',
 ].join('\n');
 
@@ -50,7 +52,7 @@ async function init(dir, { appendPointers = false } = {}) {
   const appended = [];
   for (const pointer of Object.keys(format.POINTERS)) {
     const current = await reader.readFile(pointer);
-    if (!current) continue;
+    if (!current || format.isFormerPointer(current)) continue;
     existing.add(pointer);
     if (current.includes(format.POINTER_LINE) || /^@AGENTS\.md\s*$/m.test(current)) continue;
     if (appendPointers) {

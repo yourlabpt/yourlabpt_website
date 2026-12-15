@@ -1,8 +1,10 @@
 /**
- * «Resolver com IA» in the task editor: one DeepInfra call proposes the files that do the
- * task, shown as diffs; «Escrever» writes them to the repository and closes the task.
- * Nothing is written before that click. «Enviar ao Claude» hands the same task to Claude
- * through the platform's MCP (lib/mcp-routes.js; docs/action-map.md, «The MCP»).
+ * The task editor's two hands. «Pôr na fila do Claude Code» queues the task, with the details
+ * the person wrote, for Claude Code to take as one pile (fila_claude). «Documentar com IA»: one small DeepInfra call proposes the
+ * artefacts (text, diagrams, documentation) the task needs — it reads the linked code and
+ * never writes it — shown as diffs; nothing is written before «Escrever». «Enviar ao Claude
+ * Code» hands the task to Claude through the platform's MCP: the only way code changes
+ * (lib/mcp-routes.js; docs/action-map.md, «The MCP»).
  */
 (function taskResolve() {
   // Proposals per task id, so re-drawing the editor does not lose them.
@@ -100,8 +102,10 @@
       <section class="ado-editor-section ado-resolve" data-task-resolve="${esc(item.id)}" ${split ? `data-split-task="${esc(item.id)}"` : ''}>
         ${item.change ? `<div data-change-review>${reviewMarkup(item.id)}</div>` : ''}
         <div class="ado-action-bar ado-task-actions">
-          <button type="button" class="ado-action-primary" data-resolve-ask>Resolver com IA</button>
-          <button type="button" class="ado-action-ghost" data-resolve-claude>Enviar ao Claude</button>
+          ${item.forClaude
+    ? '<button type="button" class="ado-action-ghost" data-resolve-unqueue>Tirar da fila do Claude Code</button>'
+    : '<button type="button" class="ado-action-primary" data-resolve-claude title="O código muda só pelo Claude Code, com o MCP da plataforma. Escreva primeiro na descrição o que é preciso.">Pôr na fila do Claude Code</button>'}
+          <button type="button" class="ado-action-ghost" data-resolve-ask title="Texto, diagramas e documentação — nunca código">Documentar com IA</button>
           ${split ? '<button type="button" class="ado-action-ghost" data-split-ask>Dividir em tarefas pequenas</button>' : ''}
         </div>
         <div data-resolve-result>${resultMarkup(item.id)}</div>
@@ -141,7 +145,11 @@
         </div>`;
     }
     if (entry.failed) return `<div class="av-archify-error"><strong>A IA não conseguiu.</strong> ${esc(entry.failed)} <span>Ficou registado na tarefa; pode tentar de novo.</span></div>`;
-    if (entry.claude) return `<p class="ado-section-hint">Copiado. Cole no Claude (com o MCP da YourLab ligado): <code>${esc(entry.claude)}</code></p>`;
+    if (entry.claude !== undefined) {
+      return entry.claude
+        ? `<p class="ado-section-hint">Na fila (${entry.queued} tarefa${entry.queued === 1 ? '' : 's'}). Quando a fila estiver pronta, cole no Claude Code, no repositório do projecto (MCP yourlab ligado — Conta → Claude) — copiado: <code>${esc(entry.claude)}</code></p>`
+        : '<p class="ado-section-hint">Fora da fila. A fila do Claude Code está vazia.</p>';
+    }
     const result = entry.result;
     if (!result) return '';
     if (!result.files.length) return `<p class="ado-section-hint">${esc(result.summary || 'A IA não propôs alterações.')}</p>`;
@@ -168,19 +176,18 @@
     const entry = proposals.get(host.dataset.taskResolve);
     if (ask) {
       ask.disabled = Boolean(entry?.running);
-      ask.textContent = entry?.result ? 'Pedir outra proposta' : entry?.failed ? 'Tentar de novo' : 'Resolver com IA';
+      ask.textContent = entry?.result ? 'Pedir outra proposta' : entry?.failed ? 'Tentar de novo' : 'Documentar com IA';
     }
   }
 
-  async function ask(host, feedback = '', override = '') {
+  async function ask(host, feedback = '') {
     const taskId = host.dataset.taskResolve;
     proposals.set(taskId, { running: true });
     paint(host);
     try {
-      const result = await window.apiRequest(`${base(taskId)}/resolve`, { method: 'POST', body: { ...(feedback ? { feedback } : {}), ...(override ? { override } : {}) } });
+      const result = await window.apiRequest(`${base(taskId)}/resolve`, { method: 'POST', body: feedback ? { feedback } : {} });
       proposals.set(taskId, { result });
     } catch (error) {
-      if (error.payload?.needsOverride) { proposals.set(taskId, { gate: error.payload.missing || [] }); paint(host); return; }
       // The failure is on the task now (Falhou, and why): show the task as it stands.
       proposals.set(taskId, { failed: error.message });
       window.showToast?.(error.message, 'error');
@@ -210,16 +217,35 @@
     }
   }
 
-  async function sendToClaude(host) {
+  async function sendToClaude(host, override = '') {
     const taskId = host.dataset.taskResolve;
     try {
-      const response = await window.apiRequest(`${base(taskId)}/claude`, { method: 'POST', body: {} });
+      const response = await window.apiRequest(`${base(taskId)}/claude`, { method: 'POST', body: override ? { override } : {} });
       await navigator.clipboard?.writeText(response.prompt).catch(() => null);
-      proposals.set(taskId, { claude: response.prompt });
-      paint(host);
+      proposals.set(taskId, { claude: response.prompt, queued: response.queued });
+      refresh(taskId);
+    } catch (error) {
+      if (error.payload?.needsOverride) { proposals.set(taskId, { gate: error.payload.missing || [] }); paint(host); return; }
+      window.showToast?.(error.message, 'error');
+    }
+  }
+
+  async function unqueue(host) {
+    const taskId = host.dataset.taskResolve;
+    try {
+      const response = await window.apiRequest(`${base(taskId)}/claude`, { method: 'DELETE' });
+      if (response.prompt) await navigator.clipboard?.writeText(response.prompt).catch(() => null);
+      proposals.set(taskId, { claude: response.prompt, queued: response.queued });
+      refresh(taskId);
     } catch (error) {
       window.showToast?.(error.message, 'error');
     }
+  }
+
+  // The task re-drawn (its button follows the queue); the result line survives in `proposals`.
+  function refresh(taskId) {
+    const project = window.state?.selectedProject;
+    if (project) { window.WorkItemsUI?.openTask?.(project, taskId); window.WorkItemsUI?.refreshTasks?.(project); }
   }
 
   document.addEventListener('click', (event) => {
@@ -228,11 +254,12 @@
     if (event.target.closest('[data-resolve-ask]')) ask(host);
     else if (event.target.closest('[data-resolve-apply]')) apply(host);
     else if (event.target.closest('[data-resolve-claude]')) sendToClaude(host);
+    else if (event.target.closest('[data-resolve-unqueue]')) unqueue(host);
     else if (event.target.closest('[data-resolve-discard]')) { proposals.delete(host.dataset.taskResolve); paint(host); }
     else if (event.target.closest('[data-gate-override]')) {
       const reason = host.querySelector('[data-gate-reason]')?.value.trim();
       if (!reason) { window.showToast?.('Diga porque constrói já: fica como decisão na tarefa.', 'error'); return; }
-      ask(host, '', reason);
+      sendToClaude(host, reason);
     }
     else if (event.target.closest('[data-change-merge]')) changeAction(host, 'merge');
     else if (event.target.closest('[data-change-revise]')) changeAction(host, 'revise');

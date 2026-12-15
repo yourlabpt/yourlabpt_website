@@ -2,9 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../public/artefact-edit');
 const codeMap = require('../lib/code-map');
-const prompts = require('../lib/prompt-packs');
 // Runs are recorded in the prompt registry: never in the real data folder.
-const RUN_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'packs-test-'));
 
 const SRC = [
   '%% title: Arquitectura',
@@ -76,15 +74,6 @@ test('the code map follows imports between modules, for JS and Python', () => {
   assert.deepEqual(cmp.nodes.map((n) => `${n.id}:${n.state}`), ['Api:linked', 'Auth:unlinked', 'Velho:missing']);
   assert.equal(cmp.nodes[1].suggestion, 'src/auth', 'a node named like a module is suggested');
   assert.ok(cmp.undrawn.includes('src/db'));
-});
-
-test('code_from_artefact writes only inside the linked folders and needs a link to run', async () => {
-  const run = prompts.createPackRunner({ dataDir: RUN_DIR, complete: async () => ({ text: JSON.stringify({ files: [{ path: 'src/api/index.js', content: 'ok' }, { path: 'src/db/x.js', content: 'no' }, { path: 'src/api/x.test.js', content: 'no' }], summary: 's' }) }) });
-  const scope = { prefixes: ['src/api'], unrestricted: false };
-  const outcome = await run('code_from_artefact', { artefact: { path: 'yourlab/diagrams/a.mmd', content: 'flowchart LR\n  API' }, scope, codeFiles: [], input: { request: 'acrescenta um endpoint', nodeId: 'API' } });
-  assert.deepEqual(outcome.result.files.map((f) => f.path), ['src/api/index.js']);
-  const unlinked = await run('code_from_artefact', { artefact: { path: 'x.mmd', content: 'x' }, scope: { prefixes: [], unrestricted: true }, input: { request: 'x' } });
-  assert.equal(unlinked.status, 400);
 });
 
 test('any diagram type: a tapped word finds the line that draws it, and a change names the words it touched', () => {

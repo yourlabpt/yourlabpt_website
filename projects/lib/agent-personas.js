@@ -300,7 +300,9 @@ function resolvePersona(personaId, overrides = {}) {
     ...definition,
     ...override,
     runtimeTier: runtimeTierFor(override.modelProfileId),
-    canWriteCode: definition.writeScope === 'module_code' || definition.writeScope === 'tests',
+    // The platform's agents read code and write artefacts; code is written only by Claude
+    // Code through the MCP, where a big model has the whole repository in front of it.
+    canWriteCode: false,
   };
 }
 

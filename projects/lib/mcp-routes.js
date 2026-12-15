@@ -10,31 +10,79 @@
  * nothing here knows about storage.
  * ponytail: loopback HTTP per tool call; call the route handlers in-process if latency matters.
  */
+const GUIDE = 'yourlab/GUIDE.md';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'yourlab', version: '1.0.0' };
 
 const INSTRUCTIONS = [
-  'Plataforma de projectos da YourLab. Cada projecto tem tarefas e um repositório com a pasta yourlab/ (artefactos: diagramas, fases, requisitos em openspec/specs/).',
-  'Para resolver uma tarefa: ler_tarefa (traz a tarefa, os artefactos e o código ligado, e onde se pode escrever) → faça a alteração →',
-  'escrever_ficheiros (a plataforma escreve num ramo da tarefa, nunca no ramo principal, e uma pessoa revê e junta) ou, se trabalhou no repositório local você mesmo, faça push de um ramo à parte (nunca do principal) e chame concluir_tarefa com o resumo e o ramo.',
-  'Nada chega ao ramo principal sem uma pessoa: escrever de novo na mesma tarefa acrescenta uma ronda ao mesmo ramo.',
-  'Artefactos mantêm o formato de yourlab/GUIDE.md. Código só nas pastas que ler_tarefa indica.',
-  'Os artefactos aprovados (ler_tarefa → approved) foram fixados pelos engenheiros: não os mude; se um tiver de mudar, diga-o em decisoes.',
+  'Plataforma de projectos da YourLab. Cada projecto tem um repositório com a pasta yourlab/ (documentos, diagramas Archify em JSON, decisões, fases) e openspec/specs/ (requisitos), e tarefas.',
+  '1. Qual projecto: listar_projectos; dentro de um repositório, o projecto é o que tem o mesmo `repositorio` que `git remote get-url origin` (dono/nome). Em todas as ferramentas, `projeto` aceita o id, o nome ou esse dono/nome.',
+  '2. Documentos e diagramas, sem git: ler_projecto (os ficheiros e o que está mal; sincronizar=true se alguém fez push) → ler_artefacto yourlab/GUIDE.md (o formato de cada ficheiro, uma vez) → ler_artefacto (traz o sha) → guardar_artefacto (o ficheiro inteiro, com esse sha) → verificar, e corrija o que listar. Cada gravação é um commit no ramo principal e deixa uma tarefa para uma pessoa rever.',
+  '3. Código — só o Claude Code o muda: fila_claude (as tarefas que uma pessoa pôs na fila, com o plano de impacto e o detalhe que escreveu) → para cada uma, por ordem: ler_tarefa → escrever_ficheiros (num ramo da tarefa, nunca no principal) ou, trabalhando no repositório local, push de um ramo à parte e concluir_tarefa. Uma tarefa ambígua não se adivinha: diga-o em decisoes ou deixe-a e diga porquê.',
+  'Se ler_projecto disser que o guia está desactualizado ou a pasta não existe, actualizar_guia escreve o GUIDE.md actual (e AGENTS.md, CLAUDE.md e a pasta inicial onde faltam).',
+  'Os artefactos aprovados foram fixados pelos engenheiros: não os mude para encaixar o seu trabalho; diga-o em decisoes. Código só nas pastas que ler_tarefa indica.',
 ].join(' ');
 
-const projectArg = { type: 'string', description: 'Id do projecto (prj_…) ou o nome, como em listar_projectos.' };
+const projectArg = { type: 'string', description: 'O projecto: id (prj_…), nome, ou o repositório dono/nome (como em git remote).' };
 const taskArg = { type: 'string', description: 'Id da tarefa (witem_…).' };
+
+const pathArg = { type: 'string', description: 'Caminho no repositório, ex. yourlab/diagrams/contentores.json ou openspec/specs/pagamentos/spec.md' };
 
 const TOOLS = [
   {
     name: 'listar_projectos',
-    description: 'Os projectos a que tem acesso: id, nome, cliente, tipo.',
+    description: 'Os projectos a que tem acesso: id, nome, cliente, tipo e repositório (dono/nome) — o do repositório onde está é o seu.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'ler_projecto',
+    description: 'O ponto de partida: a pasta yourlab/ e openspec/specs/ de um projecto — os ficheiros, o que a plataforma não consegue ler neles (ficheiro, linha, o que escrever), se o guia está desactualizado, e os tipos de diagrama com a pergunta a que cada um responde.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, sincronizar: { type: 'boolean', description: 'true para reler o repositório primeiro (quando alguém fez push por git).' } }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ler_artefacto',
+    description: 'Um artefacto inteiro (yourlab/… ou openspec/specs/…) com o seu sha, a enviar em guardar_artefacto. yourlab/GUIDE.md diz o formato de cada ficheiro.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, caminho: pathArg }, required: ['projeto', 'caminho'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'guardar_artefacto',
+    description: 'Grava um artefacto inteiro no ramo principal, como o editor da plataforma: sem git do seu lado. Um ficheiro novo vai sem sha; um existente leva o sha de ler_artefacto, e se alguém gravou entretanto a gravação é recusada (leia de novo e volte a aplicar). Recusa também um diagrama que não se desenha e a mudança do estado ou da decisão de um ADR. Deixa uma tarefa com a diferença, para uma pessoa rever. Não grava GUIDE.md, versions.md nem código.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: projectArg,
+        caminho: pathArg,
+        conteudo: { type: 'string', description: 'O ficheiro inteiro.' },
+        sha: { type: 'string', description: 'O sha que ler_artefacto devolveu. Vazio para um ficheiro novo.' },
+      },
+      required: ['projeto', 'caminho', 'conteudo'],
+    },
+    annotations: { destructiveHint: false },
+  },
+  {
+    name: 'actualizar_guia',
+    description: 'Escreve no repositório o yourlab/GUIDE.md actual e, só onde faltam, AGENTS.md, CLAUDE.md e a pasta inicial; um AGENTS.md antigo da plataforma é substituído, um escrito à mão fica. Use quando ler_projecto diz que o guia está desactualizado ou que não há pasta. Só administradores.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg }, required: ['projeto'] },
+    annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'verificar',
+    description: 'O que deixou de bater certo no projecto: erros de formato, ligações a pastas que não existem, pastas que nenhum diagrama desenha, artefactos mais antigos que o código, regras de ADR aceites quebradas.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'fila_claude',
+    description: 'A fila do Claude Code: as tarefas que uma pessoa preparou para si, por ordem — cada uma com a descrição (o plano de impacto da plataforma e o detalhe que a pessoa acrescentou), os critérios e os artefactos a que aponta. Comece por aqui quando lhe pedem para resolver a fila.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'listar_tarefas',
-    description: 'As tarefas abertas de um projecto, as mais importantes primeiro.',
+    description: 'As tarefas abertas de um projecto, as mais importantes primeiro; `fila` diz as que estão na fila do Claude Code.',
     inputSchema: { type: 'object', properties: { projeto: projectArg }, required: ['projeto'] },
     annotations: { readOnlyHint: true },
   },
@@ -110,8 +158,12 @@ function registerMcpRoutes(app, { authMiddleware }) {
     const wanted = String(ref || '').trim();
     if (/^prj_/.test(wanted)) return wanted;
     const { projects } = await callApi(req, 'GET', '/projects');
-    const match = projects.find((entry) => entry.name.toLowerCase() === wanted.toLowerCase())
-      || projects.find((entry) => entry.name.toLowerCase().includes(wanted.toLowerCase()));
+    // A git remote URL or owner/name works too: https://github.com/o/r.git, git@github.com:o/r → o/r.
+    const repo = wanted.replace(/\.git$/, '').replace(/^.*[:/]([^/:]+\/[^/]+)$/, '$1').toLowerCase();
+    const lower = wanted.toLowerCase();
+    const match = projects.find((entry) => entry.name.toLowerCase() === lower)
+      || (repo.includes('/') && projects.find((entry) => (entry.repositoryFullName || '').toLowerCase() === repo))
+      || projects.find((entry) => entry.name.toLowerCase().includes(lower));
     if (!match) throw new Error(`Projecto «${wanted}» não encontrado. Use listar_projectos.`);
     return match.id;
   }
@@ -120,12 +172,60 @@ function registerMcpRoutes(app, { authMiddleware }) {
   const handlers = {
     async listar_projectos(req) {
       const { projects } = await callApi(req, 'GET', '/projects');
-      return projects.map(({ id, name, clientName, projectType, status }) => ({ id, name, client: clientName || '', type: projectType || '', status }));
+      return projects.map(({ id, name, clientName, projectType, status, repositoryFullName }) => ({ id, name, client: clientName || '', type: projectType || '', status, repositorio: repositoryFullName || '' }));
+    },
+    async ler_projecto(req, args) {
+      const id = await projectId(req, args.projeto);
+      if (args.sincronizar === true) await callApi(req, 'POST', `/${enc(id)}/workspace/sync`, {});
+      const { workspace, diagramTypes, hasRepository } = await callApi(req, 'GET', `/${enc(id)}/workspace`);
+      if (!hasRepository) return { project: id, note: 'Este projecto ainda não tem repositório ligado: ligue-o na plataforma (Repositório).' };
+      const snapshot = workspace?.snapshot;
+      const findings = snapshot?.findings || [];
+      const guideOutdated = findings.some((entry) => entry.file === GUIDE && /versão anterior/.test(entry.message));
+      const next = !snapshot?.initialized ? 'Sem pasta yourlab/ (ou sem project.md): actualizar_guia cria-a.'
+        : guideOutdated ? 'O GUIDE.md é antigo: actualizar_guia, depois ler_artefacto yourlab/GUIDE.md.'
+          : 'ler_artefacto yourlab/GUIDE.md (formato), depois ler_artefacto do ficheiro a mudar.';
+      return { project: id, files: (snapshot?.files || []).map((file) => file.path), findings, guideOutdated, next, diagramTypes };
+    },
+    async ler_artefacto(req, args) {
+      const id = await projectId(req, args.projeto);
+      // GUIDE.md and versions.md are the platform's: read like any repository file, never saved.
+      if (args.caminho === GUIDE || args.caminho === 'yourlab/versions.md') {
+        const { path, content } = await callApi(req, 'GET', `/${enc(id)}/repository/file?path=${enc(args.caminho)}`);
+        return { path, content, sha: '', note: 'Ficheiro da plataforma: só leitura.' };
+      }
+      const { path, content, sha } = await callApi(req, 'GET', `/${enc(id)}/workspace/file?path=${enc(args.caminho)}`);
+      return { path, sha, content };
+    },
+    async guardar_artefacto(req, args) {
+      const id = await projectId(req, args.projeto);
+      // Without a sha the save would overwrite blind: only a file that does not exist yet goes without one.
+      if (!args.sha) {
+        const { content } = await callApi(req, 'GET', `/${enc(id)}/workspace/file?path=${enc(args.caminho)}`);
+        if (content) throw new Error(`${args.caminho} já existe: leia-o com ler_artefacto e envie o sha que devolve.`);
+      }
+      const result = await callApi(req, 'PUT', `/${enc(id)}/workspace/file`, { path: args.caminho, content: String(args.conteudo ?? ''), previousSha: args.sha || '' });
+      const findings = (result.workspace?.snapshot?.findings || []).filter((entry) => entry.file === args.caminho);
+      return { sha: result.sha, written: result.written, task: result.task?.id || '', findings, next: findings.length ? 'Corrija o que findings lista e grave de novo com este sha.' : 'verificar' };
+    },
+    async actualizar_guia(req, args) {
+      const id = await projectId(req, args.projeto);
+      const result = await callApi(req, 'POST', `/${enc(id)}/workspace/initialize`, {});
+      return { written: result.files, where: result.written };
+    },
+    async verificar(req, args) {
+      const id = await projectId(req, args.projeto);
+      return callApi(req, 'GET', `/${enc(id)}/workspace/drift`);
+    },
+    async fila_claude(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { tasks } = await callApi(req, 'GET', `/${enc(id)}/claude-queue`);
+      return { project: id, tasks, next: tasks.length ? `ler_tarefa ${tasks[0].id}` : 'A fila está vazia: uma pessoa põe tarefas na fila na plataforma.' };
     },
     async listar_tarefas(req, args) {
       const id = await projectId(req, args.projeto);
       const { workItems } = await callApi(req, 'GET', `/projects/${enc(id)}/work-items?limit=50`);
-      return workItems.map((item) => ({ id: item.id, title: item.title, status: item.status, priority: item.priority || '' }));
+      return workItems.map((item) => ({ id: item.id, title: item.title, status: item.status, priority: item.priority || '', fila: item.forClaude === true }));
     },
     async ler_tarefa(req, args) {
       const id = await projectId(req, args.projeto);
@@ -182,7 +282,12 @@ function registerMcpRoutes(app, { authMiddleware }) {
     return failure(id, -32601, `Método não suportado: ${method}`);
   }
 
-  app.post('/api/projects/mcp', authMiddleware, async (req, res) => {
+  // No key: say how to get one, in the header MCP clients read, instead of a bare 401.
+  const needKey = (req, res, next) => (String(req.headers.authorization || '').startsWith('Bearer ')
+    ? next()
+    : res.status(401).set('WWW-Authenticate', 'Bearer realm="yourlab"').json({ message: 'Falta a chave: crie uma em Conta → Claude (MCP) e envie-a como Authorization: Bearer ylk_…' }));
+
+  app.post('/api/projects/mcp', needKey, authMiddleware, async (req, res) => {
     const body = req.body;
     if (Array.isArray(body)) {
       const answers = (await Promise.all(body.map((message) => handle(req, message)))).filter(Boolean);

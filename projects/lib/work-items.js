@@ -433,6 +433,8 @@ function normalizeWorkItem(raw, options = {}) {
     clientVisible: src.clientVisible === true, scheduledStart: textOr(src.scheduledStart), scheduledEnd: textOr(src.scheduledEnd),
     dependencyTaskIds: normalizeDependencyIds(src.dependencyTaskIds || src.dependsOn),
     agentRequestId: textOr(src.agentRequestId), reviewRequired: src.reviewRequired === true,
+    // In the pile a person sends to Claude Code (the MCP's fila_claude).
+    forClaude: src.forClaude === true,
     expectedOutputs: normalizeExpectedOutputs(src.expectedOutputs),
     executionPackage: normalizeExecutionPackage(src.executionPackage),
     attempts: ensureArray(src.attempts).map((attempt) => normalizeAttempt(attempt, options)),
@@ -732,13 +734,39 @@ function findByExternalRef(items, ref) {
 }
 function toSlimCard(item) {
   if (!item?.id) return null;
-  const keys = ['id', 'origin', 'executorMode', 'title', 'status', 'complexity', 'priority', 'assigneeUserId', 'approverUserId', 'agentId', 'deliveryStageId', 'planPhaseId', 'parentTaskId', 'taskRole', 'stableTaskKey', 'clientVisible', 'scheduledStart', 'scheduledEnd', 'agentStatus', 'agentType', 'agentRequestId', 'reviewRequired', 'currentAction', 'lastMilestone', 'nextTaskId', 'progressCurrent', 'progressTotal', 'updatedAt', 'childTaskCount', 'completedChildTaskCount'];
+  const keys = ['id', 'origin', 'executorMode', 'title', 'status', 'complexity', 'priority', 'assigneeUserId', 'approverUserId', 'agentId', 'deliveryStageId', 'planPhaseId', 'parentTaskId', 'taskRole', 'stableTaskKey', 'clientVisible', 'scheduledStart', 'scheduledEnd', 'agentStatus', 'agentType', 'agentRequestId', 'reviewRequired', 'forClaude', 'currentAction', 'lastMilestone', 'nextTaskId', 'progressCurrent', 'progressTotal', 'updatedAt', 'childTaskCount', 'completedChildTaskCount'];
   const card = Object.fromEntries(keys.map((key) => [key, item[key] ?? '']));
   card.linkedRequirementCount = ensureArray(item.linkedRequirementIds).length;
   card.dependencyTaskIds = normalizeDependencyIds(item.dependencyTaskIds);
   card.expectedOutputCount = ensureArray(item.expectedOutputs).length;
   card.requiresAttention = ['waiting_input', 'waiting_review', 'failed', 'blocked'].includes(item.status);
   return card;
+}
+const IMPACT_HEADING = '## Plano de impacto (IA · rever)';
+/**
+ * The impact plan the small model wrote after a save, as a section of the task: what else to
+ * look at and why. A new plan replaces the last one; whatever the person wrote stays.
+ */
+function withImpactPlan(markdown, plan = {}) {
+  const lines = [
+    IMPACT_HEADING,
+    plan.summary ? String(plan.summary) : '',
+    (plan.artefacts || []).length ? `### Artefactos a rever\n${plan.artefacts.map((entry) => `- \`${entry.path}\` — ${entry.why}`).join('\n')}` : '',
+    (plan.codeAreas || []).length ? `### Código a mudar\n${plan.codeAreas.map((entry) => `- ${entry.area} — ${entry.why}`).join('\n')}` : '',
+    !(plan.artefacts || []).length && !(plan.codeAreas || []).length ? 'Nada mais parece afectado.' : '',
+  ].filter(Boolean).join('\n\n');
+  const text = String(markdown || '');
+  const at = text.indexOf(IMPACT_HEADING);
+  if (at < 0) return `${text.replace(/\s*$/, '')}${text.trim() ? '\n\n' : ''}${lines}\n`;
+  // The section runs to the next heading of the same level (or the end).
+  const next = text.slice(at + IMPACT_HEADING.length).search(/\n## /);
+  const end = next < 0 ? text.length : at + IMPACT_HEADING.length + next;
+  return `${text.slice(0, at)}${lines}${text.slice(end).replace(/^\s*/, next < 0 ? '\n' : '\n\n')}`;
+}
+
+/** Claude Code's pile: tasks a person queued that are still to do (not in review, not closed). */
+function claudeQueue(items) {
+  return ensureArray(items).filter((item) => item?.forClaude && ['planned', 'ready', 'in_progress', 'failed'].includes(item.status));
 }
 function toSlimCards(items) { return ensureArray(items).map(toSlimCard).filter(Boolean); }
 function computeMetaCounts(items) {
@@ -950,6 +978,8 @@ function isAgentExecutionLinked(item, agentExecution = null) {
 }
 
 module.exports = {
+  claudeQueue,
+  withImpactPlan,
   WORK_ITEMS_SCHEMA_VERSION, UNCLASSIFIED_STAGE_ID, ORIGINS, EXECUTOR_MODES, STATUSES, COMPLEXITIES,
   normalizeWorkItem, normalizeWorkItems, normalizeSourceRefs, normalizeUpdate, normalizeUpdates,
   getWorkItems, setWorkItems, findWorkItem, findBySourceRef, sourceRefKey, findByExternalRef, externalRefKey,

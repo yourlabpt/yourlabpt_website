@@ -1066,6 +1066,8 @@
       await select(target);
       view.lastEdit = { ...view.lastEdit };
       paintArtefactos();
+      // The impact plan is written into the save's task at once: the person reads it there.
+      if (view.lastEdit.diff && view.lastEdit.task) runImpact();
       return response.diff || '';
     } catch (error) {
       window.showToast?.(error.message, 'error');
@@ -1422,6 +1424,9 @@
         ${result ? `
           ${result.summary ? `<p class="ios-card-body">${esc(result.summary)}</p>` : ''}
           ${rows ? `<div class="ios-list">${rows}</div>` : '<p class="ios-footnote">A IA não vê mais nada afectado.</p>'}` : ''}
+        ${last.task ? `
+          <p class="ios-footnote">${result ? 'Este plano ficou na tarefa.' : ''} Acrescente lá o detalhe e ponha-a na fila do Claude Code: é ele que muda o código.</p>
+          <div class="ios-card-actions"><button type="button" class="btn primary" data-ws-action="open-task">Abrir a tarefa</button></div>` : ''}
       </section>`;
   }
 
@@ -1590,8 +1595,6 @@
         actions.push(`<button type="button" class="btn primary" data-ws-action="edit">Editar</button>`);
       }
       actions.push(`<button type="button" class="btn" data-ws-action="ask">${icon('sparkle', 15)}Pedir à IA</button>`);
-      const spec = target.match(/^openspec\/specs\/([^/]+)\/spec\.md$/);
-      if (spec && view.content) actions.push(`<button type="button" class="btn" data-ws-tests="${esc(spec[1])}">Gerar testes</button>`);
     }
     if (view.mode === 'view' && !view.loading && (view.content || target === '@requisitos') && !proposalShown(target)) {
       actions.push(`<button type="button" class="btn" data-ws-action="present" title="Ecrã inteiro, para mostrar ao cliente">${icon('image', 15)}Apresentar</button>`);
@@ -1642,7 +1645,7 @@
     const opts = { capabilities: capabilities() };
     if (proposalShown(target)) return proposalPane();
     if (target === '@requisitos') {
-      return `${syncCard()}${codeCard()}${testsCard()}${window.ArtefactViews.requirementsOverview(snap)}${stepsBlock(target)}`;
+      return `${window.ArtefactViews.requirementsOverview(snap)}${stepsBlock(target)}`;
     }
     if (target.startsWith('@group:')) {
       const kind = target.slice(7);
@@ -1656,7 +1659,6 @@
     if (view.mode === 'edit') return editPane();
     if (view.loading) return '<p class="av-empty">A ler…</p>';
     if (versions.open && versions.path === target) return versionsPane();
-    const specHere = /^openspec\//.test(target) ? `${syncCard()}${codeCard()}${testsCard()}` : '';
     if (!view.content) {
       return `
         <div class="av-empty-state">
@@ -1667,7 +1669,7 @@
         ${stepsBlock(target)}`;
     }
     const layers = /^yourlab\/diagrams\//.test(target) ? `${layersBar(target, view.content)}${isArchifyFile(target) && !canSync() ? '<div id="archifyLinks"><p class="ax-layer-hint">Toque numa parte do desenho para ver o código e os artefactos a que liga.</p></div>' : ''}` : '';
-    return `${specHere}${impactPane()}${layers}${window.ArtefactViews.render(view.saved, { ...opts, editable: canSync() })}${stepsBlock(target)}`;
+    return `${impactPane()}${layers}${window.ArtefactViews.render(view.saved, { ...opts, editable: canSync() })}${stepsBlock(target)}`;
   }
 
   /* ------------------------------------------------------------ what no longer matches the code */
@@ -2073,222 +2075,6 @@
     load(project.id);
   }
 
-  /* ------------------------------------------------------------ tests from requirements */
-
-  const testsDraft = { capability: '', running: false, writing: false, outcome: null };
-
-  function testsCard() {
-    const k = kit();
-    if (!testsDraft.running && !testsDraft.outcome) return '';
-    if (testsDraft.running) {
-      return `<section class="ios-card"><p class="ios-empty">A escrever testes para ${esc(testsDraft.capability)}…</p></section>`;
-    }
-    const result = testsDraft.outcome.result;
-    return `
-      <section class="ios-card">
-        <div class="ios-docs-head">
-          <span class="ios-row-main">
-            <span class="ios-card-title">Testes para ${esc(testsDraft.capability)}</span>
-            <span class="ios-row-sub">Escritos a partir dos requisitos, antes do código. Nada foi escrito ainda.</span>
-          </span>
-          ${k.badge('gray', 'IA · por rever')}
-        </div>
-        ${result.summary ? `<p class="ios-card-body">${esc(result.summary)}</p>` : ''}
-        ${result.files.length ? `<div class="ios-list ios-fold-list">${result.files.map((file) => `
-          <details class="ios-fold">
-            <summary class="ios-row"><span class="ios-row-main"><span class="ios-row-title">${esc(file.path)}</span><span class="ios-row-sub">${file.content.split('\n').length} linhas</span></span></summary>
-            <div class="ios-fold-body"><pre class="ios-code">${esc(file.content)}</pre></div>
-          </details>`).join('')}</div>` : '<p class="ios-footnote">A IA não devolveu ficheiros de teste utilizáveis.</p>'}
-        ${result.covers.length ? `<p class="ios-footnote">Cobre ${result.covers.length} requisito(s) ou cenário(s).</p>` : ''}
-        ${testsDraft.outcome.dropped ? `<p class="ios-footnote">${testsDraft.outcome.dropped} ficheiro(s) fora de uma pasta de testes foram descartados.</p>` : ''}
-        <div class="ios-card-actions">
-          ${result.files.length ? `<button type="button" class="btn primary" data-ws-action="tests-write" ${testsDraft.writing ? 'disabled' : ''}>${testsDraft.writing ? 'A escrever…' : `Escrever ${result.files.length} ficheiro(s) de teste`}</button>` : ''}
-          <button type="button" class="btn" data-ws-action="tests-discard">Descartar</button>
-        </div>
-      </section>`;
-  }
-
-  async function runTests(capability) {
-    if (!capability || testsDraft.running) return;
-    Object.assign(testsDraft, { capability, running: true, outcome: null });
-    paintArtefactos();
-    try {
-      testsDraft.outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/packs/tests_from_artefacts`, {
-        method: 'POST',
-        body: { capability },
-      });
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      testsDraft.running = false;
-      paintArtefactos();
-    }
-  }
-
-  async function writeTests() {
-    const files = testsDraft.outcome?.result?.files;
-    if (!files?.length || testsDraft.writing) return;
-    testsDraft.writing = true;
-    paintArtefactos();
-    try {
-      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/repository/tests`, {
-        method: 'POST',
-        body: { files },
-      });
-      reportOutcome(testsDraft.outcome?.runId, 'accepted');
-      testsDraft.outcome = null;
-      if (!response.changeRequest) Object.assign(codeDraft, { testPaths: response.written, outcome: null });
-      window.showToast?.(response.changeRequest
-        ? 'Pedido de alteração aberto com os testes.'
-        : `${response.written.length} ficheiro(s) de teste escritos na cópia local.`, 'ok');
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      testsDraft.writing = false;
-      paintArtefactos();
-    }
-  }
-
-  /* ------------------------------------------------------------ code from tests */
-
-  const codeDraft = { testPaths: [], running: false, writing: false, outcome: null };
-
-  function codeCard() {
-    const k = kit();
-    if (!codeDraft.testPaths.length) return '';
-    const outcome = codeDraft.outcome;
-    const files = outcome?.result?.files || [];
-    return `
-      <section class="ios-card">
-        <div class="ios-docs-head">
-          <span class="ios-row-main">
-            <span class="ios-card-title">Código para estes testes</span>
-            <span class="ios-row-sub">${esc(codeDraft.testPaths.join(', '))}</span>
-          </span>
-          ${outcome ? k.badge('gray', 'IA · por rever') : ''}
-        </div>
-        ${outcome ? `
-          ${outcome.result.summary ? `<p class="ios-card-body">${esc(outcome.result.summary)}</p>` : ''}
-          ${files.length ? `<div class="ios-list ios-fold-list">${files.map((file) => `
-            <details class="ios-fold">
-              <summary class="ios-row"><span class="ios-row-main"><span class="ios-row-title">${esc(file.path)}</span><span class="ios-row-sub">${file.diff ? 'alterado' : 'novo'}</span></span></summary>
-              <div class="ios-fold-body">
-                ${file.diff ? `<h3 class="ios-group-label">O que muda</h3><pre class="ios-code">${esc(file.diff)}</pre>` : ''}
-                <h3 class="ios-group-label">Ficheiro completo</h3><pre class="ios-code">${esc(file.content)}</pre>
-              </div>
-            </details>`).join('')}</div>` : '<p class="ios-footnote">A IA não devolveu código dentro da área dos testes.</p>'}
-          ${outcome.dropped ? `<p class="ios-footnote">${outcome.dropped} ficheiro(s) fora da área dos testes (ou testes, ou configuração) foram descartados.</p>` : ''}
-          <div class="ios-card-actions">
-            ${files.length ? `<button type="button" class="btn primary" data-ws-action="code-write" ${codeDraft.writing ? 'disabled' : ''}>${codeDraft.writing ? 'A escrever…' : `Escrever ${files.length} ficheiro(s)`}</button>` : ''}
-            <button type="button" class="btn" data-ws-action="code-discard">Descartar</button>
-          </div>` : `
-          <textarea class="ios-editor-text ios-failure" data-code-failure placeholder="Opcional: cole aqui a saída dos testes a falhar."></textarea>
-          <div class="ios-card-actions">
-            <button type="button" class="btn primary" data-ws-action="code-run" ${codeDraft.running ? 'disabled' : ''}>${codeDraft.running ? 'A escrever o código…' : 'Gerar o código'}</button>
-            <button type="button" class="btn" data-ws-action="code-close">Agora não</button>
-          </div>`}
-      </section>`;
-  }
-
-  async function runCode() {
-    if (!codeDraft.testPaths.length || codeDraft.running) return;
-    const failure = document.querySelector('[data-code-failure]')?.value || '';
-    codeDraft.running = true;
-    paintArtefactos();
-    try {
-      codeDraft.outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/packs/code_from_tests`, {
-        method: 'POST',
-        body: { testPaths: codeDraft.testPaths, failure },
-      });
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      codeDraft.running = false;
-      paintArtefactos();
-    }
-  }
-
-  async function writeCode() {
-    const files = codeDraft.outcome?.result?.files;
-    if (!files?.length || codeDraft.writing) return;
-    codeDraft.writing = true;
-    paintArtefactos();
-    try {
-      const response = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/repository/code`, {
-        method: 'POST',
-        body: { testPaths: codeDraft.testPaths, files: files.map(({ path, content }) => ({ path, content })) },
-      });
-      reportOutcome(codeDraft.outcome?.runId, 'accepted');
-      Object.assign(codeDraft, { testPaths: [], outcome: null });
-      Object.assign(syncDraft, { changes: files.map((file) => ({ path: file.path, diff: file.diff || file.content.slice(0, 2000) })), outcome: null });
-      window.showToast?.(response.changeRequest
-        ? 'Pedido de alteração aberto com o código.'
-        : `${response.written.length} ficheiro(s) escritos na cópia local. Corra os testes.`, 'ok');
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      codeDraft.writing = false;
-      paintArtefactos();
-    }
-  }
-
-  /* ------------------------------------------------------------ back from code to artefacts */
-
-  const syncDraft = { changes: [], running: false, outcome: null };
-
-  function syncCard() {
-    const k = kit();
-    if (!syncDraft.changes.length) return '';
-    const outcome = syncDraft.outcome;
-    const proposals = outcome?.result?.proposals || [];
-    return `
-      <section class="ios-card">
-        <div class="ios-docs-head">
-          <span class="ios-row-main">
-            <span class="ios-card-title">Os artefactos ainda dizem o mesmo?</span>
-            <span class="ios-row-sub">Código novo em ${esc(syncDraft.changes.map((change) => change.path).join(', '))}</span>
-          </span>
-          ${outcome ? k.badge('gray', 'IA · propostas') : ''}
-        </div>
-        ${outcome ? `
-          ${outcome.result.summary ? `<p class="ios-card-body">${esc(outcome.result.summary)}</p>` : ''}
-          ${proposals.length ? `<div class="ios-list">${proposals.map((proposal) => `
-            <div class="ios-row is-static">
-              <span class="ios-row-main">
-                <span class="ios-row-title">${esc(proposal.path)}</span>
-                ${proposal.why ? `<span class="ios-row-sub ios-wrap">${esc(proposal.why)}</span>` : ''}
-                <span class="ios-row-sub ios-wrap"><strong>Mudar:</strong> ${esc(proposal.suggestion)}</span>
-              </span>
-              <button type="button" class="btn" data-ws-edit="${esc(proposal.path)}">Abrir</button>
-            </div>`).join('')}</div>
-            <p class="ios-footnote">Nada foi alterado. Abra cada artefacto, faça a mudança e guarde — cada gravação deixa a sua tarefa.</p>`
-    : '<p class="ios-footnote">Os artefactos continuam a dizer o que o código faz.</p>'}
-          ${outcome.dropped ? `<p class="ios-footnote">${outcome.dropped} proposta(s) para ficheiros que não existem foram descartadas.</p>` : ''}
-          <div class="ios-card-actions"><button type="button" class="btn" data-ws-action="sync-close">Fechar</button></div>` : `
-          <div class="ios-card-actions">
-            <button type="button" class="btn primary" data-ws-action="sync-run" ${syncDraft.running ? 'disabled' : ''}>${syncDraft.running ? 'A comparar…' : 'Propor actualizações aos artefactos'}</button>
-            <button type="button" class="btn" data-ws-action="sync-close">Agora não</button>
-          </div>`}
-      </section>`;
-  }
-
-  async function runSyncBack() {
-    if (!syncDraft.changes.length || syncDraft.running) return;
-    syncDraft.running = true;
-    paintArtefactos();
-    try {
-      syncDraft.outcome = await window.apiRequest(`/${encodeURIComponent(state.projectId)}/packs/sync_back`, {
-        method: 'POST',
-        body: { changes: syncDraft.changes },
-      });
-    } catch (error) {
-      window.showToast?.(error.message, 'error');
-    } finally {
-      syncDraft.running = false;
-      paintArtefactos();
-    }
-  }
-
   /**
    * What the person did with an AI answer, sent back to the prompt registry: that is how
    * each prompt version earns its acceptance rate. Fire and forget — never blocks the work.
@@ -2405,16 +2191,12 @@
       else if (name === 'save') saveFile();
       else if (name === 'cancel') cancelEdit();
       else if (name === 'impact') runImpact();
+      else if (name === 'open-task') {
+        const project = window.state?.selectedProject;
+        if (project && view.lastEdit?.task) window.WorkItemsUI?.openTask?.(project, view.lastEdit.task.id);
+      }
       else if (name === 'initialize') initialize();
       else if (name === 'survey') survey();
-      else if (name === 'tests-write') writeTests();
-      else if (name === 'code-run') runCode();
-      else if (name === 'sync-run') runSyncBack();
-      else if (name === 'sync-close') { Object.assign(syncDraft, { changes: [], outcome: null }); paintArtefactos(); }
-      else if (name === 'code-write') writeCode();
-      else if (name === 'code-discard') { reportOutcome(codeDraft.outcome?.runId, 'discarded'); codeDraft.outcome = null; paintArtefactos(); }
-      else if (name === 'code-close') { Object.assign(codeDraft, { testPaths: [], outcome: null }); paintArtefactos(); }
-      else if (name === 'tests-discard') { reportOutcome(testsDraft.outcome?.runId, 'discarded'); testsDraft.outcome = null; paintArtefactos(); }
       else if (name === 'steps-create') createSteps();
       else if (name === 'step-write') writeStep();
       else if (name === 'step-discard') { reportOutcome(steps.outcome?.runId, 'discarded'); steps.outcome = null; paintArtefactos(); }
@@ -2531,8 +2313,6 @@
     if (splitHost && target.closest('[data-split-discard]')) { reportOutcome(splits.get(splitHost.dataset.splitTask)?.runId, 'discarded'); splits.delete(splitHost.dataset.splitTask); paintSplit(splitHost); return; }
     const step = target?.closest?.('[data-ws-step]');
     if (step) { runStep(step.dataset.wsStep); return; }
-    const tests = target?.closest?.('[data-ws-tests]');
-    if (tests) { runTests(tests.dataset.wsTests); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const open = target?.closest?.('[data-ws-open], [data-ws-edit]');
     if (open) { openArtefact(open.dataset.wsOpen || open.dataset.wsEdit); return; }
     const file = target?.closest?.('[data-ws-file]');

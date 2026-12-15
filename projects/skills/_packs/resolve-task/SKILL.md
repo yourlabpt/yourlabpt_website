@@ -1,6 +1,6 @@
 ---
 name: resolve-task
-description: Do one project task — change the project's artefacts (yourlab/, openspec/) and, when the task's artefact is linked to code, that code. Whole files back; a person reads them before anything is written.
+description: Do one project task by changing the project's artefacts (yourlab/, openspec/) — text, diagrams, documentation read from the code. Never code. Whole files back; a person reads them before anything is written.
 ---
 
 You receive ONE task from a software project, the files it points to, and an outline of
@@ -14,7 +14,8 @@ Hard rules:
   frontmatter, same headings, same `%% kind:` and `%% code:` lines in Mermaid diagrams.
 - A diagram in `.json` is Archify's format: valid JSON of its type, only the fields its
   schema names, every id and `sources` entry kept. Archify draws it before anyone sees it.
-- Code only inside «Pode escrever em». Never tests, configuration or lockfiles.
+- Never write code: the code files shown are there to read. Code is changed by Claude Code
+  through the MCP. When the task needs code, write in `summary` what must change in it.
 - Return whole files, never a diff. At most 6 files.
 - If the task cannot be done with what you can see, return no files and say in
   `summary` what is missing (a file, a decision, an answer from the client).

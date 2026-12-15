@@ -204,132 +204,26 @@ const SPEC_SNAPSHOT = format.readWorkspace([
   },
 ]);
 
-test('tests_from_artefacts sends the requirements and scenarios, the framework and the existing tests', () => {
-  const text = packs.buildInstructions('tests_from_artefacts', {
-    snapshot: SPEC_SNAPSHOT,
-    input: { capability: 'cupoes' },
-    framework: 'jest',
-    existingTests: ['tests/login.test.js'],
-  });
-  assert.match(text, /Os requisitos a testar:/);
-  assert.match(text, /\[FR-07\] Gerar cupão \(functional\): O sistema SHALL gerar um cupão após o pagamento\./);
-  assert.match(text, /Cenário «Pagamento confirmado»: QUANDO o pagamento é confirmado ENTÃO o cupão fica activo/);
-  assert.match(text, /Framework de testes: jest/);
-  assert.match(text, /Testes que já existem: tests\/login\.test\.js/);
+test('resolve_task keeps artefacts always, and code only with a scope — never tests, config or lockfiles', () => {
+  const { buildScope } = require('../lib/agent-code-commit');
+  const files = [
+    { path: 'yourlab/workflows/cupoes.md', content: '# Cupões\n1. Gerar.\n' },
+    { path: 'src/coupons/generate.js', content: 'module.exports.gerar = () => "C-1";' },
+    { path: 'src/coupons/helpers/format.js', content: 'module.exports = (x) => x;' },
+    { path: 'src/payments/pay.js', content: 'fora da área' },
+    { path: 'tests/cupoes.test.js', content: 'test mudado para passar' },
+    { path: 'src/coupons/package.json', content: '{}' },
+    { path: '../escapa.js', content: 'x' },
+    { path: 'src/coupons/empty.js', content: '  ' },
+  ];
+  // Claude Code through the MCP: the task's linked folders.
+  const claude = packs.PACKS.resolve_task.validate({ files }, { scope: buildScope({ modulePaths: ['src/coupons'] }) });
+  assert.deepEqual(claude.result.files.map((f) => f.path), ['yourlab/workflows/cupoes.md', 'src/coupons/generate.js', 'src/coupons/helpers/format.js']);
+  // The platform's own AI: no scope, so artefacts only.
+  const small = packs.PACKS.resolve_task.validate({ files }, { scope: { prefixes: [] } });
+  assert.deepEqual(small.result.files.map((f) => f.path), ['yourlab/workflows/cupoes.md']);
 });
 
-test('only test-shaped files survive, capped at three', () => {
-  const { result, dropped } = packs.PACKS.tests_from_artefacts.validate({
-    files: [
-      { path: 'tests/cupoes.test.js', content: 'test("gera", () => {})' },
-      { path: 'src/cupoes.js', content: 'module.exports = {}' },
-      { path: '../escapa.test.js', content: 'x' },
-      { path: 'tests/vazio.test.js', content: '   ' },
-      { path: 'tests/cupoes.test.js', content: 'duplicado' },
-      { path: 'tests/b.test.js', content: 'b' },
-      { path: 'tests/c.test.js', content: 'c' },
-      { path: 'tests/d.test.js', content: 'd' },
-    ],
-    covers: [{ requirement: 'Gerar cupão', scenario: 'Pagamento confirmado' }],
-  });
-  assert.deepEqual(result.files.map((file) => file.path), ['tests/cupoes.test.js', 'tests/b.test.js', 'tests/c.test.js']);
-  assert.equal(dropped, 5);
-  assert.equal(result.covers.length, 1);
-});
-
-test('the test framework comes from package.json, and a capability with no requirements is refused', async () => {
-  assert.equal(packs.detectTestFramework({ packageJson: { dependencies: ['express', 'vitest'] } }), 'vitest');
-  assert.equal(packs.detectTestFramework({ packageJson: { dependencies: ['express'] } }), '');
-  assert.equal(packs.detectTestFramework(null), '');
-
-  const run = packs.createPackRunner({ dataDir: RUN_DIR, complete: async () => ({ text: '{"files":[]}' }) });
-  assert.equal((await run('tests_from_artefacts', { snapshot: SPEC_SNAPSHOT, input: { capability: 'nada' } })).status, 400);
-  assert.equal((await run('tests_from_artefacts', { snapshot: null, input: { capability: 'cupoes' } })).status, 400);
-});
-
-const TEST_SOURCE = [
-  "const { gerar } = require('../src/coupons/generate');",
-  "import { validar } from '../src/coupons/validate.js';",
-  "const pkg = require('../package.json');",
-  "const helpers = require('./helpers.test.js');",
-  "const express = require('express');",
-].join('\n');
-
-test('the code a test imports is found by relative path, even before it exists', () => {
-  const targets = packs.importTargets('tests/cupoes.test.js', TEST_SOURCE);
-  assert.deepEqual(targets, ['src/coupons/generate.js', 'src/coupons/validate.js']);
-  assert.deepEqual(packs.codeScopeFor(targets).prefixes, ['src/coupons']);
-  // No relative import: nowhere to write.
-  assert.equal(packs.codeScopeFor(packs.importTargets('tests/a.test.js', "require('express')")).unrestricted, true);
-});
-
-test('code_from_tests keeps only code inside the tests\' area — never tests, config or lockfiles', () => {
-  const scope = packs.codeScopeFor(['src/coupons/generate.js']);
-  const { result, dropped } = packs.PACKS.code_from_tests.validate({
-    files: [
-      { path: 'src/coupons/generate.js', content: 'module.exports.gerar = () => "C-1";' },
-      { path: 'src/coupons/helpers/format.js', content: 'module.exports = (x) => x;' },
-      { path: 'src/payments/pay.js', content: 'fora da área' },
-      { path: 'tests/cupoes.test.js', content: 'test mudado para passar' },
-      { path: 'src/coupons/package.json', content: '{}' },
-      { path: '../escapa.js', content: 'x' },
-      { path: 'src/coupons/empty.js', content: '  ' },
-    ],
-    summary: 'Gera o código do cupão.',
-  }, { scope });
-  assert.deepEqual(result.files.map((f) => f.path), ['src/coupons/generate.js', 'src/coupons/helpers/format.js']);
-  assert.equal(dropped, 5);
-});
-
-test('code_from_tests shows the tests and the code they import, and fails closed without a scope', async () => {
-  const scope = packs.codeScopeFor(['src/coupons/generate.js']);
-  const text = packs.buildInstructions('code_from_tests', {
-    testFiles: [{ path: 'tests/cupoes.test.js', content: TEST_SOURCE }],
-    codeFiles: [{ path: 'src/coupons/generate.js', content: '' }],
-    scope,
-    input: { failure: 'TypeError: gerar is not a function' },
-  });
-  assert.match(text, /Pode escrever em: src\/coupons/);
-  assert.match(text, /### tests\/cupoes\.test\.js \(teste — não alterar\)/);
-  assert.match(text, /### src\/coupons\/generate\.js \(ainda não existe\)/);
-  assert.match(text, /TypeError: gerar is not a function/);
-
-  const run = packs.createPackRunner({ dataDir: RUN_DIR, complete: async () => ({ text: '{"files":[]}' }) });
-  assert.equal((await run('code_from_tests', { testFiles: [], scope, input: {} })).status, 400);
-  const unscoped = await run('code_from_tests', { testFiles: [{ path: 'tests/a.test.js', content: 'x' }], scope: packs.codeScopeFor([]), input: {} });
-  assert.equal(unscoped.status, 400);
-  assert.match(unscoped.error, /não importam código/);
-});
-
-test('sync_back sends the outline and the code change, and asks for proposals only', () => {
-  const text = packs.buildInstructions('sync_back', {
-    snapshot: SPEC_SNAPSHOT,
-    input: { changes: [{ path: 'src/coupons/generate.js', diff: '+ module.exports.gerar = () => "C-" + Date.now();' }] },
-  });
-  assert.match(text, /openspec\/specs\/cupoes\/spec\.md — requisitos: Gerar cupão/);
-  assert.match(text, /### src\/coupons\/generate\.js\n\+ module\.exports\.gerar/);
-  assert.match(text, /Lista vazia se os artefactos continuam certos/);
-});
-
-test('sync_back keeps one real proposal per existing artefact, never the guide or an invented file', () => {
-  const snapshot = { ...SPEC_SNAPSHOT, files: [...SPEC_SNAPSHOT.files, { path: 'yourlab/GUIDE.md' }] };
-  const { result, dropped } = packs.PACKS.sync_back.validate({
-    proposals: [
-      { path: 'openspec/specs/cupoes/spec.md', why: 'O código agora gera códigos com data.', suggestion: 'Acrescentar que o código do cupão inclui a data.' },
-      { path: 'openspec/specs/cupoes/spec.md', why: 'repetido', suggestion: 'outra' },
-      { path: 'yourlab/GUIDE.md', why: 'x', suggestion: 'mudar o guia' },
-      { path: 'yourlab/phases/99-nada.md', why: 'x', suggestion: 'inventado' },
-      { path: 'yourlab/project.md', why: 'x', suggestion: '' },
-    ],
-  }, { snapshot });
-  assert.deepEqual(result.proposals.map((p) => p.path), ['openspec/specs/cupoes/spec.md']);
-  assert.equal(dropped, 4);
-});
-
-test('sync_back refuses without a read repository or without a code change', async () => {
-  const run = packs.createPackRunner({ dataDir: RUN_DIR, complete: async () => ({ text: '{"proposals":[]}' }) });
-  assert.equal((await run('sync_back', { snapshot: SPEC_SNAPSHOT, input: { changes: [] } })).status, 400);
-  assert.equal((await run('sync_back', { snapshot: null, input: { changes: [{ path: 'a.js', diff: '+x' }] } })).status, 400);
-  const ok = await run('sync_back', { snapshot: SPEC_SNAPSHOT, input: { changes: [{ path: 'a.js', diff: '+x' }] } });
-  assert.deepEqual(ok.result.proposals, []);
+test('the platform\'s AI has no pack that writes code', () => {
+  assert.deepEqual(Object.keys(packs.PACKS).filter((id) => /code_from|tests_from|sync_back/.test(id)), []);
 });
