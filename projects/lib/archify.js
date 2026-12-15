@@ -111,6 +111,8 @@ function prepared(diagram, { repository } = {}) {
   } else {
     withoutSources(copy);
   }
+  // Archify takes three places per part; the platform's blocks may have more.
+  for (const { item } of partsOf(copy)) if (item.sources) item.sources = item.sources.slice(0, 3);
   return copy;
 }
 

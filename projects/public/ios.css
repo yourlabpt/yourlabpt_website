@@ -2376,7 +2376,98 @@ body.av-stage-open { overflow: hidden; }
 .dgc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dgc-field > .dgc-row, .dgc-row:has(> .dgc-field) { flex-wrap: nowrap; }
 .dgc-danger { color: var(--danger, #c0453a); margin-left: auto; }
-.dgc-help { margin: 0; padding: 12px 0 0 16px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
+.dgc-helpfold > summary { padding: 4px 10px; font-size: 12px; color: var(--muted); }
+.dgc-help { margin: 0; padding: 0 0 0 16px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+
+/* What the code says about the drawing (public/block-explorer.js): marks, report, panel. */
+.dgc-mark { cursor: help; }
+.dgc-mark circle { fill: #2f9e6b; stroke: var(--surface); stroke-width: 2; }
+.dgc-mark.is-warn circle { fill: #c58a12; }
+.dgc-mark.is-error circle { fill: #c0453a; }
+.dg .dgc-mark text { fill: #fff; font-size: 10px; font-weight: 700; pointer-events: none; }
+.dgc-in { cursor: pointer; }
+.dgc-in rect { fill: var(--surface); stroke: var(--accent-gold); stroke-width: 1.5; }
+.dgc-in path { fill: none; stroke: var(--accent-gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dgc-in:hover rect { fill: var(--accent-gold); }
+.dgc-in:hover path { stroke: #1a1a1a; }
+.dg .dg-edge.is-warn .dg-path { stroke: #c58a12; stroke-width: 2.2; stroke-dasharray: 7 5; }
+.dg .dg-edge.is-error .dg-path { stroke: #c0453a; stroke-width: 2.2; stroke-dasharray: 7 5; }
+.dgc-ghost { fill: none; stroke: #4a86e8; stroke-width: 1.8; stroke-dasharray: 3 5; pointer-events: none; }
+.dgc .dgc-report[hidden] { display: none; }
+.dgc .dgc-report.is-ok { color: #2f9e6b; }
+.dgc .btn.tiny.dgc-report.is-warn { background: #c58a12; border-color: #c58a12; color: #fff; }
+.dgc .btn.tiny.dgc-report.is-error { background: #c0453a; border-color: #c0453a; color: #fff; }
+.dgc-info { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.dgc-info:empty { display: none; }
+.dgc.is-edit .dgc-info { padding-top: 12px; border-top: 1px solid var(--line); }
+.dgc-info .ios-footnote, .dgc-info p { margin: 0; }
+.bx-title { margin: 0; font-size: 16px; color: var(--heading); overflow-wrap: anywhere; }
+.bx-sec { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+.bx-sec > h3, .bx-sec > h4 { margin: 0; }
+.bx-sec > h4 { padding-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.bx-sec > .btn { justify-content: flex-start; text-align: left; white-space: normal; }
+.bx-sec .ios-input { width: 100%; height: 34px; padding: 0 10px; font-size: 13px; }
+.bx-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0; }
+.bx-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; }
+button.bx-link:not(:disabled) { cursor: pointer; }
+button.bx-link:not(:disabled):hover { background: var(--surface-2); }
+.bx-link strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.bx-link small { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.bx-row.is-missing strong, .bx-row.is-missing small { color: #c0453a; }
+.bx-more > summary { padding: 4px 10px; font-size: 12px; color: var(--muted); }
+.ax-layers-fold > summary { padding: 3px 10px; font-size: 12px; color: var(--muted); }
+.bx-notes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.45; }
+.bx-notes li { display: flex; gap: 8px; }
+.bx-notes b, .bx-issue b { flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 9px; font-size: 11px; color: #fff; background: var(--muted); }
+.bx-notes .is-warn b, .bx-issue.is-warn b { background: #c58a12; }
+.bx-notes .is-error b, .bx-issue.is-error b { background: #c0453a; }
+.bx-issue { display: flex; gap: 8px; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; color: var(--text); font: inherit; font-size: 12px; line-height: 1.4; text-align: left; cursor: pointer; }
+.bx-issue:hover { border-color: var(--accent-gold); }
+.bx-issue strong { display: block; font-size: 13px; }
+.bx-good { font-size: 13px; color: #2f9e6b; }
+.bx-req { border: 1px solid var(--line); border-radius: var(--radius-control); font-size: 12px; }
+.bx-req > summary { width: auto; background: none; color: var(--text); border-radius: var(--radius-control); font-size: 12px; font-weight: 500; display: flex; gap: 6px; align-items: baseline; padding: 7px 9px; cursor: pointer; list-style: none; }
+.bx-req > summary::-webkit-details-marker { display: none; }
+.bx-req code { flex: none; font-size: 11px; color: var(--muted); }
+.bx-req[open] > summary { color: var(--heading); border-radius: 0; border-bottom: 1px solid var(--line); }
+.bx-req > p, .bx-req > .dgc-row, .bx-req > .bx-notes { margin: 0; padding: 8px 9px; line-height: 1.45; overflow-wrap: anywhere; }
+.bx-scenario { color: var(--muted); }
+.ax-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #2f9e6b; vertical-align: 1px; }
+.ax-dot.is-warn { background: #c58a12; }
+.ax-dot.is-error { background: #c0453a; }
+
+/* The explorer: one level of the code at a time, and where it is. */
+.bx-explorer { display: flex; flex-direction: column; background: var(--bg-2); }
+.bx-explorer .av-stage-head { flex-wrap: wrap; }
+.bx-crumbs { flex: 1; min-width: 200px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 15px; }
+.bx-crumbs button { border: 0; background: none; padding: 2px 4px; border-radius: 6px; font: inherit; color: var(--accent-gold-text, var(--muted)); cursor: pointer; }
+.bx-crumbs button:hover { background: var(--surface-2); }
+.bx-crumbs span { color: var(--muted-2); }
+.bx-crumbs strong { color: var(--heading); }
+.bx-crumbs small { flex: 1 1 100%; padding-left: 4px; font-size: 12px; color: var(--muted); }
+.bx-board { flex: 1; min-height: 0; padding: 12px 16px 16px; }
+.bx-board .dgc-side { width: 320px; }
+.av-modal.bx-code { z-index: 520; }
+.bx-code .av-modal-card { width: min(1200px, 100%); height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; }
+.bx-code .av-modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.bx-code .av-modal-head small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.bx-code-body { flex: 1; min-height: 0; display: flex; }
+.bx-symbols { width: 250px; flex: none; overflow: auto; padding: 8px; border-right: 1px solid var(--line); }
+.bx-symbols button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 12px ui-monospace, "SF Mono", Menlo, monospace; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.bx-symbols button:hover { background: var(--surface-2); }
+.bx-symbols .is-current { background: var(--accent-soft); font-weight: 700; }
+.bx-symbols small { color: var(--muted-2); }
+.bx-source { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bx-about { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.bx-source pre { flex: 1; min-height: 0; margin: 0; padding: 10px 0; overflow: auto; position: relative; font: 12px/1.55 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); background: none; }
+.bx-source pre > span { display: block; min-width: max-content; padding-right: 16px; white-space: pre; }
+.bx-source pre > span::before { content: attr(data-n); display: inline-block; width: 52px; padding-right: 14px; text-align: right; color: var(--muted-2); user-select: none; }
+.bx-source pre > .is-here { background: var(--accent-soft); }
+@media (max-width: 900px) {
+  .bx-symbols { display: none; }
+  .bx-board { padding: 8px; }
+  .bx-board .dgc-side { width: auto; }
+}
 
 /* «Novo diagrama»: the ten types, each as it looks. */
 .av-modal-card.dgc-create { width: min(980px, 100%); }

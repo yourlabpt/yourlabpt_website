@@ -474,6 +474,33 @@
   const codeLine = (text) => (String(text || '').match(/^- Código:\s*(.+)$/m)?.[1] || '').split(',').map((entry) => entry.trim().replace(/\/+$/, '')).filter(Boolean);
 
   /**
+   * The diagrams a part opens into: the ones its drilldowns name, and the ones drawn from it,
+   * which say so themselves (`meta.parentHref` and `meta.canvas.part`).
+   */
+  const metas = new WeakMap();
+  function insideOf(snap, file, part) {
+    const diagrams = (snap?.diagrams || []).filter((entry) => entry.format === 'archify');
+    const named = [].concat(part?.drilldowns || [], part?.href ? [{ href: part.href }] : []).map((target) => fileOfHref(target.href));
+    return diagrams.filter((entry) => {
+      if (entry.file === file) return false;
+      // Asked for every part at every redraw: each diagram's text is read once.
+      if (!metas.has(entry)) metas.set(entry, parse(entry.source).diagram?.meta || {});
+      const meta = metas.get(entry);
+      return named.includes(entry.file) || (Boolean(part?.id) && meta.canvas?.part === part.id && fileOfHref(meta.parentHref || '') === file);
+    }).map((entry) => ({ file: entry.file, title: entry.title }));
+  }
+
+  /** The code a whole diagram opens up: what it says, else what the part it hangs from has. */
+  function wholeOf(snap, file, diagram) {
+    if (diagram?.meta?.canvas?.of?.length) return diagram.meta.canvas.of;
+    const above = fileOfHref(diagram?.meta?.parentHref || '');
+    const parent = above && parse((snap?.diagrams || []).find((entry) => entry.file === above)?.source).diagram;
+    const type = TYPE[parent?.diagram_type];
+    const from = type && (parent[type.parts] || []).find((part) => part.id === diagram.meta?.canvas?.part || (part.drilldowns || []).some((target) => fileOfHref(target.href) === file));
+    return from?.sources || [];
+  }
+
+  /**
    * Everything one part of a diagram is tied to, read from a workspace snapshot: its code
    * (`sources`), the diagram it opens into, the other diagrams that draw the same part
    * (same id — the GUIDE's rule), the requirements whose `module` is the part, the
@@ -489,7 +516,7 @@
     const code = [...new Set((part.sources || []).map((entry) => String(entry.path || '').replace(/\/+$/, '')).filter(Boolean))];
     const known = new Set(diagrams.map((entry) => entry.file));
     const titled = (target) => ({ file: target, title: diagrams.find((entry) => entry.file === target)?.title || target });
-    const down = [...new Set([].concat(part.drilldowns || [], part.href ? [{ href: part.href }] : []).map((target) => fileOfHref(target.href)))].filter((target) => known.has(target)).map(titled);
+    const down = insideOf(snap, file, part);
     const up = fileOfHref(read.meta?.parentHref || '');
     const elsewhere = diagrams.filter((entry) => entry.file !== file && entry.format === 'archify' && findPart(parse(entry.source).diagram, id)).map((entry) => ({ file: entry.file, title: entry.title }));
     const workflows = (snap.workflows || []).filter((entry) => code.length && codeLine(entry.text).some((folder) => code.some((own) => touches(folder, own)))).map((entry) => ({ file: entry.file, title: entry.title }));
@@ -501,7 +528,7 @@
   }
 
   return {
-    connections, isFrozen, unfreeze,
+    connections, insideOf, wholeOf, isFrozen, unfreeze,
     PATH, TYPES, TYPE, LAYERS, isPath, suggestType, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules,
     review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf,
   };

@@ -292,6 +292,19 @@ field when you edit; a new part left out of it is placed below the others. Remov
 have everything placed again. (`canvas` is the platform's: Archify never sees it. Older files
 may have Archify's fixed `pos` and `size` on each part; they are honoured.)
 
+**Down to the code.** A part says which code it is in `sources`: folders, files, or one function
+of a file (`{ "path": "src/agenda.js", "label": "criar()" }`) or route (`"label": "POST /api/x"`).
+The platform reads the code to its functions and shows each block from the inside, level by
+level, and marks where the drawing and the code disagree: code that does not exist, a line the
+code does not show or has the other way round, code no block covers, fields a table lacks.
+List all of a block's code, or its lines cannot be checked. A diagram of what is inside a part
+says so itself: `"meta": { "parentHref": "componentes.html", "canvas": { "part": "agenda", "of":
+[{ "path": "src/agenda" }] } }`. Keep `canvas` when you edit.
+
+A requirement reaches its function when its text names the code in backticks: `agenda.criar`
+(file and function), `POST …/agenda/bloquear` (a route by its end), or when the code cites its
+id in a comment (`// FR-04.02`). Write requirements and code this way.
+
 ## diagrams/name.mmd (older diagrams)
 
 Diagrams written before Archify stay readable as Mermaid; the platform offers to

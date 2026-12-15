@@ -83,6 +83,7 @@
       if (state.projectId === projectId) {
         state.data = { ...(state.data || {}), hasRepository: true, workspace: response.workspace };
         drift.data = null;
+        window.BlockExplorer?.forget(projectId);
       }
       if (!quiet) window.showToast?.('Lido do repositório.', 'ok');
     } catch (error) {
@@ -833,18 +834,18 @@
       return `
           <li class="ax-layer ${entry.level === moves.level ? 'is-here' : ''}" title="${esc(entry.question)}">
             <span class="ax-layer-name">${entry.level} · ${esc(entry.label)}${prefix ? `<small>${esc(prefix.replace(/\s[·:—-]\s$/, ''))}</small>` : ''}</span>
-            <span class="ax-layer-items">${here.map((item) => `<button type="button" class="ax-chip ${item.file === file ? 'is-current' : ''} ${moves.linked.includes(item.file) ? 'is-child' : ''}" data-ax-go="${esc(item.file)}" title="${esc(item.title)}">${moves.linked.includes(item.file) ? '↘ ' : ''}${esc(prefix ? item.title.slice(prefix.length) : item.title)}${item.archify ? '' : ' · Mermaid'}</button>`).join('')}</span>
+            <span class="ax-layer-items">${here.map((item) => `<button type="button" class="ax-chip ${item.file === file ? 'is-current' : ''} ${moves.linked.includes(item.file) ? 'is-child' : ''}" data-ax-go="${esc(item.file)}" title="${esc(item.title)}">${window.BlockExplorer?.dot(item.file) || ''}${moves.linked.includes(item.file) ? '↘ ' : ''}${esc(prefix ? item.title.slice(prefix.length) : item.title)}${item.archify ? '' : ' · Mermaid'}</button>`).join('')}</span>
           </li>`;
     }).join('');
     return `
       <nav class="ax-layers" aria-label="Camadas do sistema">
         <div class="ax-layers-head">
           <span class="ax-layers-title">Camadas do sistema</span>
-          <span class="ax-layer-hint">${esc(layer?.question || '')}${moves.linked.length ? ' Duplo clique numa parte com ↘ abre a camada de dentro dela.' : ''}</span>
+          <span class="ax-layer-hint">${esc(layer?.question || '')}${moves.linked.length ? ' Os diagramas com ↘ estão dentro deste.' : ''}</span>
           <button type="button" class="btn tiny" data-ax-go="${esc(moves.up)}" ${moves.up ? '' : 'disabled'} title="${moves.up ? `Subir para ${esc(titleOf(moves.up))}` : 'Já está na camada de cima'}">↑ Subir</button>
           <button type="button" class="btn tiny" data-ax-go="${esc(moves.down[0] || '')}" ${moves.down.length ? '' : 'disabled'} title="${moves.down.length ? `Descer para ${esc(titleOf(moves.down[0]))}` : 'Não há camada abaixo'}">↓ Descer</button>
         </div>
-        <ol class="ax-layer-list">${rows}</ol>
+        <details class="ax-layers-fold" data-ax-layers ${localStorage.getItem('yourlab-layers') === 'closed' ? '' : 'open'}><summary>${all.length} diagramas</summary><ol class="ax-layer-list">${rows}</ol></details>
       </nav>`;
   }
 
@@ -876,7 +877,7 @@
    * «Ligações» of one tapped part: what it is tied to, each a way to go there. `text` is the
    * diagram as it is now (a draft may hold parts the saved file does not).
    */
-  function linksCard(file, id, text) {
+  function linksCard(file, id, text, { rest = false } = {}) {
     const snap = snapshot();
     if (!snap || !id) return '';
     const withDraft = { ...snap, diagrams: (snap.diagrams || []).map((entry) => (entry.file === file && text ? { ...entry, source: text } : entry)) };
@@ -891,7 +892,9 @@
       ['Requisitos', go(links.requirements, 'data-ax-open', true)],
       ['Workflows', go(links.workflows, 'data-ax-open')],
       ['Dados', links.table ? go([{ file: links.table, title: 'Tabela em database.md' }], 'data-ax-open') : ''],
-    ].filter(([, html]) => html);
+    ].filter(([label, html]) => html && !(rest && ['Código', '↓ Abre em', 'Requisitos'].includes(label)));
+    // Beside the board, what its own panel does not say already (public/block-explorer.js).
+    if (rest) return rows.length ? `<dl class="ax-links-list">${rows.map(([label, html]) => `<dt>${label}</dt><dd>${html}</dd>`).join('')}</dl>` : '';
     return `
       <section class="ax-links" aria-label="Ligações de ${esc(links.label)}">
         <header class="ax-head"><h3 class="av-label">«${esc(links.label)}» liga a</h3><button type="button" class="btn tiny" data-ax-links-close aria-label="Fechar">×</button></header>
@@ -902,7 +905,8 @@
 
   /** A part was tapped: its links where the page shows them (presentation, editor or view). */
   function showLinks(part) {
-    if (part.kind !== 'node') return;
+    // Whoever may read the code has all of it in the board's panel.
+    if (part.kind !== 'node' || canSync()) return;
     if (stage.open) {
       const target = stageCurrent()?.target;
       if (stage.edit) return; // the board's own panel says what the part is
@@ -914,6 +918,20 @@
     if (host) host.innerHTML = linksCard(view.sel, part.id, view.mode === 'edit' ? currentText() : view.content);
   }
   if (window.ArchifyView) window.ArchifyView.onPart = showLinks;
+
+  if (window.BlockExplorer) {
+    window.BlockExplorer.host = {
+      snapshot, canRead: canSync, canEdit: canSync, titleOf, codeHref, openArtefact, go: goToDiagram,
+      linksOf: (file, id, text) => linksCard(file, id, text, { rest: true }),
+      stale: (file) => (drift.projectId === state.projectId ? drift.data?.stale || [] : []).filter((entry) => entry.artefact === file && entry.id).map(({ id, folder }) => ({ id, folder })),
+      startDiagram(filePath, content) {
+        if (stage.open) closeStage();
+        writeDraft(filePath, content);
+        if (!hasFile(filePath)) view.newPath = filePath;
+        select(filePath);
+      },
+    };
+  }
 
   /** A requirement, workflow or table opened from a part's links. */
   function openArtefact(file) {
@@ -1648,7 +1666,7 @@
         </div>
         ${stepsBlock(target)}`;
     }
-    const layers = /^yourlab\/diagrams\//.test(target) ? `${layersBar(target, view.content)}${isArchifyFile(target) ? '<div id="archifyLinks"><p class="ax-layer-hint">Toque numa parte do desenho para ver o código e os artefactos a que liga.</p></div>' : ''}` : '';
+    const layers = /^yourlab\/diagrams\//.test(target) ? `${layersBar(target, view.content)}${isArchifyFile(target) && !canSync() ? '<div id="archifyLinks"><p class="ax-layer-hint">Toque numa parte do desenho para ver o código e os artefactos a que liga.</p></div>' : ''}` : '';
     return `${specHere}${impactPane()}${layers}${window.ArtefactViews.render(view.saved, { ...opts, editable: canSync() })}${stepsBlock(target)}`;
   }
 
@@ -1688,17 +1706,19 @@
         return { path: adr?.file || r.file, title: `${r.file}${r.line ? `:${r.line}` : ''}`, sub: r.message, badge: k.badge('red', 'regra quebrada') };
       }),
     ];
+    const driftRow = (row) => `
+          <button type="button" class="ios-row" data-ws-file="${esc(row.path)}">
+            <span class="ios-row-main"><span class="ios-row-title">${esc(row.title)}</span><span class="ios-row-sub">${esc(row.sub)}</span></span>
+            ${row.badge}${icon('chevron', 14, 'ios-chevron')}
+          </button>`;
     if (!rows.length) {
       return `<div class="av-drift is-clean">${icon('check', 16)}<span>Os artefactos estão de acordo com o código${d.local ? '' : ' (sem cópia local: a data das alterações não é verificada)'}.</span></div>`;
     }
     return `
       <section class="av-drift">
         <div class="av-drift-head"><strong>Por actualizar · ${rows.length}</strong><span class="ios-footnote">Artefactos que já não batem certo com o código.</span></div>
-        <div class="ios-list">${rows.map((row) => `
-          <button type="button" class="ios-row" data-ws-file="${esc(row.path)}">
-            <span class="ios-row-main"><span class="ios-row-title">${esc(row.title)}</span><span class="ios-row-sub">${esc(row.sub)}</span></span>
-            ${row.badge}${icon('chevron', 14, 'ios-chevron')}
-          </button>`).join('')}</div>
+        <div class="ios-list">${rows.slice(0, 5).map(driftRow).join('')}</div>
+        ${rows.length > 5 ? `<details class="bx-more"><summary>+ ${rows.length - 5}</summary><div class="ios-list">${rows.slice(5).map(driftRow).join('')}</div></details>` : ''}
       </section>`;
   }
 
@@ -2648,6 +2668,7 @@
 
   document.addEventListener('toggle', (event) => {
     if (event.target?.matches?.('[data-ax-json]')) view.axJson = event.target.open;
+    if (event.target?.matches?.('[data-ax-layers]')) localStorage.setItem('yourlab-layers', event.target.open ? 'open' : 'closed');
   }, true);
 
 

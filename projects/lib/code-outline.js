@@ -1,0 +1,403 @@
+/**
+ * The code down to its functions, read from the text — no AI, nothing is run. For each
+ * source file: its functions, classes, methods and HTTP routes (with their lines), what each
+ * one mentions, what the file imports, the addresses it calls, the requirement ids it cites
+ * and the SQL tables it creates. The browser turns it into blocks (public/code-blocks.js).
+ *
+ * JavaScript, TypeScript and Python are read to the function; other languages to the file.
+ * ponytail: a scanner, not a parser: functions written as object properties or built at run
+ * time are not seen. A real parser (acorn, typescript) when that hides something that matters.
+ */
+const posix = require('path').posix;
+const { resolveImport } = require('./code-map');
+
+const JS = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte)$/i;
+const PY = /\.py$/i;
+const INDEXED = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte|py|sql|swift|kt|java|go|dart|rb|php|cs|c|cc|cpp|h)$/i;
+const TEST = /(^|\/)(tests?|__tests__|e2e|spec)\/|\.(test|spec)\.[a-z]+$/i;
+const NAME = '[A-Za-z_$][\\w$]*';
+const NOT_A_METHOD = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'with', 'await', 'super', 'typeof', 'new', 'do', 'else']);
+const MAX_FILE_CHARS = 1500000;
+
+/* ------------------------------------------------------------ what is code and what is words */
+
+/**
+ * The text with strings, comments and regular expressions blanked (same length, same lines),
+ * so a brace or a name found in it is really code. `strings` keeps what was written in them.
+ */
+function mask(text, python = false) {
+  const out = text.split('');
+  const strings = [];
+  const blank = (from, to) => { for (let i = from; i < to; i += 1) if (out[i] !== '\n') out[i] = ' '; };
+  const templates = []; // depth of braces inside each open `${`
+  let last = ''; // last significant character, to tell a regex from a division
+  let word = '';
+  let i = 0;
+  const template = (start) => {
+    let at = start;
+    while (at < text.length) {
+      if (text[at] === '\\') { at += 2; continue; }
+      if (text[at] === '`') return { end: at + 1, open: false };
+      if (text[at] === '$' && text[at + 1] === '{') return { end: at + 2, open: true };
+      at += 1;
+    }
+    return { end: at, open: false };
+  };
+  let pending = null; // the template literal being read, its holes as «*»
+  while (i < text.length) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (python ? c === '#' : c === '/' && next === '/') {
+      let end = text.indexOf('\n', i); if (end < 0) end = text.length;
+      blank(i, end); i = end; continue;
+    }
+    if (!python && c === '/' && next === '*') {
+      let end = text.indexOf('*/', i + 2); end = end < 0 ? text.length : end + 2;
+      blank(i, end); i = end; continue;
+    }
+    if (python && (text.startsWith('"""', i) || text.startsWith("'''", i))) {
+      let end = text.indexOf(text.slice(i, i + 3), i + 3); end = end < 0 ? text.length : end + 3;
+      strings.push({ at: i, value: text.slice(i + 3, end - 3) });
+      blank(i, end); i = end; last = '"'; continue;
+    }
+    if (c === '"' || c === "'") {
+      let end = i + 1;
+      while (end < text.length && text[end] !== c && text[end] !== '\n') end += text[end] === '\\' ? 2 : 1;
+      strings.push({ at: i, value: text.slice(i + 1, end) });
+      blank(i + 1, Math.min(end, text.length)); i = end + 1; last = '"'; word = ''; continue;
+    }
+    if (!python && (c === '`' || (c === '}' && templates.length && templates[templates.length - 1].depth === 0))) {
+      if (c === '}') pending = templates.pop().literal; else pending = { at: i, value: '' };
+      const part = template(i + 1);
+      pending.value += text.slice(i + 1, part.end - (part.open ? 2 : 1)) + (part.open ? '*' : '');
+      blank(i + 1, part.end - (part.open ? 2 : 1));
+      if (part.open) { blank(part.end - 2, part.end); if (c === '}') out[i] = ' '; templates.push({ depth: 0, literal: pending }); last = '('; } else { if (c === '}') out[i] = ' '; strings.push(pending); last = '"'; }
+      i = part.end; word = ''; continue;
+    }
+    if (templates.length) { if (c === '{') templates[templates.length - 1].depth += 1; else if (c === '}') templates[templates.length - 1].depth -= 1; }
+    if (!python && c === '/' && (!last || '(,=:[!&|?{};+-*%~^<>\n'.includes(last) || /^(return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)$/.test(word))) {
+      let end = i + 1; let set = false;
+      while (end < text.length && text[end] !== '\n' && (set || text[end] !== '/')) { if (text[end] === '\\') end += 1; else if (text[end] === '[') set = true; else if (text[end] === ']') set = false; end += 1; }
+      if (text[end] === '/') { blank(i, end + 1); i = end + 1; last = '"'; word = ''; continue; }
+    }
+    if (/[\w$]/.test(c)) { word = /[\w$]/.test(text[i - 1] || '') ? word + c : c; last = c; } else if (c.trim()) { last = c; word = ''; }
+    i += 1;
+  }
+  return { code: out.join(''), strings };
+}
+
+/** The position just after the bracket that closes the one at `at`. */
+function closing(code, at) {
+  const open = code[at]; const close = { '(': ')', '{': '}', '[': ']' }[open];
+  let depth = 0;
+  for (let i = at; i < code.length; i += 1) {
+    if (code[i] === open) depth += 1;
+    else if (code[i] === close) { depth -= 1; if (!depth) return i + 1; }
+  }
+  return code.length;
+}
+
+/** Where an expression ends: at `;`, or a line end, with nothing left open. */
+function expressionEnd(code, at) {
+  let depth = 0;
+  for (let i = at; i < code.length; i += 1) {
+    if ('([{'.includes(code[i])) depth += 1;
+    else if (')]}'.includes(code[i])) { if (!depth) return i; depth -= 1; } else if (!depth && (code[i] === ';' || code[i] === ',')) return i;
+    else if (!depth && code[i] === '\n' && !/^\s*[.?:&|+*/-]/.test(code.slice(i + 1, i + 120)) && code.slice(at, i).trim()) return i;
+  }
+  return code.length;
+}
+
+/* ------------------------------------------------------------ JavaScript and TypeScript */
+
+function bodyAfterParams(code, parenAt) {
+  const after = closing(code, parenAt);
+  const gap = code.slice(after, after + 400);
+  const brace = gap.match(/^\s*(?::[^{;=]+)?\{/);
+  return brace ? { start: after + brace[0].length - 1, end: closing(code, after + brace[0].length - 1) } : null;
+}
+
+function jsSymbols(code, text, strings) {
+  const found = [];
+  const each = (pattern, take) => { const re = new RegExp(pattern, 'g'); let m; while ((m = re.exec(code))) take(m); };
+  const add = (name, kind, from, to, exported = false) => { if (to > from) found.push({ name, kind, from, to, exported }); };
+  const isExported = (at) => /\bexport\s+(?:default\s+)?(?:async\s+)?$/.test(code.slice(Math.max(0, at - 40), at));
+
+  each(`\\b(?:async\\s+)?function\\s*\\*?\\s*(${NAME})\\s*(?:<[^(]*>)?\\(`, (m) => {
+    const body = bodyAfterParams(code, m.index + m[0].length - 1);
+    if (body) add(m[1], 'function', m.index, body.end, isExported(m.index));
+  });
+  // const x = (…) => …, const x = function (…) {…}, exports.x = …, thing.x = …
+  each(`(?:\\b(?:const|let|var)\\s+(${NAME})\\s*(?::[^=\\n]+)?|\\b(?:module\\.)?(?:exports|${NAME})\\.(${NAME})\\s*)=(?![=>])\\s*(?:async\\b\\s*)?`, (m) => {
+    const at = m.index + m[0].length;
+    const name = m[1] || m[2];
+    const rest = code.slice(at, at + 60);
+    let body = null;
+    // «module.exports = function montar()» is montar, already found by its own name.
+    if (name === 'exports' && new RegExp(`^function\\s*\\*?\\s*${NAME}`).test(rest)) return;
+    const fn = rest.match(new RegExp(`^function\\s*\\*?\\s*(?:${NAME})?\\s*\\(`));
+    if (fn) body = bodyAfterParams(code, at + fn[0].length - 1);
+    else {
+      let after = -1;
+      if (code[at] === '(') after = closing(code, at);
+      else { const single = rest.match(new RegExp(`^${NAME}(?=\\s*=>)`)); if (single) after = at + single[0].length; }
+      const arrow = after > 0 && code.slice(after, after + 200).match(/^\s*(?::[^=;{]+)?=>\s*/);
+      if (arrow) { const start = after + arrow[0].length; body = { end: code[start] === '{' ? closing(code, start) : expressionEnd(code, start) }; }
+    }
+    if (body) add(name, 'function', m.index, body.end, isExported(m.index) || /exports\.$/.test(code.slice(m.index, m.index + m[0].indexOf(name))));
+  });
+  each(`\\bclass\\s+(${NAME})[^{;()]*\\{`, (m) => {
+    const open = m.index + m[0].length - 1;
+    const end = closing(code, open);
+    add(m[1], 'class', m.index, end, isExported(m.index));
+    const method = new RegExp(`(?:^|[;}\\n])\\s*(?:(?:static|async|get|set|public|private|protected|readonly|override)\\s+)*\\*?\\s*#?(${NAME})\\s*(?:<[^(]*>)?\\(`, 'g');
+    method.lastIndex = open + 1;
+    let hit;
+    while ((hit = method.exec(code)) && hit.index < end) {
+      const paren = hit.index + hit[0].length - 1;
+      const body = NOT_A_METHOD.has(hit[1]) ? null : bodyAfterParams(code, paren);
+      if (!body) continue;
+      add(hit[1], 'method', hit.index + hit[0].search(/\S(?=[^;}\n]*$)/), body.end);
+      method.lastIndex = body.end - 1;
+    }
+  });
+  // app.post('/x', …): a route is where the outside comes in, so it is a block of its own.
+  const at = new Map(strings.map((entry) => [entry.at, entry.value]));
+  each(`\\b(${NAME})\\.(get|post|put|patch|delete)\\(\\s*(?=['"\`])`, (m) => {
+    const open = m.index + m[0].indexOf('(');
+    const address = at.get(m.index + m[0].length);
+    if (!address || !/^\//.test(address)) return;
+    const end = closing(code, open);
+    if (!/=>|\bfunction\b/.test(code.slice(open, end)) && !/^(app|router|rotas?|server)$/i.test(m[1])) return;
+    add(`${m[2].toUpperCase()} ${address}`, 'route', m.index, end, true);
+  });
+  // module.exports = { a, b: c } and export { a, b as c }
+  const out = new Set();
+  each('\\b(?:module\\.exports\\s*=|export)\\s*\\{', (m) => {
+    const open = m.index + m[0].length - 1;
+    for (const word of code.slice(open, closing(code, open)).match(new RegExp(NAME, 'g')) || []) out.add(word);
+  });
+  each(`\\bmodule\\.exports\\s*=\\s*(?:async\\s+)?(?:function\\s+)?(${NAME})`, (m) => out.add(m[1]));
+  for (const entry of found) if (out.has(entry.name)) entry.exported = true;
+  return { found, exports: [...out] };
+}
+
+/** Which names of which files this one uses: { spec, names: { local: imported | '*' } }. */
+function jsImports(code, text) {
+  const out = [];
+  const real = (at) => code[at] === text[at] && code[at].trim();
+  const pairs = (body, sep) => Object.fromEntries(body.split(',').map((entry) => entry.trim().replace(/\s*=.*$/, '').split(sep).map((word) => word.trim())).filter(([name]) => new RegExp(`^${NAME}$`).test(name)).map(([name, local]) => [local && new RegExp(`^${NAME}$`).test(local) ? local : name, name]));
+  let m;
+  const bound = new Set();
+  const req = new RegExp(`\\b(?:const|let|var)\\s+(?:(${NAME})|\\{([^}]*)\\})\\s*=\\s*require\\s*\\(\\s*['"]([^'"]+)['"]\\s*\\)(?:\\.(${NAME}))?`, 'g');
+  while ((m = req.exec(text))) if (real(m.index)) { bound.add(text.indexOf('require', m.index)); out.push({ spec: m[3], names: m[1] ? { [m[1]]: m[4] || '*' } : pairs(m[2], ':') }); }
+  const esm = new RegExp(`\\b(?:import|export)\\s+(?:type\\s+)?([^'"\`;]*?)\\s*\\bfrom\\s*['"]([^'"]+)['"]`, 'g');
+  while ((m = esm.exec(text))) {
+    if (!real(m.index)) continue;
+    const names = {};
+    const braces = m[1].match(/\{([^}]*)\}/);
+    if (braces) Object.assign(names, pairs(braces[1], /\s+as\s+/));
+    const all = m[1].match(new RegExp(`\\*\\s*as\\s+(${NAME})`));
+    if (all) names[all[1]] = '*';
+    const main = m[1].replace(/\{[^}]*\}/, '').match(new RegExp(`^\\s*(${NAME})`));
+    if (main) names[main[1]] = '*';
+    out.push({ spec: m[2], names });
+  }
+  const bare = /\b(?:require|import)\s*\(?\s*['"]([^'"]+)['"]/g;
+  while ((m = bare.exec(text))) if (real(m.index) && !bound.has(m.index)) out.push({ spec: m[1], names: {} });
+  return out;
+}
+
+/* ------------------------------------------------------------ Python */
+
+function pySymbols(code) {
+  const lines = code.split('\n');
+  const starts = []; let pos = 0;
+  for (const line of lines) { starts.push(pos); pos += line.length + 1; }
+  const found = [];
+  lines.forEach((line, at) => {
+    const m = line.match(/^(\s*)(?:async\s+)?(def|class)\s+(\w+)/);
+    if (!m) return;
+    let end = at + 1;
+    while (end < lines.length && (!lines[end].trim() || lines[end].match(/^\s*/)[0].length > m[1].length)) end += 1;
+    while (end > at + 1 && !lines[end - 1].trim()) end -= 1;
+    found.push({ name: m[3], kind: m[2] === 'class' ? 'class' : 'function', from: starts[at] + m[1].length, to: end < lines.length ? starts[end] - 1 : code.length, exported: !m[3].startsWith('_') });
+  });
+  return { found, exports: [] };
+}
+
+function pyImports(code) {
+  const out = [];
+  let m;
+  const from = /^[ \t]*from\s+([.\w]+)\s+import\s+\(?([^)\n]+)/gm;
+  while ((m = from.exec(code))) out.push({ spec: m[1], names: Object.fromEntries(m[2].split(',').map((entry) => entry.trim().split(/\s+as\s+/)).filter(([name]) => /^\w+$/.test(name)).map(([name, local]) => [local || name, name])) });
+  const plain = /^[ \t]*import\s+([\w.]+)(?:\s+as\s+(\w+))?/gm;
+  while ((m = plain.exec(code))) out.push({ spec: m[1], names: { [m[2] || m[1].split('.').pop()]: '*' } });
+  return out;
+}
+
+/* ------------------------------------------------------------ SQL tables */
+
+/** The tables the text creates, with their columns; ALTER and «column helpers» add to them. */
+function tablesOf(text, lineAt) {
+  const out = [];
+  const create = /\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`[]?(?:\w+\.)?(\w+)["`\]]?\s*\(/gi;
+  let m;
+  while ((m = create.exec(text))) {
+    const open = m.index + m[0].length - 1;
+    const body = text.slice(open + 1, closing(text, open) - 1).replace(/--[^\n]*/g, '');
+    const columns = []; let depth = 0; let piece = '';
+    for (const c of `${body},`) {
+      if (c === '(') depth += 1; else if (c === ')') depth -= 1;
+      if (c === ',' && !depth) {
+        const word = piece.trim().match(/^["`[]?(\w+)["`\]]?/)?.[1] || '';
+        if (word && !/^(primary|foreign|unique|check|constraint|index|key)$/i.test(word)) columns.push(word);
+        piece = '';
+      } else piece += c;
+    }
+    if (columns.length) out.push({ name: m[1], columns, line: lineAt(m.index) });
+  }
+  const added = [];
+  const alter = /\bALTER\s+TABLE\s+["`]?(\w+)["`]?\s+ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/gi;
+  while ((m = alter.exec(text))) added.push([m[1], m[2]]);
+  // ensureColumn(db, 'tabela', 'coluna', 'TEXT …'), and ['tabela', 'coluna', 'TEXT …'] in a list.
+  const helper = /['"](\w+)['"]\s*,\s*['"](\w+)['"]\s*,\s*['"`](?:TEXT|INTEGER|REAL|BLOB|NUMERIC|VARCHAR|BOOLEAN|TIMESTAMP|DATE|JSONB?|BIGINT)\b/gi;
+  while ((m = helper.exec(text))) added.push([m[1], m[2]]);
+  return { tables: out, added };
+}
+
+/* ------------------------------------------------------------ one file */
+
+function outlineOf(path, content) {
+  const text = String(content || '').slice(0, MAX_FILE_CHARS);
+  const breaks = [];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) breaks.push(i);
+  const lineAt = (pos) => { let low = 0; let high = breaks.length; while (low < high) { const mid = (low + high) >> 1; if (breaks[mid] < pos) low = mid + 1; else high = mid; } return low + 1; };
+  const out = { path, lines: breaks.length + (text.endsWith('\n') ? 0 : 1), symbols: [], imports: [], test: TEST.test(path) };
+  const sql = /CREATE\s+TABLE|ALTER\s+TABLE|['"]\s*,\s*['"`](?:TEXT|INTEGER)/i.test(text) ? tablesOf(text, lineAt) : { tables: [], added: [] };
+  if (sql.tables.length) out.tables = sql.tables;
+  if (sql.added.length) out.addedColumns = sql.added;
+  const cites = new Map();
+  for (const m of text.matchAll(/\b[A-Z]{2,6}-\d+(?:\.\d+)*\b/g)) if (!cites.has(m[0])) cites.set(m[0], lineAt(m.index));
+  if (cites.size) out.cites = [...cites].slice(0, 200);
+  const js = JS.test(path);
+  if (!js && !PY.test(path)) return out;
+
+  const { code, strings } = mask(text, !js);
+  const { found, exports } = js ? jsSymbols(code, text, strings) : pySymbols(code);
+  // The same thing caught by two patterns, or a name declared twice: the wider one stays.
+  // One-line helpers inside a function are its details, not pieces of it.
+  let reach = 0;
+  const symbols = found.sort((a, b) => a.from - b.from || b.to - a.to).filter((entry, at, all) => !at || entry.from !== all[at - 1].from)
+    .filter((entry) => { const nested = entry.from < reach; reach = Math.max(reach, entry.to); return !(nested && entry.kind === 'function' && lineAt(entry.from) === lineAt(entry.to - 1)); });
+  const stack = [];
+  symbols.forEach((entry, at) => {
+    while (stack.length && symbols[stack[stack.length - 1]].to <= entry.from) stack.pop();
+    entry.parent = stack.length ? stack[stack.length - 1] : -1;
+    stack.push(at);
+  });
+  out.imports = (js ? jsImports(code, text) : pyImports(code)).filter((entry) => js ? /^[.@~]/.test(entry.spec) : true);
+  if (exports.length) out.exports = exports;
+
+  // What each symbol mentions, of the names that can mean something: its file's and its imports'.
+  const known = new Set(symbols.map((entry) => entry.name));
+  const namespaces = new Set();
+  for (const entry of out.imports) for (const [local, imported] of Object.entries(entry.names)) { known.add(local); if (imported === '*') namespaces.add(local); }
+  const uses = symbols.map(() => new Set());
+  const loose = new Set();
+  const globals = new Set(); const globalUses = new Set();
+  const token = new RegExp(`(\\.\\s*)?(${NAME})(?:\\s*\\??\\.\\s*(${NAME}))?`, 'g');
+  let m; let next = 0; const open = [];
+  while ((m = token.exec(code))) {
+    while (next < symbols.length && symbols[next].from <= m.index) { open.push(next); next += 1; }
+    while (open.length && symbols[open[open.length - 1]].to <= m.index) open.pop();
+    if (/^(window|self|root|globalThis|global)$/.test(m[2]) && m[3]) {
+      const after = code.slice(m.index + m[0].length, m.index + m[0].length + 6);
+      if (/^\s*=(?!=)/.test(after)) globals.add(m[3]); else globalUses.add(m[3]);
+      continue;
+    }
+    // `this.x()` is the class's own method; any other `.x` belongs to something unknown.
+    const own = m[2] === 'this' && m[3] && known.has(m[3]) ? m[3] : '';
+    if (!own && (m[1] || !known.has(m[2]))) continue;
+    const at = open.length ? open[open.length - 1] : -1;
+    if (at >= 0 && symbols[at].name === (own || m[2]) && m.index < symbols[at].from + 60 && !uses[at].size && symbols[at].parent < 0) continue;
+    const word = own || (namespaces.has(m[2]) && m[3] ? `${m[2]}.${m[3]}` : m[2]);
+    (at >= 0 ? uses[at] : loose).add(word);
+  }
+  out.symbols = symbols.map((entry, at) => ({
+    n: entry.name, k: entry.kind, l: lineAt(entry.from), e: lineAt(entry.to - 1), ...(entry.exported ? { x: 1 } : {}), ...(entry.parent >= 0 ? { p: entry.parent } : {}), ...(uses[at].size ? { u: [...uses[at]] } : {}),
+  }));
+  if (loose.size) out.uses = [...loose];
+  if (globals.size) out.globals = [...globals];
+  if (globalUses.size) out.globalUses = [...globalUses];
+  // Addresses: «/api/x/*/y», kept only when a route answers them (codeIndex).
+  out.addresses = strings.filter((entry) => /^[\w*:.-]*(\/[\w*:.-]+)+\/?(\?.*)?$/.test(entry.value) && !/^\.|\.(js|css|png|jpe?g|svg|html|json|md|webp|ico)(\?|$)/i.test(entry.value))
+    .map((entry) => { const line = lineAt(entry.at); let at = -1; symbols.forEach((symbol, n) => { if (symbol.from <= entry.at && entry.at < symbol.to) at = n; }); return { v: entry.value.replace(/\?.*$/, ''), l: line, s: at }; });
+  return out;
+}
+
+/* ------------------------------------------------------------ the repository */
+
+const segments = (address) => address.replace(/^[a-z]+:\/\/[^/]+/i, '').split('/').filter(Boolean).map((part) => (/^[:*]|\*/.test(part) ? '*' : part));
+
+/** Whether a called address is this route: whole, or its last two or more parts. */
+function answers(route, address) {
+  if (address.length > route.length || !address.length) return false;
+  const tail = route.slice(route.length - address.length);
+  const same = tail.every((part, at) => part === address[at] || part === '*' || (address[at] === '*' && at === 0));
+  const words = address.filter((part, at) => part !== '*' && tail[at] === part).length;
+  return same && words > 0 && (address.length === route.length || words > 1);
+}
+
+const ENDINGS = ['', '.js', '.ts', '.tsx', '.jsx', '.mjs', '.cjs', '.vue', '.svelte', '.py', '/index.js', '/index.ts', '/index.tsx', '/__init__.py'];
+
+/** Pure: the files' text in, one small index out (imports and addresses already resolved). */
+function codeIndex(files, options) { return joined(files.map((file) => outlineOf(file.path, file.content)), options); }
+
+function joined(outlines, { paths = [], truncated = false, copies = [] } = {}) {
+  const known = new Map(outlines.map((entry, at) => [entry.path, at]));
+  const routes = [];
+  outlines.forEach((entry, f) => entry.symbols.forEach((symbol, s) => { if (symbol.k === 'route') { const [method, address] = symbol.n.split(' '); routes.push({ f, s, method, parts: segments(address) }); } }));
+  const tables = []; const added = [];
+  for (const entry of outlines) {
+    entry.imports = entry.imports.map(({ spec, names }) => {
+      const target = resolveImport(entry.path, spec);
+      const ending = target && ENDINGS.find((suffix) => known.has(`${target}${suffix}`));
+      return ending === undefined || ending === '' && !known.has(target) ? null : { to: known.get(`${target}${ending}`), names };
+    }).filter((item) => item && item.to !== undefined);
+    const calls = [];
+    for (const { v, l, s } of entry.addresses || []) {
+      const parts = segments(v);
+      for (const route of routes) if (outlines[route.f] !== entry && answers(route.parts, parts) && !calls.some((call) => call.f === route.f && call.t === route.s && call.s === s)) calls.push({ f: route.f, t: route.s, l, s });
+    }
+    if (calls.length) entry.http = calls;
+    delete entry.addresses;
+    if (!entry.test) for (const table of entry.tables || []) tables.push({ ...table, file: entry.path });
+    if (!entry.test) added.push(...(entry.addedColumns || []));
+    delete entry.tables; delete entry.addedColumns;
+  }
+  for (const [name, column] of added) for (const table of tables) if (table.name.toLowerCase() === name.toLowerCase() && !table.columns.includes(column)) table.columns.push(column);
+  return { files: outlines, tables, paths: paths.filter((path) => !known.has(path)), truncated, copies };
+}
+
+/** Reads the repository, one file at a time so the server keeps answering, through the project's reader (working copy or Git host). */
+async function buildCodeIndex(reader) {
+  const local = reader.kind === 'local';
+  const all = (await reader.listTree('', { limit: 20000 })).map(String).filter((path) => !/(^|\/)(node_modules|vendor|dist|build|out|target|\.[^/]+|__pycache__|coverage)\//.test(path) && !/^(yourlab|openspec)\//.test(path));
+  // «server 2.js» beside «server.js»: copies a Mac or a sync tool leaves, not the project's code.
+  const names = new Set(all);
+  const copies = all.filter((path) => INDEXED.test(path) && / \d+(\.[a-z.]+)$/i.test(path) && names.has(path.replace(/ \d+(\.[a-z.]+)$/i, '$1')));
+  const sources = all.filter((path) => INDEXED.test(path) && !/\.min\.[a-z]+$/.test(path) && !copies.includes(path));
+  // Over a Git host each file is one call; tests come last, they are the least needed.
+  const limit = local ? 1200 : 150;
+  const wanted = sources.sort((a, b) => TEST.test(a) - TEST.test(b) || (a < b ? -1 : 1)).slice(0, limit);
+  const outlines = new Array(wanted.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < wanted.length) { const at = next; next += 1; outlines[at] = outlineOf(wanted[at], await Promise.resolve(reader.readFile(wanted[at])).catch(() => '')); await new Promise(setImmediate); }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return joined(outlines, { paths: all, truncated: sources.length > wanted.length, copies });
+}
+
+module.exports = { mask, outlineOf, codeIndex, buildCodeIndex, answers, segments };

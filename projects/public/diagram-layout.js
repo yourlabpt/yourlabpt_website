@@ -60,7 +60,8 @@
       const head = 18 + lines.length * 17 + subs.length * 14 + (type === 'class' ? 12 : 0);
       return { ...base, table: true, caption: type === 'class' ? CLASS_KIND[item.kind] || 'classe' : '', lines, subs, rows, head, w, h: head + (rows.length ? rows.length * 20 + 8 : 0) };
     }
-    const caption = kinds.find(([id]) => id === item.type)?.[1] || '';
+    // `caption` is for drawings made on the spot (the code's levels), never in a file.
+    const caption = item.caption || kinds.find(([id]) => id === item.type)?.[1] || '';
     const lines = wrap(labelOf(item), 22, 3);
     const subs = wrap(item.sublabel, 30, 3);
     const w = clamp(Math.round(Math.max(...lines.map((line) => line.length * 8), ...subs.map((line) => line.length * 6.2), caption.length * 6.6, 0) + 36), 128, 224);

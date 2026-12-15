@@ -7,6 +7,11 @@
  * `mount(host, opts)` draws, or updates what is already there without losing the zoom, the
  * selection or what is being typed. opts: text, editable, onChange(text), onPart(part),
  * onDrill({ kind, file }), marks, tall, diagrams ([{ href, label }]), name, onArchify().
+ *
+ * What the code says about the drawing comes from outside (public/block-explorer.js):
+ * `look(text)` returns the marks of each part and line (CodeBlocks.compare) or null,
+ * `opens(id)` whether a part has an inside, `onInside(id)` opens it, and `panel(pick, board)`
+ * the words for the panel beside the drawing, whose clicks go to `onPanel(event, board)`.
  */
 (function diagramCanvas() {
   const L = () => window.DiagramLayout;
@@ -66,6 +71,7 @@
       this.paint();
       if (this.fitted) this.fit();
       if (changed || fresh || other) this.paintSide();
+      if (changed || fresh || other) this.compare(other || fresh ? 0 : 250);
     }
 
     build() {
@@ -85,19 +91,20 @@
             <span class="dgc-tools">
               ${button('out', '−', 'Afastar')}<span class="dgc-zoom" data-dgc-zoom></span>${button('in', '+', 'Aproximar')}${button('fit', 'Ajustar', 'Ver o diagrama inteiro')}
               ${button('svg', 'SVG', 'Guardar como imagem SVG')}${button('png', 'PNG', 'Guardar como imagem PNG')}
+              ${this.opts.look ? '<button type="button" class="btn tiny dgc-report" data-dgc="report" hidden></button>' : ''}
               ${this.opts.onArchify && !edit ? button('archify', 'Vista Archify', 'Abrir também no leitor do Archify (desenhado no servidor, pode demorar)') : ''}
             </span>
           </div>
           <div class="dgc-palette dg" data-dgc-palette hidden></div>
           <div class="dgc-main">
             <div class="dgc-stage" data-dgc-stage tabindex="0" aria-label="Quadro do diagrama">
-              <svg class="dg" width="100%" height="100%"><g data-dgc-world></g><g data-dgc-over></g></svg>
+              <svg class="dg" width="100%" height="100%"><g data-dgc-world></g><g data-dgc-marks></g><g data-dgc-over></g></svg>
             </div>
-            ${edit ? '<aside class="dgc-side" data-dgc-side aria-label="O que está seleccionado"></aside>' : ''}
+            ${edit || this.opts.panel ? '<aside class="dgc-side" data-dgc-side aria-label="O que está seleccionado"></aside>' : ''}
           </div>
         </div>`;
       const $ = (name) => this.host.querySelector(`[data-dgc-${name}]`);
-      Object.assign(this, { stage: $('stage'), world: $('world'), over: $('over'), side: $('side'), hint: $('hint'), palette: $('palette'), zoomLabel: $('zoom') });
+      Object.assign(this, { stage: $('stage'), world: $('world'), over: $('over'), marks: $('marks'), side: $('side'), hint: $('hint'), palette: $('palette'), zoomLabel: $('zoom') });
       this.svg = this.stage.querySelector('svg');
       this.listen();
       this.watch?.disconnect();
@@ -125,6 +132,7 @@
       if (!this.scene) {
         this.world.innerHTML = '';
         this.over.innerHTML = '';
+        this.marks.innerHTML = '';
         this.say(`Não dá para desenhar: ${this.problem} Corrija o texto do ficheiro para o voltar a ver.`);
         return;
       }
@@ -133,9 +141,50 @@
       const noun = this.host.querySelector('[data-dgc-noun]');
       if (noun) noun.textContent = NOUN[this.type] || 'Parte';
       this.place();
+      this.paintMarks();
       this.paintOver();
       this.buttons();
       this.say();
+    }
+
+    /* -------------------------------------------------------- what the code says */
+
+    /** Compares the drawing with the code a moment after it stops changing. */
+    compare(wait = 250) {
+      clearTimeout(this.looking);
+      if (!this.opts.look) { this.report = null; return; }
+      this.looking = setTimeout(() => {
+        this.report = this.diagram ? this.opts.look(this.text) : null;
+        this.paintMarks();
+        this.paintOver();
+        this.paintInfo();
+        const chip = this.host.querySelector('[data-dgc="report"]');
+        if (!chip) return;
+        const { errors = 0, warnings = 0, checked = 0 } = this.report || {};
+        chip.hidden = !checked;
+        chip.className = `btn tiny dgc-report is-${errors ? 'error' : warnings ? 'warn' : 'ok'}`;
+        chip.textContent = errors || warnings ? `${errors + warnings} ${errors + warnings === 1 ? 'discrepância' : 'discrepâncias'}` : '✓ Igual ao código';
+        chip.title = 'O desenho comparado com o código';
+      }, wait);
+    }
+
+    /** On each part: ✓ in the code, ! something is off; and the way inside it. */
+    paintMarks() {
+      if (!this.marks || !this.scene) return;
+      const glyph = { ok: '✓', warn: '!', error: '×' };
+      let html = '';
+      for (const node of this.scene.nodes) {
+        const entry = this.report?.nodes.get(node.id);
+        if (entry) html += `<g class="dgc-mark is-${entry.level}"><title>${esc(entry.notes.filter((note) => note.level !== 'info').map((note) => note.text).join(' ') || 'Existe no código.')}</title><circle cx="${node.x}" cy="${node.y}" r="8"/><text x="${node.x}" y="${node.y + 3.8}" text-anchor="middle">${glyph[entry.level]}</text></g>`;
+        if (this.opts.opens?.(node.id, this)) {
+          const [cx, cy] = [node.x + node.w - 26, node.y + node.h];
+          html += `<g class="dgc-in" data-dgc-in="${esc(node.id)}" role="button" aria-label="Ver por dentro"><title>Ver por dentro</title><rect x="${cx - 15}" y="${cy - 9}" width="30" height="18" rx="9"/><path d="M${cx - 5},${cy - 2} l5,5 l5,-5"/></g>`;
+        }
+      }
+      this.marks.innerHTML = html;
+      for (const [index, entry] of this.report?.edges || []) {
+        if (entry.level !== 'ok') this.world.querySelectorAll(`[data-dg-edge="${index}"]`).forEach((el) => el.classList.add(`is-${entry.level}`));
+      }
     }
 
     place() {
@@ -143,6 +192,7 @@
       const at = `translate(${x} ${y}) scale(${k})`;
       this.world.setAttribute('transform', at);
       this.over.setAttribute('transform', at);
+      this.marks.setAttribute('transform', at);
       this.zoomLabel.textContent = `${Math.round(k * 100)}%`;
     }
 
@@ -152,7 +202,13 @@
       let html = '';
       if (target && this.pick.kind === 'node') {
         const { x, y, w, h } = target;
-        html = `<rect class="dgc-ring" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="12"/>`;
+        // What this part uses in the code and the drawing leaves out: dashed, the strongest first.
+        const edge = (box, to) => { const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2]; const [dx, dy] = [to.x + to.w / 2 - cx, to.y + to.h / 2 - cy]; const t = Math.min(box.w / 2 / Math.abs(dx || 1e-6), box.h / 2 / Math.abs(dy || 1e-6)); return [cx + dx * t, cy + dy * t]; };
+        for (const line of (this.report?.missingLines || []).filter((entry) => entry.from === target.id || entry.to === target.id).slice(0, 6)) {
+          const a = this.scene.nodes.find((node) => node.id === line.from); const b = this.scene.nodes.find((node) => node.id === line.to);
+          if (a && b) html += `<path class="dgc-ghost" d="M${edge(a, b)} L${edge(b, a)}" marker-end="url(#${this.uid}-tip)"><title>${esc(line.label)}</title></path>`;
+        }
+        html += `<rect class="dgc-ring" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="12"/>`;
         if (this.opts.editable && this.canLink()) {
           html += [[x + w / 2, y - 4], [x + w + 4, y + h / 2], [x + w / 2, y + h + 4], [x - 4, y + h / 2]]
             .map(([cx, cy]) => `<circle class="dgc-port" data-dgc-port="${esc(target.id)}" cx="${cx}" cy="${cy}" r="${clamp(7 / this.view.k, 6, 14)}"><title>Puxe para ligar a outra parte</title></circle>`).join('');
@@ -238,6 +294,7 @@
       this.read();
       this.paint();
       if (side) this.paintSide();
+      this.compare();
       this.opts.onChange?.(text);
     }
 
@@ -246,6 +303,13 @@
       to.push(this.text);
       this.lastKey = '';
       this.show(from.pop());
+    }
+
+    /** Selects and brings into view: from a list of what is off. */
+    focusOn(pick) {
+      this.select(pick, { tell: false });
+      const target = this.picked();
+      if (target) this.reveal(pick.kind === 'node' ? pick.id : target.item.from);
     }
 
     select(pick, { tell = true } = {}) {
@@ -394,9 +458,10 @@
       const el = document.elementFromPoint(event.clientX, event.clientY);
       if (!el || !this.svg.contains(el)) return {};
       const port = el.closest('[data-dgc-port]');
+      const into = el.closest('[data-dgc-in]');
       const node = el.closest('[data-dg-node]');
       const edge = el.closest('[data-dg-edge]');
-      return { port: port?.dataset.dgcPort, node: node?.dataset.dgNode, edge: edge ? Number(edge.dataset.dgEdge) : null, child: edge?.dataset.dgParent };
+      return { into: into?.dataset.dgcIn, port: port?.dataset.dgcPort, node: node?.dataset.dgNode, edge: edge ? Number(edge.dataset.dgEdge) : null, child: edge?.dataset.dgParent };
     }
 
     listen() {
@@ -419,8 +484,8 @@
         this.place();
       }, { passive: false });
       if (this.side) {
-        this.side.oninput = (event) => this.typed(event.target, false);
-        this.side.onchange = (event) => this.typed(event.target, true);
+        this.side.oninput = (event) => (event.target.closest('[data-dgc-info]') ? this.opts.onPanel?.(event, this) : this.typed(event.target, false));
+        this.side.onchange = (event) => (event.target.closest('[data-dgc-info]') ? this.opts.onPanel?.(event, this) : this.typed(event.target, true));
       }
     }
 
@@ -492,11 +557,13 @@
           this.scene.bounds = bounds;
           this.pick = { kind: 'node', id: drag.id };
           this.world.innerHTML = L().inner(this.scene, { marks: this.opts.marks, interactive: true, uid: this.uid });
+          this.paintMarks();
           this.paintOver();
         } else {
           const el = this.world.querySelector(`[data-dg-node="${CSS.escape(drag.id)}"]`);
           el?.setAttribute('transform', `translate(${to[0] - drag.from[0]} ${this.scene.shape === 'sequence' ? 0 : to[1] - drag.from[1]})`);
           el?.classList.add('dgc-moving');
+          this.marks.innerHTML = '';
           this.over.innerHTML = '';
         }
       }
@@ -537,6 +604,7 @@
     }
 
     tap(hit) {
+      if (hit.into) { this.opts.onInside?.(hit.into, this); return; }
       if (this.tool === 'connect') {
         if (!hit.node) { this.from = ''; this.paintOver(); this.say(); return; }
         if (!this.from) { this.from = hit.node; this.paintOver(); this.say(); return; }
@@ -557,10 +625,11 @@
     double(event) {
       if (event.target.closest?.('.dgc-type')) return;
       const hit = this.hit(event);
+      if (hit.into) return;
       if (hit.node) {
         const item = this.part(hit.node);
         const href = item?.drilldowns?.[0]?.href || item?.href;
-        if (!this.opts.editable) { if (href) this.opts.onDrill?.({ kind: 'drill', file: A().fileOfHref(href) }); return; }
+        if (!this.opts.editable) { if (this.opts.opens?.(hit.node, this)) this.opts.onInside?.(hit.node, this); else if (href) this.opts.onDrill?.({ kind: 'drill', file: A().fileOfHref(href) }); else this.opts.onOpen?.(hit.node, this); return; }
         this.select({ kind: 'node', id: hit.node }, { tell: false });
         this.rename();
       } else if (!this.opts.editable) return;
@@ -596,10 +665,11 @@
       const kind = event.target.closest('[data-dgc-kind]');
       if (kind) { this.palette.hidden = true; this.add({ type: kind.dataset.dgcKind }); return; }
       const act = event.target.closest('[data-dgc]')?.dataset.dgc;
-      if (!act) return;
+      if (!act) { if (event.target.closest('[data-dgc-info]')) this.opts.onPanel?.(event, this); return; }
       const index = Number(event.target.closest('[data-dgc]').dataset.index);
       if (act === 'in' || act === 'out') this.zoom(act === 'in' ? 1.25 : 0.8);
       else if (act === 'fit') this.fit();
+      else if (act === 'report') { this.pick = null; this.paintOver(); this.paintSide(); this.side?.querySelector('[data-dgc-info]')?.scrollIntoView({ block: 'nearest' }); }
       else if (act === 'svg' || act === 'png') this.save(act);
       else if (act === 'archify') this.opts.onArchify?.();
       else if (act === 'undo') this.step(this.undo, this.redo);
@@ -640,8 +710,21 @@
     paintSide() {
       if (!this.side || !this.scene) { if (this.side) this.side.innerHTML = ''; return; }
       const target = this.picked();
-      this.side.innerHTML = !target ? this.wholePanel() : this.pick.kind === 'node' ? this.partPanel(target.item) : this.linkPanel(target.item);
+      const fields = !this.opts.editable ? '' : !target ? this.wholePanel() : this.pick.kind === 'node' ? this.partPanel(target.item) : this.linkPanel(target.item);
+      this.side.innerHTML = `${fields}<div class="dgc-info" data-dgc-info></div>`;
+      this.side.scrollTop = 0;
+      this.paintInfo();
     }
+
+    /** The part of the panel that comes from the code: painted alone, so a field being typed in stays. */
+    paintInfo() {
+      const info = this.side?.querySelector('[data-dgc-info]');
+      if (!info || info.contains(document.activeElement) && document.activeElement.matches('input')) return;
+      info.innerHTML = this.opts.panel?.(this.pick && this.picked() ? { ...this.pick, item: this.picked().item } : null, this) || '';
+    }
+
+    /** What is around the drawing changed (the code was read): marks and panel again. */
+    refresh() { this.compare(0); this.paintMarks(); }
 
     static field(label, control) { return `<label class="dgc-field"><span>${esc(label)}</span>${control}</label>`; }
 
@@ -660,13 +743,14 @@
         ${lanes ? `<div class="dgc-field"><span>${stages ? 'Etapas' : 'Quem faz (raias)'}</span>${lanes.map((lane, index) => `
           <div class="dgc-row"><input class="ios-input" data-dgc-lane="${index}" value="${esc(lane.label || '')}" aria-label="${stages ? 'Etapa' : 'Raia'} ${index + 1}" />${lanes.length > 1 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'removeStage' : 'removeLane'}" data-index="${index}" aria-label="Remover ${esc(lane.label || '')}">×</button>` : ''}</div>`).join('')}
           ${!stages || lanes.length < 5 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'addStage' : 'addLane'}">+ ${stages ? 'Etapa' : 'Raia'}</button>` : ''}</div>` : ''}
-        <ul class="dgc-help">
+        <details class="dgc-helpfold" ${this.scene.nodes.length < 2 ? 'open' : ''}><summary>Como se desenha</summary><ul class="dgc-help">
           <li>Toque duas vezes no quadro para criar.</li>
           <li>Toque numa parte para a mudar aqui.</li>
           ${this.scene.movable ? `<li>${this.scene.shape === 'graph' ? 'Arraste-a para a mudar de sítio.' : this.scene.shape === 'grid' ? `Arraste-a para outra ${stages ? 'etapa' : 'raia ou coluna'}.` : 'Arraste um participante para trocar a ordem.'}</li>` : ''}
           ${this.canLink() ? '<li>Puxe um dos pontos dourados até outra parte para as ligar.</li>' : ''}
+          <li>A seta por baixo de uma parte mostra-a por dentro, até às funções.</li>
           <li>Delete apaga, Ctrl+Z desfaz.</li>
-        </ul>`;
+        </ul></details>`;
     }
 
     partPanel(item) {
@@ -689,7 +773,7 @@
         ${type === 'timeline' ? `${field('Quando', `<input type="datetime-local" class="ios-input" data-dgc-p="at" value="${esc(String(item.at || '').slice(0, 16))}" />`)}${field('Tipo', choice('data-dgc-p="kind"', EVENT, item.kind || 'default'))}${field('Detalhe', input('detail', item.detail))}` : ''}
         ${type === 'waterfall' ? `<div class="dgc-row">${field('Começa', input('start', item.start, 'type="number" min="0"'))}${field('Acaba', input('end', item.end ?? (Number(item.start) || 0) + (Number(item.duration) || 0), 'type="number" min="0"'))}</div>${field('Dentro de', choice('data-dgc-p="parent"', [['', '—'], ...others], item.parent))}${field('Como correu', choice('data-dgc-p="status"', STATUS, item.status))}` : ''}
         ${type === 'architecture' ? field('Grupo (caixa à volta)', `<input class="ios-input" data-dgc-group data-dgc-late list="${this.uid}-groups" value="${esc(group)}" placeholder="ex.: Um servidor" /><datalist id="${this.uid}-groups">${(this.diagram.boundaries || []).map((entry) => `<option value="${esc(entry.label)}"></option>`).join('')}</datalist>`) : ''}
-        ${field('Pasta do código', input('code', item.sources?.[0]?.path || '', 'data-dgc-late placeholder="ex.: server/lib"'))}
+        ${this.opts.panel ? '' : field('Pasta do código', input('code', item.sources?.[0]?.path || '', 'data-dgc-late placeholder="ex.: server/lib"'))}
         ${this.spec.layers && this.opts.diagrams?.length ? field('Abre noutro diagrama', choice('data-dgc-p="drill"', [['', '— nenhum —'], ...this.opts.diagrams.map((entry) => [entry.href, entry.label])], href)) : ''}
         <div class="dgc-row">
           ${href && this.opts.onDrill ? '<button type="button" class="btn tiny" data-dgc="down">↓ Abrir</button>' : ''}

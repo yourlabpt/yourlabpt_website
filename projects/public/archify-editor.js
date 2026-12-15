@@ -184,6 +184,30 @@
         else target[op.field] = String(value);
         break;
       }
+      case 'source': {
+        // One more place in the code this part is (a folder, a file, or a function of it), or one less.
+        const target = part(op.id);
+        const path = String(op.path || '').trim().replace(/^\.?\/+|\/+$/g, '');
+        if (!target || !path) return text;
+        const same = (entry) => String(entry.path).replace(/\/+$/, '') === path && (/\(\)$|^[A-Z]+ \//.test(entry.label || '') ? entry.label : '') === (op.label || '');
+        const kept = (target.sources || []).filter((entry) => !same(entry));
+        if (op.on !== false) kept.push({ path, ...(op.label ? { label: String(op.label).slice(0, 48) } : { label: 'código' }) });
+        if (kept.length) target.sources = kept; else delete target.sources;
+        break;
+      }
+      case 'requirement': {
+        // A requirement tied to a part by hand: ours, beside the positions.
+        if (!part(op.id) || !op.requirement) return text;
+        diagram.meta = { ...(diagram.meta || {}) };
+        const canvas = { ...(diagram.meta.canvas || {}) };
+        const all = { ...(canvas.requirements || {}) };
+        const kept = (all[op.id] || []).filter((id) => id !== op.requirement);
+        if (op.on !== false) kept.push(op.requirement);
+        if (kept.length) all[op.id] = kept; else delete all[op.id];
+        if (Object.keys(all).length) canvas.requirements = all; else delete canvas.requirements;
+        if (Object.keys(canvas).length) diagram.meta.canvas = canvas; else delete diagram.meta.canvas;
+        break;
+      }
       case 'parentHref':
         if (!spec.layers) return text;
         diagram.meta = { ...(diagram.meta || {}) };
@@ -197,6 +221,7 @@
         if (op.lane && spec.lane && list(diagram, 'lanes').some((lane) => lane.id === op.lane)) made.lane = op.lane;
         if (Number.isInteger(op.col) && spec.col) made.col = Math.min(5, Math.max(0, op.col));
         if (Number.isInteger(op.stage) && spec.stage) { made.stage = Math.max(0, op.stage); made.row = parts.filter((entry) => entry.stage === made.stage).length; }
+        if (Array.isArray(op.sources) && op.sources.length) made.sources = op.sources.map(({ path, label: name }) => ({ path, ...(name ? { label: name } : {}) }));
         parts.push(made);
         if (Array.isArray(op.at) && diagram.meta?.canvas?.positions) diagram.meta.canvas.positions[made.id] = op.at.map(Math.round);
         break;
@@ -218,7 +243,7 @@
         diagram.meta = { ...(diagram.meta || {}) };
         if (op.value) diagram.meta.canvas = { ...(diagram.meta.canvas || {}), positions: Object.fromEntries(Object.entries(op.value).filter(([id]) => part(id)).map(([id, at]) => [id, at.map(Math.round)])) };
         else {
-          delete diagram.meta.canvas;
+          if (diagram.meta?.canvas) { delete diagram.meta.canvas.positions; if (!Object.keys(diagram.meta.canvas).length) delete diagram.meta.canvas; }
           if (diagram.diagram_type === 'architecture' && diagram.layout?.mode === 'grid') {
             diagram.layout = { mode: 'auto' };
             for (const entry of parts) { delete entry.pos; delete entry.size; delete entry.row; delete entry.col; }
@@ -276,7 +301,7 @@
         if (spec.links) diagram[spec.links] = links.filter((link) => link.from !== op.id && link.to !== op.id);
         for (const entry of parts) if (entry.parent === op.id) delete entry.parent;
         if (Array.isArray(diagram.mainPath)) diagram.mainPath = diagram.mainPath.filter((id) => id !== op.id);
-        if (diagram.meta?.canvas?.positions) delete diagram.meta.canvas.positions[op.id];
+        for (const key of ['positions', 'requirements']) if (diagram.meta?.canvas?.[key]) delete diagram.meta.canvas[key][op.id];
         if (Array.isArray(diagram.activations)) { diagram.activations = diagram.activations.filter((entry) => entry.participant !== op.id); if (!diagram.activations.length) delete diagram.activations; }
         if (Array.isArray(diagram.boundaries)) {
           diagram.boundaries = diagram.boundaries.map((boundary) => ({ ...boundary, wraps: (boundary.wraps || []).filter((id) => id !== op.id) })).filter((boundary) => boundary.wraps.length);
@@ -368,7 +393,7 @@
         const to = freeId({ ...diagram, [spec.parts]: parts.filter((entry) => entry !== target) }, spec, label);
         const follow = (value, key) => {
           if (Array.isArray(value)) return value.map((entry) => follow(entry, key));
-          if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, entry]) => [key === 'positions' && name === op.id ? to : name, follow(entry, name)]));
+          if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, entry]) => [['positions', 'requirements'].includes(key) && name === op.id ? to : name, follow(entry, name)]));
           return value === op.id && !['label', 'title', 'name', 'sublabel', 'detail'].includes(key) ? to : value;
         };
         const named = follow(diagram, '');

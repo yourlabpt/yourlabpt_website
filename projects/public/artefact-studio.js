@@ -742,7 +742,7 @@
       ? A().fromModules(st.map?.modules || [], 'O código, lido dos imports', (st.map?.edges || []).map((edge) => ({ from: edge.from, to: edge.to, label: edge.count > 1 ? `importa · ${edge.count}` : 'importa' })))
       // The AI's version is drawn as Archify's change review of it against the current text.
       : (st.change?.content ? A().review(st.change.before, st.change.content)?.text || st.change.content : st.text);
-    window.ArchifyView.mount(host, { projectId: ws().projectId(), path: st.path, content, onPart: draw ? tapArchify : () => {}, tall: true });
+    window.ArchifyView.mount(host, { projectId: ws().projectId(), path: st.path, content, code: false, onPart: draw ? tapArchify : () => {}, tall: true });
     return true;
   }
 

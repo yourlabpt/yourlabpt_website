@@ -29,6 +29,7 @@ const aiRuns = require('./ai-runs');
 const diagramKinds = require('./diagram-kinds');
 const workspaceIo = require('./workspace-io');
 const codeMap = require('./code-map');
+const codeOutline = require('./code-outline');
 const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
 const skills = require('./skills');
@@ -147,6 +148,20 @@ function registerWorkspaceRoutes(app, deps) {
     return entry;
   }
 
+  // The code down to its functions, for the blocks of the drawing board (lib/code-outline.js).
+  // Kept like the map; one read at a time per project, however many pages ask.
+  const codeIndexes = new Map();
+  function codeIndexFor(project, repository, refresh = false) {
+    const kept = codeIndexes.get(project.id);
+    if (kept && !refresh && Date.now() - kept.at < CODE_MAP_TTL_MS) return kept.reading;
+    const reading = workspaceSync.pickReader(repository, { remoteClient }).then((reader) => codeOutline.buildCodeIndex(reader));
+    codeIndexes.set(project.id, { at: Date.now(), reading });
+    reading.catch(() => codeIndexes.delete(project.id));
+    return reading;
+  }
+  /** The code changed here: what was read of it is old. */
+  const forgetCode = (projectId) => { codeMaps.delete(projectId); codeIndexes.delete(projectId); };
+
   /**
    * The tests named, read from the repository, and the code they import. The scope a
    * code pack may write in is derived here, on the server, from the tests themselves.
@@ -203,7 +218,8 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       if (!repository) return noRepository(res);
-      // Replaced whole: a snapshot describes the repository as it is now.
+      // Replaced whole: a snapshot describes the repository as it is now. Its code is read again too.
+      forgetCode(req.params.projectId);
       const workspace = await readAndStore(req.params.projectId, repository, req.auth.user.id, (snapshot, source) => ({
         action: 'workspace_synced',
         details: { files: snapshot.files.length, findings: snapshot.findings.length, contentHash: snapshot.contentHash, source },
@@ -1518,7 +1534,7 @@ function registerWorkspaceRoutes(app, deps) {
       const now = new Date().toISOString();
       await saveChange(project.id, task.id, { status: 'merged', closedAt: now, closedBy: req.auth.user.id, mergedSha: merged.sha });
       const saved = await noteOnTask(project.id, task.id, req.auth.user.id, `Juntada a ${task.change.base} por ${who} (${task.change.round} ronda${task.change.round > 1 ? 's' : ''}).`, 'completed');
-      codeMaps.delete(project.id);
+      forgetCode(project.id);
       const workspace = await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'change_merged', details: { workItemId: task.id, branch: task.change.branch, sha: merged.sha } }));
       return res.json({ task: saved, workspace: forViewer(workspace, req.auth.user) });
     } catch (error) {
@@ -1565,6 +1581,17 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
+  /** The code as an index of its functions, routes and tables (no code in it). */
+  app.get('/api/projects/:projectId/workspace/code-index', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const repository = workspaceIo.repositoryOf(req.loadedProject);
+      if (!repository) return noRepository(res);
+      return res.json(await codeIndexFor(req.loadedProject, repository, req.query?.refresh === '1'));
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
   /**
    * What no longer matches — the same report `yourlab.js check` prints. Staleness reads
    * git, so it needs the working copy; without one the rest still comes back.
@@ -1600,6 +1627,13 @@ function registerWorkspaceRoutes(app, deps) {
       const repository = workspaceIo.repositoryOf(req.loadedProject);
       if (!repository) return noRepository(res);
       const content = await workspaceIo.readFile(dataDir, repository, filePath);
+      // Around a function (`line`, `end`) of a file too big to send whole: only those lines.
+      const line = Math.max(0, Number(req.query?.line) || 0);
+      if (line && content.length > 200000) {
+        const first = Math.max(1, line - 60);
+        const last = Math.min(Math.max(line, Number(req.query?.end) || line), line + 1500) + 60;
+        return res.json({ path: filePath, content: content.split('\n').slice(first - 1, last).join('\n').slice(0, 200000), firstLine: first, truncated: true });
+      }
       return res.json({ path: filePath, content: content.slice(0, 200000), truncated: content.length > 200000 });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -1629,7 +1663,7 @@ function registerWorkspaceRoutes(app, deps) {
       const ai = await adrProposals(codeReader, req.body?.decisions, { taskId, written: result.files.map((file) => file.path) });
       const written = await workspaceIo.writeFiles(dataDir, repository, [...result.files, ...ai.files], `código a partir de ${artefactPath}`);
       if (ai.files.length) await readAndStore(req.params.projectId, repository, req.auth.user.id, () => ({ action: 'adr_proposed', details: { paths: ai.files.map((file) => file.path) } }));
-      codeMaps.delete(req.params.projectId);
+      forgetCode(req.params.projectId);
       await updateStore(async (store) => {
         appendActivity(store, {
           projectId: req.params.projectId,

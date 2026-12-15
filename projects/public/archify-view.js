@@ -78,13 +78,18 @@ window.addEventListener('dblclick',function(e){var n=e.target&&e.target.closest?
   });
 
   /** Draws `content` in `host`, or updates what is there. With `editable`, `onChange(text)` gets each change. */
-  function mount(host, { projectId, path = '', content = '', onPart = null, onDrill = null, ...rest } = {}) {
+  function mount(host, { projectId, path = '', content = '', onPart = null, onDrill = null, code = true, ...rest } = {}) {
     if (!host) return null;
     const drill = onDrill || window.ArchifyView.onDrill;
-    return window.DiagramCanvas.mount(host, {
-      ...rest, key: path, path, text: content, onPart: onPart || window.ArchifyView.onPart, onDrill: drill,
+    // Marks, insides and the panel of each block, read from the code (public/block-explorer.js).
+    const explorer = code && projectId && path && window.BlockExplorer?.host?.canRead() ? window.BlockExplorer.context({ projectId, file: path, editable: Boolean(rest.editable) }) : null;
+    const { attach, ...fromCode } = explorer || {};
+    const board = window.DiagramCanvas.mount(host, {
+      ...rest, ...fromCode, key: path, path, text: content, onPart: onPart || window.ArchifyView.onPart, onDrill: drill,
       onArchify: projectId ? () => openArchify({ projectId, path, content, onDrill: drill }) : null,
     });
+    attach?.(board);
+    return board;
   }
 
   // The page's defaults for boards mounted without their own (artefact views).

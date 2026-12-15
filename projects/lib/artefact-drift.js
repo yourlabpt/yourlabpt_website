@@ -17,7 +17,17 @@ const gitLocal = require('./git-local');
 function linksOf(snapshot) {
   const out = [];
   for (const diagram of snapshot?.diagrams || []) {
-    const flow = diagram.format === 'archify' ? archifyDiagram.asFlow(diagram.source || '') : edit.parseFlowchart(diagram.source || '');
+    if (diagram.format === 'archify') {
+      const read = archifyDiagram.parse(diagram.source || '').diagram;
+      for (const part of read ? archifyDiagram.parts(read) : []) {
+        // Every place of the part, not only its first.
+        for (const path of new Set((archifyDiagram.findPart(read, part.id)?.sources || []).map((entry) => String(entry.path || '').replace(/\/+$/, '')).filter(Boolean))) {
+          out.push({ artefact: diagram.file, title: diagram.title, what: part.label, id: part.id, folder: path });
+        }
+      }
+      continue;
+    }
+    const flow = edit.parseFlowchart(diagram.source || '');
     for (const [id, folder] of Object.entries(flow.links)) {
       out.push({ artefact: diagram.file, title: diagram.title, what: flow.nodes.find((node) => node.id === id)?.label || id, folder });
     }
