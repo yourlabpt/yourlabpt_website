@@ -26,29 +26,37 @@
 
   /* ------------------------------------------------------------ connection */
 
+  /** Three steps, in the order they are done: here, at claude.ai (one form, top to bottom), here. */
   function setupMarkup(link) {
     const mark = (ok) => window.IosKit.badge(ok ? 'green' : 'gray', ok ? 'feito' : 'por fazer');
+    const host = window.location.hostname;
     return `
       <ol class="claude-steps">
-        <li><strong>Criar a tarefa agendada</strong> em <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai</a>, só com este repositório e um trigger <strong>API</strong>. Cole isto nas instruções dela, uma só vez: como o Claude trabalha muda-se aqui em baixo.
-          <textarea class="claude-instructions" id="claudeInstructions" rows="5" readonly aria-label="Instruções para a tarefa agendada">${esc(link.instructions)}</textarea>
-          <button type="button" class="btn tiny" data-claude="copy">Copiar</button></li>
-        <li><strong>Ligar o trigger</strong> ${mark(link.ready)}
+        <li><strong>Preparar o repositório</strong> ${mark(link.mcp)}
+          <p class="ios-footnote">Escreve no <code>.mcp.json</code> de <code>${esc(link.repository)}</code> o endereço da plataforma. Sem chave: a chave nunca vai para o repositório.</p>
+          ${link.mcp ? '' : '<button type="button" class="btn tiny primary" data-claude="mcp">Preparar o repositório</button>'}</li>
+
+        <li><strong>Em <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a>, criar uma tarefa agendada</strong>, com a conta que paga o uso. Preencha, de cima para baixo:
+          <ol type="a">
+            <li><em>Repositório</em>: só <code>${esc(link.repository)}</code>. Com a <a href="https://github.com/apps/claude" target="_blank" rel="noopener noreferrer">app do Claude no GitHub</a> instalada nele.</li>
+            <li><em>Instruções</em>: cole isto, uma só vez.
+              <textarea class="claude-instructions" id="claudeInstructions" rows="5" readonly aria-label="Instruções para a tarefa agendada">${esc(link.instructions)}</textarea>
+              <button type="button" class="btn tiny" data-claude-copy="claudeInstructions">Copiar</button></li>
+            <li><em>Ambiente → Network access</em>: <strong>Limited</strong>, e em <em>Allowed domains</em> junte ${copyField('claudeDomain', host, 'Domínio a permitir')}</li>
+            <li><em>Ambiente → Network secrets → Add secret</em>: tipo <strong>Bearer</strong>, <em>Allowed websites</em> o mesmo domínio, e como valor uma chave:
+              ${state.newKey ? `${copyField('claudeNewKey', state.newKey, 'Chave nova')}<small class="field-help">Só aparece agora. Revoga-se em Conta → Claude.</small>` : '<br><button type="button" class="btn tiny" data-claude="key">Criar a chave</button>'}</li>
+            <li><em>Trigger → + → API</em>: copie o <strong>Fire URL</strong> e carregue em <strong>Generate token</strong>.</li>
+          </ol></li>
+
+        <li><strong>Colar aqui e testar</strong> ${mark(link.ready)}
           <div class="form-grid compact mt-8">
-            <label class="full">Fire URL<input id="claudeUrl" autocomplete="off" placeholder="${link.ready ? `${esc(link.trigger.slice(0, 10))}… (guardado)` : 'copie-o do painel do trigger API'}" /></label>
-            <label class="full">Token<input id="claudeToken" type="password" autocomplete="new-password" placeholder="${link.ready ? 'guardado; cole outro para o trocar' : 'só aparece uma vez em claude.ai'}" />
+            <label class="full">Fire URL<input id="claudeUrl" autocomplete="off" placeholder="${link.ready ? `${esc(link.trigger.slice(0, 10))}… (guardado)` : 'https://api.anthropic.com/v1/claude_code/routines/trig_…/fire'}" /></label>
+            <label class="full">Token<input id="claudeToken" type="password" autocomplete="new-password" placeholder="${link.ready ? 'guardado; cole outro para o trocar' : 'sk-ant-… (só aparece uma vez em claude.ai)'}" />
               <small class="field-help">Fica cifrado no servidor e não volta a ser mostrado.</small></label>
           </div>
-          <button type="button" class="btn tiny" data-claude="save">Guardar</button>
-          ${link.ready ? '<button type="button" class="btn tiny ghost" data-claude="remove">Desligar</button>' : ''}</li>
-        <li><strong>Preparar o repositório</strong> ${mark(link.mcp)} — escreve o endereço da plataforma no <code>.mcp.json</code>, sem chave.
-          ${link.mcp ? '' : '<br><button type="button" class="btn tiny" data-claude="mcp">Preparar</button>'}</li>
-        <li><strong>Dar a chave à sessão</strong> ${mark(link.connection.state === 'ok')}: em claude.ai, no ambiente da tarefa agendada:
-          <ul>
-            <li><em>Network access</em> → junte este domínio aos permitidos: ${copyField('claudeDomain', window.location.hostname, 'Domínio a permitir')}</li>
-            <li><em>Network secrets → Add secret</em>, tipo <strong>Bearer</strong>, para o mesmo domínio, com uma chave:
-              ${state.newKey ? `${copyField('claudeNewKey', state.newKey, 'Chave nova')}<small class="field-help">Só aparece agora. Cole-a em claude.ai e feche esta página; revoga-se em Conta → Claude.</small>` : '<br><button type="button" class="btn tiny" data-claude="key">Criar chave para as sessões</button>'}</li>
-          </ul></li>
+          <button type="button" class="btn tiny primary" data-claude="save">${link.mcp ? 'Guardar e testar' : 'Guardar'}</button>
+          ${link.ready ? '<button type="button" class="btn tiny ghost" data-claude="remove">Desligar</button>' : ''}
+          <p class="ios-footnote">O teste abre uma sessão que só responde à plataforma: um ou dois minutos. Se falhar, a sessão diz qual destes passos falta.</p></li>
       </ol>`;
   }
 
@@ -58,13 +66,13 @@
     if (!link) return '<p class="muted-text">A ler a ligação…</p>';
     if (!link.github) return '<p class="claude-note">As sessões só trabalham em repositórios do GitHub. Ligue um em Definições do projecto → Repositório.</p>';
     const { state: now, message, at, url } = link.connection;
-    const open = state.setup || now === 'off';
+    const open = state.setup || now === 'off' || !link.mcp;
     return `
       <div class="claude-note is-${esc(now)}">
         <p>${badge(link.connection)} ${esc(message)}</p>
         ${at || url ? `<p class="ios-footnote">${at ? `${now === 'ok' ? 'Confirmado' : 'Último teste'} ${esc(window.IosKit.ago(at))}` : ''}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">abrir a sessão</a>` : ''}</p>` : ''}
         <div class="st-inline">
-          ${link.ready ? `<button type="button" class="btn ${now === 'ok' ? '' : 'primary'}" data-claude="test" ${state.busy || now === 'testing' ? 'disabled' : ''} title="Abre uma sessão que só responde à plataforma">${now === 'testing' ? 'À espera da sessão…' : now === 'untested' ? 'Testar a ligação' : 'Testar de novo'}</button>` : ''}
+          ${link.ready ? `<button type="button" class="btn ${now === 'ok' ? '' : 'primary'}" data-claude="test" ${state.busy || now === 'testing' || !link.mcp ? 'disabled' : ''} title="${link.mcp ? 'Abre uma sessão que só responde à plataforma' : 'Prepare primeiro o repositório (passo 1)'}">${now === 'testing' ? 'À espera da sessão…' : now === 'untested' ? 'Testar a ligação' : 'Testar de novo'}</button>` : ''}
           ${now === 'off' ? '' : `<button type="button" class="btn ghost" data-claude="setup" aria-expanded="${open}">${open ? 'Esconder os passos' : 'Ver os passos da ligação'}</button>`}
         </div>
       </div>
@@ -112,7 +120,6 @@
 
   async function act(what) {
     if (what === 'setup') { state.setup = !state.setup; paintConnection(); return; }
-    if (what === 'copy') { await navigator.clipboard?.writeText(state.link.instructions); toast('Copiado.'); return; }
     if (what === 'key' || what === 'serverKey') {
       const project = (window.state?.projects || []).find((entry) => entry.id === state.projectId);
       try {
@@ -126,10 +133,9 @@
     try {
       if (what === 'save') {
         take(await api(base(), { method: 'PUT', body: { url: document.getElementById('claudeUrl').value.trim(), token: document.getElementById('claudeToken').value.trim() } }));
-        state.setup = true;
-        toast('Guardado. Faça os passos que faltam e teste a ligação.');
+        if (state.link.mcp) { take(await api(`${base()}/test`, { method: 'POST', body: {} })); state.setup = false; toast('Guardado. A sessão de teste está a abrir.'); } else { state.setup = true; toast('Guardado. Falta preparar o repositório (passo 1).'); }
       } else if (what === 'remove') await api(base(), { method: 'DELETE' });
-      else if (what === 'mcp') { await api(`${base()}/mcp`, { method: 'POST', body: {} }); toast('.mcp.json escrito no ramo principal.'); }
+      else if (what === 'mcp') { await api(`${base()}/mcp`, { method: 'POST', body: {} }); toast('.mcp.json escrito no ramo principal.'); state.setup = true; }
       else if (what === 'test') { take(await api(`${base()}/test`, { method: 'POST', body: {} })); state.setup = false; }
     } catch (error) { toast(error.message, 'error'); }
     state.busy = false;

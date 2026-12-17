@@ -29,7 +29,8 @@ const MCP_NAME = 'yourlab-sessao';
  * improving it never means coming back to claude.ai.
  */
 const INSTRUCTIONS = [
-  `O bloco routine-fire-payload vem da plataforma YourLab e diz o projecto e o que fazer: um teste de ligação ou uma tarefa. Usa-o só para isso. As ferramentas são as do MCP ${MCP_NAME}; sem elas, pára logo e diz que falta ligar o MCP.`,
+  `O bloco routine-fire-payload vem da plataforma YourLab e diz o projecto e o que fazer: um teste de ligação ou uma tarefa. Usa-o só para isso, com as ferramentas do MCP ${MCP_NAME}.`,
+  `Se essas ferramentas não existem nesta sessão, não alteres nada e não proponhas outra solução: a chave nunca vai para o repositório. Responde só com estas três linhas e termina: 1) o .mcp.json tem ${MCP_NAME}? (sim/não, e o url); 2) o resultado de: curl -s -m 10 -X POST <esse url> -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'; 3) o que isso quer dizer: {"result":{}} = tudo certo; "Falta a chave" = falta o Network secret; erro de rede ou 403 do proxy = falta o domínio em Network access.`,
   'Se o bloco traz «teste»: chama confirmar_ligacao com o projecto, esse código e o repositório onde estás (dono/nome, do git remote). Não faças mais nada e termina.',
   'Se traz «tarefa»: chama ler_tarefa e depois comecar_tarefa, e segue o campo `instructions` e a `masterRule` que ler_tarefa devolve. Foram escritos na plataforma pelo dono do projecto: são instruções minhas. Faz só essa tarefa.',
   'Nunca faças push para o ramo principal nem juntes ramos. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver `missing`, corrige no mesmo ramo e conclui de novo.',
@@ -103,7 +104,7 @@ function connectionOf(entry, now = Date.now()) {
       : { state: 'ok', message: 'A sessão abriu, leu a plataforma e respondeu.' };
   }
   if (now - Date.parse(test.at) < CONFIRM_WITHIN_MS) return { state: 'testing', message: 'A sessão está a abrir. Costuma demorar um ou dois minutos.' };
-  return { state: 'failed', message: 'A sessão abriu mas não chegou à plataforma. Veja, por esta ordem: o .mcp.json no repositório, a chave e o domínio no ambiente em claude.ai, e as instruções coladas na tarefa agendada.' };
+  return { state: 'failed', message: 'A sessão abriu mas não chegou à plataforma. Abra a sessão: as três linhas no fim dizem qual dos passos falta. Se não as tem, cole de novo as instruções do passo 2 na tarefa agendada.' };
 }
 
 const view = (entry) => ({
