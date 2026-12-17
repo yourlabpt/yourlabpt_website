@@ -41,7 +41,7 @@
     if (run && now - Date.parse(run.at) > START_WITHIN_MS) return { label: 'O Claude não começou', who: YOU, next: 'Abra a sessão e veja porquê; depois comece de novo.', tone: 'failed' };
     if (run) return { label: 'Enviada ao Claude', who: CLAUDE, next: 'A sessão está a abrir.', tone: 'running' };
     if (item?.forClaude && failedRun) return { label: 'A sessão não abriu', who: YOU, next: failedRun.error, tone: 'failed' };
-    if (item?.forClaude) return { label: rework ? 'Na fila do Claude · alteração pedida' : 'Na fila do Claude', who: YOU, next: 'Abra o Claude Code e cole a frase: ele faz a fila toda.', tone: 'ready' };
+    if (item?.forClaude) return { label: rework ? 'Na fila do Claude · alteração pedida' : 'Na fila do Claude', who: YOU, next: 'Falta abrir a sessão: carregue em «Começar».', tone: 'ready' };
     return item?.status === 'ready'
       ? { label: 'Pronta', who: YOU, next: 'Comece com o Claude, ou faça-a.', tone: 'ready' }
       : { label: 'Por começar', who: YOU, next: 'Diga o que é preciso e comece com o Claude.', tone: 'planned' };
@@ -73,7 +73,7 @@
     const ci = review?.ci?.state || 'none';
     const last = runs[runs.length - 1];
     return [
-      step('send', 'Enviar', last?.error && !delivered && !working ? 'fail' : activeRun(item) || working || change || asked ? 'done' : 'run', last?.error && !delivered && !working ? last.error : ''),
+      step('send', 'Enviar', last?.error && !delivered && !working ? 'fail' : activeRun(item) || working || change || asked ? 'done' : 'wait', last?.error && !delivered && !working ? last.error : activeRun(item) || working || change || asked ? '' : 'falta começar'),
       step('work', 'Claude trabalha', asked ? 'wait' : working ? 'run' : delivered || rejected ? 'done' : activeRun(item) ? 'run' : 'todo', asked ? 'espera a sua resposta' : activeRun(item) && !working ? 'a abrir a sessão' : change && !delivered ? `ronda ${change.round + 1}` : change ? `ronda ${change.round}` : ''),
       step('tests', 'Testes', delivered && review?.tests?.length ? (/^(não|nao)/i.test(review.tests[0]) ? 'wait' : 'done') : merged ? 'done' : 'todo', delivered && review?.tests?.length ? `o Claude diz: ${review.tests.join('; ')}` : ''),
       step('trace', 'Artefactos', ...checked(trace ? `falta${trace > 1 ? 'm' : ''} ${trace}` : '', 'regra-mestra cumprida')),

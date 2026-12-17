@@ -1,10 +1,8 @@
 /**
- * The task editor's two hands. «Pôr na fila do Claude Code» queues the task, with the details
- * the person wrote, for Claude Code to take as one pile (fila_claude). «Documentar com IA»: one small DeepInfra call proposes the
- * artefacts (text, diagrams, documentation) the task needs — it reads the linked code and
- * never writes it — shown as diffs; nothing is written before «Escrever». «Enviar ao Claude
- * Code» hands the task to Claude through the platform's MCP: the only way code changes
- * (lib/mcp-routes.js; docs/action-map.md, «The MCP»).
+ * The task editor's two hands. «Começar» opens a Claude session for the task
+ * (lib/claude-sessions.js): the only way code changes. «Documentar com IA»: one small DeepInfra
+ * call proposes the artefacts (text, diagrams, documentation) the task needs — it reads the
+ * linked code and never writes it — shown as diffs; nothing is written before «Escrever».
  */
 (function taskResolve() {
   // Proposals per task id, so re-drawing the editor does not lose them.
@@ -105,14 +103,14 @@
 
   // Whether this project opens sessions by itself (Definições → Repositório). Asked once.
   const links = new Map();
-  function canStart() {
-    if (window.isSuperAdmin?.() !== true) return false;
+  function linkState() {
+    if (window.isSuperAdmin?.() !== true) return 'partner';
     const id = projectId();
     if (!links.has(id)) {
       links.set(id, null);
-      window.apiRequest(`/${encodeURIComponent(id)}/claude-sessions`).then((link) => { links.set(id, link.ready); if (link.ready) repaintAll(); }).catch(() => null);
+      window.apiRequest(`/${encodeURIComponent(id)}/claude-sessions`).then((link) => { links.set(id, link.ready ? 'ready' : 'off'); repaintAll(); }).catch(() => null);
     }
-    return links.get(id) === true;
+    return links.get(id) || 'asking';
   }
 
   // The last task drawn and how, to draw its section again without touching the form around it.
@@ -192,9 +190,9 @@
     try {
       const response = await window.apiRequest(`${base(taskId)}/${route}`, { method: 'POST', body });
       reviews.delete(taskId);
-      // A session opened by itself: nothing to paste.
-      if (response.run && !response.run.error) proposals.delete(taskId);
-      else { await navigator.clipboard?.writeText(response.prompt).catch(() => null); proposals.set(taskId, { claude: response.prompt, queued: response.queued }); }
+      proposals.delete(taskId);
+      if (response.run?.error) window.showToast?.(response.run.error, 'error');
+      else window.showToast?.(response.run ? 'O Claude continua numa sessão nova.' : 'Guardado. Fica à espera que se abra a sessão.', 'ok');
       refresh(taskId);
     } catch (error) {
       window.showToast?.(error.message, 'error');
@@ -203,7 +201,12 @@
 
   /** The state in one line, and who acts (public/task-state.js); then Claude's question, if any. */
   function stateMarkup(item) {
-    const state = window.TaskState.stateOf(item);
+    const state = { ...window.TaskState.stateOf(item) };
+    if (item.forClaude && state.tone === 'ready') {
+      const link = linkState();
+      if (link === 'partner') Object.assign(state, { who: 'Um administrador', next: 'Vai abrir a sessão do Claude.' });
+      else if (link === 'off') state.next = 'Falta ligar este projecto ao Claude. Faz-se uma vez.';
+    }
     const asked = window.TaskState.openQuestion(item);
     const answered = (item.questions || []).filter((entry) => entry.answer);
     return `
@@ -224,17 +227,31 @@
       ${answered.length ? `<details class="ado-advanced-details"><summary>Perguntas respondidas · ${answered.length}</summary>${answered.map((entry) => `<p class="ado-section-hint"><strong>${esc(entry.question)}</strong><br>${esc(entry.answer)}</p>`).join('')}</details>` : ''}`;
   }
 
+  /** What can be asked of Claude now: start, connect first, or (a partner) ask the admin to. */
+  function claudeButtons(item, link, active, stuck) {
+    // A question or a Change waits for the person: its own buttons are above.
+    if (window.TaskState.openQuestion(item) || (item.status === 'waiting_review' && item.change?.status === 'open')) return '';
+    const again = active && (stuck || item.status === 'in_progress');
+    const main = active && !again ? ''
+      : link === 'ready' ? `<button type="button" class="${again && !stuck ? 'ado-action-ghost' : 'ado-action-primary'}" data-resolve-start ${again ? 'data-again="1"' : ''} title="Abre uma sessão do Claude só para esta tarefa">${again ? 'Começar de novo' : 'Começar'}</button>`
+        : link === 'off' ? '<button type="button" class="ado-action-primary" data-claude-page title="Uma vez por projecto">Ligar ao Claude</button>'
+          : link === 'partner' && !item.forClaude ? '<button type="button" class="ado-action-primary" data-resolve-claude title="Um administrador abre a sessão">Pedir ao Claude</button>' : '';
+    const failed = link === 'ready' && (stuck || (item.runs || []).slice(-1)[0]?.error);
+    return `${main}
+          ${failed ? '<button type="button" class="ado-action-ghost" data-claude-page>Verificar a ligação</button>' : ''}
+          ${item.forClaude ? `<button type="button" class="ado-action-ghost" data-resolve-unqueue>${active ? 'Deixar de esperar' : 'Tirar da fila'}</button>` : ''}`;
+  }
+
   /** The task's ways to get done, on one row. `split` adds «Dividir» (workspace-ui.js owns it). */
   function markup(item, { split = false, closed = false } = {}) {
     drawn.clear();
     drawn.set(item.id, { item, opts: { split, closed } });
     follow(item);
-    const startable = !closed && canStart();
+    const link = closed ? '' : linkState();
+    const startable = link === 'ready';
     const active = window.TaskState.activeRun(item);
     const stuck = active && window.TaskState.stateOf(item).tone === 'failed';
     // A task with a Change shows it first: that is what waits for a person.
-    // The sentence to paste is for a queued task; once it moved on, it says nothing.
-    if (proposals.get(item.id)?.claude && !item.forClaude) proposals.delete(item.id);
     // Read again when the task moved on since: a new round, a merge, a request.
     if (item.change && (!reviews.has(item.id) || reviews.get(item.id).data?.change.updatedAt !== item.change.updatedAt) && !reviews.get(item.id)?.loading) setTimeout(() => loadReview(item.id), 0);
     return `
@@ -243,11 +260,7 @@
         <div data-run>${runMarkup(item)}</div>
         ${item.change ? `<div data-change-review>${reviewMarkup(item.id)}</div>` : ''}
         ${closed ? '' : `<div class="ado-action-bar ado-task-actions">
-          ${window.TaskState.openQuestion(item) || (item.status === 'waiting_review' && item.change?.status === 'open') ? '' : active && !stuck && item.status !== 'in_progress' ? ''
-    : startable ? `<button type="button" class="${active && !stuck ? 'ado-action-ghost' : 'ado-action-primary'}" data-resolve-start ${active ? 'data-again="1"' : ''} title="Abre uma sessão do Claude só para esta tarefa">${active ? 'Começar de novo' : 'Começar'}</button>` : ''}
-          ${window.TaskState.openQuestion(item) || (item.status === 'waiting_review' && item.change?.status === 'open') || (startable && !item.forClaude) ? '' : item.forClaude
-    ? '<button type="button" class="ado-action-ghost" data-resolve-unqueue>Tirar da fila do Claude</button>'
-    : '<button type="button" class="ado-action-primary" data-resolve-claude title="O código muda só pelo Claude Code, com o MCP da plataforma. Escreva primeiro na descrição o que é preciso.">Pôr na fila do Claude Code</button>'}
+          ${claudeButtons(item, link, active, stuck)}
           <button type="button" class="ado-action-ghost" data-resolve-ask title="Texto, diagramas e documentação — nunca código">Documentar com IA</button>
           ${split ? '<button type="button" class="ado-action-ghost" data-split-ask>Dividir em tarefas pequenas</button>' : ''}
         </div>`}
@@ -288,11 +301,6 @@
         </div>`;
     }
     if (entry.failed) return `<div class="av-archify-error"><strong>A IA não conseguiu.</strong> ${esc(entry.failed)} <span>Ficou registado na tarefa; pode tentar de novo.</span></div>`;
-    if (entry.claude !== undefined) {
-      return entry.claude
-        ? `<p class="ado-section-hint">Na fila (${entry.queued} tarefa${entry.queued === 1 ? '' : 's'}). Quando a fila estiver pronta, cole no Claude Code, no repositório do projecto (MCP yourlab ligado — Conta → Claude) — copiado: <code>${esc(entry.claude)}</code></p>`
-        : '<p class="ado-section-hint">Fora da fila. A fila do Claude Code está vazia.</p>';
-    }
     const result = entry.result;
     if (!result) return '';
     if (!result.files.length) return `<p class="ado-section-hint">${esc(result.summary || 'A IA não propôs alterações.')}</p>`;
@@ -363,9 +371,9 @@
   async function sendToClaude(host, override = '') {
     const taskId = host.dataset.taskResolve;
     try {
-      const response = await window.apiRequest(`${base(taskId)}/claude`, { method: 'POST', body: override ? { override } : {} });
-      await navigator.clipboard?.writeText(response.prompt).catch(() => null);
-      proposals.set(taskId, { claude: response.prompt, queued: response.queued });
+      await window.apiRequest(`${base(taskId)}/claude`, { method: 'POST', body: override ? { override } : {} });
+      proposals.delete(taskId);
+      window.showToast?.('Pedido feito. Um administrador abre a sessão.', 'ok');
       refresh(taskId);
     } catch (error) {
       if (error.payload?.needsOverride) { proposals.set(taskId, { gate: error.payload.missing || [] }); paint(host); return; }
@@ -376,9 +384,7 @@
   async function unqueue(host) {
     const taskId = host.dataset.taskResolve;
     try {
-      const response = await window.apiRequest(`${base(taskId)}/claude`, { method: 'DELETE' });
-      if (response.prompt) await navigator.clipboard?.writeText(response.prompt).catch(() => null);
-      proposals.set(taskId, { claude: response.prompt, queued: response.queued });
+      await window.apiRequest(`${base(taskId)}/claude`, { method: 'DELETE' });
       refresh(taskId);
     } catch (error) {
       window.showToast?.(error.message, 'error');
@@ -398,6 +404,7 @@
     else if (event.target.closest('[data-resolve-apply]')) apply(host);
     else if (event.target.closest('[data-resolve-claude]')) sendToClaude(host);
     else if (event.target.closest('[data-resolve-start]')) start(host);
+    else if (event.target.closest('[data-claude-page]')) window.AgentsAdminUI?.open(projectId());
     else if (event.target.closest('[data-made]')) {
       const { made, path } = event.target.closest('[data-made]').dataset;
       if (made === 'code') window.BlockExplorer?.openCode({ projectId: projectId(), path });

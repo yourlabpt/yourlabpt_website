@@ -298,7 +298,7 @@
     if (!st.codeNote) return '';
     return `
       <div class="st-pending">
-        <span>${isDiagram() ? 'O diagrama mudou' : 'O workflow mudou'} e está ligado ao código. A gravação deixou uma tarefa: o código muda pelo Claude Code (MCP), não aqui.</span>
+        <span>${isDiagram() ? 'O diagrama mudou' : 'O workflow mudou'} e está ligado ao código. A gravação deixou uma tarefa: abra-a e carregue em «Começar» para o Claude mudar o código.</span>
         <button type="button" class="btn" data-st="drop-note">Fechar</button>
       </div>`;
   }

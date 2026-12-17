@@ -59,6 +59,7 @@ const NAV_GROUPS = [
     id: 'system',
     items: [
       { id: 'definicoes', label: 'Definições do projecto', icon: 'gear', requiresSelectedProject: true },
+      { id: 'agentes', label: 'Claude', icon: 'sparkle', superAdminOnly: true },
       { id: 'definicoesPlataforma', label: 'Definições da plataforma', icon: 'people', superAdminOnly: true },
       // The person signed in: drawn as their name, it opens their own account.
       { id: 'conta', label: 'Conta', icon: 'person', account: true },
@@ -1645,8 +1646,7 @@ function renderMobileChrome() {
   const hojeTab = document.querySelector('[data-mobile-tab="hoje"]');
   if (hojeTab) hojeTab.hidden = !canSeeHoje();
   const agentesTab = document.querySelector('[data-mobile-tab="agentes"]');
-  // Personas are on hold; the tab stays in the markup for when they return.
-  if (agentesTab) agentesTab.hidden = true;
+  if (agentesTab) agentesTab.hidden = !isSuperAdmin();
   const definicoesTab = document.querySelector('[data-mobile-tab="definicoes"]');
 
   let backTo = '';

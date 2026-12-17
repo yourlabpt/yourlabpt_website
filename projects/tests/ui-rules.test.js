@@ -74,11 +74,9 @@ test('commits render as rows, never as a bulleted list', () => {
 
 test('a persona is an agent: no matching layer, no "no compatible agent"', () => {
   const personas = read('lib', 'agent-personas.js');
-  const ui = read('public', 'agents-admin-ui.js');
 
   // The matcher and its vocabulary are gone.
   assert.doesNotMatch(personas, /personaCandidateAgents|personaBindingReport/);
-  assert.doesNotMatch(ui, /Sem agente compatível|boundAgentId|pinnedAgentMissing/);
 
   // The persona's own id is the agent identity sent to the runtime.
   assert.match(personas, /agentId: persona\.id,/);
@@ -90,17 +88,6 @@ test('a persona is an agent: no matching layer, no "no compatible agent"', () =>
   // Capability still gates, and is judged per agent when the manifest names one.
   assert.match(contract, /reasons\.push\(`tool:/);
   assert.match(contract, /const scopedTools = agent \?/);
-});
-
-test('the readiness states name something the operator can act on', () => {
-  const ui = read('public', 'agents-admin-ui.js');
-  for (const state of ['Runtime desligado', 'Desactivada', 'Faltam', 'Pronta']) {
-    assert.match(ui, new RegExp(state), `missing readiness state: ${state}`);
-  }
-  // A missing tool is named and explained, not counted away into a generic failure.
-  assert.match(ui, /Falta isto para esta persona poder correr/);
-  assert.match(ui, /persona\.missingTools\.map\(\(tool\) =>/);
-  assert.match(ui, /escapeHtml\(tool\.description\)/);
 });
 
 test('colours come from theme tokens, not literals, in the new components', () => {

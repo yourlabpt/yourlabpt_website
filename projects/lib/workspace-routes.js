@@ -33,6 +33,7 @@ const codeMap = require('./code-map');
 const codeOutline = require('./code-outline');
 const { checkTrace } = require('./trace');
 const claudeSessions = require('./claude-sessions');
+const claudePrompts = require('./claude-prompts');
 const taskState = require('../public/task-state');
 const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
@@ -934,7 +935,6 @@ function registerWorkspaceRoutes(app, deps) {
     return pile;
   }
 
-  const claudePrompt = (project, pile) => `Com o MCP yourlab: resolve a fila do Claude do projecto «${project.name}» (${pile} tarefa${pile === 1 ? '' : 's'}) — fila_claude, depois cada uma por ordem.`;
 
   // Delivered, asked about or closed: it is a person's turn, so the task is out of Claude's queue.
   const OUT_OF_QUEUE = new Set(['waiting_review', 'waiting_input', 'completed', 'cancelled']);
@@ -1095,6 +1095,8 @@ function registerWorkspaceRoutes(app, deps) {
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
+        // How to work, as the admin wrote it on the platform's Claude page: follow it.
+        instructions: await claudePrompts.instructionsFor(dataDir, task),
         masterRule: MASTER_RULE,
         session: { path: session, content: (reader && await reader.readFile(session).catch(() => '')) || sessionDraft(task) },
         answers: (task.questions || []).filter((entry) => entry.answer).map(({ question, answer }) => ({ question, answer })),
@@ -1186,7 +1188,7 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
       if (['completed', 'cancelled', 'waiting_review', 'waiting_input'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está por começar: veja o estado dela.' });
-      if (!(await claudeSessions.status(dataDir, project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro as sessões do Claude em Definições do projecto → Repositório.', needsSetup: true });
+      if (!(await claudeSessions.status(dataDir, project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, na página Claude.', needsSetup: true });
       const active = taskState.activeRun(task);
       if (active && task.status === 'in_progress' && req.body?.again !== true) return res.status(409).json({ message: 'O Claude já está a trabalhar nesta tarefa.' });
       if (active && task.status !== 'in_progress' && taskState.stateOf(task).label === 'Enviada ao Claude') return res.status(409).json({ message: 'A sessão desta tarefa ainda está a abrir.' });
@@ -1209,6 +1211,33 @@ function registerWorkspaceRoutes(app, deps) {
       return res.json({ ...(await claudeSessions.status(dataDir, req.loadedProject.id)), instructions: claudeSessions.INSTRUCTIONS, mcp, github: repository?.provider === 'github' });
     } catch (error) {
       return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** Every linked project's connection, for the Claude page. */
+  app.get('/api/projects/claude-connections', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    try { return res.json({ connections: await claudeSessions.statuses(dataDir) }); } catch (error) { return res.status(500).json({ message: error.message }); }
+  });
+
+  /** «Testar a ligação»: a session that only calls back. */
+  app.post('/api/projects/:projectId/claude-sessions/test', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (!mayOpenSession(req)) return res.status(403).json({ message: 'Só um administrador, na plataforma, abre sessões.' });
+    try {
+      return res.json(await claudeSessions.startTest(dataDir, req.loadedProject.id, { fetchImpl: deps.sessionFetch }));
+    } catch (error) {
+      return res.status(409).json({ message: error.message });
+    }
+  });
+
+  /** The test's session, through the MCP (confirmar_ligacao). */
+  app.post('/api/projects/:projectId/claude-sessions/confirm', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const code = String(req.body?.code || '').trim();
+      if (!code) return res.status(400).json({ message: 'Falta o código do teste.' });
+      const { connection } = await claudeSessions.confirm(dataDir, req.loadedProject.id, { code, repository: req.body?.repository, expected: gitRepositories.normalizeProjectRepository(req.loadedProject.repository)?.fullName || '' });
+      return res.json({ connection });
+    } catch (error) {
+      return res.status(409).json({ message: error.message });
     }
   });
 
@@ -1243,14 +1272,14 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
-  /** «Enviar ao Claude»: the task waits for Claude; the sentence to paste comes back. */
+  /** «Enviar ao Claude»: the task waits for an admin to open its session. */
   app.post('/api/projects/:projectId/work-items/:workItemId/claude', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     const project = req.loadedProject;
     const task = workItems.findWorkItem(project, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     if (!(await passGate(project, task, req, res))) return undefined;
     const pile = await setForClaude(project.id, task.id, req.auth.user.id, true);
-    return res.json({ queued: pile, prompt: claudePrompt(project, pile) });
+    return res.json({ queued: pile });
   });
 
   /** Out of the pile again, untouched. */
@@ -1258,7 +1287,7 @@ function registerWorkspaceRoutes(app, deps) {
     if (!workItems.findWorkItem(req.loadedProject, req.params.workItemId)) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     // Out of the queue, what was asked of the last round is withdrawn: the Change is for review as it is.
     const pile = await setForClaude(req.loadedProject.id, req.params.workItemId, req.auth.user.id, false, { patch: (item) => (item.change?.status === 'open' ? { change: { ...item.change, request: '' }, status: 'waiting_review' } : {}) });
-    return res.json({ queued: pile, prompt: pile ? claudePrompt(req.loadedProject, pile) : '' });
+    return res.json({ queued: pile });
   });
 
   /** Claude took the task: it reads as being worked on, not as waiting in the queue. */
@@ -1267,6 +1296,7 @@ function registerWorkspaceRoutes(app, deps) {
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     if (!task.forClaude || !['planned', 'ready', 'in_progress', 'failed'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está na fila do Claude.' });
     const run = taskState.activeRun(task);
+    if (run && !run.startedAt) await claudeSessions.confirm(dataDir, req.loadedProject.id).catch(() => null);
     if (run && !run.startedAt) await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: 'O Claude leu a tarefa.', patch: (item, now) => ({ runs: item.runs.map((entry) => (entry.at === run.at ? { ...entry, startedAt: now } : entry)) }) });
     return res.json({ task: await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, 'O Claude começou.', 'in_progress') });
   });
@@ -1311,7 +1341,7 @@ function registerWorkspaceRoutes(app, deps) {
       recorded = true;
     } catch { /* the answer is on the task; the file is brought up to date by the session that uses it */ }
     const run = await resumeWith(req, project, task.id, 'answer');
-    return res.json({ queued: pile, recorded, run, prompt: claudePrompt(project, pile), task: workItems.findWorkItem(await loadProject(project.id), task.id) });
+    return res.json({ queued: pile, recorded, run, task: workItems.findWorkItem(await loadProject(project.id), task.id) });
   });
 
   /** Claude Code's pile, whole: what a person queued, with the details they wrote. */
@@ -1716,7 +1746,7 @@ function registerWorkspaceRoutes(app, deps) {
     if (taskState.activeRun(task) || opening.has(task.id)) return res.status(409).json({ message: 'O Claude já está a fazer a alteração que pediu: espere pela ronda, ou tire a tarefa da fila.' });
     const pile = await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: `Alteração pedida (depois da ronda ${task.change.round}): ${note}`, patch: (item) => ({ change: { ...item.change, request: note } }) });
     const run = await resumeWith(req, req.loadedProject, task.id, 'revise');
-    return res.json({ queued: pile, run, prompt: claudePrompt(req.loadedProject, pile), task: workItems.findWorkItem(await loadProject(req.loadedProject.id), task.id) });
+    return res.json({ queued: pile, run, task: workItems.findWorkItem(await loadProject(req.loadedProject.id), task.id) });
   });
 
   /** «Rejeitar»: the branch and its PR go; the task is ready again, with the reason kept. */
@@ -1852,11 +1882,25 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
+  /** What Claude is told, by moment (lib/claude-prompts.js); saved and activated as the packs are. */
+  app.get('/api/projects/claude-prompts', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    try {
+      const registry = await promptRegistry.read(dataDir);
+      return res.json({ prompts: Object.keys(claudePrompts.PROMPTS).map((id) => claudePrompts.view(id, registry)) });
+    } catch (error) {
+      return res.status(500).json({ message: error.message });
+    }
+  });
+  const isPrompt = (id) => Object.hasOwn(promptPacks.PACKS, id) || Object.hasOwn(claudePrompts.PROMPTS, id);
+  const promptView = async (id) => { const registry = await promptRegistry.read(dataDir); return Object.hasOwn(claudePrompts.PROMPTS, id) ? claudePrompts.view(id, registry) : packView(id, registry); };
+
   app.post('/api/projects/prompt-packs/:packId/versions', authMiddleware, requireRole('super_admin'), async (req, res) => {
     try {
-      if (!promptPacks.PACKS[req.params.packId]) return res.status(404).json({ message: 'Pacote desconhecido.' });
+      if (!isPrompt(req.params.packId)) return res.status(404).json({ message: 'Pacote desconhecido.' });
+      // How Claude works is a person's to change, not Claude's.
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
       await promptRegistry.saveVersion(dataDir, req.params.packId, { body: req.body?.body, note: req.body?.note }, req.auth.user.id);
-      return res.json({ pack: await packView(req.params.packId, await promptRegistry.read(dataDir)) });
+      return res.json({ pack: await promptView(req.params.packId) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1864,9 +1908,11 @@ function registerWorkspaceRoutes(app, deps) {
 
   app.post('/api/projects/prompt-packs/:packId/activate', authMiddleware, requireRole('super_admin'), async (req, res) => {
     try {
-      if (!promptPacks.PACKS[req.params.packId]) return res.status(404).json({ message: 'Pacote desconhecido.' });
+      if (!isPrompt(req.params.packId)) return res.status(404).json({ message: 'Pacote desconhecido.' });
+      // How Claude works is a person's to change, not Claude's.
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
       await promptRegistry.activate(dataDir, req.params.packId, String(req.body?.version || ''));
-      return res.json({ pack: await packView(req.params.packId, await promptRegistry.read(dataDir)) });
+      return res.json({ pack: await promptView(req.params.packId) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
