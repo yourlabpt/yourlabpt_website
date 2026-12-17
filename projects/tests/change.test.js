@@ -43,16 +43,20 @@ async function server(t) {
   const task = (id, title) => authorised(workItems.normalizeWorkItem({ id, title, status: 'ready', sourceRefs: [{ type: 'artifact', id: 'yourlab/workflows/cupoes.md' }] }));
   const store = { projects: [{ id: 'p1', name: 'X', repository: { provider: 'github', owner: 'o', name: 'x', fullName: 'o/x', defaultBranch: 'main', localPath: root }, workItems: [task('witem_aaa111', 'Validar cupão'), task('witem_bbb222', 'Expirar cupões')] }] };
   let viaAccessKey = false;
+  let role = 'super_admin';
+  const fired = [];
+  let answer = () => new Response(JSON.stringify({ claude_code_session_id: `cse_${fired.length}`, claude_code_session_url: `https://claude.ai/code/cse_${fired.length}` }), { status: 200 });
   const app = express();
   app.use(express.json());
   registerWorkspaceRoutes(app, {
     // Code reaches a task only from Claude Code (an access key, the MCP): these writes are its.
-    authMiddleware: (req, res, next) => { req.auth = { user: { id: 'u1', name: 'Rui' }, viaAccessKey: viaAccessKey || req.path.endsWith('/resolve/apply') }; next(); },
+    authMiddleware: (req, res, next) => { req.auth = { user: { id: 'u1', name: 'Rui', role }, viaAccessKey: viaAccessKey || req.path.endsWith('/resolve/apply') }; next(); },
     requireRole: () => (req, res, next) => next(),
     loadProjectForUser: (req, res, next) => { req.loadedProject = store.projects[0]; next(); },
     updateStore: async (fn) => fn(store),
     appendActivity: () => {},
     loadProject: async () => store.projects[0],
+    sessionFetch: async (url, options) => { fired.push({ url, ...options }); return answer(); },
     dataDir,
   });
   const listener = app.listen(0);
@@ -64,7 +68,7 @@ async function server(t) {
   };
   await call('POST', '/workspace/sync');
   const originHas = (ref) => { try { return git(origin, ['rev-parse', '--verify', '--quiet', ref]); } catch { return ''; } };
-  return { root, origin, store, call, write, originHas, asKey: (value) => { viaAccessKey = value; }, task: (id) => store.projects[0].workItems.find((entry) => entry.id === id) };
+  return { dataDir, fired, answerWith: (fn) => { answer = fn; }, as: (value) => { role = value; }, root, origin, store, call, write, originHas, asKey: (value) => { viaAccessKey = value; }, task: (id) => store.projects[0].workItems.find((entry) => entry.id === id) };
 }
 
 test('the AI writes to a branch; main stays as it was until a person merges', async (t) => {
@@ -92,7 +96,11 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.equal(res.body.ci.state, 'none');
 
   // A second round lands on the same branch and reads from it.
-  res = await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = (code) => /^[A-Z0-9]{8}$/.test(code);\n' }] });
+  res = await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [
+    { path: 'src/coupons/validate.js', content: 'module.exports = (code) => /^[A-Z0-9]{8}$/.test(code);\n' },
+    { path: 'yourlab/sessions/2026-12-17-validar.md', content: SESSION('witem_aaa111', { decisions: 'O ficheiro chama-se validate — é o verbo' }) },
+    { path: 'yourlab/workflows/cupoes.md', content: FLOW },
+  ] });
   assert.equal(res.status, 200, res.body.message);
   assert.equal(res.body.change.round, 2);
   assert.equal(git(root, ['rev-list', '--count', 'main..yourlab/t-aaa111']), '2');
@@ -104,6 +112,7 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   res = await call('GET', '/work-items/witem_aaa111/change');
   assert.deepEqual(res.body.gate, { canMerge: true, reasons: [] });
 
+  assert.equal((await call('GET', '/work-items/witem_aaa111/change')).body.checks.ran.includes('trace'), true);
   // Only a person merges.
   asKey(true);
   assert.equal((await call('POST', '/work-items/witem_aaa111/change/merge')).status, 403);
@@ -149,6 +158,8 @@ test('work pushed on a branch by Claude Code becomes the Change; the main branch
   execFileSync('git', ['clone', '-q', origin, other], { stdio: 'ignore' });
   git(other, ['checkout', '-q', '-b', 'claude/expirar']);
   fs.writeFileSync(path.join(other, 'src/coupons/expire.js'), 'module.exports = () => false;\n');
+  fs.mkdirSync(path.join(other, 'yourlab/sessions'));
+  fs.writeFileSync(path.join(other, 'yourlab/sessions/2026-12-17-expirar.md'), SESSION('witem_bbb222', { code: '`src/coupons/expire.js` — novo', artefacts: 'Nenhum: o fluxo desenhado já dizia que os cupões expiram' }));
   git(other, ['add', '-A']);
   git(other, ['commit', '-qm', 'expirar']);
   git(other, ['push', '-q', 'origin', 'claude/expirar']);
@@ -156,9 +167,10 @@ test('work pushed on a branch by Claude Code becomes the Change; the main branch
   assert.equal((await call('POST', '/work-items/witem_bbb222/done', { summary: 'Feito.', branch: 'main' })).status, 400);
   let res = await call('POST', '/work-items/witem_bbb222/done', { summary: 'Expira cupões.', branch: 'claude/expirar' });
   assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual(res.body.missing, []);
   assert.deepEqual([task('witem_bbb222').status, res.body.change.origin, res.body.change.adopted], ['waiting_review', 'branch', true]);
   res = await call('GET', '/work-items/witem_bbb222/change');
-  assert.deepEqual(res.body.files.map((file) => file.path), ['src/coupons/expire.js']);
+  assert.deepEqual(res.body.files.map((file) => file.path), ['src/coupons/expire.js', 'yourlab/sessions/2026-12-17-expirar.md']);
   assert.equal(res.body.gate.canMerge, true);
   res = await call('POST', '/work-items/witem_bbb222/change/merge');
   assert.equal(res.status, 200, res.body.message);
@@ -224,4 +236,180 @@ test('deploy safety: a rejected adopted branch stays; a lost worktree resumes fr
   assert.equal(git(origin, ['rev-list', '--count', 'main..yourlab/t-aaa111']), '2');
   assert.deepEqual(git(origin, ['ls-tree', '--name-only', 'yourlab/t-aaa111', 'src/coupons/']).split('\n').sort(), ['src/coupons/a.js', 'src/coupons/b.js', 'src/coupons/index.js']);
   assert.ok(store);
+});
+
+/* ------------------------------------------------------------ the master rule (lib/trace.js) */
+
+const SESSION = (task, patch = {}) => `---\ntask: ${task}\ndate: 2026-12-17\n---\n\n# Sessão\n\n## Pedido\nValidar.\n\n## Código\n- ${patch.code || '`src/coupons/validate.js` — novo'}\n\n## Artefactos\n- ${patch.artefacts || 'yourlab/workflows/cupoes.md — passo novo'}\n\n## Decisões\n- ${patch.decisions || 'Nenhuma'}\n\n## Requisitos\n- Nenhum\n\n## Testes\n- Não corridos: não há\n`;
+const FLOW = '# Cupões\n- Código: src/coupons\n1. Validar o cupão.\n2. Dizer se serve.\n';
+
+test('the master rule: code without its artefacts does not merge, and Claude is told what is missing', async (t) => {
+  const { call, task } = await server(t);
+  const id = 'witem_aaa111';
+  const code = { path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' };
+  let res = await call('GET', `/work-items/${id}/context`);
+  assert.match(res.body.masterRule, /Regra-mestra/);
+  assert.match(res.body.session.path, /^yourlab\/sessions\/\d{4}-\d\d-\d\d-validar-cupao-aaa111\.md$/);
+  const where = res.body.session.path;
+  // The skeleton, sent back as it came, is refused: it says nothing.
+  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: where, content: res.body.session.content }] });
+  assert.equal(res.status, 422);
+  assert.match(res.body.message, /Por preencher: ## Pedido/);
+
+  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [code], decisions: [{ decision: 'Oito letras', kind: 'design' }] });
+  assert.equal(res.status, 200, res.body.message);
+  assert.match(res.body.missing.join(' '), /Falta o registo da sessão/);
+  const update = task(id).updates.find((entry) => entry.decision?.proposal === 'Oito letras');
+  Object.assign(update.decision, { status: 'accepted', decidedBy: 'u1' });
+  res = await call('POST', `/work-items/${id}/change/merge`);
+  assert.equal(res.status, 409);
+  assert.match(res.body.message, /regra-mestra/);
+
+  // A record that hides the decision, and no artefact: still not.
+  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: where, content: SESSION(id, { artefacts: 'Nenhum' }) }] });
+  assert.deepEqual(res.body.missing.map((entry) => entry.slice(0, 30)), ['O código mudou e nenhum artefa', 'Há uma decisão declarada na ta']);
+  // The next round finds the same record, as it is on the branch.
+  assert.equal((await call('GET', `/work-items/${id}/context`)).body.session.path, where);
+  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: where, content: SESSION(id, { decisions: 'Oito letras — é o que a loja usa' }) }, { path: 'yourlab/workflows/cupoes.md', content: FLOW }] });
+  assert.deepEqual(res.body.missing, []);
+  assert.equal((await call('POST', `/work-items/${id}/change/merge`)).status, 200);
+});
+
+test('a change asked for goes back to Claude with the note; a question waits for a person and stays written', async (t) => {
+  const { root, call, asKey, task } = await server(t);
+  const id = 'witem_aaa111';
+  assert.equal((await call('POST', `/work-items/${id}/claude/start`)).status, 409, 'only a queued task starts');
+  await call('POST', `/work-items/${id}/claude`, {});
+  assert.equal((await call('POST', `/work-items/${id}/claude/start`)).body.task.status, 'in_progress');
+
+  let res = await call('POST', `/work-items/${id}/question`, { question: 'Maiúsculas contam?' });
+  assert.deepEqual([res.body.task.status, res.body.task.forClaude], ['waiting_input', false]);
+  assert.equal((await call('POST', `/work-items/${id}/question`, { question: 'Outra?' })).status, 409, 'one at a time');
+  asKey(true);
+  assert.equal((await call('POST', `/work-items/${id}/answer`, { answer: 'Sim' })).status, 403, 'an AI does not answer itself');
+  asKey(false);
+  res = await call('POST', `/work-items/${id}/answer`, { answer: 'Não, aceite as duas.' });
+  assert.deepEqual([res.body.queued, res.body.recorded, res.body.task.status, res.body.task.forClaude], [1, true, 'ready', true]);
+  assert.match(fs.readFileSync(path.join(root, 'yourlab/questions.md'), 'utf8'), /## Maiúsculas contam\?[\s\S]*- Resposta: Não, aceite as duas\./);
+  assert.deepEqual((await call('GET', `/work-items/${id}/context`)).body.answers, [{ question: 'Maiúsculas contam?', answer: 'Não, aceite as duas.' }]);
+
+  await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' }] });
+  assert.deepEqual([task(id).status, task(id).forClaude], ['waiting_review', false], 'delivered: out of the queue');
+  assert.equal((await call('POST', `/work-items/${id}/change/revise`, {})).status, 400);
+  res = await call('POST', `/work-items/${id}/change/revise`, { note: 'Falta o fim de semana.' });
+  assert.equal(res.body.queued, 1);
+  assert.equal((await call('GET', '/claude-queue')).body.tasks[0].asked, 'Falta o fim de semana.');
+  const context = (await call('GET', `/work-items/${id}/context`)).body.previousRound;
+  assert.deepEqual([context.asked, context.round, context.branch], ['Falta o fim de semana.', 1, 'yourlab/t-aaa111']);
+  assert.match(context.toFix.join(' '), /registo da sessão/);
+  assert.match((await call('GET', `/work-items/${id}/change`)).body.gate.reasons.join(' '), /Pediu uma alteração/);
+  await call('DELETE', `/work-items/${id}/claude`);
+  assert.deepEqual([task(id).status, task(id).change.request], ['waiting_review', ''], 'out of the queue, the request is withdrawn');
+  await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 2;\n' }] });
+  assert.deepEqual([task(id).change.round, task(id).change.request], [2, ''], 'the next round answers it');
+});
+
+test('what the rule reads: a new file no block points at, a new table nobody drew, the other task\'s record', () => {
+  const { checkTrace } = require('../lib/trace');
+  const snapshot = format.readWorkspace([{ path: 'yourlab/workflows/cupoes.md', content: FLOW }]);
+  const session = { path: 'yourlab/sessions/2026-12-17-x.md', before: '', after: SESSION('t1', { code: 'src/ — tudo o que mudou' }) };
+  const said = (files, task = 't1') => checkTrace({ files: [session, ...files], task, snapshot }).results.filter((entry) => entry.level === 'error').map((entry) => entry.message).join(' | ');
+  const sql = { path: 'src/coupons/db.js', before: '', after: 'db.exec(`CREATE TABLE cupao (id TEXT, loja TEXT)`);\n' };
+  const diagram = { path: 'yourlab/diagrams/dados.json', before: '', after: JSON.stringify({ schema_version: 1, diagram_type: 'erd', meta: { title: 'D' }, entities: [{ id: 'cupao', label: 'cupao', attributes: [] }], relationships: [] }) };
+  assert.match(said([{ path: 'src/avisos/enviar.js', before: '', after: 'x' }, diagram]), /Nenhum bloco de diagrama aponta para este ficheiro novo: src\/avisos\/enviar\.js/);
+  assert.match(said([sql]), /tabela «cupao» é nova/);
+  assert.equal(said([sql, diagram]), '');
+  assert.equal(said([{ path: 'src/avisos/novo.test.js', before: '', after: 'x' }, diagram]), '', 'tests need no block');
+  assert.match(said([diagram], 't2'), /não diz «task: t2»/);
+});
+
+/* ------------------------------------------------------------ Claude sessions (lib/claude-sessions.js) */
+
+const FIRE = 'https://api.anthropic.com/v1/claude_code/routines/trig_0123456789abcdef/fire';
+const TOKEN = `sk-ant-oat01-${'x'.repeat(40)}`;
+
+test('«Começar» opens a session for one task; a change and an answer open the next one', async (t) => {
+  const { call, asKey, as, fired, task, dataDir, store } = await server(t);
+  const id = 'witem_aaa111';
+  assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).body.needsSetup, true);
+  // The token goes only to Anthropic's address, is kept encrypted, and never comes back.
+  for (const url of ['https://evil.test/v1/claude_code/routines/trig_0123456789abcdef/fire', 'https://api.anthropic.com/v1/claude_code/routines/']) assert.equal((await call('PUT', '/claude-sessions', { url, token: TOKEN })).status, 400, url);
+  assert.equal((await call('PUT', '/claude-sessions', { url: FIRE })).status, 400, 'a new trigger needs its token');
+  assert.deepEqual((await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN })).body.ready, true);
+  assert.equal((await call('PUT', '/claude-sessions', { url: FIRE })).status, 200, 'the same trigger keeps it');
+  const link = await call('GET', '/claude-sessions');
+  assert.equal(JSON.stringify([link.body, store]).includes(TOKEN), false);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'claude-sessions.secret.json'), 'utf8').includes(TOKEN), false);
+  assert.match(link.body.instructions, /routine-fire-payload/);
+
+  as('partner');
+  assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).status, 403, 'a session spends the admin\'s plan');
+  as('super_admin');
+  asKey(true);
+  assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).status, 403, 'an AI does not open sessions');
+  asKey(false);
+
+  let res = await call('POST', `/work-items/${id}/claude/run`, {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(fired[0].url, FIRE);
+  assert.equal(fired[0].headers.Authorization, `Bearer ${TOKEN}`);
+  assert.match(JSON.parse(fired[0].body).text, /projeto: p1\ntarefa: witem_aaa111/);
+  assert.deepEqual([task(id).runs[0].url, task(id).status, task(id).forClaude], ['https://claude.ai/code/cse_1', 'ready', true]);
+  assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).status, 409, 'not twice');
+  assert.deepEqual((await call('GET', '/claude-queue')).body.tasks, [], 'no other Claude takes it');
+
+  await call('POST', `/work-items/${id}/claude/start`);
+  assert.ok(task(id).runs[0].startedAt);
+  await call('POST', `/work-items/${id}/question`, { question: 'Qual?' });
+  res = await call('POST', `/work-items/${id}/answer`, { answer: 'Esta.' });
+  assert.deepEqual([res.body.run.url, task(id).runs.map((run) => run.reason)], ['https://claude.ai/code/cse_2', ['start', 'answer']]);
+  await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' }] });
+  await call('POST', `/work-items/${id}/change/revise`, { note: 'Outra vez.' });
+  assert.deepEqual([fired.length, task(id).runs[2].reason], [3, 'revise']);
+  as('partner');
+  await call('DELETE', `/work-items/${id}/claude`);
+  res = await call('POST', `/work-items/${id}/change/revise`, { note: 'De um parceiro.' });
+  assert.deepEqual([res.body.run, fired.length, res.body.queued], [null, 3, 1], 'a partner\'s request waits in the queue');
+});
+
+test('a session that does not open says why, on the task, and can be started again', async (t) => {
+  const { call, task, answerWith } = await server(t);
+  const id = 'witem_bbb222';
+  await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
+  answerWith(() => new Response('{}', { status: 429, headers: { 'Retry-After': '600' } }));
+  let res = await call('POST', `/work-items/${id}/claude/run`, {});
+  assert.deepEqual([res.status, task(id).runs[0].error], [502, 'Limite de sessões atingido: tente daqui a 10 min.']);
+  answerWith(() => { throw Object.assign(new Error('x'), { name: 'TimeoutError' }); });
+  res = await call('POST', `/work-items/${id}/claude/run`, {});
+  assert.match(res.body.message, /Veja em claude\.ai\/code se a sessão abriu/);
+  answerWith(() => new Response(JSON.stringify({ claude_code_session_id: 'cse_9', claude_code_session_url: 'javascript:alert(1)' }), { status: 200 }));
+  res = await call('POST', `/work-items/${id}/claude/run`, {});
+  assert.deepEqual([res.status, task(id).runs[2].url, task(id).runs[2].sessionId], [200, '', 'cse_9'], 'only a claude.ai address becomes a link');
+});
+
+test('the steps say what the platform knows, and whose word the tests are', () => {
+  const { stateOf, stepsOf, producedBy } = require('../public/task-state');
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  const run = { at: '2026-12-17T11:58:00Z', reason: 'start' };
+  const steps = (item, review) => stepsOf(item, review).map((step) => step.state).join(' ');
+  const sent = { status: 'ready', forClaude: true, runs: [run] };
+  assert.deepEqual([stateOf(sent, now).label, stateOf(sent, now + 20 * 60000).label], ['Enviada ao Claude', 'O Claude não começou']);
+  assert.equal(stateOf({ ...sent, runs: [{ ...run, error: 'Limite' }] }, now).label, 'A sessão não abriu');
+  assert.equal(steps({ ...sent, status: 'in_progress' }), 'done run todo todo todo todo todo todo');
+  const change = { status: 'open', round: 1, paths: ['src/a.js', 'yourlab/diagrams/a.json', 'yourlab/sessions/x.md'] };
+  const item = { status: 'waiting_review', forClaude: false, runs: [run], change };
+  const review = { checks: { results: [{ id: 'trace', level: 'error' }] }, ci: { state: 'success' }, tests: ['npm test — 12 passam'] };
+  assert.equal(steps(item, review), 'done done done fail done done wait todo');
+  assert.equal(stepsOf(item, review)[2].note, 'o Claude diz: npm test — 12 passam');
+  assert.equal(steps({ ...item, status: 'ready', forClaude: true, change: { ...change, request: 'x' } }, review), 'done run todo todo todo todo todo todo', 'another round starts over');
+  assert.equal(steps({ ...item, status: 'completed', change: { ...change, status: 'merged' } }), 'done done done done done done done done');
+  assert.deepEqual([producedBy(item).code, producedBy(item).docs, producedBy(item).session], [['src/a.js'], ['yourlab/diagrams/a.json'], ['yourlab/sessions/x.md']]);
+  assert.deepEqual(stepsOf({ status: 'planned' }), [], 'a task nobody sent has no run');
+});
+
+test('.mcp.json gets the platform and keeps the rest, with no key', () => {
+  const { mcpFile } = require('../lib/claude-sessions');
+  const made = JSON.parse(mcpFile('{"mcpServers":{"outro":{"command":"x"}},"z":1}', 'https://yourlabpt.com'));
+  assert.deepEqual(made, { mcpServers: { outro: { command: 'x' }, 'yourlab-sessao': { type: 'http', url: 'https://yourlabpt.com/api/projects/mcp' } }, z: 1 });
+  assert.throws(() => mcpFile('{ nope', 'https://x.pt'), /não é JSON válido/);
 });

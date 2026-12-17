@@ -13,17 +13,17 @@
   }
 
   const ALL_STATUSES = [
-    { id: 'planned', label: 'Planeada' }, { id: 'ready', label: 'Pronta' },
-    { id: 'in_progress', label: 'Em curso' }, { id: 'waiting_input', label: 'Aguarda informação' },
-    { id: 'waiting_review', label: 'Aguarda revisão' }, { id: 'completed', label: 'Concluída' },
+    { id: 'planned', label: 'Por começar' }, { id: 'ready', label: 'Pronta' },
+    { id: 'in_progress', label: 'Em curso' }, { id: 'waiting_input', label: 'Precisa de informação' },
+    { id: 'waiting_review', label: 'Para rever' }, { id: 'completed', label: 'Feita' },
     { id: 'failed', label: 'Falhou' }, { id: 'blocked', label: 'Bloqueada' },
     { id: 'cancelled', label: 'Cancelada' },
   ];
   const BOARD_GROUPS = [
-    { id: 'planned', label: 'Planeado', statuses: ['planned', 'ready'] },
+    { id: 'planned', label: 'Por começar', statuses: ['planned', 'ready'] },
     { id: 'active', label: 'Em curso', statuses: ['in_progress'] },
-    { id: 'attention', label: 'Precisa de atenção', statuses: ['waiting_input', 'waiting_review', 'failed', 'blocked'] },
-    { id: 'completed', label: 'Concluído', statuses: ['completed', 'cancelled'] },
+    { id: 'attention', label: 'Precisa de si', statuses: ['waiting_input', 'waiting_review', 'failed', 'blocked'] },
+    { id: 'completed', label: 'Feito', statuses: ['completed', 'cancelled'] },
   ];
 
   const state = {
@@ -382,11 +382,7 @@
   }
 
   function attentionLabel(item) {
-    return ({
-      waiting_input: 'Precisa de informação', waiting_review: 'Precisa de revisão',
-      failed: 'Execução falhou', blocked: 'Está bloqueada', in_progress: 'Agente a trabalhar',
-      ready: 'Pronta para começar', planned: 'Aguarda dependências', completed: 'Concluída',
-    })[item.status] || statusLabel(item.status);
+    return window.TaskState.stateOf(item).label;
   }
 
   function syncModeLayout() {
@@ -592,7 +588,7 @@
         data-work-item-id="${escapeHtml(item.id)}"
         draggable="${state.canManage ? 'true' : 'false'}">
         ${state.canManage ? `<input class="ado-card-select check-dot" type="checkbox" data-ado-select="${escapeHtml(item.id)}" ${state.selectedIds.has(item.id) ? 'checked' : ''} aria-label="Seleccionar tarefa" />` : ''}
-        <div class="ado-card-type">${escapeHtml(originClassLabel(item.origin))} · ${escapeHtml(statusLabel(item.status))}</div>
+        <div class="ado-card-type">${escapeHtml(window.TaskState.stateOf(item).label)}</div>
         <h4 class="ado-card-title">${escapeHtml(item.title)}</h4>
         <div class="ado-card-foot">
           <span class="ado-card-assignee">${escapeHtml(assignee)}</span>
@@ -1441,7 +1437,7 @@
         ` : ''}
 
         ${cutTestBanner(state.detailCutTest)}
-        ${canResolve ? (window.TaskResolve?.markup(item, { split: canSplit }) || '') : ''}
+        ${canResolve || (item.change && !isCoordination) ? (window.TaskResolve?.markup(item, { split: canSplit && canResolve, closed: !canResolve }) || '') : ''}
 
         ${isCoordination ? `
           <section class="ado-editor-section ado-coordination-panel">
@@ -1882,7 +1878,8 @@
   }
 
   function refreshBoardView() {
-    if (state.mode !== 'browse') return;
+    // On a wide screen the list stays beside the open task: it follows too.
+    if (state.mode !== 'browse' && !$('workItemsBrowse')?.offsetParent) return;
     if (state.view === 'board') renderBoard();
     else renderList();
     renderSelectionBar();
@@ -2429,6 +2426,8 @@
           );
           state.detail = payload.workItem;
           refreshUpdatesTimeline();
+          // The Change above may have been waiting for exactly this.
+          if (state.detail?.change) window.TaskResolve?.reload(state.selectedId);
           showToast(accepted ? 'Decisão aceite.' : 'Decisão rejeitada.', 'ok');
         } catch (err) {
           showToast(err.message, 'error');

@@ -21,6 +21,7 @@ yourlab/
 ├── decisions/NNNN-name.md   one architecture decision (ADR) per file, numbered in order
 ├── database.md              entities and their fields (older; now an `erd` diagram)
 ├── workflows/name.md        one workflow per file (older; now a `workflow` diagram)
+├── sessions/date-name.md    what one task's work left behind, one file per task
 ├── mockup/name.html         static screens; mockup/index.html is the first one
 └── versions.md              approved versions of every artefact (platform-written)
 openspec/specs/<capability>/spec.md   requirements, in OpenSpec format
@@ -39,6 +40,22 @@ lowercase, with words separated by `-`.
   same fact in two files — each fact has exactly one home, listed below.
 
 ## The constitution: code and artefacts change together
+
+**The master rule.** Work always leaves its artefacts. Code, requirements and decisions
+arrive with the documents that describe them, on the same branch, in the same review. The
+platform checks it and does not merge a Change without them:
+
+| When an AI… | It also writes, on the same branch |
+|---|---|
+| writes or changes code | the diagram part for it (`sources`), and the workflow or the data when steps, tables or fields changed |
+| creates or changes a requirement | `openspec/specs/<capability>/spec.md`, naming the code that does it |
+| takes a decision | `decisoes` in the MCP call: the architecture ones become a proposed ADR; every one goes in the session record |
+| cannot decide | `perguntar_pessoa`: the task waits, and the question and its answer are kept in `questions.md` |
+| finishes a task | its session record, always: `yourlab/sessions/<date>-<task>.md` (below) |
+
+What blocks a merge: no session record for the task; a record that does not say what code
+changed; code changed and no artefact, without saying why; a new source file no diagram part
+points at; a new table missing from the data; decisions stated and a record that says none.
 
 These files describe the code, and the code does what these files say. Neither is
 allowed to drift. Every change, by a person or by any AI, follows the same rules.
@@ -75,7 +92,8 @@ The flow:
 3. The person reviews the task and adds the detail it needs, in words.
 4. «Pôr na fila do Claude Code» queues it. When the pile is ready, one prompt hands it all to
    Claude Code: `fila_claude`, then each task in order.
-5. Claude writes each task's code on the task's branch; a person reviews and merges.
+5. Claude writes each task's code and artefacts on the task's branch; a person reviews and
+   merges, or asks for a change: the task goes back to the queue with the note, same branch.
 
 **Through the MCP, not git.** When the YourLab MCP is connected (server `yourlab`, added
 in Claude with the platform URL and an access key from Conta → Claude), every document and
@@ -90,6 +108,7 @@ diagram here is changed through it — no clone, no commit, no push:
 | `actualizar_guia` | writes the current `GUIDE.md`, and `AGENTS.md`, `CLAUDE.md` and the starting folder where missing |
 | `verificar` | what no longer matches: format, links to code, stale artefacts, broken ADR rules |
 | `fila_claude` | the tasks a person queued for Claude Code, with their plan and detail |
+| `comecar_tarefa` · `perguntar_pessoa` | say a task started; ask a person what the task does not say |
 | `listar_tarefas` · `ler_tarefa` · `escrever_ficheiros` · `concluir_tarefa` | code, and changes that touch code, through a task |
 
 Every tool takes `projeto`: the id, the name, or the repository as `git remote` gives it —
@@ -262,6 +281,40 @@ What the feature does, in two or three lines.
   each `## Critérios de fecho` and each manual compliance line. Then the platform sets
   `status: concluída`, appends `## Lição` and `## Medição` (what was learnt, what was
   measured), and records a project version `fase-NN` in `versions.md` — one commit.
+
+## sessions/date-name.md
+
+What one task's work left behind: one file per task, updated by its later rounds. `ler_tarefa`
+gives the path and this same skeleton. Every section is there and filled in.
+
+```
+---
+task: witem_4f2a…
+date: 2026-12-17
+---
+
+# Bloquear horas na agenda
+
+## Pedido
+O dono bloqueia horas de um dia, e deixam de se oferecer a clientes.
+
+## Código
+- `src/agenda/calendario.js` — `bloquear()`, nova
+
+## Artefactos
+- `yourlab/diagrams/agenda.json` — o bloco «Calendário» aponta para o ficheiro
+
+## Decisões
+- Um bloqueio é um registo na agenda, não uma tabela nova — usa o que já existe
+
+## Requisitos
+- FR-04.02
+
+## Testes
+- npm test — 214 passam
+```
+
+Nothing to say in a section is said: `- Nenhum: porquê` (`- Não corridos: porquê` for the tests).
 
 ## diagrams/name.json
 

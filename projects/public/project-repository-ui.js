@@ -173,7 +173,63 @@
           <div class="settings-save-row"><button type="button" class="btn" id="repoLocalPathBtn">Guardar pasta</button></div>
         </div>
       </div>` : ''}
+      ${isSuperAdmin() ? '<div class="claude-link mt-12" id="claudeLink"></div>' : ''}
       ${renderActivity(activity)}`;
+  }
+
+  /* ------------------------------------------------------------ Claude sessions (docs/claude-sessions-setup.md) */
+
+  function renderClaude() {
+    const host = $('claudeLink');
+    const link = state.claude;
+    if (!host || !link) return;
+    if (link.error) { host.innerHTML = `<p class="muted-text">${escapeHtml(link.error)}</p>`; return; }
+    const mark = (ok) => (ok ? '<span class="section-badge badge-green">feito</span>' : '<span class="section-badge badge-gray">por fazer</span>');
+    host.innerHTML = `
+      <p><strong>Sessões do Claude</strong></p>
+      <p class="muted-text">Com isto, «Começar» numa tarefa abre uma sessão do Claude na nuvem, neste repositório. Gasta do plano da conta onde criar a tarefa agendada.</p>
+      ${link.github ? '' : '<p class="muted-text">Só funciona com repositórios do GitHub.</p>'}
+      <ol class="sandbox-steps mt-8">
+        <li><strong>Criar a tarefa agendada</strong> em <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai</a>, só com este repositório e um trigger <strong>API</strong>. Nas instruções dela, cole estas:
+          <textarea class="claude-instructions" id="claudeInstructions" rows="5" readonly aria-label="Instruções para a tarefa agendada">${escapeHtml(link.instructions)}</textarea>
+          <button type="button" class="btn tiny ghost" id="claudeCopyBtn">Copiar instruções</button></li>
+        <li><strong>Ligar o trigger</strong> ${mark(link.ready)}
+          <div class="form-grid compact mt-8">
+            <label class="full">Fire URL<input id="claudeUrl" autocomplete="off" placeholder="${link.ready ? `${escapeHtml(link.trigger.slice(0, 10))}… (guardado)` : 'copie-o do painel do trigger API'}" /></label>
+            <label class="full">Token<input id="claudeToken" type="password" autocomplete="new-password" placeholder="${link.ready ? 'guardado; cole outro para o trocar' : 'só aparece uma vez em claude.ai'}" />
+              <small class="field-help">Fica cifrado no servidor e não volta a ser mostrado.</small></label>
+            <div class="settings-save-row"><button type="button" class="btn" id="claudeSaveBtn">Guardar</button>${link.ready ? '<button type="button" class="btn tiny ghost" id="claudeRemoveBtn">Desligar</button>' : ''}</div>
+          </div></li>
+        <li><strong>Preparar o repositório</strong> ${mark(link.mcp)} — escreve o endereço da plataforma no <code>.mcp.json</code>, sem chave nenhuma.
+          ${link.mcp ? '' : '<button type="button" class="btn tiny ghost" id="claudeMcpBtn">Preparar o repositório</button>'}</li>
+        <li><strong>Dar a chave à sessão</strong>: crie uma em Conta → Claude e, em claude.ai, guarde-a no ambiente da tarefa como <em>Network secret</em> do tipo Bearer para <code>${escapeHtml(window.location.hostname)}</code>. Junte esse endereço aos domínios permitidos.</li>
+      </ol>`;
+  }
+
+  async function loadClaude() {
+    if (!isSuperAdmin() || !state.data?.repository) return;
+    try { state.claude = await apiRequest(`/${encodeURIComponent(state.projectId)}/claude-sessions`); } catch (error) { state.claude = { error: error.message }; }
+    renderClaude();
+  }
+
+  async function saveClaude() {
+    await apiRequest(`/${encodeURIComponent(state.projectId)}/claude-sessions`, { method: 'PUT', body: { url: $('claudeUrl').value.trim(), token: $('claudeToken').value.trim() } });
+    window.TaskResolve?.forgetLink(state.projectId);
+    window.showToast?.('Ligado. Experimente «Começar» numa tarefa.', 'ok');
+    await loadClaude();
+  }
+
+  async function removeClaude() {
+    if (!window.confirm('Desligar as sessões do Claude deste projecto? As que já estão abertas continuam.')) return;
+    await apiRequest(`/${encodeURIComponent(state.projectId)}/claude-sessions`, { method: 'DELETE' });
+    window.TaskResolve?.forgetLink(state.projectId);
+    await loadClaude();
+  }
+
+  async function prepareMcp() {
+    await apiRequest(`/${encodeURIComponent(state.projectId)}/claude-sessions/mcp`, { method: 'POST', body: {} });
+    window.showToast?.('.mcp.json escrito no ramo principal.', 'ok');
+    await loadClaude();
   }
 
   function paint() {
@@ -190,10 +246,12 @@
     host.innerHTML = state.data.repository
       ? renderLinked(state.data.repository, state.activity)
       : renderUnlinked(state.data);
+    renderClaude();
   }
 
   async function load(projectId, { withActivity = false } = {}) {
     if (!projectId) return;
+    if (state.projectId !== projectId) state.claude = null;
     state.projectId = projectId;
     state.loading = true;
     paint();
@@ -210,6 +268,7 @@
       state.loading = false;
     }
     paint();
+    loadClaude();
     // Show the account's repositories straight away: picking is the common case,
     // and an empty box gives no clue that anything is there to pick.
     if (!state.data.repository && state.data.providerReady && isSuperAdmin() && state.repositories === null) {
@@ -298,6 +357,10 @@
     if (id === 'repoCreateBtn') guard(createRepository)();
     else if (id === 'repoUnlinkBtn') guard(unlinkRepository)();
     else if (id === 'repoLocalPathBtn') guard(saveLocalPath)();
+    else if (id === 'claudeSaveBtn') guard(saveClaude)();
+    else if (id === 'claudeRemoveBtn') guard(removeClaude)();
+    else if (id === 'claudeMcpBtn') guard(prepareMcp)();
+    else if (id === 'claudeCopyBtn') navigator.clipboard?.writeText($('claudeInstructions').value).then(() => window.showToast?.('Copiado.', 'ok'));
     else if (id === 'repoActivityBtn') guard(() => load(state.projectId, { withActivity: true }))();
   });
 

@@ -1,5 +1,6 @@
 /** Tasks — canonical project work model. */
 const crypto = require('crypto');
+const taskState = require('../public/task-state');
 const { ROLE_MODEL_PROFILES } = require('./execution-plans');
 
 const WORK_ITEMS_SCHEMA_VERSION = 5;
@@ -89,6 +90,21 @@ function normalizeDecision(raw) {
   };
 }
 
+/** What Claude asked about this task and what a person answered, oldest first. */
+function normalizeQuestions(raw) {
+  return ensureArray(raw).map((entry) => ({
+    question: textOr(entry?.question), askedAt: textOr(entry?.askedAt), answer: textOr(entry?.answer), answeredAt: textOr(entry?.answeredAt), answeredBy: textOr(entry?.answeredBy),
+  })).filter((entry) => entry.question).slice(-20);
+}
+
+/** The Claude sessions the platform opened for this task, oldest first (lib/claude-sessions.js). */
+const RUN_REASONS = new Set(['start', 'revise', 'answer']);
+function normalizeRuns(raw) {
+  return ensureArray(raw).map((entry) => ({
+    at: textOr(entry?.at), reason: RUN_REASONS.has(entry?.reason) ? entry.reason : 'start', sessionId: textOr(entry?.sessionId), url: /^https:\/\/claude\.ai\//.test(textOr(entry?.url)) ? textOr(entry.url) : '', startedAt: textOr(entry?.startedAt), endedAt: textOr(entry?.endedAt), error: textOr(entry?.error).slice(0, 400),
+  })).filter((entry) => entry.at).slice(-20);
+}
+
 const CHANGE_STATUSES = new Set(['open', 'merged', 'rejected']);
 /**
  * The task's Change (lib/changes.js): the branch the AI's work is on, its rounds, its PR, and
@@ -110,6 +126,8 @@ function normalizeChange(raw) {
     pr,
     status: CHANGE_STATUSES.has(raw.status) ? raw.status : 'open',
     reason: textOr(raw.reason),
+    // What the person asked to change, until the next round answers it («Pedir alteração»).
+    request: textOr(raw.request),
     costUsd: Number(raw.costUsd) || 0,
     openedAt: textOr(raw.openedAt),
     roundAt: textOr(raw.roundAt),
@@ -463,6 +481,8 @@ function normalizeWorkItem(raw, options = {}) {
     agentStatus: textOr(src.agentStatus), resultSummaryMarkdown: textOr(src.resultSummaryMarkdown),
     automationRuleId: textOr(src.automationRuleId), updates: normalizeUpdates(src.updates, options),
     change: normalizeChange(src.change),
+    questions: normalizeQuestions(src.questions),
+    runs: normalizeRuns(src.runs),
     // What the AI calls for this task cost, summed (plan I8).
     aiCostUsd: Math.max(0, Number(src.aiCostUsd) || 0),
     createdAt: textOr(src.createdAt, now), updatedAt: textOr(src.updatedAt, now),
@@ -499,20 +519,13 @@ const REVIEW_AGENT_STATUSES = new Set([
 function executionStatusChip(item, agentExecution = null) {
   const raw = textOr(agentExecution?.status || item?.agentStatus).toLowerCase();
   const status = normalizeStatus(item?.status);
-  if (isTerminalStatus(status)) return { label: status === 'cancelled' ? 'Cancelada' : 'Concluída', tone: 'done' };
-  if (status === 'failed') return { label: 'Falhou', tone: 'failed' };
-  if (status === 'blocked') return { label: 'Bloqueada', tone: 'failed' };
-  if (status === 'waiting_review') return { label: 'Aguarda revisão', tone: 'review' };
-  if (status === 'waiting_input') return { label: 'Em pausa', tone: 'paused' };
-  if (status === 'in_progress') return { label: 'A correr', tone: 'running' };
-  if (REVIEW_AGENT_STATUSES.has(raw)) return { label: 'Aguarda revisão', tone: 'review' };
+  const chip = ({ label, tone }) => ({ label, tone });
+  if (!['ready', 'planned'].includes(status) || item?.forClaude) return chip(taskState.stateOf({ ...item, status }));
+  if (REVIEW_AGENT_STATUSES.has(raw)) return chip(taskState.stateOf({ status: 'waiting_review' }));
   if (PAUSED_AGENT_STATUSES.has(raw)) return { label: 'Em pausa', tone: 'paused' };
-  if (RUNNING_AGENT_STATUSES.has(raw)) return { label: 'A correr', tone: 'running' };
-  if (raw === 'failed') return { label: 'Falhou', tone: 'failed' };
-  if (raw === 'blocked') return { label: 'Bloqueada', tone: 'failed' };
-  if (status === 'ready') return { label: 'Pronta', tone: 'ready' };
-  if (status === 'planned') return { label: 'Planeada', tone: 'planned' };
-  return { label: status, tone: 'planned' };
+  if (RUNNING_AGENT_STATUSES.has(raw)) return chip(taskState.stateOf({ status: 'in_progress' }));
+  if (raw === 'failed' || raw === 'blocked') return chip(taskState.stateOf({ status: raw }));
+  return chip(taskState.stateOf({ ...item, status }));
 }
 
 function buildOrchestrationProjection(item, context = {}) {
@@ -736,6 +749,10 @@ function toSlimCard(item) {
   if (!item?.id) return null;
   const keys = ['id', 'origin', 'executorMode', 'title', 'status', 'complexity', 'priority', 'assigneeUserId', 'approverUserId', 'agentId', 'deliveryStageId', 'planPhaseId', 'parentTaskId', 'taskRole', 'stableTaskKey', 'clientVisible', 'scheduledStart', 'scheduledEnd', 'agentStatus', 'agentType', 'agentRequestId', 'reviewRequired', 'forClaude', 'currentAction', 'lastMilestone', 'nextTaskId', 'progressCurrent', 'progressTotal', 'updatedAt', 'childTaskCount', 'completedChildTaskCount'];
   const card = Object.fromEntries(keys.map((key) => [key, item[key] ?? '']));
+  // Enough of the Change and the questions for the card's state (public/task-state.js).
+  card.change = item.change ? { status: item.change.status, request: item.change.request } : null;
+  card.runs = normalizeRuns(item.runs).slice(-1);
+  card.askedByClaude = Boolean(taskState.openQuestion(item));
   card.linkedRequirementCount = ensureArray(item.linkedRequirementIds).length;
   card.dependencyTaskIds = normalizeDependencyIds(item.dependencyTaskIds);
   card.expectedOutputCount = ensureArray(item.expectedOutputs).length;
@@ -766,7 +783,8 @@ function withImpactPlan(markdown, plan = {}) {
 
 /** Claude Code's pile: tasks a person queued that are still to do (not in review, not closed). */
 function claudeQueue(items) {
-  return ensureArray(items).filter((item) => item?.forClaude && ['planned', 'ready', 'in_progress', 'failed'].includes(item.status));
+  // A task with a session of its own is being done: another Claude does not take it too.
+  return ensureArray(items).filter((item) => item?.forClaude && !taskState.activeRun(item) && ['planned', 'ready', 'in_progress', 'failed'].includes(item.status));
 }
 function toSlimCards(items) { return ensureArray(items).map(toSlimCard).filter(Boolean); }
 function computeMetaCounts(items) {

@@ -18,7 +18,8 @@ const INSTRUCTIONS = [
   'Plataforma de projectos da YourLab. Cada projecto tem um repositório com a pasta yourlab/ (documentos, diagramas Archify em JSON, decisões, fases) e openspec/specs/ (requisitos), e tarefas.',
   '1. Qual projecto: listar_projectos; dentro de um repositório, o projecto é o que tem o mesmo `repositorio` que `git remote get-url origin` (dono/nome). Em todas as ferramentas, `projeto` aceita o id, o nome ou esse dono/nome.',
   '2. Documentos e diagramas, sem git: ler_projecto (os ficheiros e o que está mal; sincronizar=true se alguém fez push) → ler_artefacto yourlab/GUIDE.md (o formato de cada ficheiro, uma vez) → ler_artefacto (traz o sha) → guardar_artefacto (o ficheiro inteiro, com esse sha) → verificar, e corrija o que listar. Cada gravação é um commit no ramo principal e deixa uma tarefa para uma pessoa rever.',
-  '3. Código — só o Claude Code o muda: fila_claude (as tarefas que uma pessoa pôs na fila, com o plano de impacto e o detalhe que escreveu) → para cada uma, por ordem: ler_tarefa → escrever_ficheiros (num ramo da tarefa, nunca no principal) ou, trabalhando no repositório local, push de um ramo à parte e concluir_tarefa. Uma tarefa ambígua não se adivinha: diga-o em decisoes ou deixe-a e diga porquê.',
+  'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo, e com o registo da sessão (yourlab/sessions/, caminho e secções em ler_tarefa). Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.',
+  '3. Código — só o Claude Code o muda: fila_claude (as tarefas que uma pessoa pôs na fila, com o plano de impacto e o detalhe que escreveu) → para cada uma, por ordem: ler_tarefa → comecar_tarefa → escrever_ficheiros (num ramo da tarefa, nunca no principal) ou, trabalhando no repositório local, push de um ramo à parte e concluir_tarefa. Uma tarefa ambígua não se adivinha: perguntar_pessoa, e passe à seguinte; a resposta vem em `answers` quando a tarefa voltar à fila. Se ler_tarefa traz `previousRound`, é outra ronda: faça o que `asked` pede e corrija `toFix`, no mesmo ramo.',
   'Se ler_projecto disser que o guia está desactualizado ou a pasta não existe, actualizar_guia escreve o GUIDE.md actual (e AGENTS.md, CLAUDE.md e a pasta inicial onde faltam).',
   'Os artefactos aprovados foram fixados pelos engenheiros: não os mude para encaixar o seu trabalho; diga-o em decisoes. Código só nas pastas que ler_tarefa indica.',
 ].join(' ');
@@ -27,6 +28,26 @@ const projectArg = { type: 'string', description: 'O projecto: id (prj_…), nom
 const taskArg = { type: 'string', description: 'Id da tarefa (witem_…).' };
 
 const pathArg = { type: 'string', description: 'Caminho no repositório, ex. yourlab/diagrams/contentores.json ou openspec/specs/pagamentos/spec.md' };
+
+const decisionsArg = {
+  type: 'array',
+  description: 'As escolhas que a tarefa não fixava (um nome, uma estrutura, uma biblioteca, um campo). [] se nenhuma.',
+  items: {
+    type: 'object',
+    properties: {
+      decisao: { type: 'string' },
+      porque: { type: 'string' },
+      afecta: { type: 'array', items: { type: 'string' } },
+      tipo: {
+        type: 'string',
+        enum: ['structure', 'characteristics', 'dependencies', 'interfaces', 'construction', 'design'],
+        description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras viram um ADR proposto, que uma pessoa decide.',
+      },
+      seguranca: { type: 'boolean', description: 'true se toca em autenticação, permissões, segredos ou dados pessoais (vira ADR proposto).' },
+    },
+    required: ['decisao'],
+  },
+};
 
 const TOOLS = [
   {
@@ -88,9 +109,21 @@ const TOOLS = [
   },
   {
     name: 'ler_tarefa',
-    description: 'Uma tarefa com tudo o que é preciso para a fazer: descrição, artefactos a que aponta (conteúdo completo), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
+    description: 'Uma tarefa com tudo o que é preciso para a fazer: descrição, artefactos a que aponta (conteúdo completo), o registo da sessão a preencher, respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'comecar_tarefa',
+    description: 'Diga que começou uma tarefa da fila, antes de trabalhar nela: a pessoa passa a ver «O Claude está a trabalhar».',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
+    annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'perguntar_pessoa',
+    description: 'Quando a tarefa não diz algo que muda o resultado e não é seu decidir: uma pergunta, clara, com as opções e a que recomenda. A tarefa sai da fila à espera da resposta e volta com ela. Não pergunte o que o repositório responde.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, pergunta: { type: 'string' } }, required: ['projeto', 'tarefa', 'pergunta'] },
+    annotations: { destructiveHint: false },
   },
   {
     name: 'ler_ficheiro',
@@ -100,7 +133,7 @@ const TOOLS = [
   },
   {
     name: 'escrever_ficheiros',
-    description: 'Escreve ficheiros inteiros no ramo da tarefa (yourlab/t-…), nunca no ramo principal: a tarefa fica à espera de revisão, e uma pessoa junta, pede outra ronda ou rejeita. Escrever de novo na mesma tarefa acrescenta uma ronda. Antes de escrever, as verificações da plataforma correm: uma regra de um ADR aceite quebrada, um pacote novo sem decisão (tipo dependencies) ou um segredo no código recusam a escrita, com o ficheiro e a linha — corrija e volte a escrever. Só artefactos do projecto e código nas pastas que ler_tarefa indica. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
+    description: 'Escreve ficheiros inteiros no ramo da tarefa (yourlab/t-…), nunca no ramo principal: a tarefa fica à espera de revisão, e uma pessoa junta, pede outra ronda ou rejeita. Escrever de novo na mesma tarefa acrescenta uma ronda. Antes de escrever, as verificações da plataforma correm: uma regra de um ADR aceite quebrada, um pacote novo sem decisão (tipo dependencies) ou um segredo no código recusam a escrita, com o ficheiro e a linha — corrija e volte a escrever. Só artefactos do projecto e código nas pastas que ler_tarefa indica, até 12 ficheiros por chamada. Com o código vão os artefactos que o descrevem e o registo da sessão (regra-mestra): `missing` diz o que ainda falta; escreva-o noutra chamada. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -110,25 +143,7 @@ const TOOLS = [
           type: 'array',
           items: { type: 'object', properties: { caminho: { type: 'string' }, conteudo: { type: 'string' } }, required: ['caminho', 'conteudo'] },
         },
-        decisoes: {
-          type: 'array',
-          description: 'As escolhas que a tarefa não fixava (um nome, uma estrutura, uma biblioteca, um campo). [] se nenhuma.',
-          items: {
-            type: 'object',
-            properties: {
-              decisao: { type: 'string' },
-              porque: { type: 'string' },
-              afecta: { type: 'array', items: { type: 'string' } },
-              tipo: {
-                type: 'string',
-                enum: ['structure', 'characteristics', 'dependencies', 'interfaces', 'construction', 'design'],
-                description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras viram um ADR proposto, que uma pessoa decide.',
-              },
-              seguranca: { type: 'boolean', description: 'true se toca em autenticação, permissões, segredos ou dados pessoais (vira ADR proposto).' },
-            },
-            required: ['decisao'],
-          },
-        },
+        decisoes: decisionsArg,
       },
       required: ['projeto', 'tarefa', 'ficheiros'],
     },
@@ -136,8 +151,8 @@ const TOOLS = [
   },
   {
     name: 'concluir_tarefa',
-    description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. Sem ramo, só regista o resumo (por exemplo, quando não havia nada a mudar).',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' } }, required: ['projeto', 'tarefa', 'resumo'] },
+    description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. O ramo traz também os artefactos e o registo da sessão (regra-mestra): se `missing` não vier vazio, junte o que falta ao mesmo ramo, faça push e conclua de novo. Sem ramo, só regista o resumo (por exemplo, quando não havia nada a mudar).',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' }, decisoes: decisionsArg }, required: ['projeto', 'tarefa', 'resumo'] },
   },
 ];
 
@@ -169,6 +184,8 @@ function registerMcpRoutes(app, { authMiddleware }) {
   }
 
   const enc = encodeURIComponent;
+  const decisionsFrom = (args) => (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true }));
+  const ruleNext = (missing) => (missing?.length ? { missing, next: 'Regra-mestra por cumprir: escreva o que falta no mesmo ramo. Sem isso não se junta.' } : { missing: [] });
   const handlers = {
     async listar_projectos(req) {
       const { projects } = await callApi(req, 'GET', '/projects');
@@ -231,6 +248,16 @@ function registerMcpRoutes(app, { authMiddleware }) {
       const id = await projectId(req, args.projeto);
       return callApi(req, 'GET', `/${enc(id)}/work-items/${enc(args.tarefa)}/context`);
     },
+    async comecar_tarefa(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/claude/start`, {});
+      return { taskStatus: task?.status || '' };
+    },
+    async perguntar_pessoa(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/question`, { question: args.pergunta });
+      return { taskStatus: task?.status || '', next: 'Passe à tarefa seguinte da fila: esta volta com a resposta.' };
+    },
     async ler_ficheiro(req, args) {
       const id = await projectId(req, args.projeto);
       return callApi(req, 'GET', `/${enc(id)}/repository/file?path=${enc(args.caminho)}`);
@@ -238,14 +265,14 @@ function registerMcpRoutes(app, { authMiddleware }) {
     async escrever_ficheiros(req, args) {
       const id = await projectId(req, args.projeto);
       const files = (Array.isArray(args.ficheiros) ? args.ficheiros : []).map((file) => ({ path: file.caminho, content: file.conteudo }));
-      const decisions = (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true }));
+      const decisions = decisionsFrom(args);
       const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/resolve/apply`, { files, decisions });
-      return { written: result.written, branch: result.change?.branch || '', round: result.change?.round || 0, adrs: result.adrs || [], taskStatus: result.task?.status || '' };
+      return { written: result.written, branch: result.change?.branch || '', round: result.change?.round || 0, adrs: result.adrs || [], taskStatus: result.task?.status || '', ...ruleNext(result.missing) };
     },
     async concluir_tarefa(req, args) {
       const id = await projectId(req, args.projeto);
-      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '' });
-      return { taskStatus: result.task?.status || '', branch: result.change?.branch || '' };
+      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '', decisions: decisionsFrom(args) });
+      return { taskStatus: result.task?.status || '', branch: result.change?.branch || '', adrs: result.adrs || [], ...ruleNext(result.missing) };
     },
   };
 

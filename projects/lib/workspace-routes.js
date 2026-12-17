@@ -31,6 +31,9 @@ const diagramKinds = require('./diagram-kinds');
 const workspaceIo = require('./workspace-io');
 const codeMap = require('./code-map');
 const codeOutline = require('./code-outline');
+const { checkTrace } = require('./trace');
+const claudeSessions = require('./claude-sessions');
+const taskState = require('../public/task-state');
 const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
 const skills = require('./skills');
@@ -906,9 +909,12 @@ function registerWorkspaceRoutes(app, deps) {
     return saved;
   }
 
+  /** The task's sessions, closed: what one delivered, asked or left is no longer being done by it. */
+  const endRuns = (item) => (item.runs || []).map((run) => (run.endedAt ? run : { ...run, endedAt: new Date().toISOString() }));
+
   /** Adds one note to a task and, when given, moves its status. */
   /** Into (or out of) Claude Code's pile. Queued means ready: the person has said what to do. */
-  async function setForClaude(projectId, taskId, actorUserId, on) {
+  async function setForClaude(projectId, taskId, actorUserId, on, { note = '', patch = null } = {}) {
     let pile = 0;
     await updateStore(async (store) => {
       const target = store.projects.find((entry) => entry.id === projectId);
@@ -917,8 +923,10 @@ function registerWorkspaceRoutes(app, deps) {
       if (index < 0) return;
       const now = new Date().toISOString();
       const before = list[index];
-      const status = on && ['planned', 'waiting_review', 'waiting_input', 'blocked'].includes(before.status) ? 'ready' : before.status;
-      list[index] = workItems.addWorkItemUpdate({ ...before, forClaude: on, status, agentStatus: '', updatedAt: now }, on ? 'Na fila do Claude Code (MCP).' : 'Tirada da fila do Claude Code.', { actorUserId, nowIso: () => now });
+      const changed = patch ? patch(before, now) : {};
+      const status = changed.status || before.status;
+      const queued = on && ['planned', 'waiting_review', 'waiting_input', 'blocked'].includes(before.status) ? 'ready' : status;
+      list[index] = workItems.addWorkItemUpdate({ ...before, ...(on ? {} : { runs: endRuns(before) }), ...changed, forClaude: on, status: queued, agentStatus: '', updatedAt: now }, note || (on ? 'Na fila do Claude Code (MCP).' : 'Tirada da fila do Claude Code.'), { actorUserId, nowIso: () => now });
       workItems.setWorkItems(target, list);
       appendActivity(store, { projectId, actorUserId, action: 'work_item_updated', details: { workItemId: taskId, forClaude: on } });
       pile = workItems.claudeQueue(list).length;
@@ -928,6 +936,8 @@ function registerWorkspaceRoutes(app, deps) {
 
   const claudePrompt = (project, pile) => `Com o MCP yourlab: resolve a fila do Claude do projecto «${project.name}» (${pile} tarefa${pile === 1 ? '' : 's'}) — fila_claude, depois cada uma por ordem.`;
 
+  // Delivered, asked about or closed: it is a person's turn, so the task is out of Claude's queue.
+  const OUT_OF_QUEUE = new Set(['waiting_review', 'waiting_input', 'completed', 'cancelled']);
   async function noteOnTask(projectId, taskId, actorUserId, body, status = '') {
     let saved = null;
     await updateStore(async (store) => {
@@ -937,7 +947,7 @@ function registerWorkspaceRoutes(app, deps) {
       if (index < 0) return;
       const now = new Date().toISOString();
       // A status set here is the task's state now: the retired runtime's agentStatus goes with it.
-      list[index] = workItems.addWorkItemUpdate(status ? { ...list[index], status, agentStatus: '' } : list[index], body, { actorUserId, nowIso: () => now });
+      list[index] = workItems.addWorkItemUpdate(status ? { ...list[index], status, agentStatus: '', ...(OUT_OF_QUEUE.has(status) ? { forClaude: false, runs: endRuns(list[index]) } : {}) } : list[index], body, { actorUserId, nowIso: () => now });
       workItems.setWorkItems(target, list);
       saved = workItems.findWorkItem(target, taskId);
       appendActivity(store, { projectId, actorUserId, action: status === 'completed' ? 'task_resolved' : 'work_item_updated', details: { workItemId: taskId, status } });
@@ -1044,19 +1054,55 @@ function registerWorkspaceRoutes(app, deps) {
     });
   }
 
+  const MASTER_RULE = 'Regra-mestra: o trabalho deixa sempre os seus artefactos, no mesmo ramo do código. Código novo ou mudado → o bloco do diagrama que aponta para ele (sources), e o workflow ou os dados se mudaram; requisito → openspec/specs/; decisão → em `decisoes` (as de arquitectura viram ADR proposto); dúvida → perguntar. E sempre o registo da sessão, no caminho e com as secções de `session`, todas preenchidas. Sem isto a alteração não se junta.';
+
+  /** Where the task's session record lives: the one its Change already has, else a new one. */
+  function sessionOf(task) {
+    const kept = openChange(task)?.paths.find((entry) => workspaceFormat.kindOf(entry) === 'session');
+    return kept || workspaceFormat.sessionPath({ task: task.id, title: task.title, date: String(openChange(task)?.openedAt || new Date().toISOString()).slice(0, 10) });
+  }
+  const sessionDraft = (task) => workspaceFormat.sessionTemplate({ task: task.id, title: task.title, date: new Date().toISOString().slice(0, 10) });
+
+  /** The master rule on a Change (lib/trace.js). The small model's own documents are their trace. */
+  function traceOf(project, task, changed) {
+    if (!task?.change || task.change.origin === 'deepinfra') return { results: [], ran: [] };
+    const since = task.change.openedAt || '';
+    const decisions = (task.updates || []).filter((update) => update.decision?.changedBy === 'agent' && !update.decision.adr && update.decision.status !== 'rejected' && update.createdAt >= since);
+    return checkTrace({ files: changed, task: task.id, snapshot: project.workspace?.snapshot || null, decisions });
+  }
+
+  /** What the master rule still asks of the task's Change, as it is on its branch now. */
+  async function traceMissing(projectId, taskId, repository) {
+    const project = await loadProject(projectId);
+    const task = workItems.findWorkItem(project, taskId);
+    const changed = await changes.files({ dataDir, repository, change: task.change, remoteClient }).catch(() => null);
+    return changed ? traceOf(project, task, changed).results.filter((entry) => entry.level === 'error').map((entry) => entry.message) : [];
+  }
+
   /** Everything needed to do a task elsewhere (Claude, through the MCP): read here, as «Resolver com IA» reads it. */
   app.get('/api/projects/:projectId/work-items/:workItemId/context', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
       const project = req.loadedProject;
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-      const { repository, artefacts = [], codeFiles = [], scope } = await taskContext(project, task);
+      const { repository, reader, artefacts = [], codeFiles = [], scope, change = null } = await taskContext(project, task);
+      // Another round: what the person asked for, and what still keeps this one from being merged.
+      const review = change ? await changeReview(project, task).catch(() => null) : null;
+      const session = sessionOf(task);
       return res.json({
         project: { id: project.id, name: project.name, repository: repository ? { fullName: repository.fullName, url: repository.url, defaultBranch: repository.defaultBranch } : null },
         task: { id: task.id, title: task.title, status: task.status, description: task.descriptionMarkdown || '', acceptanceCriteria: task.acceptanceCriteriaMarkdown || '' },
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
+        masterRule: MASTER_RULE,
+        session: { path: session, content: (reader && await reader.readFile(session).catch(() => '')) || sessionDraft(task) },
+        answers: (task.questions || []).filter((entry) => entry.answer).map(({ question, answer }) => ({ question, answer })),
+        ...(change ? { previousRound: {
+          branch: change.branch, round: change.round, asked: change.request || '',
+          toFix: (review?.checks.results || []).filter((entry) => entry.level === 'error').map((entry) => `${entry.file ? `${entry.file}: ` : ''}${entry.message}`),
+          blocking: review?.gate.reasons || [],
+        } } : {}),
         // Fixed by the engineers (yourlab/versions.md): change only through a decision.
         approved: ArtefactLine.approvedArtefacts(project.workspace?.snapshot),
         // Accepted architecture decisions: follow them; to go against one, propose a new one.
@@ -1075,23 +1121,132 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
+  /**
+   * The readiness gate is asked here, where the code is handed over: a task linked to code
+   * waits for the decisions due before code — or a person's reason, kept on the task.
+   * False when it answered the request itself.
+   */
+  async function passGate(project, task, req, res) {
+    const { scope } = await taskContext(project, task).catch(() => ({}));
+    if (!scope?.prefixes?.length) return true;
+    const gate = buildGate(project, task);
+    if (gate.open) return true;
+    const reason = String(req.body?.override || '').trim().slice(0, 500);
+    // A person authorises; an access key (an AI) cannot authorise itself.
+    if (!reason || req.auth.viaAccessKey) { res.status(409).json({ message: gateMessage(gate.missing), needsOverride: true, missing: gate.missing }); return false; }
+    await recordGateOverride(project.id, task.id, req.auth.user.id, reason, gate.missing);
+    return true;
+  }
+
+  // Sessions spend the admin's Claude plan: only an admin, signed in, opens one.
+  const mayOpenSession = (req) => req.auth.user?.role === 'super_admin' && !req.auth.viaAccessKey;
+  const opening = new Set();
+
+  /**
+   * Opens a Claude session for a queued task and keeps it on the task, opened or not. The text
+   * says only which task: the session reads the rest through the MCP, with its own key.
+   */
+  async function openSession(project, taskId, actorUserId, reason) {
+    if (opening.has(taskId)) return { error: 'Já está a abrir uma sessão para esta tarefa.' };
+    opening.add(taskId);
+    const run = { at: new Date().toISOString(), reason };
+    try {
+      const title = workItems.findWorkItem(project, taskId)?.title || '';
+      Object.assign(run, await claudeSessions.open(dataDir, project.id, `projeto: ${project.id}\ntarefa: ${taskId}\ntítulo: ${title.slice(0, 200)}\nmotivo: ${{ start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' }[reason]}`, { fetchImpl: deps.sessionFetch }));
+    } catch (error) {
+      run.error = error.message;
+    } finally {
+      opening.delete(taskId);
+    }
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === project.id);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0) return;
+      list[index] = workItems.addWorkItemUpdate({ ...list[index], runs: [...(list[index].runs || []), run] }, run.error ? `A sessão do Claude não abriu: ${run.error}` : `Sessão do Claude aberta${run.url ? `: ${run.url}` : '.'}`, { actorUserId });
+      workItems.setWorkItems(target, list);
+      appendActivity(store, { projectId: project.id, actorUserId, action: run.error ? 'claude_session_failed' : 'claude_session_opened', details: { workItemId: taskId, reason } });
+    });
+    return run;
+  }
+
+  /** After a change or an answer: a session at once when the project has them, else the queue. */
+  async function resumeWith(req, project, taskId, reason) {
+    if (!mayOpenSession(req) || !(await claudeSessions.status(dataDir, project.id)).ready) return null;
+    return openSession(project, taskId, req.auth.user.id, reason);
+  }
+
+  /** «Começar»: the task goes to Claude now, in a session of its own. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/claude/run', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    try {
+      if (!mayOpenSession(req)) return res.status(403).json({ message: 'Só um administrador, na plataforma, abre sessões.' });
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+      if (['completed', 'cancelled', 'waiting_review', 'waiting_input'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está por começar: veja o estado dela.' });
+      if (!(await claudeSessions.status(dataDir, project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro as sessões do Claude em Definições do projecto → Repositório.', needsSetup: true });
+      const active = taskState.activeRun(task);
+      if (active && task.status === 'in_progress' && req.body?.again !== true) return res.status(409).json({ message: 'O Claude já está a trabalhar nesta tarefa.' });
+      if (active && task.status !== 'in_progress' && taskState.stateOf(task).label === 'Enviada ao Claude') return res.status(409).json({ message: 'A sessão desta tarefa ainda está a abrir.' });
+      if (!(await passGate(project, task, req, res))) return undefined;
+      await setForClaude(project.id, task.id, req.auth.user.id, true, { note: 'A enviar ao Claude.', patch: () => ({ status: 'ready' }) });
+      const run = await openSession(project, task.id, req.auth.user.id, openChange(task) ? 'revise' : 'start');
+      return res.status(run.error ? 502 : 200).json({ message: run.error || '', run, task: workItems.findWorkItem(await loadProject(project.id), task.id) });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /* ------------------------------------------------------------ the project's link to Claude sessions */
+
+  app.get('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    try {
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      let mcp = false;
+      if (repository) { try { mcp = Boolean(JSON.parse(await (await workspaceSync.pickReader(repository, { remoteClient })).readFile('.mcp.json') || '{}').mcpServers?.[claudeSessions.MCP_NAME]); } catch { /* not there, or not readable: to prepare */ } }
+      return res.json({ ...(await claudeSessions.status(dataDir, req.loadedProject.id)), instructions: claudeSessions.INSTRUCTIONS, mcp, github: repository?.provider === 'github' });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  app.put('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try {
+      return res.json(await claudeSessions.configure(dataDir, req.loadedProject.id, { url: req.body?.url, token: req.body?.token }));
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  app.delete('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    await claudeSessions.remove(dataDir, req.loadedProject.id);
+    return res.json({ ready: false });
+  });
+
+  /** Writes the platform's MCP into the repository's .mcp.json: the address, never a key. */
+  app.post('/api/projects/:projectId/claude-sessions/mcp', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try {
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const host = String(req.get('host') || '');
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) || /^[\d.]+$/.test(host)) return res.status(409).json({ message: 'Faça isto no endereço público da plataforma: é por ele que a sessão na nuvem lhe chega.' });
+      const before = await (await workspaceSync.pickReader(repository, { remoteClient })).readFile('.mcp.json').catch(() => '');
+      await workspaceIo.writeFiles(dataDir, repository, [{ path: '.mcp.json', content: claudeSessions.mcpFile(before, `https://${host}`) }], 'MCP da plataforma para as sessões do Claude');
+      return res.json({ mcp: true });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
   /** «Enviar ao Claude»: the task waits for Claude; the sentence to paste comes back. */
   app.post('/api/projects/:projectId/work-items/:workItemId/claude', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     const project = req.loadedProject;
     const task = workItems.findWorkItem(project, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-    // The readiness gate is asked here, where the code is handed over: a task linked to code
-    // waits for the decisions due before code — or a person's reason, kept on the task.
-    const { scope } = await taskContext(project, task).catch(() => ({}));
-    if (scope?.prefixes?.length) {
-      const gate = buildGate(project, task);
-      if (!gate.open) {
-        const reason = String(req.body?.override || '').trim().slice(0, 500);
-        // A person authorises; an access key (an AI) cannot authorise itself.
-        if (!reason || req.auth.viaAccessKey) return res.status(409).json({ message: gateMessage(gate.missing), needsOverride: true, missing: gate.missing });
-        await recordGateOverride(project.id, task.id, req.auth.user.id, reason, gate.missing);
-      }
-    }
+    if (!(await passGate(project, task, req, res))) return undefined;
     const pile = await setForClaude(project.id, task.id, req.auth.user.id, true);
     return res.json({ queued: pile, prompt: claudePrompt(project, pile) });
   });
@@ -1099,8 +1254,62 @@ function registerWorkspaceRoutes(app, deps) {
   /** Out of the pile again, untouched. */
   app.delete('/api/projects/:projectId/work-items/:workItemId/claude', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     if (!workItems.findWorkItem(req.loadedProject, req.params.workItemId)) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-    const pile = await setForClaude(req.loadedProject.id, req.params.workItemId, req.auth.user.id, false);
+    // Out of the queue, what was asked of the last round is withdrawn: the Change is for review as it is.
+    const pile = await setForClaude(req.loadedProject.id, req.params.workItemId, req.auth.user.id, false, { patch: (item) => (item.change?.status === 'open' ? { change: { ...item.change, request: '' }, status: 'waiting_review' } : {}) });
     return res.json({ queued: pile, prompt: pile ? claudePrompt(req.loadedProject, pile) : '' });
+  });
+
+  /** Claude took the task: it reads as being worked on, not as waiting in the queue. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/claude/start', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+    if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    if (!task.forClaude || !['planned', 'ready', 'in_progress', 'failed'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está na fila do Claude.' });
+    const run = taskState.activeRun(task);
+    if (run && !run.startedAt) await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: 'O Claude leu a tarefa.', patch: (item, now) => ({ runs: item.runs.map((entry) => (entry.at === run.at ? { ...entry, startedAt: now } : entry)) }) });
+    return res.json({ task: await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, 'O Claude começou.', 'in_progress') });
+  });
+
+  /** Claude cannot decide something: the task waits for a person, with the question. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/question', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const question = String(req.body?.question || '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 600);
+    if (!question) return res.status(400).json({ message: 'Escreva a pergunta.' });
+    const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+    if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    if (['completed', 'cancelled'].includes(task.status)) return res.status(409).json({ message: 'A tarefa já está fechada.' });
+    if ((task.questions || []).some((entry) => !entry.answer)) return res.status(409).json({ message: 'Já há uma pergunta à espera de resposta nesta tarefa.' });
+    await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, false, { note: `Pergunta do Claude: ${question}`, patch: (item, now) => ({ questions: [...(item.questions || []), { question, askedAt: now }] }) });
+    const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, 'À espera de resposta.', 'waiting_input');
+    return res.json({ task: saved });
+  });
+
+  /**
+   * A person answers: the task goes back to Claude with the answer, and the question stays
+   * written in questions.md (the master rule holds for what people settle too).
+   */
+  app.post('/api/projects/:projectId/work-items/:workItemId/answer', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Responder é de uma pessoa.' });
+    const answer = String(req.body?.answer || '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 1500);
+    if (!answer) return res.status(400).json({ message: 'Escreva a resposta.' });
+    const project = req.loadedProject;
+    const task = workItems.findWorkItem(project, req.params.workItemId);
+    const asked = (task?.questions || []).find((entry) => !entry.answer);
+    if (!asked) return res.status(409).json({ message: 'Não há pergunta por responder nesta tarefa.' });
+    const pile = await setForClaude(project.id, task.id, req.auth.user.id, true, {
+      note: `Resposta: ${answer}`,
+      patch: (item, now) => ({ questions: item.questions.map((entry) => (entry.answer ? entry : { ...entry, answer, answeredAt: now, answeredBy: req.auth.user.id })) }),
+    });
+    let recorded = false;
+    try {
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      const file = 'yourlab/questions.md';
+      const before = await (await workspaceSync.pickReader(repository, { remoteClient })).readFile(file);
+      const block = workspaceFormat.serializeQuestions([{ question: asked.question, answer, audience: 'team', notes: `Perguntado pelo Claude na tarefa «${task.title}».` }]);
+      await workspaceIo.writeFiles(dataDir, repository, [{ path: file, content: `${before.trimEnd()}${before.trim() ? '\n\n' : ''}${block}` }], 'yourlab: pergunta respondida');
+      await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'question_answered', details: { workItemId: task.id } }));
+      recorded = true;
+    } catch { /* the answer is on the task; the file is brought up to date by the session that uses it */ }
+    const run = await resumeWith(req, project, task.id, 'answer');
+    return res.json({ queued: pile, recorded, run, prompt: claudePrompt(project, pile), task: workItems.findWorkItem(await loadProject(project.id), task.id) });
   });
 
   /** Claude Code's pile, whole: what a person queued, with the details they wrote. */
@@ -1109,6 +1318,7 @@ function registerWorkspaceRoutes(app, deps) {
       id: item.id, title: item.title, status: item.status, priority: item.priority || '',
       description: item.descriptionMarkdown || '', acceptance: item.acceptanceCriteriaMarkdown || '',
       artefacts: (item.sourceRefs || []).filter((ref) => ref.type === 'artifact').map((ref) => ref.id),
+      ...(openChange(item)?.request ? { asked: openChange(item).request, branch: item.change.branch } : {}),
     }));
     return res.json({ tasks });
   });
@@ -1131,11 +1341,21 @@ function registerWorkspaceRoutes(app, deps) {
         const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
         if (!repository) return noRepository(res);
         if (branch === repository.defaultBranch) return res.status(400).json({ message: 'Esse é o ramo principal: o trabalho tem de estar num ramo à parte, para ser revisto.' });
+        const previous = openChange(task)?.branch === branch ? openChange(task) : null;
         const adopted = await changes.adopt({ repository, task, branch, remoteClient });
         const now = new Date().toISOString();
-        await saveChange(req.loadedProject.id, task.id, { ...adopted, origin: 'branch', round: 1, status: 'open', reason: '', openedAt: now, roundAt: now });
+        await saveChange(req.loadedProject.id, task.id, { ...adopted, pr: adopted.pr || previous?.pr || null, origin: 'branch', round: previous ? previous.round + 1 : 1, status: 'open', reason: '', request: '', openedAt: previous?.openedAt || now, roundAt: now });
+        // The decisions taken along the way wait for a person, as on any other Change; the
+        // ones that change the architecture become ADR proposals.
+        const ai = await adrProposals(await workspaceSync.pickReader(repository, { remoteClient }), req.body?.decisions, { taskId: task.id, taskTitle: task.title, written: adopted.paths.slice(0, 6) });
+        if (ai.files.length) {
+          await workspaceIo.writeFiles(dataDir, repository, ai.files, `decisões propostas: ${task.title}`.slice(0, 120));
+          await readAndStore(req.loadedProject.id, repository, req.auth.user.id, () => ({ action: 'adr_proposed', details: { paths: ai.files.map((file) => file.path), from: task.id } }));
+        }
+        await recordAiDecisions(req.loadedProject.id, task.id, req.auth.user.id, ai.decisions, adopted.paths);
+        const missing = await traceMissing(req.loadedProject.id, task.id, repository);
         const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `${req.auth.viaAccessKey ? 'O Claude' : 'Alguém'} trabalhou no ramo ${branch}: ${summary} Reveja a alteração e junte-a, ou rejeite-a.`, 'waiting_review');
-        return res.json({ task: saved, change: saved?.change || null });
+        return res.json({ task: saved, change: saved?.change || null, adrs: ai.files.map((file) => file.path), missing });
       } catch (error) {
         return res.status(400).json({ message: error.message });
       }
@@ -1238,6 +1458,7 @@ function registerWorkspaceRoutes(app, deps) {
         round,
         status: 'open',
         reason: '',
+        request: '',
         openedAt: previous?.openedAt || now,
         roundAt: now,
       });
@@ -1250,7 +1471,8 @@ function registerWorkspaceRoutes(app, deps) {
       ].join(''), 'waiting_review');
       if (decisions.length) await recordAiDecisions(project.id, task.id, req.auth.user.id, decisions, result.files.map((file) => file.path));
       saved = workItems.findWorkItem(await loadProject(project.id), task.id) || saved;
-      return res.json({ written: result.files.map((file) => file.path), adrs, checks, change: saved?.change || null, task: saved, decisions: decisions.length });
+      const missing = await traceMissing(project.id, task.id, repository);
+      return res.json({ written: result.files.map((file) => file.path), adrs, checks, missing, change: saved?.change || null, task: saved, decisions: decisions.length });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1418,13 +1640,18 @@ function registerWorkspaceRoutes(app, deps) {
       packages: await fitness.packagesWith(mainReader),
       exists: fitness.existsWith(reader),
     });
+    const refusals = checks.errors;
+    const trace = change.status === 'open' ? traceOf(project, task, changed) : { results: [], ran: [] };
+    Object.assign(checks, fitness.summarise([...checks.results, ...trace.results], [...checks.ran, ...trace.ran]));
     const ci = change.status === 'open' ? await changes.ci({ repository, change, remoteClient }) : { state: 'none', url: '' };
     const pending = taskDecisions.filter((entry) => entry.status === 'proposed');
     const rejected = taskDecisions.filter((entry) => entry.status === 'rejected' && entry.adr && (!change.roundAt || entry.at >= change.roundAt));
     const reasons = [];
     if (change.status !== 'open') reasons.push(change.status === 'merged' ? 'Já foi juntada.' : 'Foi rejeitada.');
+    if (change.status === 'open' && change.request) reasons.push('Pediu uma alteração: espere pela próxima ronda, ou tire a tarefa da fila.');
     if (!changed.length) reasons.push('A alteração não muda nada em relação ao ramo principal.');
-    if (checks.errors) reasons.push(`${checks.errors === 1 ? 'Uma verificação falha' : `${checks.errors} verificações falham`}.`);
+    if (refusals) reasons.push(`${refusals === 1 ? 'Uma verificação falha' : `${refusals} verificações falham`}.`);
+    if (checks.errors > refusals) reasons.push('Falta o que a regra-mestra pede: o trabalho tem de trazer os seus artefactos (veja as verificações).');
     if (ci.state === 'failure') reasons.push('O CI falhou.');
     if (ci.state === 'pending') reasons.push('O CI ainda está a correr.');
     if (pending.length) reasons.push(`${pending.length === 1 ? 'Uma decisão espera' : `${pending.length} decisões esperam`} que alguém a${pending.length > 1 ? 's' : ''} aceite ou rejeite.`);
@@ -1434,6 +1661,8 @@ function registerWorkspaceRoutes(app, deps) {
       files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after) })),
       checks,
       ci,
+      // What the session record says of the tests: Claude's word, shown as such.
+      tests: workspaceFormat.readWorkspace(changed.filter((file) => file.after && workspaceFormat.kindOf(file.path) === 'session').map((file) => ({ path: file.path, content: file.after }))).sessions.find((entry) => entry.task === task.id)?.tests || [],
       decisions: { pending: pending.length, rejected: rejected.map((entry) => entry.proposal) },
       gate: { canMerge: !reasons.length, reasons },
     };
@@ -1470,6 +1699,21 @@ function registerWorkspaceRoutes(app, deps) {
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
+  });
+
+  /**
+   * «Pedir alteração» on what Claude did: back to its queue with what the person asked, on the
+   * same branch. (The small model's documents are revised by the small model: …/resolve.)
+   */
+  app.post('/api/projects/:projectId/work-items/:workItemId/change/revise', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Pedir uma alteração é de uma pessoa.' });
+    const note = String(req.body?.note || '').trim().slice(0, 1500);
+    if (!note) return res.status(400).json({ message: 'Escreva o que mudar: é o que o Claude recebe.' });
+    const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+    if (task?.change?.status !== 'open') return res.status(409).json({ message: 'Não há alteração aberta nesta tarefa.' });
+    const pile = await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: `Alteração pedida (depois da ronda ${task.change.round}): ${note}`, patch: (item) => ({ change: { ...item.change, request: note } }) });
+    const run = await resumeWith(req, req.loadedProject, task.id, 'revise');
+    return res.json({ queued: pile, run, prompt: claudePrompt(req.loadedProject, pile), task: workItems.findWorkItem(await loadProject(req.loadedProject.id), task.id) });
   });
 
   /** «Rejeitar»: the branch and its PR go; the task is ready again, with the reason kept. */

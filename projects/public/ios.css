@@ -2707,3 +2707,39 @@ text.st-tapped, text.st-tapped tspan { font-weight: 700 !important; fill: #a1620
 .av-drift { margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-card); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
 .av-drift.is-clean { flex-direction: row; align-items: center; gap: 8px; color: var(--ok); font-size: 14px; }
 .av-drift-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+
+/* A task's state in one line, with who acts (public/task-state.js), and Claude's question. */
+.ado-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; border-radius: var(--radius-control); border-left: 4px solid var(--muted-2); background: var(--surface-2); }
+.ado-state strong { font-size: 15px; color: var(--heading); }
+.ado-state span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ado-state p { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--muted); }
+.ado-state.is-review, .ado-state.is-paused { border-left-color: var(--accent-gold); }
+.ado-state.is-running { border-left-color: #2f6fde; }
+.ado-state.is-done { border-left-color: #2f9e6b; }
+.ado-state.is-failed { border-left-color: #c0453a; }
+.ado-question { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--accent-gold); border-radius: var(--radius-control); background: var(--accent-soft); }
+.ado-question p { margin: 0; overflow-wrap: anywhere; }
+.ado-resolve { display: flex; flex-direction: column; gap: 12px; }
+.ado-question p { font-size: 15px; color: var(--heading); }
+
+/* A task's run, as steps, and what it produced (public/task-resolve.js). */
+[data-run]:empty { display: none; }
+[data-run] { display: flex; flex-direction: column; gap: 12px; }
+.ado-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ado-steps li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); min-width: 0; }
+.ado-steps b { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 9px; font-size: 11px; color: #fff; background: var(--line-2); }
+.ado-steps span { min-width: 0; display: flex; flex-direction: column; }
+.ado-steps strong { font-size: 13px; color: var(--heading); }
+.ado-steps small { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ado-steps .is-done b { background: #2f9e6b; }
+.ado-steps .is-run b { background: #2f6fde; }
+.ado-steps .is-wait b { background: #c58a12; }
+.ado-steps .is-fail b { background: #c0453a; }
+.ado-steps .is-todo { opacity: 0.6; }
+.ado-made dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 6px 0 0; font-size: 13px; }
+.ado-made dt { color: var(--muted); }
+.ado-made dd { margin: 0; overflow-wrap: anywhere; }
+.ado-made-link { border: 0; padding: 0; background: none; font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.claude-link { padding-top: 12px; border-top: 1px solid var(--line); }
+.claude-link li { margin-bottom: 12px; }
+.claude-instructions { display: block; width: 100%; margin: 6px 0; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }

@@ -12,6 +12,7 @@ const format = require('./workspace-format');
 
 // A repository with more than this under yourlab/ is not being used as the guide says.
 const MAX_FILES = 400;
+const MAX_SESSIONS = 100;
 const READ_PARALLEL = 6;
 const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', 'out', 'target', '__pycache__', 'coverage']);
 
@@ -100,7 +101,11 @@ async function collectFiles(reader) {
     ...await reader.listTree(`${format.ROOT}/`),
     ...await reader.listTree(format.SPEC_PREFIX),
   ];
-  const paths = [...new Set(listed.map(String))].filter(format.isReadablePath).sort().slice(0, MAX_FILES);
+  const readable = [...new Set(listed.map(String))].filter(format.isReadablePath).sort();
+  // One session record per task adds up: the newest are read (their names start with the date),
+  // and they never take the place of the other files.
+  const old = new Set(readable.filter((entry) => format.kindOf(entry) === 'session').slice(0, -MAX_SESSIONS));
+  const paths = readable.filter((entry) => !old.has(entry)).slice(0, MAX_FILES);
   // A remote read is one HTTP call per file: six at a time, not sixty in a row.
   const files = new Array(paths.length);
   let next = 0;

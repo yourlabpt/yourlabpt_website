@@ -69,6 +69,8 @@ const PATHS = {
   decision: /^yourlab\/decisions\/(\d{4})-[a-z0-9-]+\.md$/,
   // The approved versions of every artefact: written by the platform, read by everyone.
   versions: /^yourlab\/versions\.md$/,
+  // What one task's work left behind, written by whoever did it (the master rule, lib/trace.js).
+  session: /^yourlab\/sessions\/[a-z0-9-]+\.md$/,
   spec: /^openspec\/specs\/([^/]+)\/spec\.md$/,
 };
 
@@ -463,6 +465,36 @@ function readWorkflow(file, content, note) {
   return { file, title: clean(titleLine?.slice(2)) || humanize(baseName(file)), steps, text: String(content).trim() };
 }
 
+const SESSION_SECTIONS = [['request', 'Pedido', 'o que foi pedido'], ['code', 'Código', 'cada ficheiro e o que mudou, ou «Nenhum»'], ['artefacts', 'Artefactos', 'cada um e o que mudou, ou «Nenhum: porquê»'],
+  ['decisions', 'Decisões', 'cada escolha e a razão, ou «Nenhuma»'], ['requirements', 'Requisitos', 'os ids que cobre, ou «Nenhum»'], ['tests', 'Testes', 'o que correu e o resultado, ou «Não corridos: porquê»']];
+
+/** A session record: what was asked, what changed and why. Every section is there and filled in. */
+function readSession(file, content, note) {
+  const { data, body, offset } = frontmatter(content);
+  const { sections } = sectionsOf(body, offset, 2);
+  const titleLine = body.find((line) => line.startsWith('# '));
+  if (!data.task) note(file, 1, 'error', 'Falta «task:» no topo: o id da tarefa (witem_…).');
+  const out = { file, title: clean(titleLine?.slice(2)) || humanize(baseName(file)), task: clean(data.task), date: clean(data.date) };
+  for (const [field, title, hint] of SESSION_SECTIONS) {
+    const found = sections.find((section) => key(section.title) === key(title));
+    const lines = (found?.lines || []).map((line) => clean(line.replace(/^\s*[-*]\s+/, ''))).filter((line) => line && !/^(…|\.\.\.)/.test(line));
+    if (!lines.length) note(file, found?.line || 1, 'error', `${found ? 'Por preencher' : 'Falta'}: ## ${title} — ${hint}.`);
+    out[field] = field === 'request' ? lines.join(' ') : lines;
+  }
+  return out;
+}
+
+/** The record to fill in for a task: its sections, each with what goes there. */
+function sessionTemplate({ task = '', title = '', date = '' }) {
+  return [`---\ntask: ${task}\ndate: ${date}\n---\n\n# ${title}`, ...SESSION_SECTIONS.map(([field, name, hint]) => `## ${name}\n${field === 'request' ? '' : '- '}… ${hint}`)].join('\n\n') + '\n';
+}
+
+function sessionPath({ task = '', title = '', date = '' }) {
+  const slug = openspecFormat.slugify(title).slice(0, 40).replace(/-+$/, '') || 'tarefa';
+  const short = String(task).replace(/^witem_/, '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+  return `${ROOT}/sessions/${date}-${slug}${short ? `-${short}` : ''}.md`;
+}
+
 function readMockupScreen(file, content, note) {
   const title = clean(String(content).match(/<title>([\s\S]*?)<\/title>/i)?.[1]);
   if (/<script\b/i.test(content)) note(file, 1, 'warning', 'Os scripts não correm no mockup: fica só o ecrã estático.');
@@ -602,6 +634,7 @@ function readWorkspace(files = []) {
     mockup: { entry: '', screens: [] },
     requirements: [],
     decisions: [],
+    sessions: [],
     files: [],
     approvals: [],
     findings,
@@ -638,6 +671,7 @@ function readWorkspace(files = []) {
     else if (kind === 'mockup') snapshot.mockup.screens.push(readMockupScreen(filePath, content, note));
     else if (kind === 'spec') snapshot.requirements.push(readSpec(filePath, content, note));
     else if (kind === 'decision') snapshot.decisions.push(readDecision(filePath, content, note));
+    else if (kind === 'session') snapshot.sessions.push(readSession(filePath, content, note));
     else if (kind === 'versions') snapshot.approvals = readVersions(filePath, content, note);
   }
 
@@ -1020,6 +1054,7 @@ function pieceOf(filePath, content, { capabilities = [] } = {}) {
     workflow: snap.workflows[0],
     spec: snap.requirements[0] ? { ...snap.requirements[0], file: filePath } : null,
     decision: snap.decisions[0],
+    session: snap.sessions[0],
     mockup: { file: path.posix.basename(filePath), html: String(content) },
   }[kind] || null;
   return { kind, piece, findings, generated: String(content).includes(GENERATED_MARK) };
@@ -1212,6 +1247,8 @@ function skeletonFiles(project = {}, { existing = new Set(), survey = null, requ
 }
 
 module.exports = {
+  sessionTemplate,
+  sessionPath,
   VERSIONS_PATH,
   readVersions,
   appendVersion,

@@ -295,6 +295,12 @@
     return twoViews(list, mermaidBlock(flowchartFrom(piece.title, piece.steps)), ['Passos', 'Fluxo']);
   }
 
+  /** What one task's work left behind (yourlab/sessions/, the master rule). */
+  function session(piece) {
+    const rows = [['O que foi pedido', [piece.request].filter(Boolean)], ['Código', piece.code], ['Artefactos', piece.artefacts], ['Decisões', piece.decisions], ['Requisitos', piece.requirements], ['Testes', piece.tests]];
+    return rows.map(([label, lines]) => `<section class="av-section"><h3 class="av-label">${label}</h3>${lines.length ? `<ul>${lines.map((line) => `<li>${esc(line).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`).join('')}</ul>` : empty('Por preencher.')}</section>`).join('');
+  }
+
   function mockup(piece) {
     // Same rule as the served mockup: no scripts, nothing loaded from this page.
     return `<iframe class="av-screen" sandbox="" referrerpolicy="no-referrer" title="${esc(piece.file)}" srcdoc="${esc(piece.html)}"></iframe>`;
@@ -427,6 +433,7 @@
                     : kind === 'mockup' ? mockup(piece)
                       : kind === 'spec' ? spec(piece, opts)
                         : kind === 'decision' ? decision(piece)
+                        : kind === 'session' ? session(piece)
                         : empty('Formato desconhecido.');
     // `av-kind-…`, not `av-…`: `av-diagram` is the Mermaid canvas, and its rules (centred
     // grid, grab cursor, wheel zoom) would take hold of the whole document — an Archify

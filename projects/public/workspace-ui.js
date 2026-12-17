@@ -562,6 +562,8 @@
     { key: 'workflow', label: 'Workflows', kind: 'workflow', noun: 'workflow' },
     { key: 'mockup', label: 'Mockup', kind: 'mockup', noun: 'ecrã' },
     { key: 'questions', label: 'Perguntas', kind: 'questions', noun: 'pergunta' },
+    // Written by whoever did each task, never from here: no «+».
+    { key: 'session', label: 'Sessões', kind: 'session' },
   ];
   const ADD_WORD = { ideas: 'ideia', phase: 'fase', spec: 'capacidade', diagram: 'diagrama', decision: 'decisão', database: 'diagrama de dados', workflow: 'workflow', mockup: 'ecrã', questions: 'pergunta' };
   // «Novo diagrama», «Nova fase»: the words that are masculine.
@@ -651,6 +653,9 @@
       const open = snap.questions.filter((question) => question.state !== 'answered').length;
       rows.push({ target: 'yourlab/questions.md', title: 'Perguntas', sub: snap.questions.length ? `${snap.questions.length}` : 'Nenhuma', badge: open ? k.badge('amber', `${open} em aberto`) : '', missing: !hasFile('yourlab/questions.md') });
     }
+    else if (group.key === 'session') {
+      for (const session of [...(snap.sessions || [])].sort((a, b) => (a.file < b.file ? 1 : -1)).slice(0, 20)) rows.push({ target: session.file, title: session.title, sub: session.date });
+    }
     // A file created here but not saved yet sits in its group, marked.
     if (view.newPath && groupOf(view.newPath) === group.key && !rows.some((row) => row.target === view.newPath)) {
       rows.push({ target: view.newPath, title: titleOf(view.newPath), badge: k.badge('amber', 'novo') });
@@ -679,6 +684,7 @@
         : /^yourlab\/decisions\//.test(filePath) ? 'decision'
           : /^yourlab\/workflows\//.test(filePath) ? 'workflow'
             : /^yourlab\/mockup\//.test(filePath) ? 'mockup'
+              : /^yourlab\/sessions\//.test(filePath) ? 'session'
               : filePath === 'yourlab/database.md' ? 'database'
                 : filePath === 'yourlab/questions.md' ? 'questions' : 'intent';
     return kind;
@@ -692,7 +698,7 @@
     if (phase) return `Fase ${phase.number} · ${phase.title}`;
     const spec = target.match(/^openspec\/specs\/([^/]+)\/spec\.md$/);
     if (spec) return snap?.requirements.find((entry) => entry.capability === spec[1])?.title || spec[1];
-    const named = [...(snap?.diagrams || []), ...(snap?.workflows || []), ...(snap?.decisions || [])].find((entry) => entry.file === target);
+    const named = [...(snap?.diagrams || []), ...(snap?.workflows || []), ...(snap?.decisions || []), ...(snap?.sessions || [])].find((entry) => entry.file === target);
     if (named) return named.title;
     const fixed = { 'yourlab/project.md': 'Propósito', 'yourlab/ideas.md': 'Ideias', 'yourlab/database.md': 'Base de dados', 'yourlab/questions.md': 'Perguntas' }[target];
     if (fixed) return fixed;
@@ -717,7 +723,7 @@
       <section class="ios-section av-group">
         <div class="av-group-head">
           <h2 class="ios-group-label">${esc(group.label)}</h2>
-          ${canSync() ? `<button type="button" class="av-add" data-ws-add="${group.kind}" aria-label="${MASCULINE.has(ADD_WORD[group.kind]) ? 'Novo' : 'Nova'} ${esc(ADD_WORD[group.kind])}">${icon('plus', 16)}</button>` : ''}
+          ${canSync() && ADD_WORD[group.kind] ? `<button type="button" class="av-add" data-ws-add="${group.kind}" aria-label="${MASCULINE.has(ADD_WORD[group.kind]) ? 'Novo' : 'Nova'} ${esc(ADD_WORD[group.kind])}">${icon('plus', 16)}</button>` : ''}
         </div>
         ${view.adding === group.kind ? `
           <form class="av-add-form" data-ws-add-form="${group.kind}">
@@ -1709,7 +1715,7 @@
       return `
         <div class="av-empty-state">
           <p>Ainda não há ${esc(GROUPS.find((group) => group.kind === kind)?.label.toLowerCase() || 'nada')} neste projecto.</p>
-          ${canSync() ? `<button type="button" class="btn primary" data-ws-add="${esc(kind)}">Criar ${esc(ADD_WORD[kind] || '')}</button>` : ''}
+          ${canSync() && ADD_WORD[kind] ? `<button type="button" class="btn primary" data-ws-add="${esc(kind)}">Criar ${esc(ADD_WORD[kind] || '')}</button>` : ''}
         </div>
         ${stepsBlock(target)}`;
     }

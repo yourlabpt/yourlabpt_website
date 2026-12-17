@@ -475,7 +475,8 @@ PACKS.resolve_task = {
       seen.add(path);
       files.push({ path, content });
     }
-    const kept = files.slice(0, 6);
+    // Work comes with its artefacts (the master rule), so a Change needs room for both.
+    const kept = files.slice(0, 12);
     return { result: { files: kept, summary: String(answer?.summary || '').slice(0, 400), decisions: decisionsOf(answer) }, dropped: raw.length - kept.length };
   },
   inputError: ({ task, snapshot }) => {

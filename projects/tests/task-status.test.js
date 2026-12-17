@@ -9,14 +9,14 @@ const { recordAiRun } = require('../lib/ai-runs');
 
 test('the task\'s own status wins over a leftover agentStatus', () => {
   const chip = (status, agentStatus = '') => workItems.executionStatusChip({ status, agentStatus }).label;
-  assert.equal(chip('completed', 'failed'), 'Concluída');
+  assert.equal(chip('completed', 'failed'), 'Feita');
   assert.equal(chip('cancelled', 'running'), 'Cancelada');
-  assert.equal(chip('waiting_review', 'failed'), 'Aguarda revisão');
-  assert.equal(chip('in_progress', 'failed'), 'A correr');
+  assert.equal(chip('waiting_review', 'failed'), 'Para rever');
+  assert.equal(chip('in_progress', 'failed'), 'Em curso');
   assert.equal(chip('failed'), 'Falhou');
   // Only a task that says nothing more reads the old signal.
   assert.equal(chip('planned', 'failed'), 'Falhou');
-  assert.equal(chip('ready', 'running'), 'A correr');
+  assert.equal(chip('ready', 'running'), 'Em curso');
 });
 
 test('a failed AI call marks its task Falhou with the reason; the next one that works clears it', async () => {

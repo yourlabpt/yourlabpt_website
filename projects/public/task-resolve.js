@@ -17,7 +17,7 @@
 
   // The review per task: what GET …/change answered, and whether a click is running.
   const reviews = new Map();
-  const ORIGIN_WORD = { deepinfra: 'IA (DeepInfra)', mcp: 'Claude (MCP)', branch: 'um ramo enviado' };
+  const ORIGIN_WORD = { deepinfra: 'IA (DeepInfra)', mcp: 'Claude (MCP)', branch: 'Claude' };
   const CI_WORD = { none: 'Sem CI neste repositório', pending: 'CI a correr', success: 'CI verde', failure: 'CI falhou' };
 
   async function loadReview(taskId) {
@@ -35,6 +35,8 @@
   function paintReview(taskId) {
     const host = document.querySelector(`[data-task-resolve="${CSS.escape(taskId)}"] [data-change-review]`);
     if (host) host.innerHTML = reviewMarkup(taskId);
+    const run = document.querySelector(`[data-task-resolve="${CSS.escape(taskId)}"] [data-run]`);
+    if (run && drawn.has(taskId)) run.innerHTML = runMarkup(drawn.get(taskId).item);
   }
 
   function reviewMarkup(taskId) {
@@ -73,12 +75,17 @@
     const taskId = host.dataset.taskResolve;
     const note = host.querySelector('[data-change-note]')?.value.trim() || '';
     if ((kind === 'revise' || kind === 'reject') && !note) {
-      window.showToast?.(kind === 'revise' ? 'Escreva o que mudar: é o que a IA recebe.' : 'Diga porque rejeita: fica na tarefa.', 'error');
+      window.showToast?.(kind === 'revise' ? 'Escreva o que mudar: é o que o Claude recebe.' : 'Diga porque rejeita: fica na tarefa.', 'error');
       host.querySelector('[data-change-note]')?.focus();
       return;
     }
-    if (kind === 'revise') { ask(host, note); return; }
     const entry = reviews.get(taskId) || {};
+    if (kind === 'revise') {
+      // Whoever did the work gets the note: the small model its documents, Claude its code.
+      if (entry.data?.change.origin === 'deepinfra') { ask(host, note); return; }
+      await backToClaude(taskId, 'change/revise', { note });
+      return;
+    }
     reviews.set(taskId, { ...entry, busy: true });
     paintReview(taskId);
     try {
@@ -86,7 +93,7 @@
       window.showToast?.(kind === 'merge' ? 'Juntada ao ramo principal. Tarefa concluída.' : 'Alteração rejeitada. A tarefa voltou a estar pronta, com a razão.', 'ok');
       reviews.delete(taskId);
       const project = window.state?.selectedProject;
-      if (project) { window.WorkItemsUI?.openTask?.(project, taskId); window.WorkItemsUI?.refreshTasks?.(project); }
+      if (project) { window.WorkItemsUI?.refreshTasks?.(project, { openTaskId: taskId }); }
     } catch (error) {
       reviews.set(taskId, { ...entry, busy: false });
       window.showToast?.(error.message, 'error');
@@ -94,27 +101,161 @@
     }
   }
 
+  /* ------------------------------------------------------------ Claude sessions: start, follow, what came out */
+
+  // Whether this project opens sessions by itself (Definições → Repositório). Asked once.
+  const links = new Map();
+  function canStart() {
+    if (window.isSuperAdmin?.() !== true) return false;
+    const id = projectId();
+    if (!links.has(id)) {
+      links.set(id, null);
+      window.apiRequest(`/${encodeURIComponent(id)}/claude-sessions`).then((link) => { links.set(id, link.ready); if (link.ready) repaintAll(); }).catch(() => null);
+    }
+    return links.get(id) === true;
+  }
+
+  // The last task drawn and how, to draw its section again without touching the form around it.
+  const drawn = new Map();
+  function repaint(item) {
+    const host = document.querySelector(`[data-task-resolve="${CSS.escape(item.id)}"]`);
+    if (!host || host.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    host.outerHTML = markup(item, drawn.get(item.id)?.opts);
+  }
+  // A copy: drawing puts the task back in the map, and the live one would never end.
+  function repaintAll() { for (const { item } of [...drawn.values()]) repaint(item); }
+
+  /** While Claude has the task, ask how it goes; the person's own edits stay where they are. */
+  let following = 0;
+  function follow(item) {
+    clearTimeout(following);
+    if (!window.TaskState.activeRun(item)) return;
+    following = setTimeout(async () => {
+      if (!document.querySelector(`[data-task-resolve="${CSS.escape(item.id)}"]`)) return;
+      const fresh = await window.apiRequest(`/projects/${encodeURIComponent(projectId())}/work-items/${encodeURIComponent(item.id)}`).then((answer) => answer.workItem).catch(() => null);
+      const moved = fresh && (fresh.status !== item.status || fresh.updatedAt !== item.updatedAt);
+      if (!moved) { follow(item); return; }
+      // Nothing being typed: the whole task again, so a later «Guardar» does not write back an old state.
+      const form = document.querySelector('[data-ado-detail-form]');
+      const typed = form && [...form.elements].some((field) => field.type !== 'button' && 'defaultValue' in field && field.type !== 'radio' && field.type !== 'checkbox' && field.value !== field.defaultValue);
+      const project = window.state?.selectedProject;
+      if (typed) repaint(fresh);
+      if (project) window.WorkItemsUI?.refreshTasks?.(project, typed ? {} : { openTaskId: item.id });
+    }, document.hidden ? 60000 : 15000);
+  }
+
+  const RUN_WORD = { start: 'começo', revise: 'alteração pedida', answer: 'resposta dada' };
+  const STEP_GLYPH = { done: '✓', run: '●', wait: '!', fail: '×', todo: '' };
+  const STEP_WORD = { done: 'feito', run: 'a decorrer', wait: 'à espera', fail: 'falhou', todo: 'por fazer' };
+
+  /** The run as steps, what it produced, and its sessions (public/task-state.js says each state). */
+  function runMarkup(item) {
+    const steps = window.TaskState.stepsOf(item, reviews.get(item.id)?.data || null);
+    if (!steps.length) return '';
+    const made = window.TaskState.producedBy(item);
+    const merged = item.change?.status === 'merged';
+    const file = (path, kind) => (merged ? `<button type="button" class="ado-made-link" data-made="${kind}" data-path="${esc(path)}">${esc(path)}</button>` : `<code>${esc(path)}</code>`);
+    const rows = [
+      ['Código', made.code.map((path) => file(path, 'code'))],
+      ['Artefactos', made.docs.map((path) => file(path, 'doc'))],
+      ['Decisões', made.decisions.map((entry) => `${esc(entry.proposal)}${entry.adr ? ` · ADR ${esc(entry.adr)}` : ''} <small>${esc({ proposed: 'espera por si', accepted: 'aceite', rejected: 'rejeitada' }[entry.status] || entry.status)}</small>`)],
+      ['Sessão', made.session.map((path) => file(path, 'doc'))],
+    ].filter(([, list]) => list.length);
+    return `
+      <ol class="ado-steps" aria-label="Passos desta tarefa">${steps.map((step) => `
+        <li class="is-${step.state}"><b aria-hidden="true">${STEP_GLYPH[step.state]}</b><span><strong>${esc(step.label)}</strong><small>${esc(step.note || STEP_WORD[step.state])}</small></span></li>`).join('')}</ol>
+      ${rows.length ? `<div class="ado-made"><h3 class="ado-section-title">Produzido nesta tarefa</h3><dl>${rows.map(([label, list]) => `<dt>${label}</dt><dd>${list.slice(0, 12).map((entry) => `<div>${entry}</div>`).join('')}${list.length > 12 ? `<div><small>e mais ${list.length - 12}</small></div>` : ''}</dd>`).join('')}</dl></div>` : ''}
+      ${(item.runs || []).length ? `<details class="ado-advanced-details"><summary>Sessões do Claude · ${item.runs.length}</summary>${[...item.runs].reverse().map((run) => `<p class="ado-section-hint">${esc(new Date(run.at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))} · ${esc(RUN_WORD[run.reason])} · ${run.error ? esc(run.error) : run.url ? `<a href="${esc(run.url)}" target="_blank" rel="noopener">abrir em claude.ai</a>` : 'aberta'}</p>`).join('')}</details>` : ''}`;
+  }
+
+  /** «Começar»: a session of its own for this task. */
+  async function start(host, override = '') {
+    const taskId = host.dataset.taskResolve;
+    const button = host.querySelector('[data-resolve-start]');
+    const again = button?.dataset.again === '1';
+    if (button) { button.disabled = true; button.textContent = 'A abrir a sessão…'; }
+    try {
+      await window.apiRequest(`${base(taskId)}/claude/run`, { method: 'POST', body: { ...(override ? { override } : {}), ...(again ? { again: true } : {}) } });
+      proposals.delete(taskId);
+      window.showToast?.('Sessão aberta. Pode fechar a página: o trabalho continua.', 'ok');
+    } catch (error) {
+      if (error.payload?.needsOverride) { proposals.set(taskId, { gate: error.payload.missing || [], start: true }); paint(host); if (button) { button.disabled = false; button.textContent = 'Começar'; } return; }
+      window.showToast?.(error.message, 'error');
+    }
+    refresh(taskId);
+  }
+
+  /** Sends the task back to Claude's queue with words of the person's: a change, an answer. */
+  async function backToClaude(taskId, route, body) {
+    try {
+      const response = await window.apiRequest(`${base(taskId)}/${route}`, { method: 'POST', body });
+      reviews.delete(taskId);
+      // A session opened by itself: nothing to paste.
+      if (response.run && !response.run.error) proposals.delete(taskId);
+      else { await navigator.clipboard?.writeText(response.prompt).catch(() => null); proposals.set(taskId, { claude: response.prompt, queued: response.queued }); }
+      refresh(taskId);
+    } catch (error) {
+      window.showToast?.(error.message, 'error');
+    }
+  }
+
+  /** The state in one line, and who acts (public/task-state.js); then Claude's question, if any. */
+  function stateMarkup(item) {
+    const state = window.TaskState.stateOf(item);
+    const asked = window.TaskState.openQuestion(item);
+    const answered = (item.questions || []).filter((entry) => entry.answer);
+    return `
+      <div class="ado-state is-${state.tone}">
+        <strong>${esc(state.label)}</strong>
+        ${state.who ? `<span>${esc(state.who)}</span>` : ''}
+        ${state.next ? `<p>${esc(state.next)}</p>` : ''}
+      </div>
+      ${item.change?.status === 'open' && item.change.request ? `<p class="ado-section-hint">Pediu: «${esc(item.change.request)}»</p>` : ''}
+      ${asked?.question ? `
+        <div class="ado-question">
+          <p>${esc(asked.question)}</p>
+          <div class="ado-change-actions">
+            <input class="ios-input" data-answer-text placeholder="A sua resposta" aria-label="A sua resposta" autocomplete="off" />
+            <button type="button" class="ado-action-primary" data-answer-send>Responder</button>
+          </div>
+        </div>` : ''}
+      ${answered.length ? `<details class="ado-advanced-details"><summary>Perguntas respondidas · ${answered.length}</summary>${answered.map((entry) => `<p class="ado-section-hint"><strong>${esc(entry.question)}</strong><br>${esc(entry.answer)}</p>`).join('')}</details>` : ''}`;
+  }
+
   /** The task's ways to get done, on one row. `split` adds «Dividir» (workspace-ui.js owns it). */
-  function markup(item, { split = false } = {}) {
+  function markup(item, { split = false, closed = false } = {}) {
+    drawn.clear();
+    drawn.set(item.id, { item, opts: { split, closed } });
+    follow(item);
+    const startable = !closed && canStart();
+    const active = window.TaskState.activeRun(item);
+    const stuck = active && window.TaskState.stateOf(item).tone === 'failed';
     // A task with a Change shows it first: that is what waits for a person.
-    if (item.change && !reviews.has(item.id)) setTimeout(() => loadReview(item.id), 0);
+    // The sentence to paste is for a queued task; once it moved on, it says nothing.
+    if (proposals.get(item.id)?.claude && !item.forClaude) proposals.delete(item.id);
+    // Read again when the task moved on since: a new round, a merge, a request.
+    if (item.change && (!reviews.has(item.id) || reviews.get(item.id).data?.change.updatedAt !== item.change.updatedAt) && !reviews.get(item.id)?.loading) setTimeout(() => loadReview(item.id), 0);
     return `
       <section class="ado-editor-section ado-resolve" data-task-resolve="${esc(item.id)}" ${split ? `data-split-task="${esc(item.id)}"` : ''}>
+        ${stateMarkup(item)}
+        <div data-run>${runMarkup(item)}</div>
         ${item.change ? `<div data-change-review>${reviewMarkup(item.id)}</div>` : ''}
-        <div class="ado-action-bar ado-task-actions">
-          ${item.forClaude
-    ? '<button type="button" class="ado-action-ghost" data-resolve-unqueue>Tirar da fila do Claude Code</button>'
+        ${closed ? '' : `<div class="ado-action-bar ado-task-actions">
+          ${window.TaskState.openQuestion(item) || (item.status === 'waiting_review' && item.change?.status === 'open') ? '' : active && !stuck && item.status !== 'in_progress' ? ''
+    : startable ? `<button type="button" class="${active && !stuck ? 'ado-action-ghost' : 'ado-action-primary'}" data-resolve-start ${active ? 'data-again="1"' : ''} title="Abre uma sessão do Claude só para esta tarefa">${active ? 'Começar de novo' : 'Começar'}</button>` : ''}
+          ${window.TaskState.openQuestion(item) || (item.status === 'waiting_review' && item.change?.status === 'open') || (startable && !item.forClaude) ? '' : item.forClaude
+    ? '<button type="button" class="ado-action-ghost" data-resolve-unqueue>Tirar da fila do Claude</button>'
     : '<button type="button" class="ado-action-primary" data-resolve-claude title="O código muda só pelo Claude Code, com o MCP da plataforma. Escreva primeiro na descrição o que é preciso.">Pôr na fila do Claude Code</button>'}
           <button type="button" class="ado-action-ghost" data-resolve-ask title="Texto, diagramas e documentação — nunca código">Documentar com IA</button>
           ${split ? '<button type="button" class="ado-action-ghost" data-split-ask>Dividir em tarefas pequenas</button>' : ''}
-        </div>
+        </div>`}
         <div data-resolve-result>${resultMarkup(item.id)}</div>
         ${split ? '<div data-split-result></div>' : ''}
       </section>`;
   }
 
   // The fitness functions (lib/fitness.js), in the words a reviewer reads.
-  const CHECK_WORD = { format: 'formato', boundary: 'fronteiras', 'adr-needed': 'dependências', secrets: 'segredos', links: 'ligações', size: 'tamanho', fixed: 'aprovados', c4: 'diagrama (C4)' };
+  const CHECK_WORD = { format: 'formato', boundary: 'fronteiras', 'adr-needed': 'dependências', secrets: 'segredos', links: 'ligações', size: 'tamanho', fixed: 'aprovados', c4: 'diagrama (C4)', trace: 'regra-mestra' };
   function checksMarkup(checks) {
     if (!checks) return '';
     const failed = new Set(checks.results.map((entry) => entry.id));
@@ -122,7 +263,7 @@
     const row = (entry) => `<li class="is-${entry.level}"><strong>${entry.level === 'error' ? 'Erro' : 'Aviso'} · ${esc(CHECK_WORD[entry.id] || entry.id)}</strong>${entry.file ? ` <code>${esc(entry.file)}${entry.line ? `:${entry.line}` : ''}</code>` : ''} ${esc(entry.message)}${entry.source ? ` <small>(${esc(entry.source)})</small>` : ''}</li>`;
     return `
       <div class="ado-checks ${checks.errors ? 'has-errors' : ''}">
-        <strong>Verificações${checks.errors ? ` — ${checks.errors} erro${checks.errors > 1 ? 's' : ''}: não se escreve assim` : checks.warnings ? ` — ${checks.warnings} aviso${checks.warnings > 1 ? 's' : ''} para rever` : ': tudo certo'}</strong>
+        <strong>Verificações${checks.errors ? ` — ${checks.errors} erro${checks.errors > 1 ? 's' : ''}: não passa assim` : checks.warnings ? ` — ${checks.warnings} aviso${checks.warnings > 1 ? 's' : ''} para rever` : ': tudo certo'}</strong>
         ${checks.results.length ? `<ul>${checks.results.map(row).join('')}</ul>` : ''}
         ${passed.length ? `<p class="ado-section-hint">Passaram: ${esc(passed.join(' · '))}</p>` : ''}
       </div>`;
@@ -192,7 +333,7 @@
       proposals.set(taskId, { failed: error.message });
       window.showToast?.(error.message, 'error');
       const project = window.state?.selectedProject;
-      if (project) { window.WorkItemsUI?.openTask?.(project, taskId); window.WorkItemsUI?.refreshTasks?.(project); }
+      if (project) { window.WorkItemsUI?.refreshTasks?.(project, { openTaskId: taskId }); }
       return;
     }
     paint(host);
@@ -211,7 +352,7 @@
       reviews.delete(taskId);
       window.showToast?.(`Escrito no ramo ${response.change?.branch || 'da tarefa'} (ronda ${response.change?.round || 1}): reveja a alteração e junte-a.${response.adrs?.length ? ` ${response.adrs.length === 1 ? 'Um ADR proposto' : `${response.adrs.length} ADRs propostos`} em Decisões.` : ''}`, 'ok');
       const project = window.state?.selectedProject;
-      if (project) { window.WorkItemsUI?.openTask?.(project, taskId); window.WorkItemsUI?.refreshTasks?.(project); }
+      if (project) { window.WorkItemsUI?.refreshTasks?.(project, { openTaskId: taskId }); }
     } catch (error) {
       window.showToast?.(error.message, 'error');
     }
@@ -245,7 +386,7 @@
   // The task re-drawn (its button follows the queue); the result line survives in `proposals`.
   function refresh(taskId) {
     const project = window.state?.selectedProject;
-    if (project) { window.WorkItemsUI?.openTask?.(project, taskId); window.WorkItemsUI?.refreshTasks?.(project); }
+    if (project) { window.WorkItemsUI?.refreshTasks?.(project, { openTaskId: taskId }); }
   }
 
   document.addEventListener('click', (event) => {
@@ -254,17 +395,35 @@
     if (event.target.closest('[data-resolve-ask]')) ask(host);
     else if (event.target.closest('[data-resolve-apply]')) apply(host);
     else if (event.target.closest('[data-resolve-claude]')) sendToClaude(host);
+    else if (event.target.closest('[data-resolve-start]')) start(host);
+    else if (event.target.closest('[data-made]')) {
+      const { made, path } = event.target.closest('[data-made]').dataset;
+      if (made === 'code') window.BlockExplorer?.openCode({ projectId: projectId(), path });
+      else { window.switchToTab?.('plano'); window.WorkspaceUI?.openArtefact(path); }
+    }
     else if (event.target.closest('[data-resolve-unqueue]')) unqueue(host);
     else if (event.target.closest('[data-resolve-discard]')) { proposals.delete(host.dataset.taskResolve); paint(host); }
     else if (event.target.closest('[data-gate-override]')) {
       const reason = host.querySelector('[data-gate-reason]')?.value.trim();
       if (!reason) { window.showToast?.('Diga porque constrói já: fica como decisão na tarefa.', 'error'); return; }
-      sendToClaude(host, reason);
+      if (proposals.get(host.dataset.taskResolve)?.start) { proposals.delete(host.dataset.taskResolve); start(host, reason); } else sendToClaude(host, reason);
+    }
+    else if (event.target.closest('[data-answer-send]')) {
+      const answer = host.querySelector('[data-answer-text]').value.trim();
+      if (!answer) { window.showToast?.('Escreva a resposta.', 'error'); return; }
+      backToClaude(host.dataset.taskResolve, 'answer', { answer });
     }
     else if (event.target.closest('[data-change-merge]')) changeAction(host, 'merge');
     else if (event.target.closest('[data-change-revise]')) changeAction(host, 'revise');
     else if (event.target.closest('[data-change-reject]')) changeAction(host, 'reject');
   });
 
-  window.TaskResolve = { markup };
+  // These fields live inside the task's form: Enter answers here, it does not save the task.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !event.target?.closest?.('[data-task-resolve] .ado-change-actions')) return;
+    event.preventDefault();
+    if (event.target.matches('[data-answer-text]')) event.target.closest('[data-task-resolve]').querySelector('[data-answer-send]').click();
+  });
+
+  window.TaskResolve = { markup, reload: loadReview, forgetLink: (id) => links.delete(id) };
 }());
