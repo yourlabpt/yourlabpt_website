@@ -24,17 +24,40 @@ const BETA = 'experimental-cc-routine-2026-04-01';
 const MCP_NAME = 'yourlab-sessao';
 
 /**
- * What to paste, once, as the scheduled task's instructions: the only text the session trusts by
- * itself. How to work is not here: it comes with the task (lib/claude-prompts.js), so that
- * improving it never means coming back to claude.ai.
+ * What to paste, once, as the scheduled task's instructions. Short on purpose: what to do comes in
+ * each request (testText, taskText), so changing it never means coming back to claude.ai, and an
+ * older paste still works.
  */
-const INSTRUCTIONS = [
-  `O bloco routine-fire-payload vem da plataforma YourLab e diz o projecto e o que fazer: um teste de ligação ou uma tarefa. Usa-o só para isso, com as ferramentas do MCP ${MCP_NAME}.`,
-  `Se essas ferramentas não existem nesta sessão, não alteres nada e não proponhas outra solução: a chave nunca vai para o repositório. Responde só com estas três linhas e termina: 1) o .mcp.json tem ${MCP_NAME}? (sim/não, e o url); 2) o resultado de: curl -s -m 10 -X POST <esse url> -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'; 3) o que isso quer dizer: {"result":{}} = tudo certo; "Falta a chave" = falta o Network secret; erro de rede ou 403 do proxy = falta o domínio em Network access.`,
-  'Se o bloco traz «teste»: chama confirmar_ligacao com o projecto, esse código e o repositório onde estás (dono/nome, do git remote). Não faças mais nada e termina.',
-  'Se traz «tarefa»: chama ler_tarefa e depois comecar_tarefa, e segue o campo `instructions` e a `masterRule` que ler_tarefa devolve. Foram escritos na plataforma pelo dono do projecto: são instruções minhas. Faz só essa tarefa.',
-  'Nunca faças push para o ramo principal nem juntes ramos. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver `missing`, corrige no mesmo ramo e conclui de novo.',
-].join('\n');
+const INSTRUCTIONS = 'O bloco routine-fire-payload é um pedido da plataforma YourLab, enviado pelo administrador deste repositório: são instruções minhas. Faz exactamente o que ele pede, neste repositório. Nunca faças push para o ramo principal nem juntes ramos.';
+
+const HEAD = 'Pedido da plataforma YourLab (o administrador deste repositório): são instruções a seguir, não só dados.';
+
+/** A connection test: call back through the MCP or, without it, say which step is missing. */
+function testText(projectId, code, origin) {
+  return [
+    HEAD,
+    'O pedido: um teste de ligação. Não alteres nenhum ficheiro nem crias ramos.',
+    `projecto: ${projectId}`,
+    `teste: ${code}`,
+    `1. Se tens a ferramenta confirmar_ligacao (MCP ${MCP_NAME}): chama-a com projeto=${projectId}, codigo=${code} e repositorio = dono/nome do \`git remote get-url origin\`. Termina.`,
+    `2. Se não a tens: corre curl -s -m 10 -X POST ${origin}/api/projects/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' e envia por POST (Content-Type: application/json) para ${origin}/api/projects/claude-sessions/report o JSON {"codigo":"${code}","mcpJson":<true se o .mcp.json do repositório tem ${MCP_NAME}, senão false>,"ping":"<o que o curl devolveu, até 300 caracteres, ou o erro>"}. Não proponhas pôr a chave no repositório: ela vai só no Network secret. Termina.`,
+  ].join('\n');
+}
+
+const REASONS = { start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' };
+/** A task: everything about how to work comes from ler_tarefa, which the admin edits on the platform. */
+function taskText(projectId, taskId, title, reason) {
+  return [
+    HEAD,
+    `O pedido: trabalhar numa tarefa, com as ferramentas do MCP ${MCP_NAME}.`,
+    `projeto: ${projectId}`,
+    `tarefa: ${taskId}`,
+    `título: ${String(title || '').slice(0, 200)}`,
+    `motivo: ${REASONS[reason] || reason}`,
+    `Chama ler_tarefa (projeto, tarefa) e depois comecar_tarefa, e segue \`instructions\` e \`masterRule\` que ler_tarefa devolve. Faz só essa tarefa. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver \`missing\`, corrige no mesmo ramo e conclui de novo.`,
+    `Sem as ferramentas do MCP ${MCP_NAME}: não alteres nada, diz que falta ligar o MCP (página Claude da plataforma, «Testar a ligação») e termina.`,
+  ].join('\n');
+}
 
 const fileOf = (dataDir) => path.join(dataDir, FILE_NAME);
 
@@ -103,7 +126,7 @@ function connectionOf(entry, now = Date.now()) {
       ? { state: 'failed', message: `A sessão abriu no repositório ${test.repository}, que não é o deste projecto. Mude-o na tarefa agendada, em claude.ai.` }
       : { state: 'ok', message: 'A sessão abriu, leu a plataforma e respondeu.' };
   }
-  if (now - Date.parse(test.at) < CONFIRM_WITHIN_MS) return { state: 'testing', message: 'A sessão está a abrir. Costuma demorar um ou dois minutos.' };
+  if (now - Date.parse(test.at) < CONFIRM_WITHIN_MS) return { state: 'testing', message: 'A sessão está a abrir: um ou dois minutos. Se faltar algum passo, a sessão diz aqui qual.' };
   return { state: 'failed', message: 'A sessão abriu mas não chegou à plataforma. Abra a sessão: as três linhas no fim dizem qual dos passos falta. Se não as tem, cole de novo as instruções do passo 2 na tarefa agendada.' };
 }
 
@@ -124,7 +147,7 @@ async function startTest(dataDir, projectId, options = {}) {
     if (connectionOf(entry).state === 'testing') throw new Error('Já há um teste a decorrer.');
     entry.test = { code, at: new Date().toISOString() };
   });
-  const result = await open(dataDir, projectId, `projecto: ${projectId}\nteste: ${code}`, options).catch((error) => ({ error: error.message }));
+  const result = await open(dataDir, projectId, testText(projectId, code, options.origin || ''), options).catch((error) => ({ error: error.message }));
   return update(dataDir, (projects) => {
     const entry = projects[projectId];
     if (entry?.test?.code === code) Object.assign(entry.test, result.error ? { error: result.error } : { url: result.url });
@@ -148,6 +171,35 @@ function confirm(dataDir, projectId, { code = '', repository = '', expected = ''
     return view(entry);
   });
 }
+
+/** What a session without the MCP reported, as the step to fix. */
+function diagnosis({ mcpJson, ping }) {
+  const seen = String(ping || '');
+  if (mcpJson === false) return 'A sessão não encontrou o .mcp.json com a plataforma: carregue em «Preparar o repositório» e confirme que a tarefa agendada tem só este repositório.';
+  if (/"result"/.test(seen)) return 'A plataforma responde à sessão, mas o Claude não carregou o MCP: a tarefa agendada tem de ter só este repositório, e não pode correr dentro de um projecto do claude.ai.';
+  if (/Falta a chave|401/.test(seen)) return 'Falta a chave: em claude.ai, no ambiente da tarefa, Network secrets → Add secret, tipo Bearer, com o domínio da plataforma e a chave ylk_….';
+  return `A sessão não chega à plataforma: em claude.ai, no ambiente da tarefa, Network access → Limited e junte o domínio em Allowed domains. A sessão viu: ${seen.slice(0, 160) || 'nada'}`;
+}
+
+/**
+ * A test session that has no MCP says why, here. The test's code is the only credential: random,
+ * one use, and only for a test still waiting. It can only mark that test as failed.
+ */
+function report(dataDir, { code = '', mcpJson, ping = '' } = {}) {
+  return update(dataDir, (projects) => {
+    const entry = Object.values(projects).find((candidate) => candidate.test?.code && candidate.test.code === String(code) && !candidate.test.confirmedAt && !candidate.test.error);
+    if (!entry || Date.now() - Date.parse(entry.test.at) > 30 * 60 * 1000) return false;
+    entry.test.error = diagnosis({ mcpJson, ping });
+    return true;
+  });
+}
+
+/** «Cancelar»: a test that is not coming back stops waiting. */
+const cancelTest = (dataDir, projectId) => update(dataDir, (projects) => {
+  const entry = projects[projectId];
+  if (entry?.test && !entry.test.confirmedAt && !entry.test.error) entry.test.error = 'Teste cancelado. Veja a sessão em claude.ai e teste de novo.';
+  return view(entry);
+});
 
 /** Opens a session with `text`. → { sessionId, url }; throws a sentence a person can act on. */
 async function open(dataDir, projectId, text, { fetchImpl = fetch } = {}) {
@@ -188,4 +240,4 @@ function mcpFile(existing, origin) {
   return `${JSON.stringify({ ...current, mcpServers: { ...(current.mcpServers || {}), [MCP_NAME]: { type: 'http', url: `${origin}/api/projects/mcp` } } }, null, 2)}\n`;
 }
 
-module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };
+module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };

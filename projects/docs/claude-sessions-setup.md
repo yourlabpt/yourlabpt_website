@@ -38,19 +38,24 @@ Com **Ligado** a verde, abra uma tarefa e carregue em **Começar**.
 
 ## Se o teste falhar
 
-Abra a sessão (ligação na página Claude). No fim, ela responde com três linhas: se o `.mcp.json` tem
-`yourlab-sessao`, e o resultado de um `ping` ao MCP.
+O pedido que a plataforma envia traz as instruções completas: as que se colam em claude.ai só dizem
+para o seguir, e uma colagem antiga continua a servir.
 
-| A sessão diz | Falta |
+Sem o MCP, a sessão faz um `ping` à plataforma e envia o resultado para
+`/api/projects/claude-sessions/report`, com o código do teste (sem chave: o código, aleatório e de uma
+só vez, faz de credencial e só pode marcar esse teste como falhado). A página Claude deixa de esperar e
+diz o passo que falta:
+
+| A página diz | Falta |
 |---|---|
-| `.mcp.json` não tem `yourlab-sessao` | Passo 1, ou a tarefa agendada tem mais de um repositório (só um) |
-| `{"result":{}}` mas o teste não passou | As instruções coladas são antigas: copie-as de novo da página |
-| `Falta a chave` | O *Network secret* (tipo Bearer, com o domínio certo) |
-| erro de rede ou `403` do proxy | O domínio em *Network access → Allowed domains* |
-| outro repositório | Mude o repositório na tarefa agendada |
+| não encontrou o `.mcp.json` | Passo 1, ou a tarefa agendada tem mais de um repositório |
+| a plataforma responde, mas o MCP não carregou | Só um repositório na tarefa agendada, e fora de um projecto do claude.ai |
+| Falta a chave | O *Network secret* (Bearer, com o domínio certo) |
+| a sessão não chega à plataforma | O domínio em *Network access → Allowed domains* |
+| abriu noutro repositório | Mude o repositório na tarefa agendada |
 
-Se a sessão propuser pôr a chave no `.mcp.json` ou no repositório: não. A chave vai só no *Network
-secret*.
+Se nada chega em 5 minutos (o domínio está bloqueado e o relatório também), o teste falha sozinho;
+**Cancelar** pára-o antes. Abra a sessão pela ligação na página para ver o que ela fez.
 
 ### Melhorar o que o Claude recebe
 

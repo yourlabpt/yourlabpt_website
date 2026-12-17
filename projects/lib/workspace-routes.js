@@ -1158,7 +1158,7 @@ function registerWorkspaceRoutes(app, deps) {
     const run = { at: new Date().toISOString(), reason };
     try {
       const title = workItems.findWorkItem(project, taskId)?.title || '';
-      Object.assign(run, await claudeSessions.open(dataDir, project.id, `projeto: ${project.id}\ntarefa: ${taskId}\ntítulo: ${title.slice(0, 200)}\nmotivo: ${{ start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' }[reason]}`, { fetchImpl: deps.sessionFetch }));
+      Object.assign(run, await claudeSessions.open(dataDir, project.id, claudeSessions.taskText(project.id, taskId, title, reason), { fetchImpl: deps.sessionFetch }));
     } catch (error) {
       run.error = error.message;
     }
@@ -1229,7 +1229,26 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       // A session without the .mcp.json cannot answer: say so here, before spending a session on it.
       if (!(await mcpPrepared(gitRepositories.normalizeProjectRepository(req.loadedProject.repository)))) return res.status(409).json({ message: 'O repositório ainda não tem o .mcp.json da plataforma: carregue em «Preparar o repositório» (passo 1) e teste depois.' });
-      return res.json(await claudeSessions.startTest(dataDir, req.loadedProject.id, { fetchImpl: deps.sessionFetch }));
+      return res.json(await claudeSessions.startTest(dataDir, req.loadedProject.id, { fetchImpl: deps.sessionFetch, origin: `${req.protocol === 'http' && !/^(localhost|127\.)/.test(req.hostname) ? 'https' : req.protocol}://${req.get('host')}` }));
+    } catch (error) {
+      return res.status(409).json({ message: error.message });
+    }
+  });
+
+  /** A test session without the MCP says what it saw. No key: it has none; the test's code stands for it. */
+  app.post('/api/projects/claude-sessions/report', async (req, res) => {
+    try {
+      const known = await claudeSessions.report(dataDir, { code: String(req.body?.codigo || req.body?.code || '').slice(0, 40), mcpJson: req.body?.mcpJson, ping: String(req.body?.ping || '').slice(0, 300) });
+      return known ? res.json({ ok: true, next: 'Recebido. A plataforma já mostra o que falta. Termine aqui.' }) : res.status(404).json({ message: 'Esse teste não está à espera.' });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  app.post('/api/projects/:projectId/claude-sessions/test/cancel', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try {
+      return res.json(await claudeSessions.cancelTest(dataDir, req.loadedProject.id));
     } catch (error) {
       return res.status(409).json({ message: error.message });
     }

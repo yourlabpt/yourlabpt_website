@@ -73,6 +73,7 @@
         ${at || url ? `<p class="ios-footnote">${at ? `${now === 'ok' ? 'Confirmado' : 'Último teste'} ${esc(window.IosKit.ago(at))}` : ''}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">abrir a sessão</a>` : ''}</p>` : ''}
         <div class="st-inline">
           ${link.ready ? `<button type="button" class="btn ${now === 'ok' ? '' : 'primary'}" data-claude="test" ${state.busy || now === 'testing' || !link.mcp ? 'disabled' : ''} title="${link.mcp ? 'Abre uma sessão que só responde à plataforma' : 'Prepare primeiro o repositório (passo 1)'}">${now === 'testing' ? 'À espera da sessão…' : now === 'untested' ? 'Testar a ligação' : 'Testar de novo'}</button>` : ''}
+          ${now === 'testing' ? '<button type="button" class="btn ghost" data-claude="cancel">Cancelar</button>' : ''}
           ${now === 'off' ? '' : `<button type="button" class="btn ghost" data-claude="setup" aria-expanded="${open}">${open ? 'Esconder os passos' : 'Ver os passos da ligação'}</button>`}
         </div>
       </div>
@@ -136,6 +137,7 @@
         if (state.link.mcp) { take(await api(`${base()}/test`, { method: 'POST', body: {} })); state.setup = false; toast('Guardado. A sessão de teste está a abrir.'); } else { state.setup = true; toast('Guardado. Falta preparar o repositório (passo 1).'); }
       } else if (what === 'remove') await api(base(), { method: 'DELETE' });
       else if (what === 'mcp') { await api(`${base()}/mcp`, { method: 'POST', body: {} }); toast('.mcp.json escrito no ramo principal.'); state.setup = true; }
+      else if (what === 'cancel') take(await api(`${base()}/test/cancel`, { method: 'POST', body: {} }));
       else if (what === 'test') { take(await api(`${base()}/test`, { method: 'POST', body: {} })); state.setup = false; }
     } catch (error) { toast(error.message, 'error'); }
     state.busy = false;
