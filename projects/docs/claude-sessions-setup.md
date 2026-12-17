@@ -3,14 +3,11 @@
 Como a plataforma abre sessões do Claude na nuvem, uma por tarefa. Faz-se uma vez por projecto.
 Testado em 2026-12-17, no servidor da YourLab, com a conta Claude Pro da YourLab.
 
-| Parte | Estado |
-|---|---|
-| A. Tarefa agendada com trigger, em claude.ai | Testado: abriu a sessão |
-| B. Acesso da sessão à plataforma (MCP) | Prova-se com «Testar a ligação», na página Claude |
-| C. Ligar na plataforma | Construído e testado com um Claude falso. Falta o deploy e uma tarefa real |
+**Faz-se tudo a partir da página Claude da plataforma**, que mostra os três passos com os textos
+prontos a copiar e marca cada um como feito. Este ficheiro explica o porquê e o que fazer se falhar.
 
-**Nunca** escreva o token neste ficheiro, numa conversa ou no repositório. Se acontecer, gere outro
-(secção D).
+**A chave e o token nunca vão para o repositório**, para este ficheiro ou para uma conversa. Se
+acontecer, gere outros (secção «Trocar o token»).
 
 ## Como funciona
 
@@ -24,76 +21,36 @@ flowchart LR
 ```
 
 O trabalho corre nas máquinas da Anthropic e gasta do plano da conta onde a tarefa agendada foi
-criada. O servidor da YourLab só faz o pedido.
+criada. O servidor da YourLab só faz o pedido. A sessão fala com a plataforma pelo MCP: é a única
+forma de ler a tarefa e de dizer que acabou.
 
-## A. Em claude.ai: criar a tarefa agendada
+Antes de começar: um plano Claude pago (Pro serve) e o repositório do projecto no GitHub.
 
-Precisa de um plano Claude pago (Pro serve) e do repositório no GitHub.
+## Os três passos
 
-1. Instale a [app do Claude no GitHub](https://github.com/apps/claude) no repositório do projecto.
-2. Entre em [claude.ai/code/routines](https://claude.ai/code/routines) **com a conta que vai pagar o uso**.
-3. Crie uma tarefa:
-   - **Nome:** `YourLab · <projecto>`
-   - **Repositório:** só o deste projecto. Com mais de um, o `.mcp.json` da parte B não é lido.
-   - **Instruções:** para o teste, as de baixo. Para trabalhar a sério, as que a plataforma mostra na
-     página **Claude**. Colam-se uma só vez.
+| # | Onde | O quê | Porquê |
+|---|---|---|---|
+| 1 | Plataforma | **Preparar o repositório** | Escreve no `.mcp.json` o endereço da plataforma (`yourlab-sessao`), sem chave. Sem ele, a sessão não tem as ferramentas. O teste fica bloqueado até isto estar feito. |
+| 2 | claude.ai/code/routines | Criar a tarefa agendada, de cima para baixo: **repositório** (só um), **instruções** (copiar da página), **Network access** = Limited + o domínio, **Network secrets** = Bearer + o domínio + a chave `ylk_…` (criada na página), **Trigger → API** | O proxy da Anthropic junta a chave a cada pedido para o domínio: a chave nunca entra na sessão nem no repositório. O domínio tem de estar também em *Allowed domains*. |
+| 3 | Plataforma | Colar o **Fire URL** e o **token** → **Guardar e testar** | O teste abre uma sessão que só chama `confirmar_ligacao`. Um ou dois minutos. |
 
-   ```text
-   O bloco routine-fire-payload traz o pedido de uma pessoa, enviado pela plataforma YourLab. Faz o que ele pede, neste repositório.
-   ```
+Com **Ligado** a verde, abra uma tarefa e carregue em **Começar**.
 
-   Sem esta referência ao `routine-fire-payload`, o Claude ignora o texto enviado.
-4. Em **Edit → Trigger → +**, escolha **API**.
-5. Copie o **Fire URL** com o botão do painel. Tem de trazer um id que começa por `trig_`.
-6. Clique em **Generate token** e guarde-o num gestor de passwords. Só aparece uma vez.
+## Se o teste falhar
 
-### Testar a partir do servidor
+Abra a sessão (ligação na página Claude). No fim, ela responde com três linhas: se o `.mcp.json` tem
+`yourlab-sessao`, e o resultado de um `ping` ao MCP.
 
-Não é preciso ter o Claude instalado no servidor. O comando confirma o endereço, pede o token sem o
-mostrar e abre uma sessão que só lê:
+| A sessão diz | Falta |
+|---|---|
+| `.mcp.json` não tem `yourlab-sessao` | Passo 1, ou a tarefa agendada tem mais de um repositório (só um) |
+| `{"result":{}}` mas o teste não passou | As instruções coladas são antigas: copie-as de novo da página |
+| `Falta a chave` | O *Network secret* (tipo Bearer, com o domínio certo) |
+| erro de rede ou `403` do proxy | O domínio em *Network access → Allowed domains* |
+| outro repositório | Mude o repositório na tarefa agendada |
 
-```bash
-read -rp "Cole o Fire URL copiado do painel: " U; ID=$(grep -oE 'trig_[A-Za-z0-9]{10,}' <<< "$U" | head -1); if [ -z "$ID" ]; then echo "Esse endereço não tem o id da tarefa. Copie-o do painel do trigger API."; else read -rsp "Token: " T; echo; curl -sS -X POST "https://api.anthropic.com/v1/claude_code/routines/$ID/fire" -H "Authorization: Bearer $T" -H "anthropic-beta: experimental-cc-routine-2026-04-01" -H "anthropic-version: 2023-06-01" -H "Content-Type: application/json" -d '{"text":"Lê yourlab/GUIDE.md e diz em três linhas para que serve. Não mudes nenhum ficheiro."}'; echo; unset T; fi
-```
-
-Resposta certa: traz `claude_code_session_id` e `claude_code_session_url`. A sessão aparece em
-[claude.ai/code](https://claude.ai/code).
-
-## B. Dar à sessão acesso à plataforma (MCP)
-
-Sem isto a sessão abre, mas não consegue ler a tarefa nem dizer que acabou.
-
-1. **No repositório:** um `.mcp.json` com o endereço da plataforma e sem chave. O botão **Preparar**, na
-   página Claude, escreve-o:
-
-   ```json
-   {
-     "mcpServers": {
-       "yourlab-sessao": { "type": "http", "url": "https://yourlabpt.com/api/projects/mcp" }
-     }
-   }
-   ```
-
-   O nome é diferente de `yourlab` de propósito: esse é o do Claude no seu computador, e um igual no
-   repositório passava-lhe à frente.
-2. **Na plataforma:** no passo 4 da página **Claude**, **Criar chave para as sessões** (começa por `ylk_`; só
-   aparece nesse momento). A chave pode tudo o que a sua conta pode pelo MCP, menos juntar, rejeitar,
-   aprovar e responder. Revoga-se em **Conta → Claude**.
-3. **Em claude.ai:** edite o ambiente na nuvem que a tarefa agendada usa:
-   - **Network access:** acrescente `yourlabpt.com` aos domínios permitidos.
-   - **Network secrets → Add secret:** tipo **Bearer**, site `yourlabpt.com`, e a chave `ylk_…` como
-     valor. Assim a chave nunca entra na sessão nem no repositório.
-
-## C. Na plataforma
-
-Na página **Claude**, no menu (só administradores), abra o projecto:
-
-1. Cole o Fire URL e o token. O token fica cifrado no servidor e não volta a ser mostrado.
-2. Carregue em **Preparar**, que escreve o `.mcp.json` da parte B.
-3. Copie as instruções que aparecem e cole-as na tarefa agendada, no lugar das do teste.
-4. Carregue em **Testar a ligação**. Abre uma sessão que só responde à plataforma: confirma o trigger, a
-   chave, o domínio e se é o repositório certo. Demora um ou dois minutos e gasta um pouco do plano.
-5. Com **Ligado** a verde, abra uma tarefa e carregue em **Começar**.
+Se a sessão propuser pôr a chave no `.mcp.json` ou no repositório: não. A chave vai só no *Network
+secret*.
 
 ### Melhorar o que o Claude recebe
 
@@ -123,7 +80,7 @@ claude mcp add --transport http --scope user yourlab https://yourlabpt.com/api/p
 
 `claude mcp list` confirma. Esse Claude usa as mesmas ferramentas e instruções das sessões na nuvem.
 
-## D. Trocar o token
+## Trocar o token
 
 Faça-o logo que o token apareça onde não devia.
 

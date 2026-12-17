@@ -416,12 +416,21 @@ test('.mcp.json gets the platform and keeps the rest, with no key', () => {
 });
 
 test('«Testar a ligação» is proved only by the session calling back, from the right repository', async (t) => {
-  const { call, asKey, fired, answerWith } = await server(t);
+  const { call, asKey, fired, answerWith, root, write } = await server(t);
   const state = async () => (await call('GET', '/claude-sessions')).body.connection;
   assert.equal((await state()).state, 'off');
   assert.equal((await call('POST', '/claude-sessions/test')).status, 409);
   await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
   assert.equal((await state()).state, 'untested');
+  // No .mcp.json: the session could never answer, so no session is spent on it.
+  const unprepared = await call('POST', '/claude-sessions/test');
+  assert.deepEqual([unprepared.status, /Preparar o repositório/.test(unprepared.body.message), fired.length], [409, true, 0]);
+  write('.mcp.json', JSON.stringify({ mcpServers: { 'yourlab-sessao': { type: 'http', url: 'https://yourlabpt.com/api/projects/mcp' } } }));
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'mcp']);
+  git(root, ['push', '-q']);
+  await call('POST', '/workspace/sync');
+  assert.equal((await call('GET', '/claude-sessions')).body.mcp, true);
   asKey(true);
   assert.equal((await call('POST', '/claude-sessions/test')).status, 403, 'an AI does not open sessions');
   asKey(false);
@@ -446,7 +455,7 @@ test('the connection says what to look at when the session never calls back', ()
   const entry = { trigger: 't', token: 'x', test: { at: '2026-12-17T12:00:00Z' } };
   const at = (minutes) => connectionOf(entry, Date.parse('2026-12-17T12:00:00Z') + minutes * 60000);
   assert.equal(at(2).state, 'testing');
-  assert.deepEqual([at(6).state, /\.mcp\.json/.test(at(6).message)], ['failed', true]);
+  assert.deepEqual([at(6).state, /três linhas/.test(at(6).message)], ['failed', true]);
   assert.equal(connectionOf({ ...entry, test: { ...entry.test, confirmedAt: 'x' } }).state, 'ok');
 });
 

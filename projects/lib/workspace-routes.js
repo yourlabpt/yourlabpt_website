@@ -1203,12 +1203,16 @@ function registerWorkspaceRoutes(app, deps) {
 
   /* ------------------------------------------------------------ the project's link to Claude sessions */
 
+  /** Whether the repository's main branch has the platform in its .mcp.json: without it no session can call back. */
+  async function mcpPrepared(repository) {
+    if (!repository) return false;
+    try { return Boolean(JSON.parse(await (await workspaceSync.pickReader(repository, { remoteClient })).readFile('.mcp.json') || '{}').mcpServers?.[claudeSessions.MCP_NAME]); } catch { return false; }
+  }
+
   app.get('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      let mcp = false;
-      if (repository) { try { mcp = Boolean(JSON.parse(await (await workspaceSync.pickReader(repository, { remoteClient })).readFile('.mcp.json') || '{}').mcpServers?.[claudeSessions.MCP_NAME]); } catch { /* not there, or not readable: to prepare */ } }
-      return res.json({ ...(await claudeSessions.status(dataDir, req.loadedProject.id)), instructions: claudeSessions.INSTRUCTIONS, mcp, github: repository?.provider === 'github' });
+      return res.json({ ...(await claudeSessions.status(dataDir, req.loadedProject.id)), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), github: repository?.provider === 'github', repository: repository?.fullName || '' });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1223,6 +1227,8 @@ function registerWorkspaceRoutes(app, deps) {
   app.post('/api/projects/:projectId/claude-sessions/test', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     if (!mayOpenSession(req)) return res.status(403).json({ message: 'Só um administrador, na plataforma, abre sessões.' });
     try {
+      // A session without the .mcp.json cannot answer: say so here, before spending a session on it.
+      if (!(await mcpPrepared(gitRepositories.normalizeProjectRepository(req.loadedProject.repository)))) return res.status(409).json({ message: 'O repositório ainda não tem o .mcp.json da plataforma: carregue em «Preparar o repositório» (passo 1) e teste depois.' });
       return res.json(await claudeSessions.startTest(dataDir, req.loadedProject.id, { fetchImpl: deps.sessionFetch }));
     } catch (error) {
       return res.status(409).json({ message: error.message });
