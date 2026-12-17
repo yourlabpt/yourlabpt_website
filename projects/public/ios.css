@@ -2741,5 +2741,13 @@ text.st-tapped, text.st-tapped tspan { font-weight: 700 !important; fill: #a1620
 .ado-made dd { margin: 0; overflow-wrap: anywhere; }
 .ado-made-link { border: 0; padding: 0; background: none; font: 12px ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
 .claude-link { padding-top: 12px; border-top: 1px solid var(--line); }
-.claude-link li { margin-bottom: 12px; }
+.claude-detail { padding: 4px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.claude-note { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-card); display: flex; flex-direction: column; gap: 8px; }
+.claude-note p { margin: 0; line-height: 1.45; }
+.claude-steps { margin: 0; padding-left: 20px; }
+.claude-steps li { margin-bottom: 16px; line-height: 1.5; }
+#claudePage .claude-steps .btn { margin-top: 8px; }
+#claudePage .claude-prompt { min-height: 300px; }
+.claude-version { margin-top: 12px; }
+.claude-version pre { white-space: pre-wrap; }
 .claude-instructions { display: block; width: 100%; margin: 6px 0; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }

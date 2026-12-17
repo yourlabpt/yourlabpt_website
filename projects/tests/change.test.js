@@ -414,3 +414,53 @@ test('.mcp.json gets the platform and keeps the rest, with no key', () => {
   assert.deepEqual(made, { mcpServers: { outro: { command: 'x' }, 'yourlab-sessao': { type: 'http', url: 'https://yourlabpt.com/api/projects/mcp' } }, z: 1 });
   assert.throws(() => mcpFile('{ nope', 'https://x.pt'), /não é JSON válido/);
 });
+
+test('«Testar a ligação» is proved only by the session calling back, from the right repository', async (t) => {
+  const { call, asKey, fired, answerWith } = await server(t);
+  const state = async () => (await call('GET', '/claude-sessions')).body.connection;
+  assert.equal((await state()).state, 'off');
+  assert.equal((await call('POST', '/claude-sessions/test')).status, 409);
+  await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
+  assert.equal((await state()).state, 'untested');
+  asKey(true);
+  assert.equal((await call('POST', '/claude-sessions/test')).status, 403, 'an AI does not open sessions');
+  asKey(false);
+  let res = await call('POST', '/claude-sessions/test');
+  assert.deepEqual([res.body.connection.state, res.body.connection.url], ['testing', 'https://claude.ai/code/cse_1']);
+  const codeSent = () => JSON.parse(fired.at(-1).body).text.match(/teste: (\w+)/)[1];
+  assert.equal(JSON.stringify(res.body).includes(codeSent()), false, 'the code goes only to the session');
+  assert.equal((await call('POST', '/claude-sessions/test')).status, 409, 'one at a time');
+  assert.equal((await call('POST', '/claude-sessions/confirm', { code: 'outro' })).status, 409);
+  assert.equal((await call('POST', '/claude-sessions/confirm', {})).status, 400);
+  asKey(true);
+  await call('POST', '/claude-sessions/confirm', { code: codeSent(), repository: 'http://proxy@127.0.0.1:99/git/alguem/outro.git' });
+  asKey(false);
+  assert.match((await state()).message, /alguem\/outro/);
+  answerWith(() => new Response('{}', { status: 401 }));
+  res = await call('POST', '/claude-sessions/test');
+  assert.deepEqual([res.body.connection.state, /recusou o token/.test(res.body.connection.message)], ['failed', true]);
+});
+
+test('the connection says what to look at when the session never calls back', () => {
+  const { connectionOf } = require('../lib/claude-sessions');
+  const entry = { trigger: 't', token: 'x', test: { at: '2026-12-17T12:00:00Z' } };
+  const at = (minutes) => connectionOf(entry, Date.parse('2026-12-17T12:00:00Z') + minutes * 60000);
+  assert.equal(at(2).state, 'testing');
+  assert.deepEqual([at(6).state, /\.mcp\.json/.test(at(6).message)], ['failed', true]);
+  assert.equal(connectionOf({ ...entry, test: { ...entry.test, confirmedAt: 'x' } }).state, 'ok');
+});
+
+test('the instructions go with the task, by moment, and an edited one holds from then on', async (t) => {
+  const { dataDir } = await server(t);
+  const prompts = require('../lib/claude-prompts');
+  const registry = require('../lib/prompt-registry');
+  assert.equal(prompts.momentOf({}), 'claude-comecar');
+  assert.equal(prompts.momentOf({ change: { status: 'open', request: 'x' } }), 'claude-alterar');
+  assert.equal(prompts.momentOf({ questions: [{ question: 'a', answer: 'b' }] }), 'claude-resposta');
+  assert.equal(prompts.momentOf({ questions: [{ question: 'a', answer: 'b' }], change: { status: 'open', request: 'x' } }), 'claude-alterar');
+  assert.match(await prompts.instructionsFor(dataDir, {}), /## Como o Claude trabalha[^]*## Começar uma tarefa/);
+  await registry.saveVersion(dataDir, 'claude-comecar', { body: 'Começa sempre por escrever o teste que falha.' });
+  const now = await prompts.instructionsFor(dataDir, {});
+  assert.match(now, /teste que falha/);
+  assert.doesNotMatch(now, /Cria um ramo/);
+});

@@ -1,0 +1,78 @@
+/**
+ * The instructions Claude gets with a task: how it works always, and what to do now — begin,
+ * redo what a person asked to change, or carry on from an answer. Edited on the platform's
+ * Claude page, in versions (lib/prompt-registry.js), and sent with ler_tarefa, so a change holds
+ * from the next session on. What is pasted at claude.ai (lib/claude-sessions.js INSTRUCTIONS)
+ * only says to follow them; the master rule is enforced by lib/trace.js and is not edited here.
+ */
+const promptRegistry = require('./prompt-registry');
+
+const PROMPTS = {
+  'claude-sempre': {
+    label: 'Como o Claude trabalha',
+    when: 'Vai em todas as sessões',
+    body: `Lê antes de escrever: a descrição, os critérios de aceitação, os artefactos e o código a que a tarefa aponta.
+
+- Faz só o que a tarefa pede. O que vires a mais, diz no resumo; não o faças.
+- Usa primeiro o que o repositório já tem. Uma dependência nova é uma decisão: di-la em decisoes.
+- Corrige a causa, não o sintoma: antes de mudares uma função, vê quem a chama.
+- Segue decisions (as decisões aceites) e não mudes o que está em approved.
+- Deixa um teste que falha se a mudança se estragar, e corre os testes do projecto.
+- No registo da sessão, escreve o comando que correste e o resultado que deu. Se não correste testes, diz que não e porquê.
+- Escreve para quem não viu o trabalho: frases curtas, o que mudou e como se confirma.
+- Nunca ponhas chaves, passwords ou dados de clientes no código, nos testes ou nos artefactos.`,
+  },
+  'claude-comecar': {
+    label: 'Começar uma tarefa',
+    when: 'Quando carrega em «Começar»',
+    body: `1. Diz a ti mesmo, numa frase, o que fica diferente para quem usa o sistema. Se a tarefa não dá para isso, usa perguntar_pessoa e termina.
+2. Se faltam critérios de aceitação, escreve-os no registo da sessão antes do código: duas ou três frases que se possam verificar.
+3. Cria um ramo claude/… a partir do principal e faz a mudança mais pequena que os cumpre.
+4. Actualiza no mesmo ramo os artefactos que descrevem o que mudou.
+5. Confirma cada critério, um a um, antes de concluir.`,
+  },
+  'claude-alterar': {
+    label: 'Fazer uma alteração pedida',
+    when: 'Quando carrega em «Pedir alteração»',
+    body: `1. Continua no ramo de previousRound.branch. Não abras outro nem recomeces.
+2. Faz o que asked pede, todo, e nada além disso. Corrige também o que está em toFix.
+3. Se o pedido contraria uma decisão aceite ou um critério da tarefa, usa perguntar_pessoa em vez de escolheres.
+4. Actualiza o mesmo registo da sessão: o que foi pedido nesta ronda e o que mudou.
+5. No resumo, responde ao pedido ponto por ponto.`,
+  },
+  'claude-resposta': {
+    label: 'Continuar depois de uma resposta',
+    when: 'Quando responde a uma pergunta do Claude',
+    body: `1. A resposta está em answers: a última é a que esperavas. Segue-a como uma decisão da pessoa; não voltes a perguntar o mesmo.
+2. Se já há um ramo claude/… desta tarefa, continua nele. Senão, começa como numa tarefa nova.
+3. Se a resposta muda um requisito ou um artefacto, actualiza-o no mesmo ramo.
+4. Escreve a pergunta e a resposta em ## Decisões, no registo da sessão.`,
+  },
+};
+
+/** Which of the three a task is at, from the session opened for it or from what it holds. */
+function momentOf(task) {
+  const run = (task?.runs || []).slice(-1)[0];
+  const reason = run && !run.error && !run.endedAt ? run.reason : '';
+  if (reason === 'revise' || (task?.change?.status === 'open' && task.change.request)) return 'claude-alterar';
+  return reason === 'answer' || (task?.questions || []).slice(-1)[0]?.answer ? 'claude-resposta' : 'claude-comecar';
+}
+
+/** The text that goes with the task. */
+async function instructionsFor(dataDir, task) {
+  const parts = [];
+  for (const id of ['claude-sempre', momentOf(task)]) {
+    const { body } = await promptRegistry.activeMethod(dataDir, id, PROMPTS[id].body);
+    parts.push(`## ${PROMPTS[id].label}\n\n${body}`);
+  }
+  return parts.join('\n\n');
+}
+
+/** One prompt for the page: its versions, the platform's own first. */
+function view(id, registry) {
+  const entry = registry.packs[id] || { active: 'base', versions: [] };
+  const { label, when, body } = PROMPTS[id];
+  return { id, label, when, active: entry.active || 'base', versions: [{ id: 'base', body, note: 'O texto original', createdAt: '' }, ...entry.versions.map((version) => ({ id: version.id, body: version.body, note: version.note, createdAt: version.createdAt }))] };
+}
+
+module.exports = { PROMPTS, momentOf, instructionsFor, view };

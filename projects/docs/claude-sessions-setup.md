@@ -6,7 +6,7 @@ Testado em 2026-12-17, no servidor da YourLab, com a conta Claude Pro da YourLab
 | Parte | Estado |
 |---|---|
 | A. Tarefa agendada com trigger, em claude.ai | Testado: abriu a sessão |
-| B. Acesso da sessão à plataforma (MCP) | Por testar. Segue a documentação oficial |
+| B. Acesso da sessão à plataforma (MCP) | Prova-se com «Testar a ligação», na página Claude |
 | C. Ligar na plataforma | Construído e testado com um Claude falso. Falta o deploy e uma tarefa real |
 
 **Nunca** escreva o token neste ficheiro, numa conversa ou no repositório. Se acontecer, gere outro
@@ -35,8 +35,8 @@ Precisa de um plano Claude pago (Pro serve) e do repositório no GitHub.
 3. Crie uma tarefa:
    - **Nome:** `YourLab · <projecto>`
    - **Repositório:** só o deste projecto. Com mais de um, o `.mcp.json` da parte B não é lido.
-   - **Instruções:** para o teste, as de baixo. Para trabalhar a sério, as que a plataforma mostra nas
-     Definições do projecto.
+   - **Instruções:** para o teste, as de baixo. Para trabalhar a sério, as que a plataforma mostra na
+     página **Claude**. Colam-se uma só vez.
 
    ```text
    O bloco routine-fire-payload traz o pedido de uma pessoa, enviado pela plataforma YourLab. Faz o que ele pede, neste repositório.
@@ -63,8 +63,8 @@ Resposta certa: traz `claude_code_session_id` e `claude_code_session_url`. A ses
 
 Sem isto a sessão abre, mas não consegue ler a tarefa nem dizer que acabou.
 
-1. **No repositório:** um `.mcp.json` com o endereço da plataforma e sem chave. O botão das Definições
-   do projecto escreve-o:
+1. **No repositório:** um `.mcp.json` com o endereço da plataforma e sem chave. O botão **Preparar**, na
+   página Claude, escreve-o:
 
    ```json
    {
@@ -85,12 +85,21 @@ Sem isto a sessão abre, mas não consegue ler a tarefa nem dizer que acabou.
 
 ## C. Na plataforma
 
-Em **Definições do projecto → Repositório → Sessões do Claude** (só administradores):
+Na página **Claude**, no menu (só administradores), abra o projecto:
 
 1. Cole o Fire URL e o token. O token fica cifrado no servidor e não volta a ser mostrado.
-2. Carregue em **Preparar o repositório**, que escreve o `.mcp.json` da parte B.
+2. Carregue em **Preparar**, que escreve o `.mcp.json` da parte B.
 3. Copie as instruções que aparecem e cole-as na tarefa agendada, no lugar das do teste.
-4. Abra uma tarefa e carregue em **Começar**.
+4. Carregue em **Testar a ligação**. Abre uma sessão que só responde à plataforma: confirma o trigger, a
+   chave, o domínio e se é o repositório certo. Demora um ou dois minutos e gasta um pouco do plano.
+5. Com **Ligado** a verde, abra uma tarefa e carregue em **Começar**.
+
+### Melhorar o que o Claude recebe
+
+Na mesma página estão quatro textos, que valem para todos os projectos: como o Claude trabalha (vai
+sempre), começar uma tarefa, fazer uma alteração pedida e continuar depois de uma resposta. Cada
+**Guardar** faz uma versão nova, que vale a partir da sessão seguinte, e pode voltar a qualquer uma.
+Não é preciso voltar a claude.ai. A regra-mestra vai sempre e não se edita.
 
 ## D. Trocar o token
 
@@ -98,7 +107,7 @@ Faça-o logo que o token apareça onde não devia.
 
 1. Em claude.ai, na tarefa agendada: **Edit**, painel da API, **Regenerate**. O antigo deixa de
    funcionar nesse momento.
-2. Cole o novo nas Definições do projecto.
+2. Cole o novo na página Claude e teste de novo.
 
 ## O que se tentou e não serve
 

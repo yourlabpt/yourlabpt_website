@@ -121,7 +121,6 @@ test('code waits for the gate, and only Claude Code writes it: a person authoris
   assert.deepEqual([res.status, res.body.needsOverride], [409, true]);
   res = await call('POST', '/work-items/witem_1/claude', { override: 'Demonstração ao cliente na sexta.' });
   assert.equal(res.status, 200, res.body.message);
-  assert.match(res.body.prompt, /MCP yourlab/);
   const decision = store.projects[0].workItems[0].updates.find((update) => update.decision?.gateOverride).decision;
   assert.deepEqual([decision.status, decision.changedBy, decision.rationale], ['accepted', 'human', 'Demonstração ao cliente na sexta.']);
   assert.match(decision.proposal, /^Construir antes de estar pronto: falta Propósito e sucesso/);
@@ -155,7 +154,6 @@ test('the flow: a save leaves a task, the impact plan lands in it, a person queu
   assert.equal(res.status, 409);
   res = await call('POST', `/work-items/${taskId}/claude`, { override: 'Cliente quer já.' });
   assert.deepEqual([res.status, res.body.queued], [200, 1]);
-  assert.match(res.body.prompt, /fila_claude/);
   assert.equal(task().status, 'ready');
 
   asKey(true);
@@ -165,5 +163,5 @@ test('the flow: a save leaves a task, the impact plan lands in it, a person queu
   asKey(false);
 
   res = await call('DELETE', `/work-items/${taskId}/claude`);
-  assert.deepEqual([res.status, res.body.queued, res.body.prompt], [200, 0, '']);
+  assert.deepEqual([res.status, res.body.queued], [200, 0]);
 });

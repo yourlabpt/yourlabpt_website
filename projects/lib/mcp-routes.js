@@ -109,7 +109,7 @@ const TOOLS = [
   },
   {
     name: 'ler_tarefa',
-    description: 'Uma tarefa com tudo o que é preciso para a fazer: descrição, artefactos a que aponta (conteúdo completo), o registo da sessão a preencher, respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
+    description: 'Uma tarefa com tudo o que é preciso para a fazer: como trabalhar (`instructions`: siga-as), descrição, artefactos a que aponta (conteúdo completo), o registo da sessão a preencher, respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
     annotations: { readOnlyHint: true },
   },
@@ -117,6 +117,12 @@ const TOOLS = [
     name: 'comecar_tarefa',
     description: 'Diga que começou uma tarefa da fila, antes de trabalhar nela: a pessoa passa a ver «O Claude está a trabalhar».',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
+    annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'confirmar_ligacao',
+    description: 'Só para um teste de ligação pedido pela plataforma: diz que a sessão abriu e chega aqui. Use o código recebido e o repositório onde está.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, codigo: { type: 'string' }, repositorio: { type: 'string', description: 'dono/nome, do git remote' } }, required: ['projeto', 'codigo'] },
     annotations: { destructiveHint: false, idempotentHint: true },
   },
   {
@@ -252,6 +258,11 @@ function registerMcpRoutes(app, { authMiddleware }) {
       const id = await projectId(req, args.projeto);
       const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/claude/start`, {});
       return { taskStatus: task?.status || '' };
+    },
+    async confirmar_ligacao(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { connection } = await callApi(req, 'POST', `/${enc(id)}/claude-sessions/confirm`, { code: args.codigo, repository: args.repositorio });
+      return { ...connection, next: 'O teste acabou. Termine aqui.' };
     },
     async perguntar_pessoa(req, args) {
       const id = await projectId(req, args.projeto);

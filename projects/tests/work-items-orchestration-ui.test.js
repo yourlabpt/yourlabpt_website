@@ -28,8 +28,8 @@ test('work items orchestration UI uses server-driven control and scroll preserva
   assert.doesNotMatch(workItemsSource, /Executar plano até ao fim/);
   assert.match(workItemsSource, /data-ado-goto-agents/);
   assert.match(workItemsSource, /Mais ações do plano/);
-  assert.match(agentsSource, /agent-platform\/settings/);
-  assert.match(agentsSource, /agent-runs\/recent/);
+  assert.match(agentsSource, /claude-sessions/);
+  assert.doesNotMatch(agentsSource, /agent-platform|persona/);
   assert.match(html, /data-panel="agentes"/);
   assert.match(html, /agents-admin-ui\.js\?v=\d+/);
 });

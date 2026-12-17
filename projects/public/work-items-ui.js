@@ -1245,7 +1245,7 @@
       ? `<button type="button" class="ado-action-ghost" data-ado-open-execution>Abrir execução</button>`
       : '';
     const adminLink = options.showAdminLink !== false
-      ? `<button type="button" class="ado-action-ghost" data-ado-goto-agents>Definições de agentes</button>`
+      ? '<button type="button" class="ado-action-ghost" data-ado-goto-agents>Configurar o Claude</button>'
       : '';
     return `
       <div class="ado-orchestration-bar" data-orchestration-respects-pause="${orch.respectsPauseForSubtaskReview === true}">
@@ -1406,7 +1406,7 @@
       ? `<p class="ado-section-hint">${escapeHtml(agentUnavailableReason)}</p>`
       : '';
     const executionSettingsMarkup = (item.executorMode === 'agent' || item.executorMode === 'both' || item.origin === 'agent') ? `
-      <p class="ado-section-hint">Modelo, limites e política de revisão estão centralizados em <button type="button" class="ado-inline-link" data-ado-goto-agents>Agentes</button>. As alterações aplicam-se às próximas execuções.</p>
+      <p class="ado-section-hint">Como o Claude trabalha define-se em <button type="button" class="ado-inline-link" data-ado-goto-agents>Claude</button>.</p>
     ` : '';
 
     const assigneeOptions = members.map((m) => {

@@ -1485,7 +1485,7 @@
           ${result.summary ? `<p class="ios-card-body">${esc(result.summary)}</p>` : ''}
           ${rows ? `<div class="ios-list">${rows}</div>` : '<p class="ios-footnote">A IA não vê mais nada afectado.</p>'}` : ''}
         ${last.task ? `
-          <p class="ios-footnote">${result ? 'Este plano ficou na tarefa.' : ''} Acrescente lá o detalhe e ponha-a na fila do Claude Code: é ele que muda o código.</p>
+          <p class="ios-footnote">${result ? 'Este plano ficou na tarefa.' : ''} Acrescente lá o detalhe e carregue em «Começar»: é o Claude que muda o código.</p>
           <div class="ios-card-actions"><button type="button" class="btn primary" data-ws-action="open-task">Abrir a tarefa</button></div>` : ''}
       </section>`;
   }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects – YourLab</title>
   <link rel="stylesheet" href="/projects/static/styles.css?v=118" />
-  <link rel="stylesheet" href="/projects/static/ios.css?v=40" />
+  <link rel="stylesheet" href="/projects/static/ios.css?v=41" />
 </head>
 <body>
   <div class="page-bg"></div>
@@ -554,58 +554,21 @@
               <div id="activityList"></div>
             </div>
 
-            <!-- TAB: AGENTES (admin) -->
+            <!-- TAB: CLAUDE (admin) — agents-admin-ui.js -->
             <div class="tab-panel hidden" data-panel="agentes">
-              <section class="panel section-panel" id="agentsAdminRoot">
-                <div class="panel-title-row">
+              <div class="ios-page" id="claudePage">
+                <header class="ios-page-head">
                   <div>
-                    <h3 class="panel-heading"><span class="section-badge badge-gray">IA</span> Agentes</h3>
-                    <p class="muted-text">Configuração central do Agent Runtime, políticas de execução e execuções activas.</p>
+                    <h1 class="ios-large-title">Claude</h1>
+                    <p class="ios-subtitle">«Começar» numa tarefa abre uma sessão do Claude na nuvem, no repositório do projecto. Aqui vê se chega cá e diz-lhe como trabalhar.</p>
                   </div>
-                  <button type="button" class="btn tiny" id="agentsRefreshBtn" title="Actualizar">↺</button>
-                </div>
-                <section class="settings-section mt-12">
-                  <h4>Estado</h4>
-                  <div id="agentsHealthPanel"></div>
-                </section>
-                <section class="settings-section mt-12">
-                  <h4>Predefinições de execução</h4>
-                  <p class="muted-text">Estas definições aplicam-se às novas execuções. As tarefas mostram apenas o estado e um atalho para aqui.</p>
-                  <div class="form-grid compact mt-8">
-                    <label>Perfil do modelo<select id="agentsDefaultModel"><option value="small">small</option><option value="medium">medium</option><option value="large">large</option><option value="high">high</option><option value="max">max</option><option value="long_context">long_context</option></select></label>
-                    <label>Limite tokens locais<input id="agentsDefaultMaxTokens" type="number" min="0" value="0" /></label>
-                    <label>Limite tokens externos<input id="agentsDefaultExternalTokens" type="number" min="0" value="120000" /></label>
-                    <label>Custo máximo (USD)<input id="agentsDefaultMaxCost" type="number" min="0" step="0.01" value="0" /></label>
-                    <label>Tempo máximo (min)<input id="agentsDefaultMaxMinutes" type="number" min="0" value="0" /></label>
-                    <label>Passos por vaga<input id="agentsDefaultWaveSize" type="number" min="1" value="8" /></label>
-                    <label class="full">Ferramentas MCP<input id="agentsDefaultTools" placeholder="project.read, docs.search" /></label>
-                    <label class="checkline full"><input id="agentsDefaultWebSearch" type="checkbox" checked /> Pesquisa web</label>
-                    <label class="checkline full"><input id="agentsDefaultPauseReview" type="checkbox" /> Parar para revisão após cada subtarefa</label>
-                  </div>
-                  <div class="settings-save-row mt-8">
-                    <button type="button" class="btn primary" id="agentsSaveDefaultsBtn">Guardar predefinições</button>
-                  </div>
-                </section>
-                <section class="settings-section mt-12">
-                  <div class="panel-title-row">
-                    <div>
-                      <h4>Agentes da linha de produção</h4>
-                      <p class="muted-text">Intenção → Proposta → OpenSpec → UX → Módulos → Interfaces → Construir → Testar → Integrar. Cada persona <strong>é</strong> um agente: o seu nome, o seu modelo e as suas ferramentas MCP são a definição completa, e é isso que a plataforma envia ao runtime.</p>
-                    </div>
-                    <button type="button" class="btn primary" id="agentsSavePersonasBtn">Guardar personas</button>
-                  </div>
-                  <div id="agentsToolHelp" class="agents-tool-help"></div>
-                  <div id="agentsPersonasList" class="agents-personas-list mt-8"></div>
-                  <details class="settings-advanced-details mt-12" id="agentsToolCatalogue">
-                    <summary>O que faz cada ferramenta MCP</summary>
-                    <div id="agentsToolCatalogueBody" class="mt-12"></div>
-                  </details>
-                </section>
-                <section class="settings-section mt-12">
-                  <h4>Execuções recentes</h4>
-                  <div id="agentsRunsList" class="agents-runs-list"></div>
-                </section>
-              </section>
+                </header>
+                <h2 class="av-label">Ligação, por projecto</h2>
+                <div id="claudeConnection"></div>
+                <h2 class="av-label">Instruções que vão com cada tarefa</h2>
+                <p class="ios-footnote">Valem para todos os projectos. A regra-mestra — o trabalho traz sempre os seus artefactos — vai sempre e não se desliga.</p>
+                <div id="claudePrompts"></div>
+              </div>
             </div>
 
             <!-- TAB: CONTA — a pessoa com sessão iniciada. Preenchido por account-ui.js. -->
@@ -824,7 +787,7 @@
       <nav class="ios-tab-bar" id="mobileTabBar" aria-label="Navegação">
         <button type="button" data-mobile-tab="hoje" data-ios-icon="tray" data-ios-icon-size="25"><span>Hoje</span></button>
         <button type="button" data-mobile-tab="projetos" data-ios-icon="folder" data-ios-icon-size="25"><span>Projetos</span></button>
-        <button type="button" data-mobile-tab="agentes" data-ios-icon="bolt" data-ios-icon-size="25"><span>Agentes</span></button>
+        <button type="button" data-mobile-tab="agentes" data-ios-icon="sparkle" data-ios-icon-size="25"><span>Claude</span></button>
         <button type="button" data-mobile-tab="definicoes" data-ios-icon="gear" data-ios-icon-size="25"><span>Definições</span></button>
       </nav>
 
@@ -1022,19 +985,19 @@
   <script src="/projects/static/proposal-downloads-ui.js?v=6" defer></script>
   <script src="/projects/static/proposal-configurator-ui.js?v=4" defer></script>
   <script src="/projects/static/ios-icons.js?v=2" defer></script>
-  <script src="/projects/static/app.js?v=84" defer></script>
+  <script src="/projects/static/app.js?v=85" defer></script>
   <script src="/projects/static/requirements-map-ui.js?v=15" defer></script>
   <script src="/projects/static/requirements-ui.js?v=20" defer></script>
   <script src="/projects/static/documents-ui.js?v=9" defer></script>
   <script src="/projects/static/minutes-ui.js?v=7" defer></script>
   <script src="/projects/static/delivery-os-ui.js?v=80" defer></script>
   <script src="/projects/static/work-items-markdown.js?v=3" defer></script>
-  <script src="/projects/static/task-state.js?v=1" defer></script>
-  <script src="/projects/static/task-resolve.js?v=9" defer></script>
-  <script src="/projects/static/work-items-ui.js?v=49" defer></script>
-  <script src="/projects/static/agents-admin-ui.js?v=7" defer></script>
+  <script src="/projects/static/task-state.js?v=2" defer></script>
+  <script src="/projects/static/task-resolve.js?v=10" defer></script>
+  <script src="/projects/static/work-items-ui.js?v=50" defer></script>
+  <script src="/projects/static/agents-admin-ui.js?v=8" defer></script>
   <script src="/projects/static/platform-settings-ui.js?v=3" defer></script>
-  <script src="/projects/static/project-repository-ui.js?v=6" defer></script>
+  <script src="/projects/static/project-repository-ui.js?v=7" defer></script>
   <script src="/projects/static/resume-ui.js?v=9" defer></script>
   <script src="/projects/static/archify-diagram.js?v=7" defer></script>
   <script src="/projects/static/archify-mermaid.js?v=2" defer></script>
@@ -1046,9 +1009,9 @@
   <script src="/projects/static/artefact-line.js?v=4" defer></script>
   <script src="/projects/static/archify-view.js?v=6" defer></script>
   <script src="/projects/static/artefact-views.js?v=14" defer></script>
-  <script src="/projects/static/workspace-ui.js?v=51" defer></script>
+  <script src="/projects/static/workspace-ui.js?v=52" defer></script>
   <script src="/projects/static/artefact-edit.js?v=3" defer></script>
-  <script src="/projects/static/artefact-studio.js?v=14" defer></script>
+  <script src="/projects/static/artefact-studio.js?v=15" defer></script>
   <script src="/projects/static/prompt-packs-ui.js?v=1" defer></script>
   <script src="/projects/static/project-home-ui.js?v=9" defer></script>
   <script src="/projects/static/account-ui.js?v=6" defer></script>

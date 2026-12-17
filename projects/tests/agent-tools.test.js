@@ -61,19 +61,3 @@ test('the manifest snippet is valid and contains exactly the tools asked for', (
   assert.deepEqual(parsed.capabilities.tools, ['repo.patch', 'tests.run']);
 });
 
-test('the UI explains a gap and offers the fix, and reads the catalogue unscrolled', () => {
-  const ui = fs.readFileSync(path.join(__dirname, '..', 'public', 'agents-admin-ui.js'), 'utf8');
-  // A chip carries its own explanation.
-  assert.match(ui, /title="\$\{escapeHtml\(tool\.label\)\} — \$\{escapeHtml\(tool\.description\)\}"/);
-  // The gap is actionable, not just named.
-  assert.match(ui, /Como adicionar estas ferramentas/);
-  assert.match(ui, /function showHowToAdd/);
-  assert.match(ui, /function renderToolCatalogue/);
-
-  // A reference list is read end to end, so it must not sit in a capped scroller.
-  assert.match(ui, /class="reference-list/);
-  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
-  const capped = css.slice(css.indexOf('.repo-picker-list,\n.survey-list {'), css.indexOf('.repo-picker-list li,'));
-  assert.match(capped, /max-height/);
-  assert.doesNotMatch(capped, /reference-list/, 'a reference list must never be height-capped');
-});
