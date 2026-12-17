@@ -76,8 +76,9 @@ Sem isto a sessão abre, mas não consegue ler a tarefa nem dizer que acabou.
 
    O nome é diferente de `yourlab` de propósito: esse é o do Claude no seu computador, e um igual no
    repositório passava-lhe à frente.
-2. **Na plataforma:** crie uma chave em **Conta → Claude** (começa por `ylk_`). A chave pode tudo o que
-   a sua conta pode pelo MCP, menos juntar, rejeitar e aprovar.
+2. **Na plataforma:** no passo 4 da página **Claude**, **Criar chave para as sessões** (começa por `ylk_`; só
+   aparece nesse momento). A chave pode tudo o que a sua conta pode pelo MCP, menos juntar, rejeitar,
+   aprovar e responder. Revoga-se em **Conta → Claude**.
 3. **Em claude.ai:** edite o ambiente na nuvem que a tarefa agendada usa:
    - **Network access:** acrescente `yourlabpt.com` aos domínios permitidos.
    - **Network secrets → Add secret:** tipo **Bearer**, site `yourlabpt.com`, e a chave `ylk_…` como
@@ -100,6 +101,27 @@ Na mesma página estão quatro textos, que valem para todos os projectos: como o
 sempre), começar uma tarefa, fazer uma alteração pedida e continuar depois de uma resposta. Cada
 **Guardar** faz uma versão nova, que vale a partir da sessão seguinte, e pode voltar a qualquer uma.
 Não é preciso voltar a claude.ai. A regra-mestra vai sempre e não se edita.
+
+### O que o Claude pode fazer pelo MCP
+
+Na página **Claude**, em **Ferramentas do MCP**, liga-se ou desliga-se cada ferramenta para todos os
+Claudes com chave. As do caminho de uma tarefa (ler, começar, perguntar, concluir, testar a ligação)
+ficam sempre ligadas. Além das tarefas e dos artefactos, o Claude pode ler requisitos, documentos e a
+actividade do projecto, criar tarefas, pô-las na fila e abrir questões para o cliente.
+
+O texto **Como usar o MCP da plataforma** é o que qualquer Claude recebe ao ligar-se; edita-se e tem
+versões como os outros. A regra-mestra é sempre acrescentada no fim.
+
+### Ligar outro Claude (computador ou servidor)
+
+Em **Ligar outro Claude**, **Criar uma chave e pô-la no comando** dá o comando a correr uma vez no
+terminal onde está o Claude Code (por exemplo, o servidor da YourLab):
+
+```bash
+claude mcp add --transport http --scope user yourlab https://yourlabpt.com/api/projects/mcp --header "Authorization: Bearer ylk_…"
+```
+
+`claude mcp list` confirma. Esse Claude usa as mesmas ferramentas e instruções das sessões na nuvem.
 
 ## D. Trocar o token
 

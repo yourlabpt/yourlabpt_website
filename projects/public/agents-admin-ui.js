@@ -1,10 +1,11 @@
 /**
- * The Claude page: whether each project's sessions really reach the platform, and the
- * instructions that go to Claude with every task. Nothing else: what a session does is seen on
+ * The Claude page: whether each project's sessions really reach the platform, the
+ * instructions that go to Claude, which MCP tools any Claude gets, and how to connect another
+ * Claude (a laptop, the server) to the same MCP. Nothing else: what a session does is seen on
  * its task (task-resolve.js). Setup, step by step: docs/claude-sessions-setup.md.
  */
 (function initClaudePage() {
-  const state = { connections: {}, projectId: '', link: null, setup: false, prompts: [], open: '', busy: false, error: '' };
+  const state = { connections: {}, projectId: '', link: null, setup: false, prompts: [], open: '', busy: false, error: '', tools: [], newKey: '', serverKey: '' };
   let timer = 0;
 
   const api = (path, options) => window.apiRequest(path, options);
@@ -14,6 +15,14 @@
 
   const WORD = { off: ['gray', 'Por ligar'], untested: ['amber', 'Por testar'], testing: ['amber', 'A testar…'], ok: ['green', 'Ligado'], failed: ['red', 'Não chega'] };
   const badge = (connection) => window.IosKit.badge(...(WORD[connection?.state] || WORD.off));
+  const mcpUrl = () => `${window.location.origin}/api/projects/mcp`;
+  const copyField = (id, value, label) => `<div class="st-inline"><input class="ios-input" id="${id}" value="${esc(value)}" readonly aria-label="${esc(label)}" /><button type="button" class="btn tiny" data-claude-copy="${id}">Copiar</button></div>`;
+
+  /** A key is shown once: here, right after it is made, and never again. */
+  async function makeKey(label) {
+    const { key } = await api('/auth/access-keys', { method: 'POST', body: { label } });
+    return key;
+  }
 
   /* ------------------------------------------------------------ connection */
 
@@ -34,7 +43,12 @@
           ${link.ready ? '<button type="button" class="btn tiny ghost" data-claude="remove">Desligar</button>' : ''}</li>
         <li><strong>Preparar o repositório</strong> ${mark(link.mcp)} — escreve o endereço da plataforma no <code>.mcp.json</code>, sem chave.
           ${link.mcp ? '' : '<br><button type="button" class="btn tiny" data-claude="mcp">Preparar</button>'}</li>
-        <li><strong>Dar a chave à sessão</strong> ${mark(link.connection.state === 'ok')}: crie uma em Conta → Claude e, em claude.ai, guarde-a no ambiente da tarefa como <em>Network secret</em> do tipo Bearer para <code>${esc(window.location.hostname)}</code>. Junte esse endereço aos domínios permitidos.</li>
+        <li><strong>Dar a chave à sessão</strong> ${mark(link.connection.state === 'ok')}: em claude.ai, no ambiente da tarefa agendada:
+          <ul>
+            <li><em>Network access</em> → junte este domínio aos permitidos: ${copyField('claudeDomain', window.location.hostname, 'Domínio a permitir')}</li>
+            <li><em>Network secrets → Add secret</em>, tipo <strong>Bearer</strong>, para o mesmo domínio, com uma chave:
+              ${state.newKey ? `${copyField('claudeNewKey', state.newKey, 'Chave nova')}<small class="field-help">Só aparece agora. Cole-a em claude.ai e feche esta página; revoga-se em Conta → Claude.</small>` : '<br><button type="button" class="btn tiny" data-claude="key">Criar chave para as sessões</button>'}</li>
+          </ul></li>
       </ol>`;
   }
 
@@ -99,6 +113,14 @@
   async function act(what) {
     if (what === 'setup') { state.setup = !state.setup; paintConnection(); return; }
     if (what === 'copy') { await navigator.clipboard?.writeText(state.link.instructions); toast('Copiado.'); return; }
+    if (what === 'key' || what === 'serverKey') {
+      const project = (window.state?.projects || []).find((entry) => entry.id === state.projectId);
+      try {
+        const key = await makeKey(what === 'key' ? `Sessões · ${project?.name || state.projectId}` : 'Claude noutro computador');
+        if (what === 'key') { state.newKey = key; paintConnection(); } else { state.serverKey = key; paintElsewhere(); }
+      } catch (error) { toast(error.message, 'error'); }
+      return;
+    }
     if (what === 'remove' && !window.confirm('Desligar as sessões do Claude deste projecto? As que já estão abertas continuam.')) return;
     state.busy = true;
     try {
@@ -113,6 +135,46 @@
     state.busy = false;
     document.activeElement?.blur?.();
     await loadLink({ quiet: true });
+  }
+
+  /* ------------------------------------------------------------ tools and other Claudes */
+
+  function paintTools() {
+    const host = document.getElementById('claudeTools');
+    if (!host) return;
+    host.innerHTML = state.tools.length ? `<div class="ios-list">${state.tools.map((tool) => `
+      <div class="ios-row">
+        <span class="ios-row-main"><span class="ios-row-title"><code>${esc(tool.name)}</code> ${window.IosKit.badge(tool.readOnly ? 'gray' : 'amber', tool.readOnly ? 'lê' : 'muda')}</span><span class="ios-row-sub">${esc(tool.description.split(/(?<=[.:])\s/)[0].replace(/:$/, '.'))}</span></span>
+        <label class="checkline" ${tool.core ? 'title="Faz parte do caminho de uma tarefa"' : ''}><input type="checkbox" data-claude-tool="${esc(tool.name)}" ${tool.on ? 'checked' : ''} ${tool.core ? 'disabled' : ''} aria-label="${esc(tool.name)}" /> ${tool.core ? 'sempre' : 'ligada'}</label>
+      </div>`).join('')}</div>` : '<p class="muted-text">A ler as ferramentas…</p>';
+  }
+
+  function paintElsewhere() {
+    const host = document.getElementById('claudeElsewhere');
+    if (!host) return;
+    const key = state.serverKey || 'ylk_…';
+    host.innerHTML = `
+      <div class="claude-detail">
+        <p>Endereço do MCP</p>${copyField('claudeMcpUrl', mcpUrl(), 'Endereço do MCP')}
+        <p class="mt-8">Num terminal com o Claude Code (computador ou servidor), uma vez:</p>
+        ${copyField('claudeAddCmd', `claude mcp add --transport http --scope user yourlab ${mcpUrl()} --header "Authorization: Bearer ${key}"`, 'Comando para ligar')}
+        ${state.serverKey ? '<small class="field-help">A chave vai no comando e só aparece agora. Revoga-se em Conta → Claude.</small>' : '<button type="button" class="btn tiny mt-8" data-claude="serverKey">Criar uma chave e pô-la no comando</button>'}
+        <p class="ios-footnote mt-8">Depois, no terminal: <code>claude mcp list</code> mostra <em>yourlab</em> ligado, e pode pedir, por exemplo, «resolve a fila do Claude do projecto X».</p>
+      </div>`;
+  }
+
+  async function loadTools() {
+    try { state.tools = (await api('/mcp-tools')).tools; } catch (error) { toast(error.message, 'error'); }
+    paintTools();
+  }
+
+  async function toggleTool(name, on) {
+    const disabled = state.tools.filter((tool) => (tool.name === name ? !on : !tool.on)).map((tool) => tool.name);
+    try {
+      state.tools = (await api('/mcp-tools', { method: 'PUT', body: { disabled } })).tools;
+      toast(on ? `${name} ligada.` : `${name} desligada: nenhum Claude a vê.`);
+    } catch (error) { toast(error.message, 'error'); }
+    paintTools();
   }
 
   /* ------------------------------------------------------------ instructions */
@@ -169,7 +231,9 @@
     if (!event.target?.closest?.('#claudePage')) return;
     const data = (name) => event.target.closest(`[data-${name}]`)?.dataset[name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())];
     const project = data('claude-project');
-    if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; paintConnection(); loadLink(); return; }
+    if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; state.newKey = ''; paintConnection(); loadLink(); return; }
+    const copy = data('claude-copy');
+    if (copy) { navigator.clipboard?.writeText(document.getElementById(copy)?.value || ''); toast('Copiado.'); return; }
     if (data('claude')) { act(data('claude')); return; }
     const prompt = data('claude-prompt');
     if (prompt !== undefined) {
@@ -185,6 +249,11 @@
     }
   });
 
+  document.addEventListener('change', (event) => {
+    const box = event.target?.closest?.('#claudePage [data-claude-tool]');
+    if (box) toggleTool(box.dataset.claudeTool, box.checked);
+  });
+
   async function render() {
     if (window.isSuperAdmin?.() !== true) {
       const page = document.getElementById('claudePage');
@@ -194,6 +263,8 @@
     if (!state.projectId) state.projectId = window.state?.selectedProject?.id || '';
     paintConnection();
     if (!edited()) paintPrompts();
+    paintElsewhere();
+    if (!state.tools.length) loadTools(); else paintTools();
     const [links, prompts] = await Promise.all([api('/claude-connections').catch(() => null), state.prompts.length ? null : api('/claude-prompts').catch(() => null), loadLink({ quiet: Boolean(state.link) })]);
     if (links) state.connections = links.connections;
     if (prompts) { state.prompts = prompts.prompts; paintPrompts(); }

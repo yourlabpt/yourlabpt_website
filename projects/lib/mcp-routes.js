@@ -14,15 +14,42 @@ const GUIDE = 'yourlab/GUIDE.md';
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'yourlab', version: '1.0.0' };
 
-const INSTRUCTIONS = [
-  'Plataforma de projectos da YourLab. Cada projecto tem um repositório com a pasta yourlab/ (documentos, diagramas Archify em JSON, decisões, fases) e openspec/specs/ (requisitos), e tarefas.',
-  '1. Qual projecto: listar_projectos; dentro de um repositório, o projecto é o que tem o mesmo `repositorio` que `git remote get-url origin` (dono/nome). Em todas as ferramentas, `projeto` aceita o id, o nome ou esse dono/nome.',
-  '2. Documentos e diagramas, sem git: ler_projecto (os ficheiros e o que está mal; sincronizar=true se alguém fez push) → ler_artefacto yourlab/GUIDE.md (o formato de cada ficheiro, uma vez) → ler_artefacto (traz o sha) → guardar_artefacto (o ficheiro inteiro, com esse sha) → verificar, e corrija o que listar. Cada gravação é um commit no ramo principal e deixa uma tarefa para uma pessoa rever.',
-  'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo, e com o registo da sessão (yourlab/sessions/, caminho e secções em ler_tarefa). Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.',
-  '3. Código — só o Claude Code o muda: fila_claude (as tarefas que uma pessoa pôs na fila, com o plano de impacto e o detalhe que escreveu) → para cada uma, por ordem: ler_tarefa → comecar_tarefa → escrever_ficheiros (num ramo da tarefa, nunca no principal) ou, trabalhando no repositório local, push de um ramo à parte e concluir_tarefa. Uma tarefa ambígua não se adivinha: perguntar_pessoa, e passe à seguinte; a resposta vem em `answers` quando a tarefa voltar à fila. Se ler_tarefa traz `previousRound`, é outra ronda: faça o que `asked` pede e corrija `toFix`, no mesmo ramo.',
-  'Se ler_projecto disser que o guia está desactualizado ou a pasta não existe, actualizar_guia escreve o GUIDE.md actual (e AGENTS.md, CLAUDE.md e a pasta inicial onde faltam).',
-  'Os artefactos aprovados foram fixados pelos engenheiros: não os mude para encaixar o seu trabalho; diga-o em decisoes. Código só nas pastas que ler_tarefa indica.',
-].join(' ');
+const fs = require('fs/promises');
+const path = require('path');
+const promptRegistry = require('./prompt-registry');
+const claudePrompts = require('./claude-prompts');
+
+// Not editable: the platform refuses to merge without it (lib/trace.js), so Claude is always told.
+const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo, e com o registo da sessão (yourlab/sessions/, caminho e secções em ler_tarefa). Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.';
+
+/** What a client is told on connecting: the admin's version from the Claude page, then the master rule. */
+async function instructionsFor(dataDir) {
+  const { body } = await promptRegistry.activeMethod(dataDir, 'claude-mcp', claudePrompts.PROMPTS['claude-mcp'].body);
+  return `${body}\n\n${MASTER}`;
+}
+
+// The task's way in and out: turning one off breaks the sessions, so these stay on.
+const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa']);
+const SETTINGS_FILE = 'mcp-tools.json';
+
+async function disabledTools(dataDir) {
+  try {
+    const parsed = JSON.parse(await fs.readFile(path.join(dataDir, SETTINGS_FILE), 'utf8'));
+    return new Set((parsed.disabled || []).filter((name) => !CORE.has(name)));
+  } catch (error) {
+    if (error.code === 'ENOENT') return new Set();
+    throw error;
+  }
+}
+
+async function setDisabled(dataDir, names) {
+  const known = new Set(TOOLS.map((tool) => tool.name));
+  const disabled = [...new Set(names)].filter((name) => known.has(name) && !CORE.has(name));
+  const target = path.join(dataDir, SETTINGS_FILE);
+  await fs.writeFile(`${target}.tmp`, JSON.stringify({ disabled }, null, 2));
+  await fs.rename(`${target}.tmp`, target);
+  return new Set(disabled);
+}
 
 const projectArg = { type: 'string', description: 'O projecto: id (prj_…), nome, ou o repositório dono/nome (como em git remote).' };
 const taskArg = { type: 'string', description: 'Id da tarefa (witem_…).' };
@@ -160,9 +187,57 @@ const TOOLS = [
     description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. O ramo traz também os artefactos e o registo da sessão (regra-mestra): se `missing` não vier vazio, junte o que falta ao mesmo ramo, faça push e conclua de novo. Sem ramo, só regista o resumo (por exemplo, quando não havia nada a mudar).',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' }, decisoes: decisionsArg }, required: ['projeto', 'tarefa', 'resumo'] },
   },
+  {
+    name: 'criar_tarefa',
+    description: 'Cria uma tarefa no projecto, como «Nova tarefa» na plataforma: para o que viu e não é seu fazer agora, ou para partir um pedido grande. Fica por começar; uma pessoa decide quando e quem a faz.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: projectArg,
+        titulo: { type: 'string', description: 'O que fica diferente, em poucas palavras.' },
+        descricao: { type: 'string', description: 'Porquê, o que se sabe e o que falta saber (markdown).' },
+        criterios: { type: 'string', description: 'Critérios de aceitação, um por linha, verificáveis.' },
+        complexidade: { type: 'string', enum: ['low', 'medium', 'high'] },
+        etapa: { type: 'string', enum: ['idea', 'discovery', 'requirements', 'architecture', 'roadmap', 'implementation', 'validation', 'delivery', 'operations'], description: 'Por omissão, implementation.' },
+        prioridade: { type: 'string', enum: ['low', 'medium', 'high'] },
+      },
+      required: ['projeto', 'titulo', 'descricao', 'complexidade'],
+    },
+    annotations: { destructiveHint: false },
+  },
+  {
+    name: 'por_na_fila',
+    description: 'Põe uma tarefa na fila do Claude, como «Enviar ao Claude». Só uma pessoa abre a sessão; se a tarefa não tem o que é preciso, a plataforma recusa e diz o que falta.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
+    annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'ler_requisitos',
+    description: 'Os requisitos do projecto, como na página Requisitos: código, título, tipo, estado e prioridade. Para o texto de um, `codigo`.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, codigo: { type: 'string', description: 'Ex. FR-04.02. Vazio para a lista.' } }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ler_documentos',
+    description: 'Os documentos carregados no projecto (actas, propostas, PDFs do cliente). Com `documento`, o texto desse.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, documento: { type: 'string', description: 'Id do documento. Vazio para a lista.' } }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ler_actividade',
+    description: 'O que aconteceu no projecto, o mais recente primeiro: quem fez o quê e quando. Para saber em que ponto está antes de agir.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, limite: { type: 'number', description: 'Até 100; por omissão 30.' } }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'abrir_questao',
+    description: 'Uma questão para o cliente ou a equipa, na lista de questões do projecto (não numa tarefa): o que falta saber para decidir requisitos ou âmbito. Diga porque importa.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, questao: { type: 'string' } }, required: ['projeto', 'questao'] },
+    annotations: { destructiveHint: false },
+  },
 ];
 
-function registerMcpRoutes(app, { authMiddleware }) {
+function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
   async function callApi(req, method, path, body) {
     const base = `http://127.0.0.1:${req.socket.localPort}/api/projects`;
     const response = await fetch(`${base}${path}`, {
@@ -280,6 +355,55 @@ function registerMcpRoutes(app, { authMiddleware }) {
       const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/resolve/apply`, { files, decisions });
       return { written: result.written, branch: result.change?.branch || '', round: result.change?.round || 0, adrs: result.adrs || [], taskStatus: result.task?.status || '', ...ruleNext(result.missing) };
     },
+    async criar_tarefa(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { workItem } = await callApi(req, 'POST', `/projects/${enc(id)}/work-items`, {
+        title: args.titulo,
+        descriptionMarkdown: args.descricao,
+        acceptanceCriteriaMarkdown: args.criterios || '',
+        complexity: args.complexidade,
+        priority: args.prioridade || '',
+        deliveryStageId: args.etapa || 'implementation',
+        origin: 'agent',
+      });
+      return { tarefa: workItem.id, status: workItem.status, next: 'Fica por começar. Para o Claude a fazer: por_na_fila.' };
+    },
+    async por_na_fila(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { queued } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/claude`, {});
+      return { naFila: queued, next: 'Uma pessoa abre a sessão na plataforma («Começar»).' };
+    },
+    async ler_requisitos(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { requirements = [] } = await callApi(req, 'GET', `/projects/${enc(id)}/requirements`);
+      if (args.codigo) {
+        const wanted = String(args.codigo).trim().toLowerCase();
+        const found = requirements.find((entry) => String(entry.code || entry.id || '').toLowerCase() === wanted);
+        if (!found) throw new Error(`Requisito ${args.codigo} não encontrado. Use ler_requisitos sem código para a lista.`);
+        return found;
+      }
+      return requirements.map(({ id: reqId, code, title, type, status, priority }) => ({ id: reqId, code: code || '', title: title || '', type: type || '', status: status || '', priority: priority || '' }));
+    },
+    async ler_documentos(req, args) {
+      const id = await projectId(req, args.projeto);
+      if (args.documento) {
+        const { document } = await callApi(req, 'GET', `/projects/${enc(id)}/documents/${enc(args.documento)}`);
+        return { id: document.id, title: document.title || document.originalName, content: (document.contentMarkdown || document.extractedText || '').slice(0, 60000) };
+      }
+      const { documents } = await callApi(req, 'GET', `/projects/${enc(id)}/documents`);
+      return documents.map(({ id: docId, originalName, uploadedAt, hasExtractedText }) => ({ id: docId, name: originalName, uploadedAt, temTexto: hasExtractedText }));
+    },
+    async ler_actividade(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { activity = [] } = await callApi(req, 'GET', `/projects/${enc(id)}/activity`);
+      const limit = Math.min(Math.max(Number(args.limite) || 30, 1), 100);
+      return activity.slice(0, limit).map(({ at, actorName, action, details }) => ({ at, who: actorName || '', action, details }));
+    },
+    async abrir_questao(req, args) {
+      const id = await projectId(req, args.projeto);
+      await callApi(req, 'POST', `/projects/${enc(id)}/questions`, { question: args.questao });
+      return { ok: true, next: 'A questão está na lista do projecto; uma pessoa responde na plataforma.' };
+    },
     async concluir_tarefa(req, args) {
       const id = await projectId(req, args.projeto);
       const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '', decisions: decisionsFrom(args) });
@@ -301,14 +425,18 @@ function registerMcpRoutes(app, { authMiddleware }) {
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: INSTRUCTIONS,
+        instructions: await instructionsFor(dataDir),
       });
     }
     if (method === 'ping') return reply(id, {});
-    if (method === 'tools/list') return reply(id, { tools: TOOLS });
+    if (method === 'tools/list') {
+      const off = await disabledTools(dataDir);
+      return reply(id, { tools: TOOLS.filter((tool) => !off.has(tool.name)) });
+    }
     if (method === 'tools/call') {
       const handler = handlers[params.name];
       if (!handler) return failure(id, -32602, `Ferramenta desconhecida: ${params.name}`);
+      if ((await disabledTools(dataDir)).has(params.name)) return reply(id, { content: [{ type: 'text', text: `${params.name} está desligada na plataforma (página Claude).` }], isError: true });
       try {
         const data = await handler(req, params.arguments || {});
         return reply(id, { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
@@ -335,9 +463,19 @@ function registerMcpRoutes(app, { authMiddleware }) {
     return answer ? res.json(answer) : res.status(202).end();
   });
 
+  /** The Claude page: which tools Claude gets. A key cannot change what keys may do. */
+  const toolsView = (off) => ({ tools: TOOLS.map(({ name, description, annotations }) => ({ name, description, readOnly: annotations?.readOnlyHint === true, core: CORE.has(name), on: !off.has(name) })) });
+  app.get('/api/projects/mcp-tools', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    try { return res.json(toolsView(await disabledTools(dataDir))); } catch (error) { return res.status(500).json({ message: error.message }); }
+  });
+  app.put('/api/projects/mcp-tools', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try { return res.json(toolsView(await setDisabled(dataDir, Array.isArray(req.body?.disabled) ? req.body.disabled.map(String) : []))); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
   // Stateless: no server-initiated stream to open, no session to end.
   app.get('/api/projects/mcp', (req, res) => res.status(405).set('Allow', 'POST').end());
   app.delete('/api/projects/mcp', (req, res) => res.status(405).set('Allow', 'POST').end());
 }
 
-module.exports = { registerMcpRoutes, TOOLS };
+module.exports = { registerMcpRoutes, TOOLS, CORE };

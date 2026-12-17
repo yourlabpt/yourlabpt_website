@@ -4077,7 +4077,7 @@ function registerRequirementsPlatform(app, options) {
 
   // The project's documented artifacts, read from its repository's yourlab/ folder.
   registerJobRoutes(app, { authMiddleware });
-  registerMcpRoutes(app, { authMiddleware });
+  registerMcpRoutes(app, { authMiddleware, requireRole, dataDir });
 
   registerWorkspaceRoutes(app, {
     authMiddleware,
