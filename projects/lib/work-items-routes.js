@@ -720,8 +720,8 @@ function registerWorkItemRoutes(app, deps) {
       runtimeBlockingReason: runtimeState.runtimeBlockingReason,
     });
     return res.json({
-      workItem: item,
-      children: workItems.getWorkItems(project).filter((entry) => entry.parentTaskId === item.id),
+      workItem: allowed[0],
+      children: projectAccess.filterWorkItemsForViewer(workItems.getWorkItems(project).filter((entry) => entry.parentTaskId === item.id), user, project),
       agentRequest: safeRequest,
       // Whether this is actually the size an agent can finish in one run. Findings, not
       // a refusal — the task still dispatches, and the person decides whether to split
@@ -793,7 +793,7 @@ function registerWorkItemRoutes(app, deps) {
 
         const record = workItems.normalizeWorkItem({
           ...(suggestionDraft || {}),
-          ...body,
+          ...workItems.withoutClaudeFields(body),
           sourceRefs: body.sourceType && body.sourceId
             ? [...workItems.ensureArray(suggestionDraft?.sourceRefs), ...workItems.ensureArray(body.sourceRefs), { type: body.sourceType, id: body.sourceId, label: body.sourceLabel || '' }]
             : [...workItems.ensureArray(suggestionDraft?.sourceRefs), ...workItems.ensureArray(body.sourceRefs)],

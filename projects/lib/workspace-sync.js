@@ -98,8 +98,9 @@ async function pickReader(repository, { remoteClient, ref = '' } = {}) {
 
 async function collectFiles(reader) {
   const listed = [
-    ...await reader.listTree(`${format.ROOT}/`),
-    ...await reader.listTree(format.SPEC_PREFIX),
+    // All of them: cut short here, the sessions would push out what sorts after them.
+    ...await reader.listTree(`${format.ROOT}/`, { limit: Infinity }),
+    ...await reader.listTree(format.SPEC_PREFIX, { limit: Infinity }),
   ];
   const readable = [...new Set(listed.map(String))].filter(format.isReadablePath).sort();
   // One session record per task adds up: the newest are read (their names start with the date),

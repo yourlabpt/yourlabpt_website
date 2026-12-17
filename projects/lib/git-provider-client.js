@@ -294,8 +294,13 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
             .filter((entry) => entry?.type === 'blob' && String(entry.path || '').startsWith(prefix))
             .map((entry) => text(entry.path));
         }
-        const raw = await request(`/projects/${encodedProjectPath(owner, name)}/repository/tree?recursive=true&per_page=100${prefix ? `&path=${encodeURIComponent(prefix)}` : ''}${ref ? `&ref=${encodeURIComponent(ref)}` : ''}`);
-        return (Array.isArray(raw) ? raw : [])
+        const raw = [];
+        for (let page = 1; page <= 50; page += 1) {
+          const part = await request(`/projects/${encodedProjectPath(owner, name)}/repository/tree?recursive=true&per_page=100&page=${page}${prefix ? `&path=${encodeURIComponent(prefix)}` : ''}${ref ? `&ref=${encodeURIComponent(ref)}` : ''}`);
+          raw.push(...(Array.isArray(part) ? part : []));
+          if (!Array.isArray(part) || part.length < 100) break;
+        }
+        return raw
           .filter((entry) => entry?.type === 'blob')
           .map((entry) => text(entry.path));
       } catch (error) {

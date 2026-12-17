@@ -808,8 +808,11 @@ function validateWorkItemForCreate(body) {
   if (!textOr(body?.deliveryStageId || body?.stageId)) missing.push('deliveryStageId');
   if (missing.length) throw new Error(`Campos obrigatorios em falta: ${missing.join(', ')}.`);
 }
+/** Set only by their own routes (lib/workspace-routes.js): the queue, the Change, the questions and the sessions. */
+const CLAUDE_FIELDS = ['forClaude', 'change', 'questions', 'runs'];
+const withoutClaudeFields = (item) => Object.fromEntries(Object.entries(item || {}).filter(([key]) => !CLAUDE_FIELDS.includes(key)));
 function validateWorkItemForUpdate(patch, existing) {
-  const merged = { ...existing, ...patch };
+  const merged = { ...existing, ...withoutClaudeFields(patch) };
   if (!textOr(merged.title)) throw new Error('O titulo nao pode estar vazio.');
   if (!textOr(merged.descriptionMarkdown)) throw new Error('A descricao nao pode estar vazia.');
   if (!normalizeComplexity(merged.complexity)) throw new Error('A complexidade e obrigatoria.');
@@ -1001,7 +1004,7 @@ module.exports = {
   WORK_ITEMS_SCHEMA_VERSION, UNCLASSIFIED_STAGE_ID, ORIGINS, EXECUTOR_MODES, STATUSES, COMPLEXITIES,
   normalizeWorkItem, normalizeWorkItems, normalizeSourceRefs, normalizeUpdate, normalizeUpdates,
   getWorkItems, setWorkItems, findWorkItem, findBySourceRef, sourceRefKey, findByExternalRef, externalRefKey,
-  toSlimCard, toSlimCards, computeMetaCounts, validateWorkItemForCreate, validateWorkItemForUpdate,
+  toSlimCard, toSlimCards, computeMetaCounts, validateWorkItemForCreate, validateWorkItemForUpdate, withoutClaudeFields,
   validateHierarchy, validateDependencies, filterByTransitionFromStage, relevantWorkItems, sortPrioritized, priorityRank,
   addWorkItemDecision, decideWorkItemUpdate, normalizeDecision, pendingDecisions,
   isTerminalStatus, deriveContainerStatus, deriveParentStatuses, normalizeStatus,

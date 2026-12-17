@@ -366,6 +366,7 @@ test('«Começar» opens a session for one task; a change and an answer open the
   await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' }] });
   await call('POST', `/work-items/${id}/change/revise`, { note: 'Outra vez.' });
   assert.deepEqual([fired.length, task(id).runs[2].reason], [3, 'revise']);
+  assert.equal((await call('POST', `/work-items/${id}/change/revise`, { note: 'E mais.' })).status, 409, 'one session at a time');
   as('partner');
   await call('DELETE', `/work-items/${id}/claude`);
   res = await call('POST', `/work-items/${id}/change/revise`, { note: 'De um parceiro.' });

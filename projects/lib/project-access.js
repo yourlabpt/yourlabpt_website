@@ -1,3 +1,5 @@
+const { withoutClaudeFields } = require('./work-items');
+
 function ensureArray(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -84,7 +86,8 @@ function filterWorkItemsForViewer(items, user, project) {
   if (canManageWorkItems(user, project)) return list;
   const userId = user?.id;
   if (!userId) return [];
-  return list.filter((item) => item.clientVisible === true);
+  // How the work is done (the sessions, the code's branch, the questions) stays with the team.
+  return list.filter((item) => item.clientVisible === true).map((item) => withoutClaudeFields(item));
 }
 
 function viewerHasAssignedHumanWorkItems(user, project, items) {

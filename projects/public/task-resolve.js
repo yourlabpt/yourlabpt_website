@@ -134,7 +134,9 @@
       if (!document.querySelector(`[data-task-resolve="${CSS.escape(item.id)}"]`)) return;
       const fresh = await window.apiRequest(`/projects/${encodeURIComponent(projectId())}/work-items/${encodeURIComponent(item.id)}`).then((answer) => answer.workItem).catch(() => null);
       const moved = fresh && (fresh.status !== item.status || fresh.updatedAt !== item.updatedAt);
-      if (!moved) { follow(item); return; }
+      // An answer half written is left alone: look again later.
+      const writing = document.activeElement?.matches('[data-task-resolve] input');
+      if (!moved || writing) { follow(item); return; }
       // Nothing being typed: the whole task again, so a later «Guardar» does not write back an old state.
       const form = document.querySelector('[data-ado-detail-form]');
       const typed = form && [...form.elements].some((field) => field.type !== 'button' && 'defaultValue' in field && field.type !== 'radio' && field.type !== 'checkbox' && field.value !== field.defaultValue);

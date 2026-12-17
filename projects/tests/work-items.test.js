@@ -1483,3 +1483,14 @@ describe('a task change reaches every page', () => {
     assert.equal(workItems.getWorkItemTombstones(data).length, 2);
   });
 });
+
+it('the session fields change only by their own routes, and a client never receives them', () => {
+  const { filterWorkItemsForViewer } = projectAccess;
+  const item = { id: 'w', title: 'T', descriptionMarkdown: 'd', complexity: 'low', deliveryStageId: 's', origin: 'human', clientVisible: true, forClaude: true, change: { status: 'open', branch: 'claude/x' }, questions: [{ question: 'Q' }], runs: [{ at: '2026-12-17', url: 'https://claude.ai/code/x' }] };
+  const merged = workItems.validateWorkItemForUpdate({ title: 'Novo', forClaude: false, change: { branch: 'master' }, questions: [], runs: [] }, item);
+  assert.deepEqual([merged.title, merged.forClaude, merged.change, merged.runs], ['Novo', true, item.change, item.runs]);
+  const project = { members: [{ userId: 'c', role: 'client' }] };
+  const [seen] = filterWorkItemsForViewer([item], { id: 'c', role: 'client' }, project);
+  assert.deepEqual(['forClaude', 'change', 'questions', 'runs'].filter((key) => key in seen), []);
+  assert.equal(filterWorkItemsForViewer([item], { id: 'a', role: 'super_admin' }, project)[0].runs.length, 1);
+});

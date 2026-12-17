@@ -1149,21 +1149,23 @@ function registerWorkspaceRoutes(app, deps) {
   async function openSession(project, taskId, actorUserId, reason) {
     if (opening.has(taskId)) return { error: 'Já está a abrir uma sessão para esta tarefa.' };
     opening.add(taskId);
+    try { return await fireSession(project, taskId, actorUserId, reason); } finally { opening.delete(taskId); }
+  }
+
+  async function fireSession(project, taskId, actorUserId, reason) {
     const run = { at: new Date().toISOString(), reason };
     try {
       const title = workItems.findWorkItem(project, taskId)?.title || '';
       Object.assign(run, await claudeSessions.open(dataDir, project.id, `projeto: ${project.id}\ntarefa: ${taskId}\ntítulo: ${title.slice(0, 200)}\nmotivo: ${{ start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' }[reason]}`, { fetchImpl: deps.sessionFetch }));
     } catch (error) {
       run.error = error.message;
-    } finally {
-      opening.delete(taskId);
     }
     await updateStore(async (store) => {
       const target = store.projects.find((entry) => entry.id === project.id);
       const list = workItems.getWorkItems(target);
       const index = list.findIndex((entry) => entry.id === taskId);
       if (index < 0) return;
-      list[index] = workItems.addWorkItemUpdate({ ...list[index], runs: [...(list[index].runs || []), run] }, run.error ? `A sessão do Claude não abriu: ${run.error}` : `Sessão do Claude aberta${run.url ? `: ${run.url}` : '.'}`, { actorUserId });
+      list[index] = workItems.addWorkItemUpdate({ ...list[index], runs: [...(list[index].runs || []), run] }, run.error ? 'A sessão do Claude não abriu.' : 'Sessão do Claude aberta.', { actorUserId });
       workItems.setWorkItems(target, list);
       appendActivity(store, { projectId: project.id, actorUserId, action: run.error ? 'claude_session_failed' : 'claude_session_opened', details: { workItemId: taskId, reason } });
     });
@@ -1711,6 +1713,7 @@ function registerWorkspaceRoutes(app, deps) {
     if (!note) return res.status(400).json({ message: 'Escreva o que mudar: é o que o Claude recebe.' });
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (task?.change?.status !== 'open') return res.status(409).json({ message: 'Não há alteração aberta nesta tarefa.' });
+    if (taskState.activeRun(task) || opening.has(task.id)) return res.status(409).json({ message: 'O Claude já está a fazer a alteração que pediu: espere pela ronda, ou tire a tarefa da fila.' });
     const pile = await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: `Alteração pedida (depois da ronda ${task.change.round}): ${note}`, patch: (item) => ({ change: { ...item.change, request: note } }) });
     const run = await resumeWith(req, req.loadedProject, task.id, 'revise');
     return res.json({ queued: pile, run, prompt: claudePrompt(req.loadedProject, pile), task: workItems.findWorkItem(await loadProject(req.loadedProject.id), task.id) });
