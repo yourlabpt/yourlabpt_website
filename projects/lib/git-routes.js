@@ -5,6 +5,7 @@
  * repositories. Reading a project's repository follows normal project access.
  */
 const gitSettings = require('./git-provider-settings');
+const { requireProjectManager } = require('./project-access');
 const githubOauth = require('./github-oauth');
 const gitRepositories = require('./git-repositories');
 const { createGitProviderClient, parseRepositoryRef } = require('./git-provider-client');
@@ -261,7 +262,8 @@ function registerGitRoutes(app, deps) {
     }
   });
 
-  // Attach a repository that already exists.
+  // Attach a repository that already exists. Admin only, also for a partner's own project:
+  // the platform's account reaches every client's code, and a link opens it to the project.
   app.post('/api/projects/:projectId/repository/link', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
       const project = req.loadedProject;
@@ -297,7 +299,7 @@ function registerGitRoutes(app, deps) {
   });
 
   // Provision a new repository for a project that does not have one.
-  app.post('/api/projects/:projectId/repository/create', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/repository/create', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const project = req.loadedProject;
       if (gitRepositories.normalizeProjectRepository(project.repository)) {
@@ -336,7 +338,8 @@ function registerGitRoutes(app, deps) {
   });
 
   // The working clone's location on the server. Part of the binding, not a separate
-  // concept, so it is edited through the same repository resource.
+  // concept, so it is edited through the same repository resource. Admin only: it is a
+  // path on the server's own disk.
   app.patch('/api/projects/:projectId/repository', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
       const current = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
@@ -363,7 +366,7 @@ function registerGitRoutes(app, deps) {
   });
 
   // Detaches the link only. The repository on the provider is never touched.
-  app.delete('/api/projects/:projectId/repository', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.delete('/api/projects/:projectId/repository', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const previous = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       if (!previous) return res.status(404).json({ message: 'Nenhum repositorio ligado.' });

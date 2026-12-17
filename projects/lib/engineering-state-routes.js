@@ -1,4 +1,5 @@
 const engineering = require('./engineering-state');
+const { requireProjectManager } = require('./project-access');
 
 function ensureArray(value) {
   return Array.isArray(value) ? value : [];
@@ -33,7 +34,6 @@ function requireEnabled(project) {
 function registerEngineeringStateRoutes(app, deps) {
   const {
     authMiddleware,
-    requireRole,
     loadProjectForUser,
     requireProjectEditor,
     readStore,
@@ -44,7 +44,7 @@ function registerEngineeringStateRoutes(app, deps) {
     sqliteStore,
   } = deps;
 
-  app.post('/api/projects/:projectId/engineering/feature', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/engineering/feature', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const enabled = req.body?.enabled === true;
       await updateStore(async (store) => {

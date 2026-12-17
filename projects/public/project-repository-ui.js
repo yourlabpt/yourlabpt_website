@@ -46,6 +46,11 @@
     return typeof window.isSuperAdmin === 'function' ? window.isSuperAdmin() : false;
   }
 
+  /** Creating and unlinking; linking an existing repository and the server folder stay the admin's. */
+  function canManage() {
+    return window.canManageProject?.() === true;
+  }
+
   /** The list under the search box, or why there is nothing in it. */
   function repositoryResults() {
     if (state.searching) return '<p class="muted-text mt-8">A procurar…</p>';
@@ -69,7 +74,7 @@
           Ligue a conta em <strong>Definições da plataforma</strong> antes de ligar um repositório a este projecto.
         </p>`;
     }
-    if (!isSuperAdmin()) {
+    if (!canManage()) {
       return '<p class="muted-text">Ainda não há repositório ligado a este projecto.</p>';
     }
     return `
@@ -77,14 +82,14 @@
         <span class="section-badge badge-amber">Projecto incompleto</span>
         Sem repositório não é possível executar: os agentes não teriam onde escrever.
       </p>
-      <div class="form-grid compact mt-12">
+      ${isSuperAdmin() ? `<div class="form-grid compact mt-12">
         <label class="full">Ligar um repositório da conta
           <input id="repoSearch" placeholder="procurar por nome…" value="${escapeHtml(state.search)}" autocomplete="off" />
         </label>
       </div>
       ${repositoryResults()}
       <hr class="mt-12" />
-      <p class="muted-text">Ou criar um repositório novo para este projecto.</p>
+      <p class="muted-text">Ou criar um repositório novo para este projecto.</p>` : '<p class="muted-text mt-12">Crie um repositório novo para este projecto. Para ligar um que já existe, peça ao administrador.</p>'}
       <div class="form-grid compact mt-8">
         <label>Nome do novo repositório<input id="repoCreateName" value="${escapeHtml(data.suggestedName || '')}" /></label>
         <label>Dono<input id="repoCreateOwner" value="${escapeHtml(data.defaultOwner || '')}" placeholder="vazio = a sua conta" /></label>
@@ -140,7 +145,7 @@
         </div>
         <div class="ado-action-bar">
           <button type="button" class="btn tiny ghost" id="repoActivityBtn">Ver progresso</button>
-          ${isSuperAdmin() ? '<button type="button" class="btn tiny ghost" id="repoUnlinkBtn">Desligar</button>' : ''}
+          ${canManage() ? '<button type="button" class="btn tiny ghost" id="repoUnlinkBtn">Desligar</button>' : ''}
         </div>
       </div>
       <p class="muted-text mt-8">Clonar: <code>${escapeHtml(repository.cloneUrl)}</code></p>

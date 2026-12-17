@@ -41,16 +41,17 @@
     },
     partner: {
       role: 'Parceiro',
-      lead: 'Trabalha nos projectos a que tem acesso: artefactos, requisitos, testes, código e tarefas.',
+      lead: 'Cria e gere os seus projectos, e trabalha nos outros a que tem acesso.',
       steps: [
-        { title: 'Os seus projectos', text: 'Em Projetos vê os projectos a que o administrador lhe deu acesso.', tab: 'projetos' },
+        { title: 'Os seus projectos', text: 'Em Projetos → Novo projecto cria um projecto seu. Aí vê também os que o administrador lhe deu.', tab: 'projetos' },
+        { title: 'Gerir um projecto seu', text: 'Em Definições do projecto: os dados, quem pode aceder (pelo email) e um repositório novo. Só nos projectos que criou.', tab: 'projetos' },
         { title: 'Todos os dias: Hoje', text: 'O que espera por si — tarefas a rever e o que falhou.', tab: 'hoje' },
         { title: 'Escrever os artefactos', text: 'Em Artefactos: escolha um ficheiro, edite e Guardar. Fica no repositório e deixa uma tarefa. «Analisar impacto com IA» diz o que mais foi afectado.', tab: 'plano' },
         { title: 'Dos requisitos ao código', text: 'Em Requisitos, por tipo: «Gerar testes» → «Gerar o código» → «Os artefactos ainda dizem o mesmo?». Nada é escrito sem carregar em escrever.', tab: 'requisitos' },
         { title: 'Trabalhar as tarefas', text: 'Em Tarefas. Uma tarefa grande de mais: «Dividir em tarefas pequenas».', tab: 'tarefas' },
         { title: 'A sua conta', text: 'Em Conta: os seus dados e a sua password.', tab: 'conta' },
       ],
-      note: 'Ligar repositórios, criar a pasta yourlab e as definições da plataforma são do administrador.',
+      note: 'Ligar um repositório que já existe, criar contas e as definições da plataforma são do administrador.',
     },
     client: {
       role: 'Cliente',

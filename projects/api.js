@@ -871,14 +871,14 @@ function registerRequirementsPlatform(app, options) {
   }
 
   const requireProjectEditor = projectAccess.createRequireProjectEditor();
-  const requireSuperAdminProjectSettings = projectAccess.createRequireSuperAdminOnlyProjectSettings();
+  const { requireProjectManager } = projectAccess;
   const IDEA_PATCH_FIELDS = new Set(['originalIdeaText', 'ideaBriefMarkdown', 'vision', 'ideaConversation']);
   function requireProjectPatchAccess(req, res, next) {
     const fields = Object.keys(req.body || {});
     if (fields.length && fields.every((field) => IDEA_PATCH_FIELDS.has(field))) {
       return requireProjectEditor(req, res, next);
     }
-    return requireSuperAdminProjectSettings(req, res, next);
+    return requireProjectManager(req, res, next);
   }
 
   function getUserName(store, userId) {
@@ -947,6 +947,7 @@ function registerRequirementsPlatform(app, options) {
       language: project.language || 'pt-PT',
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
+      createdBy: project.createdBy || '',
       members: ensureArray(project.members),
       summary: project.summary || defaultSummary(),
       assumptions: ensureArray(project.assumptions),
@@ -1010,7 +1011,7 @@ function registerRequirementsPlatform(app, options) {
         ...(doc.contentMarkdown !== undefined ? { contentMarkdown: doc.contentMarkdown } : {}),
         ...(doc.extractedText !== undefined ? { extractedText: doc.extractedText } : {}),
       })),
-      generated: viewer?.role === 'super_admin'
+      generated: projectAccess.canManageProject(viewer, project)
         ? ensureArray(project.generated).map((entry) => ({
           ...entry,
           selectedModules: normalizeArchitectureModuleList(entry?.selectedModules),
@@ -1028,7 +1029,7 @@ function registerRequirementsPlatform(app, options) {
       project.commercialTerms || DEFAULT_COMMERCIAL_TERMS
     );
 
-    if (viewer?.role !== 'super_admin') {
+    if (!projectAccess.canManageProject(viewer, project)) {
       sanitized.proposal = {};
     }
 
@@ -1323,9 +1324,20 @@ function registerRequirementsPlatform(app, options) {
     }
   });
 
-  app.get('/api/projects/users', authMiddleware, requireRole('super_admin'), async (req, res) => {
+  // The admin sees every account. A partner sees who is on the projects they manage, by
+  // name and email only — never the platform's whole list of people.
+  app.get('/api/projects/users', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
     const store = await readStore();
-    return res.json({ users: store.users.map(sanitizeUser) });
+    const me = req.auth.user;
+    if (me.role === 'super_admin') return res.json({ users: store.users.map(sanitizeUser) });
+    const visible = new Set(store.projects
+      .filter((project) => projectAccess.canManageProject(me, project))
+      .flatMap((project) => ensureArray(project.members).map((member) => member.userId)));
+    return res.json({
+      users: store.users
+        .filter((user) => user.id !== me.id && visible.has(user.id))
+        .map(({ id, name, email, role }) => ({ id, name, email, role })),
+    });
   });
 
   app.post('/api/projects/users', authMiddleware, requireRole('super_admin'), async (req, res) => {
@@ -1513,7 +1525,8 @@ function registerRequirementsPlatform(app, options) {
         createdAt: nowIso(),
         updatedAt: nowIso(),
         createdBy: user.id,
-        members: [],
+        // A partner manages what they create (lib/project-access.js); an admin needs no membership.
+        members: user.role === 'partner' ? [{ userId: user.id, role: 'partner', assignedAt: nowIso() }] : [],
         summary: defaultSummary(),
         assumptions: [],
         risks: [],
@@ -1581,7 +1594,7 @@ function registerRequirementsPlatform(app, options) {
       return sanitizeProject(created, user);
   }
 
-  app.post('/api/projects/projects', authMiddleware, requireRole('super_admin'), async (req, res) => {
+  app.post('/api/projects/projects', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
     try {
       return res.json({ project: await createProject(req.body || {}, req.auth.user) });
     } catch (error) {
@@ -1918,14 +1931,25 @@ function registerRequirementsPlatform(app, options) {
     }
   });
 
-  app.post('/api/projects/projects/:projectId/members', authMiddleware, loadProjectForUser, requireSuperAdminProjectSettings, async (req, res) => {
+  app.post('/api/projects/projects/:projectId/members', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const projectId = req.params.projectId;
-      const userId = String(req.body?.userId || '').trim();
+      // By id from the admin's list, or by email from a partner, who has no list to pick from.
+      const email = String(req.body?.email || '').trim().toLowerCase();
       const role = String(req.body?.role || 'client').trim();
+      const userId = String(req.body?.userId || '').trim()
+        || (email && (await readStore()).users.find((entry) => entry.email === email && entry.isActive !== false)?.id)
+        || '';
 
       if (!userId) {
-        return res.status(400).json({ message: 'userId e obrigatorio.' });
+        return res.status(400).json({
+          message: email
+            ? 'Não há conta com este email. A pessoa pode criá-la ao entrar com Google, ou o administrador cria-a.'
+            : 'Indique a pessoa.',
+        });
+      }
+      if (userId === req.auth.user.id && role !== 'partner' && req.auth.user.role !== 'super_admin') {
+        return res.status(400).json({ message: 'Não pode retirar o seu próprio acesso.' });
       }
 
       if (!['client', 'partner'].includes(role)) {
@@ -1963,10 +1987,13 @@ function registerRequirementsPlatform(app, options) {
     }
   });
 
-  app.delete('/api/projects/projects/:projectId/members/:userId', authMiddleware, loadProjectForUser, requireSuperAdminProjectSettings, async (req, res) => {
+  app.delete('/api/projects/projects/:projectId/members/:userId', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const projectId = req.params.projectId;
       const userId = req.params.userId;
+      if (userId === req.auth.user.id && req.auth.user.role !== 'super_admin') {
+        return res.status(400).json({ message: 'Não pode retirar o seu próprio acesso.' });
+      }
 
       await updateStore(async (store) => {
         const project = store.projects.find((entry) => entry.id === projectId);
@@ -3628,8 +3655,8 @@ function registerRequirementsPlatform(app, options) {
 
   app.get('/api/projects/projects/:projectId/generated/:genId/:format', authMiddleware, loadProjectForUser, async (req, res) => {
     try {
-      if (req.auth.user.role !== 'super_admin') {
-        return res.status(403).json({ message: 'Apenas o administrador pode aceder ao historico de propostas.' });
+      if (!projectAccess.canManageProject(req.auth.user, req.loadedProject)) {
+        return res.status(403).json({ message: 'Apenas quem gere o projecto pode aceder ao historico de propostas.' });
       }
 
       const { genId, format } = req.params;
@@ -3675,8 +3702,8 @@ function registerRequirementsPlatform(app, options) {
 
   app.delete('/api/projects/projects/:projectId/generated/:genId', authMiddleware, loadProjectForUser, async (req, res) => {
     try {
-      if (req.auth.user.role !== 'super_admin') {
-        return res.status(403).json({ message: 'Apenas o administrador pode eliminar propostas geradas.' });
+      if (!projectAccess.canManageProject(req.auth.user, req.loadedProject)) {
+        return res.status(403).json({ message: 'Apenas quem gere o projecto pode eliminar propostas geradas.' });
       }
 
       const projectId = req.params.projectId;

@@ -14,7 +14,7 @@
 
   function canViewProposalHistory() {
     try {
-      return typeof isSuperAdmin === 'function' && isSuperAdmin();
+      return window.canManageProject?.() === true;
     } catch {
       return false;
     }

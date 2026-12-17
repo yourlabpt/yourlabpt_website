@@ -17,6 +17,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const gitRepositories = require('./git-repositories');
+const { requireProjectManager } = require('./project-access');
 const openspecRepository = require('./openspec-repository');
 const secretBox = require('./secret-box');
 const workspaceFormat = require('./workspace-format');
@@ -1676,7 +1677,7 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
-  app.post('/api/projects/:projectId/workspace/initialize', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/workspace/initialize', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const project = req.loadedProject;
       const repository = gitRepositories.normalizeProjectRepository(project.repository);

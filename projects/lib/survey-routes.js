@@ -6,12 +6,13 @@
  * requirements by itself — that is the Product Owner's job, and this is its evidence.
  */
 const gitSettings = require('./git-provider-settings');
+const { requireProjectManager } = require('./project-access');
 const gitRepositories = require('./git-repositories');
 const repoSurvey = require('./repo-survey');
 const { createGitProviderClient } = require('./git-provider-client');
 
 function registerSurveyRoutes(app, deps) {
-  const { authMiddleware, requireRole, loadProjectForUser, updateStore, appendActivity, dataDir } = deps;
+  const { authMiddleware, loadProjectForUser, updateStore, appendActivity, dataDir } = deps;
 
   async function clientFromSettings() {
     const settings = await gitSettings.readGitProviderSettings(dataDir);
@@ -34,7 +35,7 @@ function registerSurveyRoutes(app, deps) {
     });
   });
 
-  app.post('/api/projects/:projectId/survey', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/survey', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       if (!repository) {

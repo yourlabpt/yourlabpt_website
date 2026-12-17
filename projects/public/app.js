@@ -759,6 +759,16 @@ function isPartnerEditor() {
   return member?.role === 'partner';
 }
 
+// Mirrors lib/project-access.js canManageProject: the admin, or the partner who created it.
+function canManageProject() {
+  if (isSuperAdmin()) return true;
+  return isPartnerEditor() && Boolean(state.user?.id) && state.selectedProject?.createdBy === state.user.id;
+}
+
+function canCreateProject() {
+  return isSuperAdmin() || state.user?.role === 'partner';
+}
+
 function canEdit() {
   return isPartnerEditor();
 }
@@ -1081,7 +1091,6 @@ function setReadonlyByRole() {
   const readonly = !canEdit();
 
   const editableIds = [
-    'projectForm', 'saveAdvancedBtn', 'assignMemberForm', 'createProjectForm', 'createUserForm',
     'addMeetingMinuteForm', 'saveSourceTextBtn', 'buildPromptBtn', 'buildMinutesPromptBtn', 'importRequirementChangesBtn', 'importAiBtn', 'addRequirementForm',
     'generateTechnicalBtn', 'generateCommercialBtn'
   ];
@@ -1097,6 +1106,19 @@ function setReadonlyByRole() {
     }
     el.disabled = readonly;
   });
+
+  [['projectForm', canManageProject()], ['saveAdvancedBtn', canManageProject()], ['assignMemberForm', canManageProject()],
+    ['createProjectForm', canCreateProject()], ['createUserForm', isSuperAdmin()]].forEach(([id, allowed]) => {
+    const el = els[id];
+    if (!el) return;
+    (el.tagName === 'FORM' ? el.querySelectorAll('input, textarea, select, button') : [el]).forEach((node) => {
+      node.disabled = !allowed;
+    });
+  });
+  // The admin picks from every account; a partner has no such list and writes the email.
+  document.getElementById('assignUserPick')?.classList.toggle('hidden', !isSuperAdmin());
+  document.getElementById('assignUserEmailField')?.classList.toggle('hidden', isSuperAdmin());
+  els.assignMemberForm?.classList.toggle('hidden', !canManageProject());
 
   // Formulários de contribuição: perguntas e documentos. Disponíveis para
   // clientes/parceiros (apenas adicionar), restantes ações continuam bloqueadas.
@@ -1144,6 +1166,7 @@ function applyReadOnlyChrome() {
 window.isClientUser = isClientUser;
 window.isPartnerEditor = isPartnerEditor;
 window.canEditProject = canEdit;
+window.canManageProject = canManageProject;
 
 function setMonetaryVisibilityByRole() {
   const hideMonetary = !canViewBudget();
@@ -1857,21 +1880,22 @@ function renderMembers(project) {
   }
 
   const usersById = new Map(state.users.map((user) => [user.id, user]));
-  const editable = canEdit();
+  const editable = canManageProject();
   els.projectMembers.innerHTML = members.map((member) => {
     const user = usersById.get(member.userId);
     const name = user ? user.name : member.userId;
     const email = user ? user.email : '';
     const role = member.role || 'client';
+    const lockSelf = member.userId === state.user?.id && !isSuperAdmin();
     const initials = String(name || '?').trim().slice(0, 2).toUpperCase();
 
-    const roleControl = editable
+    const roleControl = editable && !lockSelf
       ? `<select class="member-role-select" data-member-role data-user-id="${escapeHtml(member.userId)}">
           <option value="client" ${role === 'client' ? 'selected' : ''}>Client</option>
           <option value="partner" ${role === 'partner' ? 'selected' : ''}>Partner</option>
         </select>`
       : `<span class="member-role-badge member-role-${escapeHtml(role)}">${escapeHtml(role)}</span>`;
-    const removeBtn = editable
+    const removeBtn = editable && !lockSelf
       ? `<button class="btn tiny ghost danger" data-action="remove-member" data-user-id="${escapeHtml(member.userId)}" title="Remover membro">Remover</button>`
       : '';
 
@@ -1898,7 +1922,7 @@ function renderMembers(project) {
 }
 
 async function handleMemberRoleChange(userId, role) {
-  if (!state.selectedProject || !userId || !canEdit()) return;
+  if (!state.selectedProject || !userId || !canManageProject()) return;
   try {
     await apiRequest(`/projects/${encodeURIComponent(state.selectedProject.id)}/members`, {
       method: 'POST',
@@ -2642,7 +2666,7 @@ function renderRequirements(project) {
 function renderGenerated(project) {
   if (!els.generatedLinks) return;
   const historySection = els.generatedLinks.closest('.section-panel')?.querySelector('.subsection-label');
-  const canSeeHistory = typeof isSuperAdmin === 'function' && isSuperAdmin();
+  const canSeeHistory = canManageProject();
   if (historySection) {
     historySection.classList.toggle('hidden', !canSeeHistory);
   }
@@ -2787,12 +2811,13 @@ async function loadCurrentUser() {
 }
 
 async function loadUsers() {
-  if (!isSuperAdmin()) {
+  if (!canCreateProject()) {
     state.users = [state.user];
     return;
   }
+  // A partner gets the people on the projects they manage, without themselves.
   const payload = await apiRequest('/users');
-  state.users = payload.users || [];
+  state.users = isSuperAdmin() ? payload.users || [] : [state.user, ...(payload.users || [])];
 }
 
 async function loadProjects(selectId) {
@@ -2893,7 +2918,7 @@ function renderSettingsAvailability() {
   if (levelSelect && hasProject) {
     levelSelect.value = state.selectedProject.deliveryLevel || 'standard';
   }
-  els.engineeringFeatureAdminControl?.classList.toggle('hidden', !hasProject || !isSuperAdmin());
+  els.engineeringFeatureAdminControl?.classList.toggle('hidden', !hasProject || !canManageProject());
   if (els.engineeringFeatureToggle && hasProject) {
     els.engineeringFeatureToggle.checked = Boolean(state.selectedProject.featureFlags?.engineering_state_v1);
   }
@@ -3339,7 +3364,7 @@ async function handleUpdateUser(event) {
 
 /** Settings save themselves: each field, when it is left. */
 async function handleSaveProject() {
-  if (!state.selectedProject || !canEdit()) return;
+  if (!state.selectedProject || !canManageProject()) return;
   const status = els.projectAutosaveStatus;
   const patch = readProjectPatchFromForm();
   if (!patch.name) {
@@ -3393,7 +3418,7 @@ async function handleSaveDeliveryLevel() {
 }
 
 async function handleSaveEngineeringFeature() {
-  if (!state.selectedProject || !isSuperAdmin()) return;
+  if (!state.selectedProject || !canManageProject()) return;
   try {
     await apiRequest(`/${encodeURIComponent(state.selectedProject.id)}/engineering/feature`, {
       method: 'POST', body: { enabled: Boolean(els.engineeringFeatureToggle?.checked) },
@@ -3765,12 +3790,14 @@ async function handleAssignMember(event) {
     await apiRequest(`/projects/${encodeURIComponent(state.selectedProject.id)}/members`, {
       method: 'POST',
       body: {
-        userId: els.assignUserId.value,
+        ...(isSuperAdmin() ? { userId: els.assignUserId.value } : { email: document.getElementById('assignUserEmail').value.trim() }),
         role: document.getElementById('assignMemberRole').value,
       },
     });
 
     showToast('Membro associado.', 'ok');
+    document.getElementById('assignUserEmail').value = '';
+    await loadUsers();
     await refreshSelectedProject();
   } catch (error) {
     showToast(error.message, 'error');
@@ -3779,7 +3806,7 @@ async function handleAssignMember(event) {
 
 async function handleRemoveMemberClick(event) {
   const button = event.target.closest('button[data-action="remove-member"]');
-  if (!button || !state.selectedProject || !canEdit()) return;
+  if (!button || !state.selectedProject || !canManageProject()) return;
 
   const userId = button.dataset.userId;
   try {

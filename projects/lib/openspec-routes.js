@@ -8,6 +8,7 @@
  * repository can never silently overwrite requirements someone is working on.
  */
 const gitSettings = require('./git-provider-settings');
+const { requireProjectManager } = require('./project-access');
 const gitRepositories = require('./git-repositories');
 const openspecRepository = require('./openspec-repository');
 const openspecSync = require('./openspec-sync');
@@ -20,7 +21,6 @@ function ensureArray(value) {
 function registerOpenspecRoutes(app, deps) {
   const {
     authMiddleware,
-    requireRole,
     loadProjectForUser,
     updateStore,
     appendActivity,
@@ -60,7 +60,7 @@ function registerOpenspecRoutes(app, deps) {
   });
 
   // Scaffold openspec/ into a repository that does not have it yet.
-  app.post('/api/projects/:projectId/openspec/initialize', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/openspec/initialize', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const project = req.loadedProject;
       const repository = repositoryOf(project);
@@ -85,7 +85,7 @@ function registerOpenspecRoutes(app, deps) {
   });
 
   // Forward: platform -> repository.
-  app.post('/api/projects/:projectId/openspec/push', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/openspec/push', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const project = req.loadedProject;
       const repository = repositoryOf(project);
@@ -111,7 +111,7 @@ function registerOpenspecRoutes(app, deps) {
   });
 
   // Backward: repository -> platform. Returns a plan unless apply=true.
-  app.post('/api/projects/:projectId/openspec/pull', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/openspec/pull', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const project = req.loadedProject;
       const repository = repositoryOf(project);
@@ -175,7 +175,7 @@ function registerOpenspecRoutes(app, deps) {
   });
 
   // A change proposal under openspec/changes/<id>/.
-  app.post('/api/projects/:projectId/openspec/changes', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+  app.post('/api/projects/:projectId/openspec/changes', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
       const project = req.loadedProject;
       const repository = repositoryOf(project);

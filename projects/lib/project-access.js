@@ -48,16 +48,31 @@ function createRequireProjectEditor() {
   };
 }
 
-function createRequireSuperAdminOnlyProjectSettings() {
-  return function requireSuperAdminProjectSettings(req, res, next) {
-    if (!req.auth?.user) {
-      return res.status(401).json({ message: 'Nao autenticado.' });
-    }
-    if (req.auth.user.role === 'super_admin') {
-      return next();
-    }
-    return res.status(403).json({ message: 'Apenas super admin pode alterar definicoes do projecto.' });
-  };
+/**
+ * Full control of one project: the super admin on every project, a partner on those they
+ * created. Being added to somebody else's project gives editing, never this, and losing
+ * the partner membership ends it.
+ */
+function canManageProject(user, project) {
+  if (!user || !project) return false;
+  if (user.role === 'super_admin') return true;
+  return user.role === 'partner'
+    && Boolean(project.createdBy) && project.createdBy === user.id
+    && getProjectMemberRole(user, project) === 'partner';
+}
+
+/** Runs after loadProjectForUser. */
+function requireProjectManager(req, res, next) {
+  if (!req.auth?.user) {
+    return res.status(401).json({ message: 'Nao autenticado.' });
+  }
+  if (!req.loadedProject) {
+    return res.status(400).json({ message: 'Projecto nao carregado.' });
+  }
+  if (canManageProject(req.auth.user, req.loadedProject)) {
+    return next();
+  }
+  return res.status(403).json({ message: 'Apenas o administrador ou o parceiro que criou o projecto pode fazer isto.' });
 }
 
 function canManageWorkItems(user, project) {
@@ -116,5 +131,6 @@ module.exports = {
   filterWorkItemsForViewer,
   viewerHasAssignedHumanWorkItems,
   createRequireProjectEditor,
-  createRequireSuperAdminOnlyProjectSettings,
+  canManageProject,
+  requireProjectManager,
 };

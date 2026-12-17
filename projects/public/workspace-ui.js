@@ -34,7 +34,7 @@
   function icon(name, size = 18, extra = '') { return kit().icon(name, size, extra); }
 
   function canSync() { return window.isSuperAdmin?.() === true || window.isPartnerEditor?.() === true; }
-  function canInitialize() { return window.isSuperAdmin?.() === true; }
+  function canInitialize() { return window.canManageProject?.() === true; }
   function isClient() { return window.isClientUser?.() === true; }
 
   function workspace() { return state.data?.workspace || null; }
