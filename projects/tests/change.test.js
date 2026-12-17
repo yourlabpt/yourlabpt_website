@@ -68,7 +68,7 @@ async function server(t) {
   };
   await call('POST', '/workspace/sync');
   const originHas = (ref) => { try { return git(origin, ['rev-parse', '--verify', '--quiet', ref]); } catch { return ''; } };
-  return { dataDir, fired, answerWith: (fn) => { answer = fn; }, as: (value) => { role = value; }, root, origin, store, call, write, originHas, asKey: (value) => { viaAccessKey = value; }, task: (id) => store.projects[0].workItems.find((entry) => entry.id === id) };
+  return { base, dataDir, fired, answerWith: (fn) => { answer = fn; }, as: (value) => { role = value; }, root, origin, store, call, write, originHas, asKey: (value) => { viaAccessKey = value; }, task: (id) => store.projects[0].workItems.find((entry) => entry.id === id) };
 }
 
 test('the AI writes to a branch; main stays as it was until a person merges', async (t) => {
@@ -416,7 +416,7 @@ test('.mcp.json gets the platform and keeps the rest, with no key', () => {
 });
 
 test('«Testar a ligação» is proved only by the session calling back, from the right repository', async (t) => {
-  const { call, asKey, fired, answerWith, root, write } = await server(t);
+  const { call, asKey, fired, answerWith, root, write, base } = await server(t);
   const state = async () => (await call('GET', '/claude-sessions')).body.connection;
   assert.equal((await state()).state, 'off');
   assert.equal((await call('POST', '/claude-sessions/test')).status, 409);
@@ -445,9 +445,33 @@ test('«Testar a ligação» is proved only by the session calling back, from th
   await call('POST', '/claude-sessions/confirm', { code: codeSent(), repository: 'http://proxy@127.0.0.1:99/git/alguem/outro.git' });
   asKey(false);
   assert.match((await state()).message, /alguem\/outro/);
+  // The request carries what to do: an older paste at claude.ai still works.
+  assert.match(JSON.parse(fired.at(-1).body).text, /confirmar_ligacao[\s\S]*\/api\/projects\/claude-sessions\/report/);
+
+  // A session without the MCP says why, with the test's code and no key: the page stops waiting.
+  res = await call('POST', '/claude-sessions/test');
+  const reportAt = `${base.replace(/\/p1$/, '')}/claude-sessions/report`;
+  const report = (body) => fetch(reportAt, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await report({ codigo: 'nao-existe', mcpJson: true, ping: '' })).status, 404);
+  assert.equal((await report({ codigo: codeSent(), mcpJson: true, ping: '{"message":"Falta a chave: crie uma"}' })).status, 200);
+  assert.deepEqual([(await state()).state, /Network secrets/.test((await state()).message)], ['failed', true]);
+  assert.equal((await report({ codigo: codeSent(), mcpJson: false })).status, 404, 'one report per test');
+
+  // «Cancelar» stops a test that is not coming back.
+  await call('POST', '/claude-sessions/test');
+  assert.equal((await call('POST', '/claude-sessions/test/cancel')).body.connection.state, 'failed');
+
   answerWith(() => new Response('{}', { status: 401 }));
   res = await call('POST', '/claude-sessions/test');
   assert.deepEqual([res.body.connection.state, /recusou o token/.test(res.body.connection.message)], ['failed', true]);
+});
+
+test('what a session without the MCP saw becomes the step to fix', () => {
+  const { diagnosis } = require('../lib/claude-sessions');
+  assert.match(diagnosis({ mcpJson: false, ping: '' }), /Preparar o repositório/);
+  assert.match(diagnosis({ mcpJson: true, ping: '{"jsonrpc":"2.0","id":1,"result":{}}' }), /só este repositório/);
+  assert.match(diagnosis({ mcpJson: true, ping: '{"message":"Falta a chave"}' }), /Network secrets/);
+  assert.match(diagnosis({ mcpJson: true, ping: 'curl: (56) CONNECT tunnel failed, response 403' }), /Allowed domains/);
 });
 
 test('the connection says what to look at when the session never calls back', () => {
