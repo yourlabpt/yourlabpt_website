@@ -1058,21 +1058,12 @@ function registerWorkspaceRoutes(app, deps) {
     });
   }
 
-  const MASTER_RULE = 'Regra-mestra: o trabalho deixa sempre os seus artefactos, no mesmo ramo do código. Código novo ou mudado → o bloco do diagrama que aponta para ele (sources), e o workflow ou os dados se mudaram; requisito → openspec/specs/; decisão → em `decisoes` (as de arquitectura viram ADR proposto); dúvida → perguntar. E sempre o registo da sessão, no caminho e com as secções de `session`, todas preenchidas. Sem isto a alteração não se junta.';
-
-  /** Where the task's session record lives: the one its Change already has, else a new one. */
-  function sessionOf(task) {
-    const kept = openChange(task)?.paths.find((entry) => workspaceFormat.kindOf(entry) === 'session');
-    return kept || workspaceFormat.sessionPath({ task: task.id, title: task.title, date: String(openChange(task)?.openedAt || new Date().toISOString()).slice(0, 10) });
-  }
-  const sessionDraft = (task) => workspaceFormat.sessionTemplate({ task: task.id, title: task.title, date: new Date().toISOString().slice(0, 10) });
+  const MASTER_RULE = 'Regra-mestra: o trabalho deixa sempre os seus artefactos, no mesmo ramo do código. Código novo ou mudado → o bloco do diagrama que aponta para ele (sources), e o workflow ou os dados se mudaram; requisito → openspec/specs/; decisão → em `decisoes` (as de arquitectura viram ADR proposto); dúvida → perguntar. No fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
 
   /** The master rule on a Change (lib/trace.js). The small model's own documents are their trace. */
   function traceOf(project, task, changed) {
     if (!task?.change || task.change.origin === 'deepinfra') return { results: [], ran: [] };
-    const since = task.change.openedAt || '';
-    const decisions = (task.updates || []).filter((update) => update.decision?.changedBy === 'agent' && !update.decision.adr && update.decision.status !== 'rejected' && update.createdAt >= since);
-    return checkTrace({ files: changed, task: task.id, snapshot: project.workspace?.snapshot || null, decisions });
+    return checkTrace({ files: changed, task: task.id, snapshot: project.workspace?.snapshot || null, record: task.change.record || null });
   }
 
   /** What the master rule still asks of the task's Change, as it is on its branch now. */
@@ -1092,7 +1083,6 @@ function registerWorkspaceRoutes(app, deps) {
       const { repository, reader, artefacts = [], codeFiles = [], scope, change = null } = await taskContext(project, task);
       // Another round: what the person asked for, and what still keeps this one from being merged.
       const review = change ? await changeReview(project, task).catch(() => null) : null;
-      const session = sessionOf(task);
       return res.json({
         project: { id: project.id, name: project.name, repository: repository ? { fullName: repository.fullName, url: repository.url, defaultBranch: repository.defaultBranch } : null },
         task: { id: task.id, title: task.title, status: task.status, description: task.descriptionMarkdown || '', acceptanceCriteria: task.acceptanceCriteriaMarkdown || '' },
@@ -1102,7 +1092,6 @@ function registerWorkspaceRoutes(app, deps) {
         // How to work, as the admin wrote it on the platform's Claude page: follow it.
         instructions: await claudePrompts.instructionsFor(dataDir, task),
         masterRule: MASTER_RULE,
-        session: { path: session, content: (reader && await reader.readFile(session).catch(() => '')) || sessionDraft(task) },
         answers: (task.questions || []).filter((entry) => entry.answer).map(({ question, answer }) => ({ question, answer })),
         ...(change ? { previousRound: {
           branch: change.branch, round: change.round, asked: change.request || '',
@@ -1519,6 +1508,9 @@ function registerWorkspaceRoutes(app, deps) {
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     const branch = String(req.body?.branch || '').trim();
+    // What the diff cannot show, kept on the task: the tests, and why no artefact changed.
+    const lines = (value) => String(value || '').split('\n').map((line) => line.replace(/^[-*\s]+/, '').trim()).filter(Boolean).slice(0, 12).map((line) => line.slice(0, 300));
+    const record = { tests: lines(req.body?.tests), noArtefacts: String(req.body?.noArtefacts || '').trim().slice(0, 500) };
     if (branch) {
       try {
         // Never a name git could read as an option («-…»), a range («..») or a lock file.
@@ -1531,7 +1523,7 @@ function registerWorkspaceRoutes(app, deps) {
         if (await runner.hasClone(task.id)) await runner.push(task.id, branch);
         const adopted = await changes.adopt({ repository, task, branch, remoteClient });
         const now = new Date().toISOString();
-        await saveChange(req.loadedProject.id, task.id, { ...adopted, pr: adopted.pr || previous?.pr || null, origin: 'branch', round: previous ? previous.round + 1 : 1, status: 'open', reason: '', request: '', openedAt: previous?.openedAt || now, roundAt: now });
+        await saveChange(req.loadedProject.id, task.id, { ...adopted, pr: adopted.pr || previous?.pr || null, origin: 'branch', round: previous ? previous.round + 1 : 1, status: 'open', reason: '', request: '', openedAt: previous?.openedAt || now, roundAt: now, record });
         // The decisions taken along the way wait for a person, as on any other Change; the
         // ones that change the architecture become ADR proposals.
         const ai = await adrProposals(await workspaceSync.pickReader(repository, { remoteClient }), req.body?.decisions, { taskId: task.id, taskTitle: task.title, written: adopted.paths.slice(0, 6) });
@@ -1546,6 +1538,14 @@ function registerWorkspaceRoutes(app, deps) {
       } catch (error) {
         return res.status(400).json({ message: error.message });
       }
+    }
+    // Files written through escrever_ficheiros: the Change is already open; this only adds the record.
+    if (openChange(task)) {
+      await saveChange(req.loadedProject.id, task.id, { record });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      const missing = repository ? await traceMissing(req.loadedProject.id, task.id, repository) : [];
+      const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `${req.auth.viaAccessKey ? 'O Claude' : 'Alguém'} concluiu: ${summary}`, 'waiting_review');
+      return res.json({ task: saved, change: saved?.change || null, missing });
     }
     const via = req.auth.viaAccessKey ? 'pelo Claude' : '';
     const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `Resolvida${via ? ` ${via}` : ''} — ${summary}`, 'completed');
@@ -1848,8 +1848,8 @@ function registerWorkspaceRoutes(app, deps) {
       files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after) })),
       checks,
       ci,
-      // What the session record says of the tests: Claude's word, shown as such.
-      tests: workspaceFormat.readWorkspace(changed.filter((file) => file.after && workspaceFormat.kindOf(file.path) === 'session').map((file) => ({ path: file.path, content: file.after }))).sessions.find((entry) => entry.task === task.id)?.tests || [],
+      // What Claude says of the tests (concluir_tarefa; an older branch's session file): its word, shown as such.
+      tests: change.record?.tests?.length ? change.record.tests : workspaceFormat.readWorkspace(changed.filter((file) => file.after && workspaceFormat.kindOf(file.path) === 'session').map((file) => ({ path: file.path, content: file.after }))).sessions.find((entry) => entry.task === task.id)?.tests || [],
       decisions: { pending: pending.length, rejected: rejected.map((entry) => entry.proposal) },
       gate: { canMerge: !reasons.length, reasons },
     };

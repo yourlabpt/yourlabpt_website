@@ -325,6 +325,9 @@ test('a saved edit becomes one task with the diff, and an unchanged save makes n
   assert.deepEqual(draft.impact.code, ['Código e testes da capacidade authentication.']);
 
   assert.equal(format.taskFromEdit({ filePath: 'yourlab/project.md', before: 'x', after: 'x', snapshot }), null);
+  // A diagram whose blocks point at no code: nothing to bring in line, so no task.
+  const lone = JSON.stringify({ schema_version: 1, diagram_type: 'flowchart', meta: { title: 'Fluxo' }, nodes: [], edges: [] });
+  assert.equal(format.taskFromEdit({ filePath: 'yourlab/diagrams/fluxo.json', before: '', after: lone, snapshot }), null);
 });
 
 test('a fase edit points at the requirement files its features use', () => {

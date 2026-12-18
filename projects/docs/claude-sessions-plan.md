@@ -128,6 +128,8 @@ A task shows one state, always with who has to act (the statuses exist already):
 
 ## 4. The master rule: work always leaves artefacts
 
+> **Changed 2026-12-18:** no more `yourlab/sessions/` files. They repeated the task and the diff, and Claude wrote one even when there was nothing to do. What the diff cannot show (the tests run, and why no artefact changed) now comes in `concluir_tarefa` (`testes`, `sem_artefactos`) and is kept on the task. Saving a diagram or workflow whose blocks point at no code no longer makes an «Aplicar» task. Older branches' session files still count.
+
 | When Claude… | It writes, on the same branch |
 |---|---|
 | writes or changes **code** | The diagram block for that code (its `sources`), and the workflow or `database.md` if steps, tables or fields changed |

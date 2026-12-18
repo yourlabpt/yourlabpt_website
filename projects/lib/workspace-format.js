@@ -736,9 +736,7 @@ function readWorkspace(files = []) {
 // snapshot's own links; this is the rest.
 const CODE_AREA = {
   mockup: 'Interface: os ecrãs e a navegação entre eles.',
-  diagram: 'Estrutura dos módulos e as ligações entre eles.',
   database: 'Modelo de dados e as migrações.',
-  workflow: 'O fluxo descrito neste workflow.',
 };
 
 /**
@@ -764,6 +762,12 @@ function impactOfEdit(filePath, snapshot) {
       code: capabilities.length ? ['Código das features desta fase.'] : [],
     };
   }
+  if (kind === 'diagram' || kind === 'workflow') {
+    // The code its blocks point at (sources, «Código:»); none, nothing to bring in line.
+    const { linksOf } = require('./artefact-drift'); // here: artefact-drift is read by modules this one feeds
+    const folders = [...new Set(linksOf(snapshot).filter((link) => link.artefact === filePath).map((link) => link.folder))];
+    return { artefacts: [], code: folders.map((folder) => `\`${folder}\``) };
+  }
   return { artefacts: [], code: CODE_AREA[kind] ? [CODE_AREA[kind]] : [] };
 }
 
@@ -777,10 +781,12 @@ function taskFromEdit({ filePath, before, after, snapshot }) {
   const diff = promptDiff(String(before ?? ''), String(after ?? ''));
   if (!diff) return null;
   const impact = impactOfEdit(filePath, snapshot);
-  const lines = [`Alteração guardada em \`${filePath}\`. O que fazer: pôr os artefactos e o código abaixo de acordo com ela (Resolver com IA ou Enviar ao Claude).`, '', '```diff', diff, '```'];
-  if (impact.artefacts.length) lines.push('', 'Artefactos a rever:', ...impact.artefacts.map((entry) => `- \`${entry}\``));
-  if (impact.code.length) lines.push('', 'No código:', ...impact.code.map((entry) => `- ${entry}`));
-  if (!impact.artefacts.length && !impact.code.length) lines.push('', 'Rever se isto muda fases ou requisitos.');
+  // Nothing depends on it: there is nothing to bring in line, so no task (it would only make work up).
+  if (!impact.artefacts.length && !impact.code.length) return null;
+  const lines = [`\`${filePath}\` mudou. Ponha de acordo com ela:`];
+  if (impact.artefacts.length) lines.push(...impact.artefacts.map((entry) => `- \`${entry}\``));
+  if (impact.code.length) lines.push(...impact.code.map((entry) => `- ${entry}`));
+  lines.push('', '```diff', diff, '```');
   return {
     title: `Aplicar: ${path.posix.basename(filePath)}`,
     descriptionMarkdown: lines.join('\n'),

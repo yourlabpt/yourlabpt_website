@@ -20,7 +20,7 @@ const promptRegistry = require('./prompt-registry');
 const claudePrompts = require('./claude-prompts');
 
 // Not editable: the platform refuses to merge without it (lib/trace.js), so Claude is always told.
-const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo, e com o registo da sessão (yourlab/sessions/, caminho e secções em ler_tarefa). Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.';
+const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo. No fim, concluir_tarefa diz os testes e, se nenhum artefacto mudou, porquê. Não escreva registos de sessão em ficheiros. Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.';
 
 /** What a client is told on connecting: the admin's version from the Claude page, then the master rule. */
 async function instructionsFor(dataDir) {
@@ -136,7 +136,7 @@ const TOOLS = [
   },
   {
     name: 'ler_tarefa',
-    description: 'Uma tarefa com tudo o que é preciso para a fazer: como trabalhar (`instructions`: siga-as), descrição, artefactos a que aponta (conteúdo completo), o registo da sessão a preencher, respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
+    description: 'Uma tarefa com tudo o que é preciso para a fazer: como trabalhar (`instructions`: siga-as), descrição, artefactos a que aponta (conteúdo completo), respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
     annotations: { readOnlyHint: true },
   },
@@ -172,7 +172,7 @@ const TOOLS = [
   },
   {
     name: 'escrever_ficheiros',
-    description: 'Escreve ficheiros inteiros no ramo da tarefa (yourlab/t-…), nunca no ramo principal: a tarefa fica à espera de revisão, e uma pessoa junta, pede outra ronda ou rejeita. Escrever de novo na mesma tarefa acrescenta uma ronda. Antes de escrever, as verificações da plataforma correm: uma regra de um ADR aceite quebrada, um pacote novo sem decisão (tipo dependencies) ou um segredo no código recusam a escrita, com o ficheiro e a linha — corrija e volte a escrever. Só artefactos do projecto e código nas pastas que ler_tarefa indica, até 12 ficheiros por chamada. Com o código vão os artefactos que o descrevem e o registo da sessão (regra-mestra): `missing` diz o que ainda falta; escreva-o noutra chamada. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
+    description: 'Escreve ficheiros inteiros no ramo da tarefa (yourlab/t-…), nunca no ramo principal: a tarefa fica à espera de revisão, e uma pessoa junta, pede outra ronda ou rejeita. Escrever de novo na mesma tarefa acrescenta uma ronda. Antes de escrever, as verificações da plataforma correm: uma regra de um ADR aceite quebrada, um pacote novo sem decisão (tipo dependencies) ou um segredo no código recusam a escrita, com o ficheiro e a linha — corrija e volte a escrever. Só artefactos do projecto e código nas pastas que ler_tarefa indica, até 12 ficheiros por chamada. Com o código vão os artefactos que o descrevem (regra-mestra): `missing` diz o que ainda falta. No fim, concluir_tarefa (sem ramo) com os testes. Diga em `decisoes` cada escolha que fez por sua conta: ficam na tarefa para uma pessoa aceitar ou rejeitar, e a tarefa fica em revisão até lá.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -190,8 +190,8 @@ const TOOLS = [
   },
   {
     name: 'concluir_tarefa',
-    description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. O ramo traz também os artefactos e o registo da sessão (regra-mestra): se `missing` não vier vazio, junte o que falta ao mesmo ramo, faça push e conclua de novo. Sem ramo, só regista o resumo (por exemplo, quando não havia nada a mudar).',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' }, decisoes: decisionsArg }, required: ['projeto', 'tarefa', 'resumo'] },
+    description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. O ramo traz também os artefactos que descrevem o código (regra-mestra): se `missing` não vier vazio, junte o que falta ao mesmo ramo, faça push e conclua de novo. Sem ramo: depois de escrever_ficheiros, junta os testes à alteração; sem alteração, fecha a tarefa com o resumo (por exemplo, quando não havia nada a mudar).',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' }, testes: { type: 'string', description: 'O comando que correu e o resultado, uma linha cada; ou porque não correu testes.' }, sem_artefactos: { type: 'string', description: 'Só se o código mudou e nenhum artefacto: porque não era preciso.' }, decisoes: decisionsArg }, required: ['projeto', 'tarefa', 'resumo'] },
   },
   {
     name: 'criar_tarefa',
@@ -417,7 +417,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     },
     async concluir_tarefa(req, args) {
       const id = await projectId(req, args.projeto);
-      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '', decisions: decisionsFrom(args) });
+      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '', tests: args.testes || '', noArtefacts: args.sem_artefactos || '', decisions: decisionsFrom(args) });
       return { taskStatus: result.task?.status || '', branch: result.change?.branch || '', adrs: result.adrs || [], ...ruleNext(result.missing) };
     },
   };

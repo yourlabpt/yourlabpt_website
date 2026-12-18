@@ -170,6 +170,9 @@
       ['Código', made.code.map((path) => file(path, 'code'))],
       ['Artefactos', made.docs.map((path) => file(path, 'doc'))],
       ['Decisões', made.decisions.map((entry) => `${esc(entry.proposal)}${entry.adr ? ` · ADR ${esc(entry.adr)}` : ''} <small>${esc({ proposed: 'espera por si', accepted: 'aceite', rejected: 'rejeitada' }[entry.status] || entry.status)}</small>`)],
+      // What the diff cannot show, as Claude said it in concluir_tarefa.
+      ['Testes', (item.change?.record?.tests || []).map((line) => esc(line))],
+      ['Sem artefactos', [item.change?.record?.noArtefacts].filter(Boolean).map((line) => esc(line))],
       ['Sessão', made.session.map((path) => file(path, 'doc'))],
     ].filter(([, list]) => list.length);
     return `

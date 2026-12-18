@@ -272,29 +272,27 @@ test('the master rule: code without its artefacts does not merge, and Claude is 
   const id = 'witem_aaa111';
   const code = { path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' };
   let res = await call('GET', `/work-items/${id}/context`);
-  assert.match(res.body.masterRule, /Regra-mestra/);
-  assert.match(res.body.session.path, /^yourlab\/sessions\/\d{4}-\d\d-\d\d-validar-cupao-aaa111\.md$/);
-  const where = res.body.session.path;
-  // The skeleton, sent back as it came, is refused: it says nothing.
-  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: where, content: res.body.session.content }] });
-  assert.equal(res.status, 422);
-  assert.match(res.body.message, /Por preencher: ## Pedido/);
+  assert.match(res.body.masterRule, /concluir_tarefa com `testes`/);
+  assert.equal(res.body.session, undefined, 'no session file to fill in');
 
   res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [code], decisions: [{ decision: 'Oito letras', kind: 'design' }] });
   assert.equal(res.status, 200, res.body.message);
-  assert.match(res.body.missing.join(' '), /Falta o registo da sessão/);
+  assert.deepEqual(res.body.missing.map((entry) => entry.slice(0, 30)), ['O código mudou e nenhum artefa', 'Diga em concluir_tarefa (teste']);
   const update = task(id).updates.find((entry) => entry.decision?.proposal === 'Oito letras');
   Object.assign(update.decision, { status: 'accepted', decidedBy: 'u1' });
   res = await call('POST', `/work-items/${id}/change/merge`);
   assert.equal(res.status, 409);
   assert.match(res.body.message, /regra-mestra/);
 
-  // A record that hides the decision, and no artefact: still not.
-  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: where, content: SESSION(id, { artefacts: 'Nenhum' }) }] });
-  assert.deepEqual(res.body.missing.map((entry) => entry.slice(0, 30)), ['O código mudou e nenhum artefa', 'Há uma decisão declarada na ta']);
-  // The next round finds the same record, as it is on the branch.
-  assert.equal((await call('GET', `/work-items/${id}/context`)).body.session.path, where);
-  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: where, content: SESSION(id, { decisions: 'Oito letras — é o que a loja usa' }) }, { path: 'yourlab/workflows/cupoes.md', content: FLOW }] });
+  // concluir_tarefa without a branch, after escrever_ficheiros: the record goes on the task, which stays in review.
+  res = await call('POST', `/work-items/${id}/done`, { summary: 'Valida cupões.', tests: '- node --test — 3 passam' });
+  assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual(res.body.missing.map((entry) => entry.slice(0, 30)), ['O código mudou e nenhum artefa']);
+  assert.deepEqual([task(id).status, task(id).change.record.tests], ['waiting_review', ['node --test — 3 passam']]);
+  assert.deepEqual((await call('GET', `/work-items/${id}/change`)).body.tests, ['node --test — 3 passam']);
+
+  // The artefact on the same branch, in the next round: the record stays, and it merges.
+  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'yourlab/workflows/cupoes.md', content: FLOW }] });
   assert.deepEqual(res.body.missing, []);
   assert.equal((await call('POST', `/work-items/${id}/change/merge`)).status, 200);
 });
@@ -325,7 +323,7 @@ test('a change asked for goes back to Claude with the note; a question waits for
   assert.equal((await call('GET', '/claude-queue')).body.tasks[0].asked, 'Falta o fim de semana.');
   const context = (await call('GET', `/work-items/${id}/context`)).body.previousRound;
   assert.deepEqual([context.asked, context.round, context.branch], ['Falta o fim de semana.', 1, 'yourlab/t-aaa111']);
-  assert.match(context.toFix.join(' '), /registo da sessão/);
+  assert.match(context.toFix.join(' '), /nenhum artefacto mudou/);
   assert.match((await call('GET', `/work-items/${id}/change`)).body.gate.reasons.join(' '), /Pediu uma alteração/);
   await call('DELETE', `/work-items/${id}/claude`);
   assert.deepEqual([task(id).status, task(id).change.request], ['waiting_review', ''], 'out of the queue, the request is withdrawn');
@@ -333,18 +331,24 @@ test('a change asked for goes back to Claude with the note; a question waits for
   assert.deepEqual([task(id).change.round, task(id).change.request], [2, ''], 'the next round answers it');
 });
 
-test('what the rule reads: a new file no block points at, a new table nobody drew, the other task\'s record', () => {
+test('what the rule reads: a new file no block points at, a new table nobody drew, an older branch\'s session file', () => {
   const { checkTrace } = require('../lib/trace');
   const snapshot = format.readWorkspace([{ path: 'yourlab/workflows/cupoes.md', content: FLOW }]);
-  const session = { path: 'yourlab/sessions/2026-12-17-x.md', before: '', after: SESSION('t1', { code: 'src/ — tudo o que mudou' }) };
-  const said = (files, task = 't1') => checkTrace({ files: [session, ...files], task, snapshot }).results.filter((entry) => entry.level === 'error').map((entry) => entry.message).join(' | ');
+  const record = { tests: ['node --test — passa'], noArtefacts: 'o fluxo desenhado já o dizia' };
+  const said = (files, given = record, task = 't1') => checkTrace({ files, task, snapshot, record: given }).results.filter((entry) => entry.level === 'error').map((entry) => entry.message).join(' | ');
   const sql = { path: 'src/coupons/db.js', before: '', after: 'db.exec(`CREATE TABLE cupao (id TEXT, loja TEXT)`);\n' };
   const diagram = { path: 'yourlab/diagrams/dados.json', before: '', after: JSON.stringify({ schema_version: 1, diagram_type: 'erd', meta: { title: 'D' }, entities: [{ id: 'cupao', label: 'cupao', attributes: [] }], relationships: [] }) };
   assert.match(said([{ path: 'src/avisos/enviar.js', before: '', after: 'x' }, diagram]), /Nenhum bloco de diagrama aponta para este ficheiro novo: src\/avisos\/enviar\.js/);
   assert.match(said([sql]), /tabela «cupao» é nova/);
   assert.equal(said([sql, diagram]), '');
   assert.equal(said([{ path: 'src/avisos/novo.test.js', before: '', after: 'x' }, diagram]), '', 'tests need no block');
-  assert.match(said([diagram], 't2'), /não diz «task: t2»/);
+  assert.match(said([sql, diagram], { tests: [] }), /testes/);
+  assert.match(said([sql], { tests: ['x'] }), /nenhum artefacto mudou/);
+  assert.equal(said([diagram], null), '', 'artefacts alone need no record');
+  // An older branch's session file still counts, for its own task only.
+  const session = { path: 'yourlab/sessions/2026-12-17-x.md', before: '', after: SESSION('t1', { artefacts: 'Nenhum: o fluxo já o dizia' }) };
+  assert.equal(said([session, { path: 'src/coupons/x.js', before: '', after: 'x' }], null), '');
+  assert.match(said([session, { path: 'src/coupons/x.js', before: '', after: 'x' }], null, 't2'), /testes/);
 });
 
 /* ------------------------------------------------------------ Claude sessions (lib/claude-sessions.js) */

@@ -27,7 +27,7 @@ const PROMPTS = {
 
 Se ler_projecto disser que o guia está desactualizado ou a pasta não existe, actualizar_guia escreve o GUIDE.md actual. Os artefactos aprovados foram fixados pelos engenheiros: não os mude para encaixar o seu trabalho; diga-o em decisoes. Código só nas pastas que ler_tarefa indica.`,
   },
-  // Everything a person reads from Claude: summaries, questions, progress, the session record's summary.
+  // Everything a person reads from Claude: summaries, questions, progress.
   'claude-escrita': {
     label: 'Como o Claude escreve para si',
     when: 'Vai em todas as sessões e a qualquer Claude ligado ao MCP',
@@ -39,7 +39,7 @@ Se ler_projecto disser que o guia está desactualizado ou a pasta não existe, a
 - Perguntas: uma de cada vez, com as opções e a que recomendas.
 - Nunca mais de 15 linhas.
 
-Vale para o resumo de concluir_tarefa, as perguntas, as notas de progresso e o resumo do registo da sessão. O código e os artefactos seguem o formato deles.`,
+Vale para o resumo de concluir_tarefa, as perguntas e as notas de progresso. O código e os artefactos seguem o formato deles.`,
   },
   'claude-sempre': {
     label: 'Como o Claude trabalha',
@@ -51,7 +51,7 @@ Vale para o resumo de concluir_tarefa, as perguntas, as notas de progresso e o r
 - Corrige a causa, não o sintoma: antes de mudares uma função, vê quem a chama.
 - Segue decisions (as decisões aceites) e não mudes o que está em approved.
 - Deixa um teste que falha se a mudança se estragar, e corre os testes do projecto.
-- No registo da sessão, escreve o comando que correste e o resultado que deu. Se não correste testes, diz que não e porquê.
+- Em concluir_tarefa (testes), escreve o comando que correste e o resultado que deu. Se não correste testes, diz que não e porquê.
 - Escreve para quem não viu o trabalho: frases curtas, o que mudou e como se confirma.
 - Nunca ponhas chaves, passwords ou dados de clientes no código, nos testes ou nos artefactos.`,
   },
@@ -59,7 +59,7 @@ Vale para o resumo de concluir_tarefa, as perguntas, as notas de progresso e o r
     label: 'Começar uma tarefa',
     when: 'Quando carrega em «Começar»',
     body: `1. Diz a ti mesmo, numa frase, o que fica diferente para quem usa o sistema. Se a tarefa não dá para isso, usa perguntar_pessoa e termina.
-2. Se faltam critérios de aceitação, escreve-os no registo da sessão antes do código: duas ou três frases que se possam verificar.
+2. Se faltam critérios de aceitação ou não se percebe o que muda, usa perguntar_pessoa e termina.
 3. Cria um ramo claude/… a partir do principal e faz a mudança mais pequena que os cumpre.
 4. Actualiza no mesmo ramo os artefactos que descrevem o que mudou.
 5. Confirma cada critério, um a um, antes de concluir.`,
@@ -70,8 +70,7 @@ Vale para o resumo de concluir_tarefa, as perguntas, as notas de progresso e o r
     body: `1. Continua no ramo de previousRound.branch. Não abras outro nem recomeces.
 2. Faz o que asked pede, todo, e nada além disso. Corrige também o que está em toFix.
 3. Se o pedido contraria uma decisão aceite ou um critério da tarefa, usa perguntar_pessoa em vez de escolheres.
-4. Actualiza o mesmo registo da sessão: o que foi pedido nesta ronda e o que mudou.
-5. No resumo, responde ao pedido ponto por ponto.`,
+4. No resumo, responde ao pedido ponto por ponto.`,
   },
   'claude-resposta': {
     label: 'Continuar depois de uma resposta',
@@ -79,7 +78,7 @@ Vale para o resumo de concluir_tarefa, as perguntas, as notas de progresso e o r
     body: `1. A resposta está em answers: a última é a que esperavas. Segue-a como uma decisão da pessoa; não voltes a perguntar o mesmo.
 2. Se já há um ramo claude/… desta tarefa, continua nele. Senão, começa como numa tarefa nova.
 3. Se a resposta muda um requisito ou um artefacto, actualiza-o no mesmo ramo.
-4. Escreve a pergunta e a resposta em ## Decisões, no registo da sessão.`,
+4. Se a resposta fixou uma escolha, di-la em decisoes ao concluir.`,
   },
 };
 

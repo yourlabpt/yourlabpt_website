@@ -133,6 +133,10 @@ function normalizeChange(raw) {
     reason: textOr(raw.reason),
     // What the person asked to change, until the next round answers it («Pedir alteração»).
     request: textOr(raw.request),
+    // What the diff cannot show, from concluir_tarefa: the tests run, and why no artefact changed.
+    record: raw.record && typeof raw.record === 'object'
+      ? { tests: ensureArray(raw.record.tests).map((entry) => textOr(entry)).filter(Boolean).slice(0, 12), noArtefacts: textOr(raw.record.noArtefacts) }
+      : null,
     costUsd: Number(raw.costUsd) || 0,
     openedAt: textOr(raw.openedAt),
     roundAt: textOr(raw.roundAt),

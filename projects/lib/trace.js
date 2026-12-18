@@ -30,30 +30,21 @@ function drawnTables(snapshot) {
  * @param files      [{ path, before, after }] the Change, against the base
  * @param task       the task's id
  * @param snapshot   the project's snapshot (the main branch)
- * @param decisions  small decisions Claude stated in this Change (the ones without an ADR)
+ * @param record     what the diff cannot show, from concluir_tarefa: { tests: [lines], noArtefacts }
  */
-function checkTrace({ files = [], task = '', snapshot = null, decisions = [] }) {
+function checkTrace({ files = [], task = '', snapshot = null, record = null }) {
   const results = [];
   const fail = (message, file = '', level = 'error') => results.push({ id: 'trace', level, file, line: 0, source: 'regra-mestra', message });
   const code = files.filter((file) => !isArtefact(file.path));
-  const artefacts = files.filter((file) => isArtefact(file.path));
+  const artefacts = files.filter((file) => isArtefact(file.path) && format.kindOf(file.path) !== 'session');
 
-  const sessions = format.readWorkspace(artefacts.filter((file) => file.after).map((file) => ({ path: file.path, content: file.after }))).sessions;
-  const session = sessions.find((entry) => entry.task === task);
-  if (!session) {
-    fail(sessions.length
-      ? `O registo da sessão não diz «task: ${task}»: é como a plataforma sabe que é desta tarefa.`
-      : 'Falta o registo da sessão (yourlab/sessions/): o que foi pedido, o que mudou, que decisões se tomaram e que testes correram.', sessions[0]?.file || '');
-  } else {
-    const told = session.code.join('\n');
-    const untold = code.filter((file) => !told.includes(file.path) && !session.code.some((line) => line.split(/[\s`]+/).some((word) => word.includes('/') && covers(word, file.path))));
-    if (code.length && untold.length === code.length) fail('O registo da sessão não diz que código mudou (secção ## Código, com os caminhos).', session.file);
-    else if (untold.length) fail(`O registo da sessão não fala de: ${untold.slice(0, 6).map((file) => file.path).join(', ')}${untold.length > 6 ? '…' : ''}.`, session.file, 'warning');
-    const other = artefacts.filter((file) => file.path !== session.file);
-    const why = session.artefacts.join(' ').replace(/^nenhum\w*/i, '').replace(/[\s:.,—-]+/g, ' ').trim();
-    if (code.length && !other.length && why.length < 8) fail('O código mudou e nenhum artefacto mudou: actualize-os, ou diga em ## Artefactos porque não era preciso.', session.file);
-    if (decisions.length && /^nenhum/i.test(session.decisions[0] || '')) fail(`Há ${decisions.length === 1 ? 'uma decisão declarada' : `${decisions.length} decisões declaradas`} na tarefa e o registo da sessão diz que não houve nenhuma.`, session.file);
-  }
+  // What the diff cannot show, on the task (concluir_tarefa). An older branch may still carry a
+  // yourlab/sessions/ file: its answers count the same.
+  const legacy = format.readWorkspace(files.filter((file) => file.after && format.kindOf(file.path) === 'session').map((file) => ({ path: file.path, content: file.after }))).sessions.find((entry) => entry.task === task);
+  const tests = record?.tests?.length ? record.tests : legacy?.tests || [];
+  const why = String(record?.noArtefacts || (legacy?.artefacts || []).join(' ')).replace(/^nenhum\w*/i, '').replace(/[\s:.,—-]+/g, ' ').trim();
+  if (code.length && !artefacts.length && why.length < 8) fail('O código mudou e nenhum artefacto mudou: actualize-os, ou diga porquê em concluir_tarefa (sem_artefactos).');
+  if (code.length && !tests.length) fail('Diga em concluir_tarefa (testes) o comando que correu e o resultado, ou porque não correu testes.');
 
   // The documents as they will be once merged: the main branch's, with this Change over them.
   const changed = new Set(artefacts.map((file) => file.path));

@@ -21,7 +21,7 @@ yourlab/
 ├── decisions/NNNN-name.md   one architecture decision (ADR) per file, numbered in order
 ├── database.md              entities and their fields (older; now an `erd` diagram)
 ├── workflows/name.md        one workflow per file (older; now a `workflow` diagram)
-├── sessions/date-name.md    what one task's work left behind, one file per task
+├── sessions/date-name.md    older: what a task left behind; no longer written (it is on the task now)
 ├── mockup/name.html         static screens; mockup/index.html is the first one
 └── versions.md              approved versions of every artefact (platform-written)
 openspec/specs/<capability>/spec.md   requirements, in OpenSpec format
@@ -49,13 +49,12 @@ platform checks it and does not merge a Change without them:
 |---|---|
 | writes or changes code | the diagram part for it (`sources`), and the workflow or the data when steps, tables or fields changed |
 | creates or changes a requirement | `openspec/specs/<capability>/spec.md`, naming the code that does it |
-| takes a decision | `decisoes` in the MCP call: the architecture ones become a proposed ADR; every one goes in the session record |
+| takes a decision | `decisoes` in the MCP call: the architecture ones become a proposed ADR; every one stays on the task |
 | cannot decide | `perguntar_pessoa`: the task waits, and the question and its answer are kept in `questions.md` |
-| finishes a task | its session record, always: `yourlab/sessions/<date>-<task>.md` (below) |
+| finishes a task | `concluir_tarefa` with `testes` (command and result) and, when no artefact changed, `sem_artefactos` (why). Kept on the task, not in a file |
 
-What blocks a merge: no session record for the task; a record that does not say what code
-changed; code changed and no artefact, without saying why; a new source file no diagram part
-points at; a new table missing from the data; decisions stated and a record that says none.
+What blocks a merge: code changed and no artefact, without saying why; code changed and no word
+on the tests; a new source file no diagram part points at; a new table missing from the data.
 
 These files describe the code, and the code does what these files say. Neither is
 allowed to drift. Every change, by a person or by any AI, follows the same rules.
@@ -281,40 +280,6 @@ What the feature does, in two or three lines.
   each `## Critérios de fecho` and each manual compliance line. Then the platform sets
   `status: concluída`, appends `## Lição` and `## Medição` (what was learnt, what was
   measured), and records a project version `fase-NN` in `versions.md` — one commit.
-
-## sessions/date-name.md
-
-What one task's work left behind: one file per task, updated by its later rounds. `ler_tarefa`
-gives the path and this same skeleton. Every section is there and filled in.
-
-```
----
-task: witem_4f2a…
-date: 2026-12-17
----
-
-# Bloquear horas na agenda
-
-## Pedido
-O dono bloqueia horas de um dia, e deixam de se oferecer a clientes.
-
-## Código
-- `src/agenda/calendario.js` — `bloquear()`, nova
-
-## Artefactos
-- `yourlab/diagrams/agenda.json` — o bloco «Calendário» aponta para o ficheiro
-
-## Decisões
-- Um bloqueio é um registo na agenda, não uma tabela nova — usa o que já existe
-
-## Requisitos
-- FR-04.02
-
-## Testes
-- npm test — 214 passam
-```
-
-Nothing to say in a section is said: `- Nenhum: porquê` (`- Não corridos: porquê` for the tests).
 
 ## diagrams/name.json
 
