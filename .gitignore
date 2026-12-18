@@ -53,6 +53,8 @@ projects/data/store.json.bak
 # Encrypted provider credentials and the local key that unwraps them.
 # The rest of projects/data/ is tracked, so these must never live there unignored.
 projects/data/*.secret.json
+# Servidor mode: each task's clone and its Claude session (lib/claude-runner.js).
+projects/data/runner/
 projects/data/.secret-key
 
 # Digitalize Portugal sales app (local runtime)

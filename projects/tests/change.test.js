@@ -14,6 +14,24 @@ const express = require('../../server/node_modules/express');
 const format = require('../lib/workspace-format');
 const workItems = require('../lib/work-items');
 const taskState = require('../public/task-state');
+const claudeRunner = require('../lib/claude-runner');
+const { EventEmitter } = require('events');
+
+/** Docker as the runner sees it: each run's arguments, and a container that prints `lines` and exits. */
+const fakeDocker = {
+  runs: [],
+  script: () => [],
+  spawn(command, args, options) {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    const work = (args[args.indexOf('-v') + 1] || '').split(':')[0];
+    this.runs.push({ command, args, env: options?.env || {}, work });
+    const lines = this.script({ args, work });
+    setImmediate(() => { for (const line of lines) child.stdout.emit('data', `${JSON.stringify(line)}\n`); child.emit('close', 0); });
+    return child;
+  },
+};
 const { registerWorkspaceRoutes } = require('../lib/workspace-routes');
 const { createGitProviderClient } = require('../lib/git-provider-client');
 
@@ -58,6 +76,11 @@ async function server(t) {
     appendActivity: () => {},
     loadProject: async () => store.projects[0],
     sessionFetch: async (url, options) => { fired.push({ url, ...options }); return answer(); },
+    // Servidor mode: a fake Docker (docker() says what the container prints), real git, a local origin.
+    runnerSpawn: (command, args, options) => fakeDocker.spawn(command, args, options),
+    runnerExec: (command, args, options) => (command === 'docker' ? Promise.resolve('') : claudeRunner.run(command, args, options)),
+    runnerCloneUrl: () => origin,
+    runnerGitToken: async () => '',
     dataDir,
   });
   const listener = app.listen(0);
@@ -533,4 +556,64 @@ test('a session that started and then says nothing for 45 minutes shows as stopp
   const at = (minutes) => taskState.stateOf(item, Date.parse('2026-12-18T10:20:00Z') + minutes * 60000);
   assert.deepEqual([at(10).label, at(10).next], ['O Claude está a trabalhar', 'a escrever']);
   assert.deepEqual([at(46).label, at(46).tone], ['O Claude deixou de dar notícias', 'failed']);
+});
+
+test('the server stream becomes lines a person reads; its own MCP calls are left to it', () => {
+  const tool = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
+  assert.deepEqual(claudeRunner.progressOf(tool('Bash', { command: 'npm test\nmore' })), { step: 'a correr um comando', note: 'npm test' });
+  assert.deepEqual(claudeRunner.progressOf(tool('Edit', { file_path: '/work/src/a.js' })), { step: 'a escrever', note: 'src/a.js' });
+  assert.equal(claudeRunner.progressOf(tool('mcp__yourlab-sessao__ler_tarefa', {})), null);
+  assert.equal(claudeRunner.progressOf({ type: 'assistant', message: { content: [{ type: 'text', text: 'olá' }] } }), null);
+});
+
+test('Servidor: «Começar» runs Claude here, in a clone on the task branch; the next round resumes the same session; the platform pushes', async (t) => {
+  const { call, task, dataDir, originHas } = await server(t);
+  const id = 'witem_aaa111';
+  fakeDocker.runs = [];
+  fakeDocker.script = ({ work }) => {
+    fs.writeFileSync(path.join(work, 'feito.txt'), 'sim\n');
+    return [
+      { type: 'system', subtype: 'init', session_id: 'sess_1' },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: '/work/feito.txt' } }] } },
+      { type: 'result', total_cost_usd: 0.42, is_error: false, result: 'Escrevi feito.txt.', session_id: 'sess_1' },
+    ];
+  };
+  const waitFor = async (check) => { for (let i = 0; i < 100 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 20)); assert.ok(check()); };
+
+  assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'local' })).status, 400, 'not before the server has a login');
+  assert.equal((await call('PUT', '/../claude-runner', { token: 'nope' })).status, 400);
+  const SERVER_TOKEN = `sk-ant-oat01-${'y'.repeat(40)}`;
+  assert.equal((await call('PUT', '/../claude-runner', { token: SERVER_TOKEN })).body.configured, true);
+  assert.equal(fs.readFileSync(path.join(dataDir, claudeRunner.FILE_NAME), 'utf8').includes(SERVER_TOKEN), false, 'kept encrypted');
+  assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'local' })).body.ready, true);
+
+  const res = await call('POST', `/work-items/${id}/claude/run`, {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(res.body.run.mode, 'local');
+  await waitFor(() => task(id).status === 'failed');
+  const [first] = fakeDocker.runs;
+  assert.ok(first.args.includes('--strict-mcp-config'), 'the repository\'s .mcp.json is not the one used');
+  assert.equal(first.args.includes('--resume'), false);
+  assert.equal(first.args.join(' ').includes(SERVER_TOKEN), false, 'the login goes by environment, not on the command line');
+  assert.equal(first.env.CLAUDE_CODE_OAUTH_TOKEN, SERVER_TOKEN);
+  assert.match(first.args[first.args.indexOf('-p') + 1], /já no ramo yourlab\/t-aaa111/);
+  assert.match(first.args[first.args.indexOf('--append-system-prompt') + 1], /15 linhas/);
+  const run = task(id).runs.at(-1);
+  assert.deepEqual([run.mode, run.sessionId, run.costUsd], ['local', 'sess_1', 0.42]);
+  assert.deepEqual(run.progress.map((line) => line.step), ['a preparar', 'a escrever', 'terminou']);
+  assert.match(task(id).updates.at(-1).bodyMarkdown, /sem concluir nem perguntar/, 'a run that stops halfway says so');
+  assert.deepEqual(await require('../lib/access-keys').list(dataDir, 'u1'), [], 'the run\'s key is revoked');
+
+  // concluir_tarefa names the branch: the platform pushes what Claude left in the clone.
+  await call('POST', `/work-items/${id}/claude/start`).catch(() => {});
+  assert.equal(originHas('refs/heads/yourlab/t-aaa111'), '');
+  const done = await call('POST', `/work-items/${id}/done`, { summary: 'Feito.', branch: 'yourlab/t-aaa111' });
+  assert.equal(done.status, 200, done.body.message);
+  assert.notEqual(originHas('refs/heads/yourlab/t-aaa111'), '', 'pushed by the platform');
+
+  // A change asked for continues the same conversation.
+  await call('POST', `/work-items/${id}/change/revise`, { note: 'Outra vez.' });
+  await waitFor(() => fakeDocker.runs.length === 2);
+  const second = fakeDocker.runs[1].args;
+  assert.equal(second[second.indexOf('--resume') + 1], 'sess_1');
 });

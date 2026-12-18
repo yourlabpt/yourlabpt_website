@@ -46,10 +46,11 @@ function testText(projectId, code, origin) {
 
 const REASONS = { start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' };
 /** A task: everything about how to work comes from ler_tarefa, which the admin edits on the platform. */
-function taskText(projectId, taskId, title, reason) {
+function taskText(projectId, taskId, title, reason, { branch = '' } = {}) {
   return [
     HEAD,
     `O pedido: trabalhar numa tarefa, com as ferramentas do MCP ${MCP_NAME}.`,
+    ...(branch ? [`Estás numa cópia do repositório no servidor da YourLab, já no ramo ${branch}. Faz commit nesse ramo e não faças push: a plataforma envia-o quando chamas concluir_tarefa com ramo=${branch}.`] : []),
     `projeto: ${projectId}`,
     `tarefa: ${taskId}`,
     `título: ${String(title || '').slice(0, 200)}`,
@@ -114,14 +115,16 @@ const remove = (dataDir, projectId) => update(dataDir, (projects) => { delete pr
 
 /**
  * Where the project's tasks run: «cloud» (claude.ai, a scheduled task) or «local» (the server).
- * ponytail: «local» has no runner yet (docs/claude-two-modes-plan.md, step 3); refused until it does.
+ * «local» needs the server's Claude login first (lib/claude-runner.js).
  */
-function setMode(dataDir, projectId, mode) {
+function setMode(dataDir, projectId, mode, { localReady = false } = {}) {
   if (!MODES.includes(mode)) throw new Error('Modo desconhecido: use cloud ou local.');
-  if (mode === 'local') throw new Error('O modo Servidor ainda não está pronto: as tarefas correm na nuvem até lá.');
+  if (mode === 'local' && !localReady) throw new Error('O servidor ainda não tem o login do Claude: cole primeiro o token, em «Servidor», nesta página.');
   return update(dataDir, (projects) => {
-    projects[projectId] = { ...(projects[projectId] || {}), mode };
-    return view(projects[projectId]);
+    // Another mode, another way in: what the last test proved says nothing about this one.
+    const before = projects[projectId] || {};
+    projects[projectId] = { ...before, mode, ...(before.mode !== mode ? { test: undefined } : {}) };
+    return view(projects[projectId], { localReady });
   });
 }
 
@@ -129,61 +132,77 @@ function setMode(dataDir, projectId, mode) {
 const CONFIRM_WITHIN_MS = 5 * 60 * 1000;
 
 /** off · untested · testing · ok · failed, with what to do about it. */
-function connectionOf(entry, now = Date.now()) {
-  if (!entry?.trigger || !entry.token) return { state: 'off', message: 'Faça estes passos uma vez e teste a ligação no fim.' };
+function connectionOf(entry, now = Date.now(), { localReady = false } = {}) {
+  const local = entry?.mode === 'local';
+  if (local && !localReady) return { state: 'off', message: 'Cole o token do Claude do servidor, em «Servidor», e teste.' };
+  if (!local && (!entry?.trigger || !entry.token)) return { state: 'off', message: 'Faça estes passos uma vez e teste a ligação no fim.' };
   const test = entry.test;
   if (!test) return { state: 'untested', message: 'Ligado, mas ainda não se provou que a sessão chega à plataforma.' };
   if (test.error) return { state: 'failed', message: test.error };
   if (test.confirmedAt) {
     return test.wrongRepository
       ? { state: 'failed', message: `A sessão abriu no repositório ${test.repository}, que não é o deste projecto. Mude-o na tarefa agendada, em claude.ai.` }
-      : { state: 'ok', message: 'A sessão abriu, leu a plataforma e respondeu.' };
+      : { state: 'ok', message: local ? 'O Claude correu no servidor, leu a plataforma e respondeu.' : 'A sessão abriu, leu a plataforma e respondeu.' };
   }
-  if (now - Date.parse(test.at) < CONFIRM_WITHIN_MS) return { state: 'testing', message: 'A sessão está a abrir: um ou dois minutos. Se faltar algum passo, a sessão diz aqui qual.' };
+  if (now - Date.parse(test.at) < CONFIRM_WITHIN_MS) return { state: 'testing', message: local ? 'O Claude está a correr no servidor: uns segundos (a primeira vez, uns minutos, para preparar a imagem).' : 'A sessão está a abrir: um ou dois minutos. Se faltar algum passo, a sessão diz aqui qual.' };
   return { state: 'failed', message: 'A sessão abriu mas não chegou à plataforma. Abra a sessão: as três linhas no fim dizem qual dos passos falta. Se não as tem, cole de novo as instruções do passo 2 na tarefa agendada.' };
 }
 
 const MODES = ['cloud', 'local'];
-const view = (entry) => ({
-  mode: MODES.includes(entry?.mode) ? entry.mode : 'cloud',
-  ready: Boolean(entry?.trigger && entry.token), trigger: entry?.trigger || '', updatedAt: entry?.updatedAt || '',
-  connection: { ...connectionOf(entry), at: entry?.test?.confirmedAt || entry?.test?.at || '', url: entry?.test?.url || '' },
-});
-const status = async (dataDir, projectId) => view((await readAll(dataDir))[projectId]);
+/** `ready`: «Começar» can open a session, in the project's mode. localReady: the server has the Claude login. */
+const view = (entry, { localReady = false } = {}) => {
+  const mode = MODES.includes(entry?.mode) ? entry.mode : 'cloud';
+  return {
+    mode,
+    ready: mode === 'local' ? localReady : Boolean(entry?.trigger && entry.token),
+    trigger: entry?.trigger || '', updatedAt: entry?.updatedAt || '',
+    connection: { ...connectionOf(entry, Date.now(), { localReady }), at: entry?.test?.confirmedAt || entry?.test?.at || '', url: entry?.test?.url || '' },
+  };
+};
+const status = async (dataDir, projectId, options) => view((await readAll(dataDir))[projectId], options);
 /** Every linked project's connection, for the list: { projectId: connection }. */
-const statuses = async (dataDir) => Object.fromEntries(Object.entries(await readAll(dataDir)).map(([id, entry]) => [id, view(entry).connection]));
+const statuses = async (dataDir, options) => Object.fromEntries(Object.entries(await readAll(dataDir)).map(([id, entry]) => [id, view(entry, options).connection]));
 
 /** Opens a session that only calls back: the one proof that the whole way works. */
 async function startTest(dataDir, projectId, options = {}) {
   const code = crypto.randomBytes(6).toString('hex');
+  const { localReady = false, opener = null } = options;
   await update(dataDir, (projects) => {
     const entry = projects[projectId];
-    if (!view(entry).ready) throw new Error('Guarde primeiro o Fire URL e o token.');
-    if (connectionOf(entry).state === 'testing') throw new Error('Já há um teste a decorrer.');
+    if (!view(entry, { localReady }).ready) throw new Error(entry?.mode === 'local' ? 'Cole primeiro o token do Claude do servidor.' : 'Guarde primeiro o Fire URL e o token.');
+    if (connectionOf(entry, Date.now(), { localReady }).state === 'testing') throw new Error('Já há um teste a decorrer.');
     entry.test = { code, at: new Date().toISOString() };
   });
-  const result = await open(dataDir, projectId, testText(projectId, code, options.origin || ''), options).catch((error) => ({ error: error.message }));
+  const text = testText(projectId, code, options.origin || '');
+  // In the cloud, the trigger; on the server, the runner (which answers at once and runs behind).
+  const result = await (opener ? opener(text, code) : open(dataDir, projectId, text, options)).catch((error) => ({ error: error.message }));
   return update(dataDir, (projects) => {
     const entry = projects[projectId];
-    if (entry?.test?.code === code) Object.assign(entry.test, result.error ? { error: result.error } : { url: result.url });
-    return view(entry);
+    if (entry?.test?.code === code) Object.assign(entry.test, result.error ? { error: result.error } : { url: result.url || '' });
+    return view(entry, { localReady });
   });
 }
+
+/** A server test that ended without calling back: why, from what the run said. */
+const failTest = (dataDir, projectId, code, message) => update(dataDir, (projects) => {
+  const entry = projects[projectId];
+  if (entry?.test?.code === code && !entry.test.confirmedAt && !entry.test.error) entry.test.error = String(message).slice(0, 400);
+});
 
 /** owner/name at the end of whatever `git remote` printed. */
 const repositoryIn = (text) => String(text || '').trim().replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/').slice(0, 200);
 
 /** The session calls back: with a test's code, or (no code) by starting a real task. */
-function confirm(dataDir, projectId, { code = '', repository = '', expected = '' } = {}) {
+function confirm(dataDir, projectId, { code = '', repository = '', expected = '', localReady = false } = {}) {
   return update(dataDir, (projects) => {
     const entry = projects[projectId];
     if (!entry) throw new Error('Este projecto não está ligado às sessões do Claude.');
     const now = new Date().toISOString();
-    if (!code) { entry.test = { ...(entry.test || { at: now }), error: '', wrongRepository: false, confirmedAt: now }; return view(entry); }
+    if (!code) { entry.test = { ...(entry.test || { at: now }), error: '', wrongRepository: false, confirmedAt: now }; return view(entry, { localReady }); }
     if (entry.test?.code !== code) throw new Error('Esse teste já não conta: há um mais recente.');
     const seen = repositoryIn(repository);
     Object.assign(entry.test, { error: '', confirmedAt: now, repository: seen, wrongRepository: Boolean(seen && expected) && seen.toLowerCase() !== expected.toLowerCase() });
-    return view(entry);
+    return view(entry, { localReady });
   });
 }
 
@@ -210,10 +229,10 @@ function report(dataDir, { code = '', mcpJson, ping = '' } = {}) {
 }
 
 /** «Cancelar»: a test that is not coming back stops waiting. */
-const cancelTest = (dataDir, projectId) => update(dataDir, (projects) => {
+const cancelTest = (dataDir, projectId, { localReady = false } = {}) => update(dataDir, (projects) => {
   const entry = projects[projectId];
-  if (entry?.test && !entry.test.confirmedAt && !entry.test.error) entry.test.error = 'Teste cancelado. Veja a sessão em claude.ai e teste de novo.';
-  return view(entry);
+  if (entry?.test && !entry.test.confirmedAt && !entry.test.error) entry.test.error = 'Teste cancelado. Teste de novo.';
+  return view(entry, { localReady });
 });
 
 /** Opens a session with `text`. → { sessionId, url }; throws a sentence a person can act on. */
@@ -255,4 +274,4 @@ function mcpFile(existing, origin) {
   return `${JSON.stringify({ ...current, mcpServers: { ...(current.mcpServers || {}), [MCP_NAME]: { type: 'http', url: `${origin}/api/projects/mcp` } } }, null, 2)}\n`;
 }
 
-module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, MODES, setMode, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };
+module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, MODES, setMode, failTest, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };

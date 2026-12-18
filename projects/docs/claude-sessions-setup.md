@@ -26,6 +26,20 @@ forma de ler a tarefa e de dizer que acabou.
 
 Antes de começar: um plano Claude pago (Pro serve) e o repositório do projecto no GitHub.
 
+## Dois modos
+
+Cada projecto escolhe, na página Claude, onde correm as tarefas:
+
+- **Nuvem · claude.ai** — os três passos de baixo. O trabalho corre nas máquinas da Anthropic.
+- **Servidor · aqui** — o Claude corre no servidor da YourLab, num contentor (1,5 GB, 2 CPU, 30 min no
+  máximo), uma tarefa de cada vez, numa cópia do repositório. Sem `.mcp.json`, sem domínio, sem
+  Network secret. Uma alteração ou uma resposta continuam **a mesma** conversa. A plataforma faz o
+  push, nunca o Claude.
+
+Para o modo Servidor, uma vez: no servidor, `claude setup-token` com a conta que paga; cole o
+resultado (`sk-ant-oat01-…`) em **Servidor**, na página Claude. Depois, em cada projecto, **Servidor ·
+aqui** e **Testar**.
+
 ## Os três passos
 
 | # | Onde | O quê | Porquê |
