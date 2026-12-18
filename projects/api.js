@@ -44,6 +44,7 @@ const { registerOpenspecRoutes } = require('./lib/openspec-routes');
 const { registerSurveyRoutes } = require('./lib/survey-routes');
 const { registerWorkspaceRoutes } = require('./lib/workspace-routes');
 const { registerMcpRoutes } = require('./lib/mcp-routes');
+const assetVersions = require('./lib/asset-versions');
 const workspaceIo = require('./lib/workspace-io');
 // A pull lands in the shape every later load gives it, or the load's defaults look like an edit and push.
 workspaceIo.factory.normalizeRequirement = (entry) => normalizeRequirementRecord(entry);
@@ -1084,17 +1085,14 @@ function registerRequirementsPlatform(app, options) {
   // The model's routes answer later when asked to (lib/async-jobs.js): before any route.
   app.use(asyncJobs);
 
-  app.get('/projects', (req, res) => {
+  // The page is never cached; its scripts are, by address, so each address carries the file's change time.
+  const serveProjectsApp = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
-    res.sendFile(path.join(platformDir, 'public', 'index.html'));
-  });
-
-  const serveProjectsApp = (req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.sendFile(path.join(platformDir, 'public', 'index.html'));
+    const publicDir = path.join(platformDir, 'public');
+    res.type('html').send(assetVersions.versioned(await fs.readFile(path.join(publicDir, 'index.html'), 'utf8'), publicDir));
   };
+  app.get('/projects', serveProjectsApp);
   app.get('/projects/:projectId/tasks', serveProjectsApp);
   app.get('/projects/:projectId/tasks/:taskId', serveProjectsApp);
   app.get('/projects/:projectId/tasks/requests/:requestId/plan', serveProjectsApp);
