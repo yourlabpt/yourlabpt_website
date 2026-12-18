@@ -233,3 +233,11 @@ rethink before moving 545 lines.
   tell Claude to run `validar`, and the regex graders check the shapes that matter.
 - Cloud sessions **load the repository's `.claude/skills/`** but do not add marketplaces from its settings: the
   copy into the repository is the way for Nuvem, not a fallback.
+
+**First eval (2026-12-18, on yourlabserver):** 22 cases, one run per arm, haiku judge, Claude without a shell
+(the server lacks `bubblewrap` and `socat`). With the plugin **0.98**, without **0.45**, Δ **+0.53**, $6.56.
+Every skill beats the baseline; the largest gains are on ADRs, phases, mockups and «don't invent» (0 → 1).
+The first run scored 0.77: every failure was a rubric the judge could not check from what it saw, not the
+skill — the judges are now numbered conditions, and a rubric must never contradict the skill it grades.
+Open: install `bubblewrap socat` on the server so cases can run tests (`--allow-tools Bash`); add the CI
+secret on yourlab-skills; 3 runs per arm once the suite is stable.
