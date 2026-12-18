@@ -42,6 +42,14 @@ function progressOf(event) {
   return { step: words[0], note: words[1].slice(0, 160) };
 }
 
+/** MB from the first figure of `docker stats` MemUsage («172.3MiB / 1.465GiB»); 0 if unreadable. */
+function memMb(text) {
+  const match = /([\d.]+)\s*([KMG]i?B|B)/i.exec(String(text));
+  if (!match) return 0;
+  const scale = { B: 1 / 1048576, KIB: 1 / 1024, KB: 1 / 1024, MIB: 1, MB: 1, GIB: 1024, GB: 1024 }[match[2].toUpperCase()] || 0;
+  return Math.round(Number(match[1]) * scale);
+}
+
 function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = async () => {}, spawnImpl = spawn, exec = run, cloneUrl = (repository) => `https://github.com/${repository.fullName}.git`, gitToken = async () => '' }) {
   const root = path.join(dataDir, 'runner');
   const taskDir = (taskId) => path.join(root, taskId.replace(/[^\w-]/g, ''));
@@ -148,7 +156,11 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     return new Promise((resolve) => {
       const child = spawnImpl('docker', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: secretBox.decryptSecret(dataDir, saved.token) } });
       running.set(job.taskId, { name, child });
-      const outcome = { sessionId: job.resume || '', costUsd: 0, result: '', error: '' };
+      const outcome = { sessionId: job.resume || '', costUsd: 0, result: '', error: '', ramMb: 0 };
+      // ponytail: a 5 s sample misses spikes shorter than that; read the cgroup's memory.peak if they matter.
+      const sampler = setInterval(() => {
+        exec('docker', ['stats', '--no-stream', '--format', '{{.MemUsage}}', name]).then((text) => { outcome.ramMb = Math.max(outcome.ramMb, memMb(text)); }, () => {});
+      }, 5000);
       let buffer = '';
       let stderr = '';
       // ponytail: one store write per line kept to the last 3 s; a run writes tens, not thousands.
@@ -173,6 +185,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
       child.on('error', (error) => { outcome.error = error.code === 'ENOENT' ? 'O Docker não está instalado neste servidor.' : error.message; });
       child.on('close', (code) => {
         clearTimeout(limit);
+        clearInterval(sampler);
         running.delete(job.taskId);
         if (code && !outcome.error) outcome.error = stderr.trim().split('\n').slice(-2).join(' ').slice(0, 400) || `O contentor saiu com o código ${code}.`;
         resolve(outcome);
@@ -210,4 +223,4 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
   return { configure, configured, status, enqueue, stop, push, hasClone, ensureImage };
 }
 
-module.exports = { createRunner, progressOf, run, FILE_NAME, IMAGE, LIMITS };
+module.exports = { createRunner, progressOf, memMb, run, FILE_NAME, IMAGE, LIMITS };

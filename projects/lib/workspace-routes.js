@@ -1189,7 +1189,7 @@ function registerWorkspaceRoutes(app, deps) {
         return;
       }
       const cost = outcome.costUsd ? `$${outcome.costUsd.toFixed(2)}` : '';
-      await addProgress(job.projectId, job.taskId, [{ step: outcome.error ? 'parou' : 'terminou', note: [outcome.error, cost].filter(Boolean).join(' · ') }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, ...(outcome.error ? { error: outcome.error } : {}) });
+      await addProgress(job.projectId, job.taskId, [{ step: outcome.error ? 'parou' : 'terminou', note: [outcome.error, cost].filter(Boolean).join(' · ') }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, ...(outcome.ramMb ? { ramMb: outcome.ramMb } : {}), ...(outcome.error ? { error: outcome.error } : {}) });
       // Claude ends in concluir_tarefa or perguntar_pessoa; anything else is a run that stopped halfway.
       const task = workItems.findWorkItem(await loadProject(job.projectId), job.taskId);
       if (task && ['ready', 'planned', 'in_progress'].includes(task.status) && task.forClaude) {

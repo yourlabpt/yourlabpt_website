@@ -1,6 +1,6 @@
 # Plan: Claude in two modes — on the server, or in the cloud
 
-Draft, 2026-12-18. **Steps 1–4 are built; 5 is not.** Checked on the server on 2026-12-18: «Testar» in Servidor mode passed in 32 s, and a real task on `agenda-marcacoes-kaua` ran in 24 s for $0.17, pushed its branch and ended in review, with no step outside the platform. Follows [claude-sessions-plan.md](claude-sessions-plan.md) (cloud mode, built) and
+Draft, 2026-12-18. **Steps 1–4 are built; 5 is measuring (2026-12-18): each Servidor run now keeps its RAM peak, and `node scripts/compare-claude-modes.js` on the server prints the table; the 5 + 5 tasks are not run yet.** Checked on the server on 2026-12-18: «Testar» in Servidor mode passed in 32 s, and a real task on `agenda-marcacoes-kaua` ran in 24 s for $0.17, pushed its branch and ended in review, with no step outside the platform. Follows [claude-sessions-plan.md](claude-sessions-plan.md) (cloud mode, built) and
 [claude-sessions-setup.md](claude-sessions-setup.md) (how to link a project).
 
 **What changes:** each project picks how its tasks run. **Nuvem** is what exists today. **Servidor**
@@ -143,7 +143,7 @@ account. Tasks started by partners stay admin-only until an API key with a month
 | **2. Progress in both modes** | `registar_progresso`; the run strip on the task reads from it | S | A cloud task shows its steps on the platform, not only on claude.ai |
 | **3. Servidor runner** | Queue, worktree, one-run key, container, stream → run, push by runner, `--resume` for rounds, limits | M | 3 real tasks on `agenda-marcacoes-kaua` merged, each with its artefacts, one with 2 rounds in the same session |
 | **4. Setup and test for Servidor** ✓ | Token inside «Servidor · aqui» on the Claude page; the image builds itself on the first run (no button: 46 s, the run says «a preparar»); «Testar» runs in a clone of the repository, so it proves login, Git access and MCP | S | A new project runs a task in Servidor mode with no step outside the platform |
-| **5. Compare** | 5 tasks per mode: time, cost, rounds, RAM peak | S | A written choice of default mode, with the numbers |
+| **5. Compare** | 5 tasks per mode: time, cost, rounds, RAM peak. `node scripts/compare-claude-modes.js` reads them from the tasks' runs (cost only in Servidor: the cloud does not report it; both modes draw on a plan, so it is the API-equivalent) | S | A written choice of default mode, with the numbers |
 
 Step 3 is the only one with real risk. If a run starves the site (RAM or CPU), lower the container
 limits before anything else; if it still does, Servidor stays off and Nuvem is the only mode.

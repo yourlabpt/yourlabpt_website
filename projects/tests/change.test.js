@@ -564,6 +564,23 @@ test('the server stream becomes lines a person reads; its own MCP calls are left
   assert.deepEqual(claudeRunner.progressOf(tool('Edit', { file_path: '/work/src/a.js' })), { step: 'a escrever', note: 'src/a.js' });
   assert.equal(claudeRunner.progressOf(tool('mcp__yourlab-sessao__ler_tarefa', {})), null);
   assert.equal(claudeRunner.progressOf({ type: 'assistant', message: { content: [{ type: 'text', text: 'olá' }] } }), null);
+  // RAM peak, from `docker stats` MemUsage.
+  assert.equal(claudeRunner.memMb('172.3MiB / 1.465GiB'), 172);
+  assert.equal(claudeRunner.memMb('1.2GiB / 1.465GiB'), 1229);
+  assert.equal(claudeRunner.memMb('512kB / 1GB'), 1);
+  assert.equal(claudeRunner.memMb(''), 0);
+});
+
+test('step 5: the two modes compared from the runs the tasks keep', () => {
+  const { runsIn, compare } = require('../../scripts/compare-claude-modes');
+  const run = (mode, minutes, extra = {}) => ({ mode, at: '2026-12-18T10:00:00Z', endedAt: new Date(Date.parse('2026-12-18T10:00:00Z') + minutes * 60000).toISOString(), ...extra });
+  const projects = [{ name: 'X', workItems: [
+    { id: 'a', runs: [run('local', 2, { costUsd: 0.2, ramMb: 300 }), run('local', 4, { costUsd: 0.4, ramMb: 500 })] },
+    { id: 'b', runs: [run('cloud', 6), run('cloud', 1, { error: 'não abriu' }), { mode: 'cloud', at: '2026-12-18T10:00:00Z' }] },
+  ] }];
+  const [cloud, local] = compare(runsIn(projects));
+  assert.deepEqual(local, { mode: 'Servidor', tasks: 1, runs: 2, minutes: 3, roundsPerTask: 2, costUsd: 0.30000000000000004, ramMbPeak: 500 });
+  assert.deepEqual(cloud, { mode: 'Nuvem', tasks: 1, runs: 1, minutes: 6, roundsPerTask: 1, costUsd: null, ramMbPeak: null }, 'failed and unfinished runs are left out');
 });
 
 test('Servidor: «Começar» runs Claude here, in a clone on the task branch; the next round resumes the same session; the platform pushes', async (t) => {
