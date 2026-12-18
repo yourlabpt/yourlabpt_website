@@ -21,7 +21,7 @@ const PROMPTS = {
 
 3. Documentos e diagramas, sem git: ler_projecto (os ficheiros e o que está mal; sincronizar=true se alguém fez push) → ler_artefacto yourlab/GUIDE.md (o formato de cada ficheiro, uma vez) → ler_artefacto (traz o sha) → guardar_artefacto (o ficheiro inteiro, com esse sha) → verificar, e corrija o que listar. Cada gravação é um commit no ramo principal e deixa uma tarefa para uma pessoa rever.
 
-4. Código — só o Claude Code o muda: fila_claude (as tarefas que uma pessoa pôs na fila) → para cada uma, por ordem: ler_tarefa → comecar_tarefa → escrever_ficheiros (num ramo da tarefa, nunca no principal) ou, no repositório local, push de um ramo à parte e concluir_tarefa. Uma tarefa ambígua não se adivinha: perguntar_pessoa, e passe à seguinte. Se ler_tarefa traz \`previousRound\`, é outra ronda: faça o que \`asked\` pede e corrija \`toFix\`, no mesmo ramo.
+4. Código — só o Claude Code o muda: fila_claude (as tarefas que uma pessoa pôs na fila) → para cada uma, por ordem: ler_tarefa → comecar_tarefa → registar_progresso a cada passo → escrever_ficheiros (num ramo da tarefa, nunca no principal) ou, no repositório local, push de um ramo à parte e concluir_tarefa. Uma tarefa ambígua não se adivinha: perguntar_pessoa, e passe à seguinte. Se ler_tarefa traz \`previousRound\`, é outra ronda: faça o que \`asked\` pede e corrija \`toFix\`, no mesmo ramo.
 
 5. O que vir e não for seu fazer agora: criar_tarefa (e por_na_fila, se for para o Claude). Juntar, rejeitar, aprovar e responder são de uma pessoa.
 

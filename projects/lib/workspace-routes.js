@@ -1346,6 +1346,34 @@ function registerWorkspaceRoutes(app, deps) {
   });
 
   /** Claude took the task: it reads as being worked on, not as waiting in the queue. */
+  /**
+   * «registar_progresso»: what Claude is doing now, on the run it is in, so the task shows it in both
+   * modes. Kept on the run (the last 30), not as task updates: a step is not news.
+   */
+  app.post('/api/projects/:projectId/work-items/:workItemId/progress', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const step = String(req.body?.step || '').trim().slice(0, 80);
+    const note = String(req.body?.note || '').trim().slice(0, 300);
+    if (!step) return res.status(400).json({ message: 'Diga o passo (ex.: a ler a tarefa, a correr os testes).' });
+    const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+    if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    if (!task.forClaude || !(task.runs || []).length) return res.status(409).json({ message: 'Esta tarefa não tem uma sessão do Claude aberta.' });
+    let progress = [];
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === req.loadedProject.id);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === task.id);
+      if (index < 0) return;
+      const now = new Date().toISOString();
+      const runs = [...(list[index].runs || [])];
+      const last = runs[runs.length - 1];
+      progress = [...(last.progress || []), { at: now, step, note }].slice(-30);
+      runs[runs.length - 1] = { ...last, progress, lastActivityAt: now };
+      list[index] = { ...list[index], runs, updatedAt: now };
+      workItems.setWorkItems(target, list);
+    });
+    return res.json({ ok: true, steps: progress.length });
+  });
+
   app.post('/api/projects/:projectId/work-items/:workItemId/claude/start', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });

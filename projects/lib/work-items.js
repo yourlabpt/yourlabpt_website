@@ -102,6 +102,9 @@ const RUN_REASONS = new Set(['start', 'revise', 'answer']);
 function normalizeRuns(raw) {
   return ensureArray(raw).map((entry) => ({
     at: textOr(entry?.at), reason: RUN_REASONS.has(entry?.reason) ? entry.reason : 'start', sessionId: textOr(entry?.sessionId), url: /^https:\/\/claude\.ai\//.test(textOr(entry?.url)) ? textOr(entry.url) : '', startedAt: textOr(entry?.startedAt), endedAt: textOr(entry?.endedAt), error: textOr(entry?.error).slice(0, 400),
+    // What Claude said it was doing (registar_progresso), the last 30.
+    lastActivityAt: textOr(entry?.lastActivityAt),
+    progress: ensureArray(entry?.progress).map((step) => ({ at: textOr(step?.at), step: textOr(step?.step).slice(0, 80), note: textOr(step?.note).slice(0, 300) })).filter((step) => step.at && step.step).slice(-30),
   })).filter((entry) => entry.at).slice(-20);
 }
 

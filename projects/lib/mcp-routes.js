@@ -29,7 +29,7 @@ async function instructionsFor(dataDir) {
 }
 
 // The task's way in and out: turning one off breaks the sessions, so these stay on.
-const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa']);
+const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa']);
 const SETTINGS_FILE = 'mcp-tools.json';
 
 async function disabledTools(dataDir) {
@@ -145,6 +145,12 @@ const TOOLS = [
     description: 'Diga que começou uma tarefa da fila, antes de trabalhar nela: a pessoa passa a ver «O Claude está a trabalhar».',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
     annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'registar_progresso',
+    description: 'Diga em que passo está, ao começar cada um (ler a tarefa, planear, escrever, testar, artefactos): a pessoa segue-o na tarefa, na plataforma. Uma frase curta em `nota`, com o resultado quando houver (ex.: «214 testes passaram»).',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, passo: { type: 'string', description: 'O passo, em poucas palavras: «a correr os testes».' }, nota: { type: 'string', description: 'Uma frase: o que está a fazer ou o que deu.' } }, required: ['projeto', 'tarefa', 'passo'] },
+    annotations: { destructiveHint: false },
   },
   {
     name: 'confirmar_ligacao',
@@ -333,6 +339,11 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
       const id = await projectId(req, args.projeto);
       const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/claude/start`, {});
       return { taskStatus: task?.status || '' };
+    },
+    async registar_progresso(req, args) {
+      const id = await projectId(req, args.projeto);
+      await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/progress`, { step: args.passo, note: args.nota || '' });
+      return { ok: true };
     },
     async confirmar_ligacao(req, args) {
       const id = await projectId(req, args.projeto);
