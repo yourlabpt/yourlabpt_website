@@ -13,6 +13,7 @@ const express = require('../../server/node_modules/express');
 
 const format = require('../lib/workspace-format');
 const workItems = require('../lib/work-items');
+const taskState = require('../public/task-state');
 const { registerWorkspaceRoutes } = require('../lib/workspace-routes');
 const { createGitProviderClient } = require('../lib/git-provider-client');
 
@@ -358,8 +359,16 @@ test('«Começar» opens a session for one task; a change and an answer open the
   assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).status, 409, 'not twice');
   assert.deepEqual((await call('GET', '/claude-queue')).body.tasks, [], 'no other Claude takes it');
 
+  assert.equal((await call('POST', `/work-items/${id}/progress`, { step: 'cedo' })).status, 200, 'a session may say where it is before starting');
   await call('POST', `/work-items/${id}/claude/start`);
   assert.ok(task(id).runs[0].startedAt);
+  // Progress is kept on the run, in both modes, and the task says what Claude is doing.
+  assert.equal((await call('POST', `/work-items/${id}/progress`, {})).status, 400);
+  await call('POST', `/work-items/${id}/progress`, { step: 'a correr os testes', note: '214 passaram' });
+  assert.deepEqual(task(id).runs[0].progress.map((entry) => entry.step), ['cedo', 'a correr os testes']);
+  assert.equal(taskState.stateOf(task(id)).next, 'a correr os testes — 214 passaram');
+  assert.equal(taskState.stepsOf(task(id))[1].note, 'a correr os testes');
+  assert.equal(task(id).updates.some((update) => /testes/.test(update.body || '')), false, 'a step is not news');
   await call('POST', `/work-items/${id}/question`, { question: 'Qual?' });
   res = await call('POST', `/work-items/${id}/answer`, { answer: 'Esta.' });
   assert.deepEqual([res.body.run.url, task(id).runs.map((run) => run.reason)], ['https://claude.ai/code/cse_2', ['start', 'answer']]);
@@ -516,4 +525,12 @@ test('«Ver o que o Claude recebe» shows the texts that are sent, with the writ
   assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'cloud' })).body.mode, 'cloud');
   await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
   assert.equal((await call('GET', '/claude-sessions')).body.mode, 'cloud', 'saving the trigger keeps the mode');
+});
+
+test('a session that started and then says nothing for 45 minutes shows as stopped, with a way to start again', () => {
+  const startedAt = '2026-12-18T10:00:00Z';
+  const item = { status: 'in_progress', forClaude: true, runs: [{ at: startedAt, startedAt, reason: 'start', progress: [{ at: '2026-12-18T10:20:00Z', step: 'a escrever', note: '' }], lastActivityAt: '2026-12-18T10:20:00Z' }] };
+  const at = (minutes) => taskState.stateOf(item, Date.parse('2026-12-18T10:20:00Z') + minutes * 60000);
+  assert.deepEqual([at(10).label, at(10).next], ['O Claude está a trabalhar', 'a escrever']);
+  assert.deepEqual([at(46).label, at(46).tone], ['O Claude deixou de dar notícias', 'failed']);
 });

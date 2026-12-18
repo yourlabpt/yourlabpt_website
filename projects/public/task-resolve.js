@@ -148,6 +148,17 @@
   const STEP_GLYPH = { done: '✓', run: '●', wait: '!', fail: '×', todo: '' };
   const STEP_WORD = { done: 'feito', run: 'a decorrer', wait: 'à espera', fail: 'falhou', todo: 'por fazer' };
 
+  /** What Claude said it did on the last run, newest first: the same in the cloud and on the server. */
+  function progressMarkup(item) {
+    const progress = ((item.runs || []).slice(-1)[0]?.progress || []).slice().reverse();
+    if (!progress.length) return '';
+    const time = (at) => new Date(at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    const line = (entry) => `<li><time>${esc(time(entry.at))}</time> <strong>${esc(entry.step)}</strong>${entry.note ? ` — ${esc(entry.note)}` : ''}</li>`;
+    return `<div class="ado-progress"><h3 class="ado-section-title">O que o Claude está a fazer</h3>
+      <ul class="commit-list">${progress.slice(0, 5).map(line).join('')}</ul>
+      ${progress.length > 5 ? `<details><summary>Antes · ${progress.length - 5}</summary><ul class="commit-list">${progress.slice(5).map(line).join('')}</ul></details>` : ''}</div>`;
+  }
+
   /** The run as steps, what it produced, and its sessions (public/task-state.js says each state). */
   function runMarkup(item) {
     const steps = window.TaskState.stepsOf(item, reviews.get(item.id)?.data || null);
@@ -164,6 +175,7 @@
     return `
       <ol class="ado-steps" aria-label="Passos desta tarefa">${steps.map((step) => `
         <li class="is-${step.state}"><b aria-hidden="true">${STEP_GLYPH[step.state]}</b><span><strong>${esc(step.label)}</strong><small>${esc(step.note || STEP_WORD[step.state])}</small></span></li>`).join('')}</ol>
+      ${progressMarkup(item)}
       ${rows.length ? `<div class="ado-made"><h3 class="ado-section-title">Produzido nesta tarefa</h3><dl>${rows.map(([label, list]) => `<dt>${label}</dt><dd>${list.slice(0, 12).map((entry) => `<div>${entry}</div>`).join('')}${list.length > 12 ? `<div><small>e mais ${list.length - 12}</small></div>` : ''}</dd>`).join('')}</dl></div>` : ''}
       ${(item.runs || []).length ? `<details class="ado-advanced-details"><summary>Sessões do Claude · ${item.runs.length}</summary>${[...item.runs].reverse().map((run) => `<p class="ado-section-hint">${esc(new Date(run.at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))} · ${esc(RUN_WORD[run.reason])} · ${run.error ? esc(run.error) : run.url ? `<a href="${esc(run.url)}" target="_blank" rel="noopener">abrir em claude.ai</a>` : 'aberta'}</p>`).join('')}</details>` : ''}`;
   }

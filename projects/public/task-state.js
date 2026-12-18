@@ -14,6 +14,10 @@
 
   // A session that never said it started is not being waited on for ever.
   const START_WITHIN_MS = 15 * 60 * 1000;
+  // A session that started and then says nothing for this long has most likely stopped.
+  const QUIET_AFTER_MS = 45 * 60 * 1000;
+  /** The last thing Claude said it was doing on the run, or null. */
+  const lastProgress = (run) => (run?.progress || [])[(run?.progress || []).length - 1] || null;
   /** The session the platform opened and that has not delivered yet, or null. */
   function activeRun(item) {
     const run = (item?.runs || [])[(item?.runs || []).length - 1];
@@ -33,9 +37,13 @@
       case 'waiting_input': return openQuestion(item)
         ? { label: 'O Claude pergunta', who: YOU, next: 'Responda: a tarefa volta logo à fila.', tone: 'review' }
         : { label: 'Precisa de informação', who: YOU, next: 'Dê a informação que falta.', tone: 'paused' };
-      case 'in_progress': return item.forClaude
-        ? { label: 'O Claude está a trabalhar', who: CLAUDE, next: 'Nada a fazer: volta para rever ou com uma pergunta.', tone: 'running' }
-        : { label: 'Em curso', who: YOU, next: '', tone: 'running' };
+      case 'in_progress': {
+        if (!item.forClaude) return { label: 'Em curso', who: YOU, next: '', tone: 'running' };
+        const since = run && Date.parse(run.lastActivityAt || run.startedAt || run.at);
+        if (since && now - since > QUIET_AFTER_MS) return { label: 'O Claude deixou de dar notícias', who: YOU, next: 'Abra a sessão: se parou, comece de novo.', tone: 'failed' };
+        const doing = lastProgress(run);
+        return { label: 'O Claude está a trabalhar', who: CLAUDE, next: doing ? `${doing.step}${doing.note ? ` — ${doing.note}` : ''}` : 'Nada a fazer: volta para rever ou com uma pergunta.', tone: 'running' };
+      }
       default: break;
     }
     if (run && now - Date.parse(run.at) > START_WITHIN_MS) return { label: 'O Claude não começou', who: YOU, next: 'Abra a sessão e veja porquê; depois comece de novo.', tone: 'failed' };
@@ -74,7 +82,7 @@
     const last = runs[runs.length - 1];
     return [
       step('send', 'Enviar', last?.error && !delivered && !working ? 'fail' : activeRun(item) || working || change || asked ? 'done' : 'wait', last?.error && !delivered && !working ? last.error : activeRun(item) || working || change || asked ? '' : 'falta começar'),
-      step('work', 'Claude trabalha', asked ? 'wait' : working ? 'run' : delivered || rejected ? 'done' : activeRun(item) ? 'run' : 'todo', asked ? 'espera a sua resposta' : activeRun(item) && !working ? 'a abrir a sessão' : change && !delivered ? `ronda ${change.round + 1}` : change ? `ronda ${change.round}` : ''),
+      step('work', 'Claude trabalha', asked ? 'wait' : working ? 'run' : delivered || rejected ? 'done' : activeRun(item) ? 'run' : 'todo', asked ? 'espera a sua resposta' : working && lastProgress(last) ? lastProgress(last).step : activeRun(item) && !working ? 'a abrir a sessão' : change && !delivered ? `ronda ${change.round + 1}` : change ? `ronda ${change.round}` : ''),
       step('tests', 'Testes', delivered && review?.tests?.length ? (/^(não|nao)/i.test(review.tests[0]) ? 'wait' : 'done') : merged ? 'done' : 'todo', delivered && review?.tests?.length ? `o Claude diz: ${review.tests.join('; ')}` : ''),
       step('trace', 'Artefactos', ...checked(trace ? `falta${trace > 1 ? 'm' : ''} ${trace}` : '', 'regra-mestra cumprida')),
       step('checks', 'Verificações', ...checked(other ? `${other} erro${other > 1 ? 's' : ''}` : '', 'sem erros')),
@@ -95,5 +103,5 @@
     };
   }
 
-  return { stateOf, stepsOf, producedBy, activeRun, openQuestion };
+  return { stateOf, stepsOf, producedBy, activeRun, openQuestion, lastProgress };
 }));

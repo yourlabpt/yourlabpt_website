@@ -1,6 +1,6 @@
 # Plan: Claude in two modes — on the server, or in the cloud
 
-Draft, 2026-12-18. **Step 1 is built (2026-12-18), not deployed; steps 2–5 are not.** Follows [claude-sessions-plan.md](claude-sessions-plan.md) (cloud mode, built) and
+Draft, 2026-12-18. **Steps 1 and 2 are built (2026-12-18); steps 3–5 are not.** Follows [claude-sessions-plan.md](claude-sessions-plan.md) (cloud mode, built) and
 [claude-sessions-setup.md](claude-sessions-setup.md) (how to link a project).
 
 **What changes:** each project picks how its tasks run. **Nuvem** is what exists today. **Servidor**

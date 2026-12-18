@@ -54,7 +54,7 @@ function taskText(projectId, taskId, title, reason) {
     `tarefa: ${taskId}`,
     `título: ${String(title || '').slice(0, 200)}`,
     `motivo: ${REASONS[reason] || reason}`,
-    `Chama ler_tarefa (projeto, tarefa) e depois comecar_tarefa, e segue \`instructions\` e \`masterRule\` que ler_tarefa devolve. Faz só essa tarefa. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver \`missing\`, corrige no mesmo ramo e conclui de novo.`,
+    `Chama ler_tarefa (projeto, tarefa) e depois comecar_tarefa, e segue \`instructions\` e \`masterRule\` que ler_tarefa devolve. Ao começar cada passo (ler, planear, escrever, testar, artefactos), chama registar_progresso com uma nota curta: é assim que a pessoa te segue. Faz só essa tarefa. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver \`missing\`, corrige no mesmo ramo e conclui de novo.`,
     `Sem as ferramentas do MCP ${MCP_NAME}: não alteres nada, diz que falta ligar o MCP (página Claude da plataforma, «Testar a ligação») e termina.`,
   ].join('\n');
 }
