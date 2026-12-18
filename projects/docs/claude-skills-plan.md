@@ -1,6 +1,6 @@
 # Plan: the artefact policy and the build method as Claude skills, with evals
 
-Draft, 2026-12-18. Nothing built yet. Follows [claude-two-modes-plan.md](claude-two-modes-plan.md)
+Draft, 2026-12-18. **Steps 1–4 built on 2026-12-18; step 5 measuring.** See «Built» at the end for what changed against this plan. Follows [claude-two-modes-plan.md](claude-two-modes-plan.md)
 and [claude-sessions-plan.md](claude-sessions-plan.md) §4 (the master rule).
 
 **What changes:** how YourLab works with Claude moves out of seven places in the platform's code
@@ -207,3 +207,29 @@ rethink before moving 545 lines.
 [Skills](https://code.claude.com/docs/en/skills) · [Plugins](https://code.claude.com/docs/en/plugins) ·
 [Plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces) ·
 [Cloud environments](https://code.claude.com/docs/en/cloud-environments)
+
+## Built (2026-12-18)
+
+- **Plugin:** [yourlabpt/yourlab-skills](https://github.com/yourlabpt/yourlab-skills) (private), version 0.1.0:
+  `yourlab-build` + six artefact skills, 22 eval cases (3–4 per skill) on two small fixture repositories, CI
+  workflow (`.github/workflows/evals.yml`, needs the secret `CLAUDE_CODE_OAUTH_TOKEN`).
+- **One source for the formats:** each skill's `format.md` is a section of the old GUIDE. The platform pins a copy
+  (`projects/vendor/yourlab-skills`, `scripts/sync-yourlab-skills.sh`) and builds `yourlab/GUIDE.md` and the
+  DeepInfra packs' formats from it (`lib/yourlab-skills.js`). `lib/workspace-guide.md` is gone.
+- **Reaching each Claude:** Servidor copies the skills into the container's `~/.claude/skills` on every run;
+  «Preparar o repositório» writes them to the repository's `.claude/skills/` with `.mcp.json`, and counts as done
+  only while they match the pinned version. The Claude page shows the version.
+- **MCP:** `validar` runs the write-time checks on files not written yet. `ler_tarefa` sends one line pointing to
+  the skills and the skills version; «Como o Claude trabalha» points to the skills.
+- **Loop:** «Casos por avaliar» (Claude page → Mais) lists every «Pedir alteração» / «Rejeitar» reason on Claude's
+  work, by skill, with repeats; «Fazer caso» opens a pull request on yourlab-skills with the case (task, starting
+  files, the reason as the judge's criterion).
+- **Measure:** each run keeps the skills version and the RAM peak (the RAM was being dropped before — fixed);
+  `scripts/compare-claude-modes.js` adds reviewed Changes, merged in the first round, rejected.
+
+**What the docs settled (changes to §3–§4):**
+- `claude plugin eval` has **no script grader** ("There are no custom-code graders"): deterministic checks are
+  `regex`, `file_exists`, `tool_used`, `tool_order`. The platform's own parser cannot run as a grader; the skills
+  tell Claude to run `validar`, and the regex graders check the shapes that matter.
+- Cloud sessions **load the repository's `.claude/skills/`** but do not add marketplaces from its settings: the
+  copy into the repository is the way for Nuvem, not a fallback.

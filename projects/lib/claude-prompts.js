@@ -44,16 +44,9 @@ Vale para o resumo de concluir_tarefa, as perguntas e as notas de progresso. O c
   'claude-sempre': {
     label: 'Como o Claude trabalha',
     when: 'Vai em todas as sessões',
-    body: `Lê antes de escrever: a descrição, os critérios de aceitação, os artefactos e o código a que a tarefa aponta.
+    body: `Segue a skill yourlab-build: o método, a regra-mestra, o que vai para a tarefa e quando perguntar. Para cada artefacto, a skill dele (yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup). Antes de uma escolha de desenho, yourlab-engineering.
 
-- Faz só o que a tarefa pede. O que vires a mais, diz no resumo; não o faças.
-- Usa primeiro o que o repositório já tem. Uma dependência nova é uma decisão: di-la em decisoes.
-- Corrige a causa, não o sintoma: antes de mudares uma função, vê quem a chama.
-- Segue decisions (as decisões aceites) e não mudes o que está em approved.
-- Deixa um teste que falha se a mudança se estragar, e corre os testes do projecto.
-- Em concluir_tarefa (testes), escreve o comando que correste e o resultado que deu. Se não correste testes, diz que não e porquê.
-- Escreve para quem não viu o trabalho: frases curtas, o que mudou e como se confirma.
-- Nunca ponhas chaves, passwords ou dados de clientes no código, nos testes ou nos artefactos.`,
+Aqui só o que é deste projecto ou deste cliente e as skills não sabem.`,
   },
   'claude-comecar': {
     label: 'Começar uma tarefa',

@@ -4,7 +4,8 @@
  * Usage: node scripts/compare-claude-modes.js [projects/data/projects]
  *
  * Per mode: tasks, runs, median minutes per run (opened → ended), rounds per task, median cost
- * (Servidor only: the cloud does not report it), RAM peak (Servidor only).
+ * (Servidor only: the cloud does not report it), RAM peak (Servidor only); and of the reviewed
+ * Changes, the share merged in the first round and the share rejected (claude-skills-plan.md, step 5).
  */
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +26,7 @@ function runsIn(projects) {
       for (const run of task.runs || []) {
         if (!run.endedAt || run.error) continue;
         const minutes = (Date.parse(run.endedAt) - Date.parse(run.at)) / 60000;
-        rows.push({ project: project.name, task: task.id, mode: run.mode || 'cloud', minutes, costUsd: run.costUsd || 0, ramMb: run.ramMb || 0 });
+        rows.push({ project: project.name, task: task.id, mode: run.mode || 'cloud', minutes, costUsd: run.costUsd || 0, ramMb: run.ramMb || 0, change: task.change || null });
       }
     }
   }
@@ -36,6 +37,9 @@ function compare(rows) {
   return ['cloud', 'local'].map((mode) => {
     const mine = rows.filter((row) => row.mode === mode);
     const tasks = new Set(mine.map((row) => row.task));
+    // Reviewed Changes of those tasks: merged or rejected, once per task.
+    const reviewed = [...new Map(mine.filter((row) => ['merged', 'rejected'].includes(row.change?.status)).map((row) => [row.task, row.change])).values()];
+    const share = (count) => (reviewed.length ? count / reviewed.length : null);
     return {
       mode: mode === 'local' ? 'Servidor' : 'Nuvem',
       tasks: tasks.size,
@@ -44,6 +48,9 @@ function compare(rows) {
       roundsPerTask: tasks.size ? mine.length / tasks.size : null,
       costUsd: mode === 'local' ? median(mine.map((row) => row.costUsd)) : null,
       ramMbPeak: mode === 'local' ? Math.max(0, ...mine.map((row) => row.ramMb)) || null : null,
+      reviewed: reviewed.length,
+      mergedFirstRound: share(reviewed.filter((change) => change.status === 'merged' && Number(change.round) === 1).length),
+      rejected: share(reviewed.filter((change) => change.status === 'rejected').length),
     };
   });
 }
@@ -51,10 +58,11 @@ function compare(rows) {
 if (require.main === module) {
   const projects = fs.readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')));
   const fmt = (value, digits = 1) => (value == null ? '—' : Number(value).toFixed(digits));
-  console.log('| Modo | Tarefas | Rondas | Min/ronda (mediana) | Rondas/tarefa | Custo/ronda (mediana) | RAM pico |');
-  console.log('|---|---|---|---|---|---|---|');
+  const pct = (value) => (value == null ? '—' : `${Math.round(value * 100)}%`);
+  console.log('| Modo | Tarefas | Rondas | Min/ronda (mediana) | Rondas/tarefa | Custo/ronda (mediana) | RAM pico | Revistas | Juntas à 1.ª ronda | Rejeitadas |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|');
   for (const row of compare(runsIn(projects))) {
-    console.log(`| ${row.mode} | ${row.tasks} | ${row.runs} | ${fmt(row.minutes)} | ${fmt(row.roundsPerTask)} | ${row.costUsd == null ? '—' : `$${fmt(row.costUsd, 2)}`} | ${row.ramMbPeak == null ? '—' : `${row.ramMbPeak} MB`} |`);
+    console.log(`| ${row.mode} | ${row.tasks} | ${row.runs} | ${fmt(row.minutes)} | ${fmt(row.roundsPerTask)} | ${row.costUsd == null ? '—' : `$${fmt(row.costUsd, 2)}`} | ${row.ramMbPeak == null ? '—' : `${row.ramMbPeak} MB`} | ${row.reviewed} | ${pct(row.mergedFirstRound)} | ${pct(row.rejected)} |`);
   }
 }
 

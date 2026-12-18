@@ -11,7 +11,7 @@
  *   - forgiving and loud: a malformed file still yields what can be read, plus a finding
  *     that names the file, the line and what to write instead.
  *
- * The rules a writer follows live in workspace-guide.md, copied into every repository as
+ * The rules a writer follows live in the yourlab skills (lib/yourlab-skills.js), copied into every repository as
  * yourlab/GUIDE.md. A test keeps the two in step: every path read here is named there.
  *
  * It also writes the starting folder from what the platform already knows about a
@@ -799,7 +799,8 @@ function taskFromEdit({ filePath, before, after, snapshot }) {
 
 let guideText = '';
 function guide() {
-  if (!guideText) guideText = fs.readFileSync(path.join(__dirname, 'workspace-guide.md'), 'utf8');
+  // One source: the yourlab skills the platform pins (lib/yourlab-skills.js).
+  if (!guideText) guideText = require('./yourlab-skills').guideText();
   return guideText;
 }
 

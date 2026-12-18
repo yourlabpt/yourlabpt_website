@@ -33,7 +33,7 @@
     return `
       <ol class="claude-steps">
         <li><strong>Preparar o repositório</strong> ${mark(link.mcp)}
-          <p class="ios-footnote">Escreve no <code>.mcp.json</code> de <code>${esc(link.repository)}</code> o endereço da plataforma. Sem chave: a chave nunca vai para o repositório.</p>
+          <p class="ios-footnote">Escreve em <code>${esc(link.repository)}</code> o <code>.mcp.json</code> (o endereço da plataforma, sem chave) e as skills yourlab em <code>.claude/skills/</code>: é de lá que a sessão na nuvem as lê. Volte a carregar quando as skills tiverem versão nova.</p>
           ${link.mcp ? '' : '<button type="button" class="btn tiny primary" data-claude="mcp">Preparar o repositório</button>'}</li>
 
         <li><strong>Em <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a>, criar uma tarefa agendada</strong>, com a conta que paga o uso. Preencha, de cima para baixo:
@@ -71,7 +71,7 @@
     const local = mode === 'local';
     const open = !local && (state.setup || now === 'off' || !link.mcp);
     const modes = `
-      <p class="ios-footnote">Onde corre o Claude deste projecto?</p>
+      <p class="ios-footnote">Onde corre o Claude deste projecto?${link.skills ? ` · skills yourlab ${esc(link.skills.version)} (${esc(link.skills.commit)})` : ''}</p>
       <div class="st-inline claude-modes" role="group" aria-label="Onde correm as tarefas">
         <button type="button" class="btn tiny ${mode === 'cloud' ? 'primary' : 'ghost'}" data-claude-mode="cloud" aria-pressed="${mode === 'cloud'}">Nuvem · claude.ai</button>
         <button type="button" class="btn tiny ${local ? 'primary' : 'ghost'}" data-claude-mode="local" aria-pressed="${local}">Servidor · aqui</button>
@@ -168,7 +168,7 @@
         take(await api(base(), { method: 'PUT', body: { url: document.getElementById('claudeUrl').value.trim(), token: document.getElementById('claudeToken').value.trim() } }));
         if (state.link.mcp) { take(await api(`${base()}/test`, { method: 'POST', body: {} })); state.setup = false; toast('Guardado. A sessão de teste está a abrir.'); } else { state.setup = true; toast('Guardado. Falta preparar o repositório (passo 1).'); }
       } else if (what === 'remove') await api(base(), { method: 'DELETE' });
-      else if (what === 'mcp') { await api(`${base()}/mcp`, { method: 'POST', body: {} }); toast('.mcp.json escrito no ramo principal.'); state.setup = true; }
+      else if (what === 'mcp') { await api(`${base()}/mcp`, { method: 'POST', body: {} }); toast('.mcp.json e skills escritos no ramo principal.'); state.setup = true; }
       else if (what === 'cancel') take(await api(`${base()}/test/cancel`, { method: 'POST', body: {} }));
       else if (what === 'test') { take(await api(`${base()}/test`, { method: 'POST', body: {} })); state.setup = false; }
     } catch (error) { toast(error.message, 'error'); }
@@ -208,6 +208,40 @@
         <span class="ios-row-main"><span class="ios-row-title"><code>${esc(tool.name)}</code> ${window.IosKit.badge(tool.readOnly ? 'gray' : 'amber', tool.readOnly ? 'lê' : 'muda')}</span><span class="ios-row-sub">${esc(tool.description.split(/(?<=[.:])\s/)[0].replace(/:$/, '.'))}</span></span>
         <label class="checkline" ${tool.core ? 'title="Faz parte do caminho de uma tarefa"' : ''}><input type="checkbox" data-claude-tool="${esc(tool.name)}" ${tool.on ? 'checked' : ''} ${tool.core ? 'disabled' : ''} aria-label="${esc(tool.name)}" /> ${tool.core ? 'sempre' : 'ligada'}</label>
       </div>`).join('')}</div>` : '<p class="muted-text">A ler as ferramentas…</p>';
+  }
+
+  /* ------------------------------------------------------------ review reasons → eval cases */
+
+  /** «Casos por avaliar»: what people said of Claude's work on the open project, by skill. */
+  function paintCases() {
+    const host = document.getElementById('claudeCases');
+    if (!host) return;
+    if (!state.projectId) { host.innerHTML = '<p class="muted-text">Abra um projecto em «Ligação, por projecto».</p>'; return; }
+    if (!state.cases) { host.innerHTML = '<p class="muted-text">A ler…</p>'; return; }
+    if (!state.cases.length) { host.innerHTML = '<p class="muted-text">Ainda ninguém pediu alterações nem rejeitou trabalho do Claude neste projecto.</p>'; return; }
+    host.innerHTML = `<div class="ios-list">${state.cases.map((entry) => `
+      <div class="ios-row">
+        <span class="ios-row-main"><span class="ios-row-title">${esc(entry.reason)}</span>
+          <span class="ios-row-sub">${esc(entry.skill)} · ${esc(entry.kind)} · ${esc(entry.title)}${entry.repeats > 1 ? ` · <strong>${entry.repeats}×</strong>` : ''}</span></span>
+        <button type="button" class="btn tiny ${entry.repeats >= 3 ? 'primary' : 'ghost'}" data-claude-case="${esc(entry.taskId)}|${esc(entry.at)}">Fazer caso</button>
+      </div>`).join('')}</div>`;
+  }
+
+  async function loadCases() {
+    state.cases = null;
+    paintCases();
+    if (!state.projectId) return;
+    try { state.cases = (await api(`/${encodeURIComponent(state.projectId)}/eval-candidates`)).candidates; } catch (error) { state.cases = []; toast(error.message, 'error'); }
+    paintCases();
+  }
+
+  async function makeCase(value) {
+    const [taskId, at] = value.split('|');
+    try {
+      const made = await api(`/${encodeURIComponent(state.projectId)}/work-items/${encodeURIComponent(taskId)}/eval-case`, { method: 'POST', body: { at } });
+      toast('Caso proposto em yourlab-skills: o CI corre as avaliações.');
+      if (made.url) window.open(made.url, '_blank', 'noopener');
+    } catch (error) { toast(error.message, 'error'); }
   }
 
   function paintElsewhere() {
@@ -296,7 +330,9 @@
     const mode = data('claude-mode');
     if (mode === 'local' && !state.server?.configured) { state.pickLocal = true; paintConnection(); return; }
     if (mode) { state.pickLocal = false; api(`${base()}/mode`, { method: 'PUT', body: { mode } }).then((link) => { take(link); state.preview = null; paintConnection(); }, (error) => toast(error.message, 'error')); return; }
-    if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; state.newKey = ''; state.preview = null; paintConnection(); loadLink(); return; }
+    if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; state.newKey = ''; state.preview = null; paintConnection(); loadLink(); loadCases(); return; }
+    const evalCase = data('claude-case');
+    if (evalCase) { makeCase(evalCase); return; }
     const copy = data('claude-copy');
     if (copy) { navigator.clipboard?.writeText(document.getElementById(copy)?.value || ''); toast('Copiado.'); return; }
     if (data('claude')) { act(data('claude')); return; }
@@ -329,6 +365,7 @@
     paintConnection();
     if (!edited()) paintPrompts();
     paintElsewhere();
+    loadCases();
     if (!state.tools.length) loadTools(); else paintTools();
     loadServer();
     const [links, prompts] = await Promise.all([api('/claude-connections').catch(() => null), state.prompts.length ? null : api('/claude-prompts').catch(() => null), loadLink({ quiet: Boolean(state.link) })]);

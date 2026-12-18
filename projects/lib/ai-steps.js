@@ -7,12 +7,11 @@
  * purpose first, requirements per module, then what hangs off them, and the fases last,
  * because they point at requirements.
  */
-const fs = require('fs');
-const path = require('path');
 const openspecFormat = require('./openspec-format');
 const workspaceFormat = require('./workspace-format');
 
-const GUIDE = fs.readFileSync(path.join(__dirname, 'workspace-guide.md'), 'utf8');
+// The formats, from the yourlab skills the platform pins: the same text Claude reads.
+const GUIDE = require('./yourlab-skills').guideText();
 const GUIDE_HEADING = {
   project: 'project.md',
   phase: 'phases/NN-name.md',

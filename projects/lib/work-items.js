@@ -104,6 +104,8 @@ function normalizeRuns(raw) {
     at: textOr(entry?.at), reason: RUN_REASONS.has(entry?.reason) ? entry.reason : 'start', sessionId: textOr(entry?.sessionId), url: /^https:\/\/claude\.ai\//.test(textOr(entry?.url)) ? textOr(entry.url) : '', startedAt: textOr(entry?.startedAt), endedAt: textOr(entry?.endedAt), error: textOr(entry?.error).slice(0, 400),
     // Where it ran (cloud or the server) and, on the server, what it cost.
     mode: entry?.mode === 'local' ? 'local' : 'cloud', costUsd: Number(entry?.costUsd) || 0,
+    // The server's RAM peak (docker stats) and the yourlab skills version it ran with: compared in the plans' step 5.
+    ramMb: Number(entry?.ramMb) || 0, skills: textOr(entry?.skills),
     // What Claude said it was doing (registar_progresso, the server's stream), the last 30.
     lastActivityAt: textOr(entry?.lastActivityAt),
     progress: ensureArray(entry?.progress).map((step) => ({ at: textOr(step?.at), step: textOr(step?.step).slice(0, 80), note: textOr(step?.note).slice(0, 300) })).filter((step) => step.at && step.step).slice(-30),

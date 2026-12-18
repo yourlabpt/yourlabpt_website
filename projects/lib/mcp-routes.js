@@ -29,7 +29,7 @@ async function instructionsFor(dataDir) {
 }
 
 // The task's way in and out: turning one off breaks the sessions, so these stay on.
-const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa']);
+const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa', 'validar']);
 const SETTINGS_FILE = 'mcp-tools.json';
 
 async function disabledTools(dataDir) {
@@ -120,6 +120,12 @@ const TOOLS = [
     name: 'verificar',
     description: 'O que deixou de bater certo no projecto: erros de formato, ligações a pastas que não existem, pastas que nenhum diagrama desenha, artefactos mais antigos que o código, regras de ADR aceites quebradas.',
     inputSchema: { type: 'object', properties: { projeto: projectArg }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'validar',
+    description: 'Corre nos ficheiros que vai entregar, antes de os entregar, as verificações que a plataforma faz ao escrever: formato do yourlab/ e do openspec/, se o diagrama se desenha, estado dos ADR, regras de ADR aceites, segredos. Não escreve nada. `ok: false` → corrija o que `problems` lista.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, ficheiros: { type: 'array', items: { type: 'object', properties: { caminho: { type: 'string' }, conteudo: { type: 'string' } }, required: ['caminho', 'conteudo'] }, maxItems: 12 } }, required: ['projeto', 'ficheiros'] },
     annotations: { readOnlyHint: true },
   },
   {
@@ -320,6 +326,10 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     async verificar(req, args) {
       const id = await projectId(req, args.projeto);
       return callApi(req, 'GET', `/${enc(id)}/workspace/drift`);
+    },
+    async validar(req, args) {
+      const id = await projectId(req, args.projeto);
+      return callApi(req, 'POST', `/${enc(id)}/workspace/validate`, { files: (args.ficheiros || []).map((file) => ({ path: file.caminho, content: file.conteudo })) });
     },
     async fila_claude(req, args) {
       const id = await projectId(req, args.projeto);

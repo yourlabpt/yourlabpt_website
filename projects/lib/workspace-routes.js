@@ -34,6 +34,8 @@ const codeOutline = require('./code-outline');
 const { checkTrace } = require('./trace');
 const claudeSessions = require('./claude-sessions');
 const claudeRunner = require('./claude-runner');
+const yourlabSkills = require('./yourlab-skills');
+const evalCases = require('./eval-cases');
 const accessKeys = require('./access-keys');
 const gitSettings = require('./git-provider-settings');
 const claudePrompts = require('./claude-prompts');
@@ -1058,7 +1060,7 @@ function registerWorkspaceRoutes(app, deps) {
     });
   }
 
-  const MASTER_RULE = 'Regra-mestra: o trabalho deixa sempre os seus artefactos, no mesmo ramo do código. Código novo ou mudado → o bloco do diagrama que aponta para ele (sources), e o workflow ou os dados se mudaram; requisito → openspec/specs/; decisão → em `decisoes` (as de arquitectura viram ADR proposto); dúvida → perguntar. No fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
+  const MASTER_RULE = 'Siga a skill yourlab-build (regra-mestra, o que vai para a tarefa, quando perguntar). Em resumo: código e os artefactos que o descrevem mudam juntos, no mesmo ramo; no fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
 
   /** The master rule on a Change (lib/trace.js). The small model's own documents are their trace. */
   function traceOf(project, task, changed) {
@@ -1104,7 +1106,9 @@ function registerWorkspaceRoutes(app, deps) {
         decisions: promptPacks.acceptedDecisions(project.workspace?.snapshot),
         // What the project has not decided yet: no code while this is not empty (unless authorised).
         notReadyToBuild: buildGate(project, task).missing.map((item) => `${item.id} ${item.label}: ${item.how}`),
-        rules: 'Artefactos (yourlab/, openspec/specs/) mantêm o formato de yourlab/GUIDE.md. Código só dentro de mayWriteIn. Ficheiros inteiros. Um diagrama .json está no formato do Archify: siga o esquema do seu tipo (veja archify); a plataforma recusa-o quando não o consegue desenhar (JSON, ids, tipos, ligações a partes que não existem). Não mexa em meta.canvas: é onde a pessoa pôs cada parte. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as que mudam a arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
+        // The formats are the yourlab skills (yourlab-diagram, -spec, -adr, -phase, -project, -mockup); this is what they cannot know.
+        rules: 'Formatos: as skills yourlab-* (e yourlab/GUIDE.md). Código só dentro de mayWriteIn. Ficheiros inteiros. Não mexa em meta.canvas. Antes de entregar, validar. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as de arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
+        skills: yourlabSkills.version(),
         // A diagram the task touches comes with Archify's rules for its type, as «Resolver com IA» gets them.
         archify: Object.fromEntries(artefacts.filter((file) => archifyDiagram.isPath(file.path)).map((file) => {
           const type = archifyDiagram.parse(file.content).type?.id || 'architecture';
@@ -1197,7 +1201,8 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   async function fireSession(project, taskId, actorUserId, reason) {
-    const run = { at: new Date().toISOString(), reason };
+    // The skills version it ran with: step 5 of the skills plan compares before and after.
+    const run = { at: new Date().toISOString(), reason, skills: yourlabSkills.version().version };
     try {
       const task = workItems.findWorkItem(project, taskId);
       const title = task?.title || '';
@@ -1258,15 +1263,21 @@ function registerWorkspaceRoutes(app, deps) {
   /* ------------------------------------------------------------ the project's link to Claude sessions */
 
   /** Whether the repository's main branch has the platform in its .mcp.json: without it no session can call back. */
+  /** The repository has the platform's MCP and the current yourlab skills (cloud sessions read both from the clone). */
   async function mcpPrepared(repository) {
     if (!repository) return false;
-    try { return Boolean(JSON.parse(await (await workspaceSync.pickReader(repository, { remoteClient })).readFile('.mcp.json') || '{}').mcpServers?.[claudeSessions.MCP_NAME]); } catch { return false; }
+    try {
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      if (!JSON.parse(await reader.readFile('.mcp.json') || '{}').mcpServers?.[claudeSessions.MCP_NAME]) return false;
+      const build = yourlabSkills.repositoryFiles().find((file) => file.path === '.claude/skills/yourlab-build/SKILL.md');
+      return (await reader.readFile(build.path).catch(() => '')) === build.content;
+    } catch { return false; }
   }
 
   app.get('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      return res.json({ ...(await sessionStatus(req.loadedProject.id)), runner: await runner.status(), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), github: repository?.provider === 'github', repository: repository?.fullName || '' });
+      return res.json({ ...(await sessionStatus(req.loadedProject.id)), runner: await runner.status(), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), skills: yourlabSkills.version(), github: repository?.provider === 'github', repository: repository?.fullName || '' });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1306,6 +1317,43 @@ function registerWorkspaceRoutes(app, deps) {
   app.put('/api/projects/claude-runner', authMiddleware, requireRole('super_admin'), async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
     try { return res.json(await runner.configure(req.body?.token)); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
+  /** «Casos por avaliar»: what people said of Claude's work on this project, by skill (lib/eval-cases.js). */
+  app.get('/api/projects/:projectId/eval-candidates', authMiddleware, requireRole('super_admin'), loadProjectForUser, (req, res) => res.json({ candidates: evalCases.candidatesOf(req.loadedProject) }));
+
+  /**
+   * «Fazer caso de avaliação»: one candidate becomes an eval case in yourlabpt/yourlab-skills, as a pull
+   * request (its CI runs the evals). The case is the task as Claude got it, the files it started from
+   * (the main branch's), and the person's reason as what the judge checks.
+   */
+  app.post('/api/projects/:projectId/work-items/:workItemId/eval-case', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só uma pessoa, na plataforma.' });
+    try {
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      const candidate = evalCases.candidatesOf(project).find((entry) => entry.taskId === task?.id && entry.at === req.body?.at);
+      if (!task || !candidate) return res.status(404).json({ message: 'Esse motivo já não está nesta tarefa.' });
+      const { mainReader, artefacts = [], codeFiles = [], scope } = await taskContext(project, task);
+      if (!mainReader) return noRepository(res);
+      const files = new Map();
+      for (const file of [...artefacts, ...codeFiles]) if (file?.path && typeof file.content === 'string' && file.content) files.set(file.path, file.content);
+      for (const filePath of candidate.paths.slice(0, 30)) if (!files.has(filePath)) { const content = await mainReader.readFile(filePath).catch(() => ''); if (content) files.set(filePath, content); }
+      const made = evalCases.caseFiles({
+        task: { id: task.id, title: task.title, description: task.descriptionMarkdown, acceptanceCriteria: task.acceptanceCriteriaMarkdown, mayWriteIn: scope?.prefixes || [], artefacts: artefacts.map((file) => file.path) },
+        candidate,
+        files: [...files.entries()].slice(0, 30).map(([path, content]) => ({ path, content: content.slice(0, 40000) })),
+      });
+      const client = await remoteClient();
+      const [owner, name] = (process.env.YOURLAB_SKILLS_REPO || 'yourlabpt/yourlab-skills').split('/');
+      const branch = `casos/${made.name}`;
+      await client.createBranch(owner, name, branch, 'main');
+      for (const file of made.files) await client.writeFile(owner, name, file.path, file.content, { branch, message: `caso: ${made.name}` });
+      const pr = await client.createChangeRequest(owner, name, { title: `Caso de avaliação: ${task.title}`.slice(0, 120), head: branch, base: 'main', body: `De ${project.name}, tarefa ${task.id} (${candidate.kind}):\n\n> ${candidate.reason}\n\nO CI corre as avaliações. Antes de juntar: confirme que a skill ${candidate.skill} falha este caso, e mude-a até passar.` });
+      return res.json({ url: pr.url, case: made.dir });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
   });
 
   /** Every linked project's connection, for the Claude page. */
@@ -1391,7 +1439,8 @@ function registerWorkspaceRoutes(app, deps) {
       const host = String(req.get('host') || '');
       if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) || /^[\d.]+$/.test(host)) return res.status(409).json({ message: 'Faça isto no endereço público da plataforma: é por ele que a sessão na nuvem lhe chega.' });
       const before = await (await workspaceSync.pickReader(repository, { remoteClient })).readFile('.mcp.json').catch(() => '');
-      await workspaceIo.writeFiles(dataDir, repository, [{ path: '.mcp.json', content: claudeSessions.mcpFile(before, `https://${host}`) }], 'MCP da plataforma para as sessões do Claude');
+      const { version } = yourlabSkills.version();
+      await workspaceIo.writeFiles(dataDir, repository, [{ path: '.mcp.json', content: claudeSessions.mcpFile(before, `https://${host}`) }, ...yourlabSkills.repositoryFiles()], `MCP da plataforma e skills yourlab ${version} para as sessões do Claude`);
       return res.json({ mcp: true });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -1958,6 +2007,31 @@ function registerWorkspaceRoutes(app, deps) {
    * What no longer matches — the same report `yourlab.js check` prints. Staleness reads
    * git, so it needs the working copy; without one the rest still comes back.
    */
+  /**
+   * «validar» (MCP): the checks a write would meet, on files not written yet — format, drawing,
+   * ADR status, accepted rules, secrets. Writes nothing; the skills tell Claude to run it before delivering.
+   */
+  app.post('/api/projects/:projectId/workspace/validate', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const files = (Array.isArray(req.body?.files) ? req.body.files : []).slice(0, 12).map((entry) => ({ path: String(entry?.path || ''), content: String(entry?.content ?? '') })).filter((entry) => entry.path);
+      if (!files.length) return res.status(400).json({ message: 'Envie os ficheiros: [{ path, content }].' });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      const problems = [];
+      for (const file of files) {
+        const adr = workspaceFormat.decisionWriteProblem(file.path, await reader.readFile(file.path).catch(() => ''), file.content);
+        if (adr) problems.push({ file: file.path, line: 0, level: 'error', message: adr });
+      }
+      for (const entry of archify.checkFiles(files)) problems.push({ file: entry.path, line: 0, level: 'error', message: `Não se consegue desenhar:\n${entry.problems}` });
+      const checks = await changeChecks(req.loadedProject, reader, files, req.body?.decisions);
+      for (const entry of checks.results || []) problems.push({ file: entry.file, line: entry.line, level: entry.level, message: entry.message });
+      return res.json({ ok: !problems.some((entry) => entry.level === 'error'), problems });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
   app.get('/api/projects/:projectId/workspace/drift', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
       const project = req.loadedProject;

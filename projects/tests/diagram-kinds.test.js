@@ -52,8 +52,8 @@ test('an edit to a diagram sends its type and rules in the prompt', () => {
 });
 
 test('GUIDE.md lists exactly these types', () => {
-  const guide = fs.readFileSync(path.join(__dirname, '../lib/workspace-guide.md'), 'utf8');
-  assert.ok(guide.includes(kinds.guideTable()), 'regenerate the table in lib/workspace-guide.md from diagram-kinds.guideTable()');
+  const guide = require('../lib/yourlab-skills').guideText();
+  assert.ok(guide.includes(kinds.guideTable()), 'regenerate the table in yourlab-skills (skills/yourlab-diagram/format.md) from diagram-kinds.guideTable()');
 });
 
 test('the editor buttons follow the type: C4 lines for C4, arrows for sequences', () => {

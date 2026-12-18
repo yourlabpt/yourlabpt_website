@@ -466,6 +466,13 @@ test('«Testar a ligação» is proved only by the session calling back, from th
   git(root, ['commit', '-qm', 'mcp']);
   git(root, ['push', '-q']);
   await call('POST', '/workspace/sync');
+  assert.equal((await call('GET', '/claude-sessions')).body.mcp, false, 'the MCP without the yourlab skills is not ready');
+  // «Preparar o repositório» also writes the pinned skills: cloud sessions read them from the clone.
+  for (const file of require('../lib/yourlab-skills').repositoryFiles()) write(file.path, file.content);
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'skills']);
+  git(root, ['push', '-q']);
+  await call('POST', '/workspace/sync');
   assert.equal((await call('GET', '/claude-sessions')).body.mcp, true);
   asKey(true);
   assert.equal((await call('POST', '/claude-sessions/test')).status, 403, 'an AI does not open sessions');
@@ -545,7 +552,7 @@ test('«Ver o que o Claude recebe» shows the texts that are sent, with the writ
   const all = preview.sections.map((part) => part.text).join('\n');
   assert.match(all, /Como o Claude escreve para si/);
   assert.match(all, /Nunca mais de 15 linhas/);
-  assert.match(all, /Regra-mestra/);
+  assert.match(all, /skill yourlab-build/);
 
   assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'local' })).status, 400, 'no runner yet');
   assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'x' })).status, 400);
@@ -579,12 +586,12 @@ test('step 5: the two modes compared from the runs the tasks keep', () => {
   const { runsIn, compare } = require('../../scripts/compare-claude-modes');
   const run = (mode, minutes, extra = {}) => ({ mode, at: '2026-12-18T10:00:00Z', endedAt: new Date(Date.parse('2026-12-18T10:00:00Z') + minutes * 60000).toISOString(), ...extra });
   const projects = [{ name: 'X', workItems: [
-    { id: 'a', runs: [run('local', 2, { costUsd: 0.2, ramMb: 300 }), run('local', 4, { costUsd: 0.4, ramMb: 500 })] },
+    { id: 'a', change: { status: 'merged', round: 2 }, runs: [run('local', 2, { costUsd: 0.2, ramMb: 300 }), run('local', 4, { costUsd: 0.4, ramMb: 500 })] },
     { id: 'b', runs: [run('cloud', 6), run('cloud', 1, { error: 'não abriu' }), { mode: 'cloud', at: '2026-12-18T10:00:00Z' }] },
   ] }];
   const [cloud, local] = compare(runsIn(projects));
-  assert.deepEqual(local, { mode: 'Servidor', tasks: 1, runs: 2, minutes: 3, roundsPerTask: 2, costUsd: 0.30000000000000004, ramMbPeak: 500 });
-  assert.deepEqual(cloud, { mode: 'Nuvem', tasks: 1, runs: 1, minutes: 6, roundsPerTask: 1, costUsd: null, ramMbPeak: null }, 'failed and unfinished runs are left out');
+  assert.deepEqual(local, { mode: 'Servidor', tasks: 1, runs: 2, minutes: 3, roundsPerTask: 2, costUsd: 0.30000000000000004, ramMbPeak: 500, reviewed: 1, mergedFirstRound: 0, rejected: 0 });
+  assert.deepEqual(cloud, { mode: 'Nuvem', tasks: 1, runs: 1, minutes: 6, roundsPerTask: 1, costUsd: null, ramMbPeak: null, reviewed: 0, mergedFirstRound: null, rejected: null }, 'failed and unfinished runs are left out');
 });
 
 test('Servidor: «Começar» runs Claude here, in a clone on the task branch; the next round resumes the same session; the platform pushes', async (t) => {
@@ -620,10 +627,12 @@ test('Servidor: «Começar» runs Claude here, in a clone on the task branch; th
   assert.match(first.args[first.args.indexOf('-p') + 1], /já no ramo yourlab\/t-aaa111/);
   assert.match(first.args[first.args.indexOf('--append-system-prompt') + 1], /15 linhas/);
   const run = task(id).runs.at(-1);
-  assert.deepEqual([run.mode, run.sessionId, run.costUsd], ['local', 'sess_1', 0.42]);
+  assert.deepEqual([run.mode, run.sessionId, run.costUsd, run.skills], ['local', 'sess_1', 0.42, require('../lib/yourlab-skills').version().version]);
   assert.deepEqual(run.progress.map((line) => line.step), ['a preparar', 'a escrever', 'terminou']);
   assert.match(task(id).updates.at(-1).bodyMarkdown, /sem concluir nem perguntar/, 'a run that stops halfway says so');
   assert.deepEqual(await require('../lib/access-keys').list(dataDir, 'u1'), [], 'the run\'s key is revoked');
+  const home = first.args[first.args.indexOf(`${first.work}:/work`) + 2].split(':')[0];
+  assert.ok(fs.existsSync(path.join(home, 'skills', 'yourlab-build', 'SKILL.md')), 'the container gets the pinned yourlab skills');
 
   // concluir_tarefa names the branch: the platform pushes what Claude left in the clone.
   await call('POST', `/work-items/${id}/claude/start`).catch(() => {});
@@ -643,4 +652,19 @@ test('Servidor: «Começar» runs Claude here, in a clone on the task branch; th
   assert.equal(test.status, 200, test.body.message);
   await waitFor(() => fakeDocker.runs.length === 3);
   assert.ok(fs.existsSync(path.join(fakeDocker.runs[2].work, 'yourlab', 'project.md')), 'the test sees the repository');
+});
+
+test('validar: the checks a write would meet, on files not written yet', async (t) => {
+  const { call } = await server(t);
+  const bad = await call('POST', '/workspace/validate', { files: [
+    { path: 'yourlab/diagrams/x.json', content: JSON.stringify({ schema_version: 2, diagram_type: 'workflow', meta: { title: 'X' }, lanes: [{ id: 'a', label: 'A' }], nodes: [{ id: 'n', lane: 'a', col: 0, label: 'N' }], edges: [] }) },
+    { path: 'yourlab/decisions/0001-x.md', content: '---\nstatus: aceite\nkind: estrutura\n---\n\n# 0001. X\n\n## Contexto\nC.\n\n## Decisão\nVamos.\n\n## Consequências\nC.\n\n## Conformidade\n- Verificação: manual — ver\n' },
+  ] });
+  assert.equal(bad.status, 200, bad.body.message);
+  assert.equal(bad.body.ok, false);
+  assert.match(bad.body.problems.map((entry) => entry.message).join(' | '), /não se consegue desenhar[\s\S]*type/i);
+  assert.match(bad.body.problems.map((entry) => `${entry.file} ${entry.message}`).join(' | '), /0001-x\.md/);
+  const good = await call('POST', '/workspace/validate', { files: [{ path: 'yourlab/workflows/cupoes.md', content: FLOW }] });
+  assert.deepEqual([good.body.ok, good.body.problems.filter((entry) => entry.level === 'error')], [true, []]);
+  assert.equal((await call('POST', '/workspace/validate', { files: [] })).status, 400);
 });

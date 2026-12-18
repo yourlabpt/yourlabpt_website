@@ -15,6 +15,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const secretBox = require('./secret-box');
+const yourlabSkills = require('./yourlab-skills');
 
 const FILE_NAME = 'claude-runner.secret.json';
 const IMAGE = 'yourlab/claude-runner';
@@ -126,6 +127,8 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
       work = job.repository ? await prepare(job.repository, job.taskId, job.branch) : path.join(taskDir(job.taskId), 'work');
       await fs.mkdir(work, { recursive: true });
       await fs.mkdir(home, { recursive: true });
+      // The pinned yourlab skills, in the container's ~/.claude/skills: the same ones every Claude reads.
+      await yourlabSkills.installInto(home);
       key = await accessKeys.create(dataDir, job.userId, `Servidor · ${job.taskId}`.slice(0, 60));
       const config = { mcpServers: { [MCP_NAME]: { type: 'http', url: `http://host.docker.internal:${job.port}/api/projects/mcp`, headers: { Authorization: `Bearer ${key.key}` } } } };
       await fs.writeFile(path.join(home, 'yourlab-mcp.json'), JSON.stringify(config), { mode: 0o600 });
