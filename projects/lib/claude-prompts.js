@@ -27,6 +27,20 @@ const PROMPTS = {
 
 Se ler_projecto disser que o guia está desactualizado ou a pasta não existe, actualizar_guia escreve o GUIDE.md actual. Os artefactos aprovados foram fixados pelos engenheiros: não os mude para encaixar o seu trabalho; diga-o em decisoes. Código só nas pastas que ler_tarefa indica.`,
   },
+  // Everything a person reads from Claude: summaries, questions, progress, the session record's summary.
+  'claude-escrita': {
+    label: 'Como o Claude escreve para si',
+    when: 'Vai em todas as sessões e a qualquer Claude ligado ao MCP',
+    body: `Escreve para quem não viu o trabalho, em português de Portugal.
+
+- Começa pelo resultado, numa frase.
+- Depois, no máximo cinco pontos curtos: o que mudou, onde, e como se confirma.
+- Sem jargão. Se um termo técnico for preciso, explica-o em meia frase.
+- Perguntas: uma de cada vez, com as opções e a que recomendas.
+- Nunca mais de 15 linhas.
+
+Vale para o resumo de concluir_tarefa, as perguntas, as notas de progresso e o resumo do registo da sessão. O código e os artefactos seguem o formato deles.`,
+  },
   'claude-sempre': {
     label: 'Como o Claude trabalha',
     when: 'Vai em todas as sessões',
@@ -80,11 +94,16 @@ function momentOf(task) {
 /** The text that goes with the task. */
 async function instructionsFor(dataDir, task) {
   const parts = [];
-  for (const id of ['claude-sempre', momentOf(task)]) {
+  for (const id of ['claude-sempre', momentOf(task), 'claude-escrita']) {
     const { body } = await promptRegistry.activeMethod(dataDir, id, PROMPTS[id].body);
     parts.push(`## ${PROMPTS[id].label}\n\n${body}`);
   }
   return parts.join('\n\n');
+}
+
+/** How Claude writes to a person, as the admin last saved it. */
+async function writingStyle(dataDir) {
+  return (await promptRegistry.activeMethod(dataDir, 'claude-escrita', PROMPTS['claude-escrita'].body)).body;
 }
 
 /** One prompt for the page: its versions, the platform's own first. */
@@ -94,4 +113,4 @@ function view(id, registry) {
   return { id, label, when, active: entry.active || 'base', versions: [{ id: 'base', body, note: 'O texto original', createdAt: '' }, ...entry.versions.map((version) => ({ id: version.id, body: version.body, note: version.note, createdAt: version.createdAt }))] };
 }
 
-module.exports = { PROMPTS, momentOf, instructionsFor, view };
+module.exports = { PROMPTS, momentOf, instructionsFor, writingStyle, view };

@@ -34,6 +34,7 @@ const codeOutline = require('./code-outline');
 const { checkTrace } = require('./trace');
 const claudeSessions = require('./claude-sessions');
 const claudePrompts = require('./claude-prompts');
+const mcpRoutes = require('./mcp-routes');
 const taskState = require('../public/task-state');
 const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
@@ -1213,6 +1214,35 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       return res.json({ ...(await claudeSessions.status(dataDir, req.loadedProject.id)), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), github: repository?.provider === 'github', repository: repository?.fullName || '' });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** Where the project's tasks run (cloud or the server). */
+  app.put('/api/projects/:projectId/claude-sessions/mode', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try { return res.json(await claudeSessions.setMode(dataDir, req.loadedProject.id, String(req.body?.mode || ''))); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
+  /**
+   * «Ver o que o Claude recebe»: the exact texts of the project's next session, in the order Claude
+   * gets them, built by the same functions that send them. What is read here is what is sent.
+   */
+  app.get('/api/projects/:projectId/claude-preview', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const tasks = workItems.getWorkItems(project);
+      const task = tasks.find((item) => item.forClaude && !OUT_OF_QUEUE.has(item.status)) || tasks.find((item) => item.status === 'ready') || null;
+      const { mode } = await claudeSessions.status(dataDir, project.id);
+      const sections = [
+        ...(mode === 'cloud' ? [{ title: 'Colado uma vez em claude.ai', text: claudeSessions.INSTRUCTIONS }] : []),
+        { title: task ? `O pedido · ${task.title}` : 'O pedido · (exemplo: ainda não há tarefa na fila)', text: claudeSessions.taskText(project.id, task?.id || 'witem_…', task?.title || 'Título da tarefa', 'start') },
+        { title: 'Ao ligar-se ao MCP', text: await mcpRoutes.instructionsFor(dataDir) },
+        { title: 'Com a tarefa (ler_tarefa → instructions)', text: await claudePrompts.instructionsFor(dataDir, task || {}) },
+        { title: 'Regra-mestra (ler_tarefa → masterRule)', text: MASTER_RULE },
+      ];
+      return res.json({ mode, task: task?.id || '', sections });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

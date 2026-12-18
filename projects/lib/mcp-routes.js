@@ -25,7 +25,7 @@ const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Códig
 /** What a client is told on connecting: the admin's version from the Claude page, then the master rule. */
 async function instructionsFor(dataDir) {
   const { body } = await promptRegistry.activeMethod(dataDir, 'claude-mcp', claudePrompts.PROMPTS['claude-mcp'].body);
-  return `${body}\n\n${MASTER}`;
+  return `${body}\n\n## ${claudePrompts.PROMPTS['claude-escrita'].label}\n\n${await claudePrompts.writingStyle(dataDir)}\n\n${MASTER}`;
 }
 
 // The task's way in and out: turning one off breaks the sessions, so these stay on.
@@ -478,4 +478,4 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
   app.delete('/api/projects/mcp', (req, res) => res.status(405).set('Allow', 'POST').end());
 }
 
-module.exports = { registerMcpRoutes, TOOLS, CORE };
+module.exports = { registerMcpRoutes, TOOLS, CORE, instructionsFor };

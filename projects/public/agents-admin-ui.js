@@ -5,7 +5,7 @@
  * its task (task-resolve.js). Setup, step by step: docs/claude-sessions-setup.md.
  */
 (function initClaudePage() {
-  const state = { connections: {}, projectId: '', link: null, setup: false, prompts: [], open: '', busy: false, error: '', tools: [], newKey: '', serverKey: '' };
+  const state = { connections: {}, projectId: '', link: null, setup: false, prompts: [], open: '', busy: false, error: '', tools: [], newKey: '', serverKey: '', preview: null };
   let timer = 0;
 
   const api = (path, options) => window.apiRequest(path, options);
@@ -67,7 +67,16 @@
     if (!link.github) return '<p class="claude-note">As sessões só trabalham em repositórios do GitHub. Ligue um em Definições do projecto → Repositório.</p>';
     const { state: now, message, at, url } = link.connection;
     const open = state.setup || now === 'off' || !link.mcp;
-    return `
+    const mode = link.mode || 'cloud';
+    const modes = `
+      <div class="st-inline claude-modes" role="group" aria-label="Onde correm as tarefas">
+        <button type="button" class="btn tiny ${mode === 'cloud' ? 'primary' : 'ghost'}" data-claude-mode="cloud" aria-pressed="${mode === 'cloud'}">Nuvem · claude.ai</button>
+        <button type="button" class="btn tiny ghost" data-claude-mode="local" aria-pressed="${mode === 'local'}" disabled title="Em construção: passo 3 do plano">Servidor · brevemente</button>
+        <button type="button" class="btn tiny ghost" data-claude="preview" aria-expanded="${Boolean(state.preview)}">${state.preview ? 'Esconder o que o Claude recebe' : 'Ver o que o Claude recebe'}</button>
+      </div>
+      ${state.preview ? `<div class="claude-preview">${state.preview.sections.map((part, index) => `
+        <details ${index === 1 ? 'open' : ''}><summary>${index + 1}. ${esc(part.title)}</summary><pre class="ios-code">${esc(part.text)}</pre></details>`).join('')}</div>` : ''}`;
+    return `${modes}
       <div class="claude-note is-${esc(now)}">
         <p>${badge(link.connection)} ${esc(message)}</p>
         ${at || url ? `<p class="ios-footnote">${at ? `${now === 'ok' ? 'Confirmado' : 'Último teste'} ${esc(window.IosKit.ago(at))}` : ''}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">abrir a sessão</a>` : ''}</p>` : ''}
@@ -121,6 +130,11 @@
 
   async function act(what) {
     if (what === 'setup') { state.setup = !state.setup; paintConnection(); return; }
+    if (what === 'preview') {
+      try { state.preview = state.preview ? null : await api(`/${encodeURIComponent(state.projectId)}/claude-preview`); } catch (error) { toast(error.message, 'error'); }
+      paintConnection();
+      return;
+    }
     if (what === 'key' || what === 'serverKey') {
       const project = (window.state?.projects || []).find((entry) => entry.id === state.projectId);
       try {
@@ -229,6 +243,7 @@
       const { pack } = await api(`/prompt-packs/${encodeURIComponent(id)}/${route}`, { method: 'POST', body });
       state.prompts = state.prompts.map((entry) => (entry.id === id ? pack : entry));
       paintPrompts();
+      if (state.preview) { state.preview = null; paintConnection(); }
       toast(message);
     } catch (error) { toast(error.message, 'error'); }
   }
@@ -239,7 +254,9 @@
     if (!event.target?.closest?.('#claudePage')) return;
     const data = (name) => event.target.closest(`[data-${name}]`)?.dataset[name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())];
     const project = data('claude-project');
-    if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; state.newKey = ''; paintConnection(); loadLink(); return; }
+    const mode = data('claude-mode');
+    if (mode) { api(`${base()}/mode`, { method: 'PUT', body: { mode } }).then((link) => { take(link); state.preview = null; paintConnection(); }, (error) => toast(error.message, 'error')); return; }
+    if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; state.newKey = ''; state.preview = null; paintConnection(); loadLink(); return; }
     const copy = data('claude-copy');
     if (copy) { navigator.clipboard?.writeText(document.getElementById(copy)?.value || ''); toast('Copiado.'); return; }
     if (data('claude')) { act(data('claude')); return; }

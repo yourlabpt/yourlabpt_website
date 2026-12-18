@@ -497,3 +497,23 @@ test('the instructions go with the task, by moment, and an edited one holds from
   assert.match(now, /teste que falha/);
   assert.doesNotMatch(now, /Cria um ramo/);
 });
+
+test('«Ver o que o Claude recebe» shows the texts that are sent, with the writing style; the mode stays cloud until the runner exists', async (t) => {
+  const { call, store } = await server(t);
+  store.projects[0].workItems[0].forClaude = true;
+  const preview = (await call('GET', '/claude-preview')).body;
+  assert.equal(preview.mode, 'cloud');
+  const titles = preview.sections.map((part) => part.title);
+  assert.match(titles[0], /claude\.ai/);
+  assert.match(titles[1], /Validar cupão/, 'the next task in the queue');
+  const all = preview.sections.map((part) => part.text).join('\n');
+  assert.match(all, /Como o Claude escreve para si/);
+  assert.match(all, /Nunca mais de 15 linhas/);
+  assert.match(all, /Regra-mestra/);
+
+  assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'local' })).status, 400, 'no runner yet');
+  assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'x' })).status, 400);
+  assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'cloud' })).body.mode, 'cloud');
+  await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
+  assert.equal((await call('GET', '/claude-sessions')).body.mode, 'cloud', 'saving the trigger keeps the mode');
+});
