@@ -110,6 +110,7 @@ test('the Claude page turns tools off for every Claude, but not the task path; t
     const { instructions } = await rpc('initialize', { protocolVersion: '2025-06-18' });
     assert.match(instructions, /^Use só o projecto/);
     assert.match(instructions, /REGRA-MESTRA/);
+    assert.match(instructions, /Como o Claude escreve para si[\s\S]*15 linhas/);
   } finally {
     server.close();
   }

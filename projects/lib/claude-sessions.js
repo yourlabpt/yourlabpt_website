@@ -105,12 +105,25 @@ function configure(dataDir, projectId, { url, token }) {
     if (!secret && before?.trigger !== trigger) throw new Error('Cole também o token desse trigger.');
     if (secret && !/^sk-ant-[\w-]{20,}$/.test(secret)) throw new Error('Esse token não parece o do trigger (começa por sk-ant-).');
     // Another trigger or token: what was proved before says nothing about these.
-    projects[projectId] = { trigger, token: secret ? secretBox.encryptSecret(dataDir, secret) : before.token, updatedAt: new Date().toISOString(), ...(secret ? {} : { test: before.test }) };
+    projects[projectId] = { ...(before?.mode ? { mode: before.mode } : {}), trigger, token: secret ? secretBox.encryptSecret(dataDir, secret) : before.token, updatedAt: new Date().toISOString(), ...(secret ? {} : { test: before.test }) };
     return view(projects[projectId]);
   });
 }
 
 const remove = (dataDir, projectId) => update(dataDir, (projects) => { delete projects[projectId]; });
+
+/**
+ * Where the project's tasks run: «cloud» (claude.ai, a scheduled task) or «local» (the server).
+ * ponytail: «local» has no runner yet (docs/claude-two-modes-plan.md, step 3); refused until it does.
+ */
+function setMode(dataDir, projectId, mode) {
+  if (!MODES.includes(mode)) throw new Error('Modo desconhecido: use cloud ou local.');
+  if (mode === 'local') throw new Error('O modo Servidor ainda não está pronto: as tarefas correm na nuvem até lá.');
+  return update(dataDir, (projects) => {
+    projects[projectId] = { ...(projects[projectId] || {}), mode };
+    return view(projects[projectId]);
+  });
+}
 
 // A session takes a minute or two to start; after this, it is not coming.
 const CONFIRM_WITHIN_MS = 5 * 60 * 1000;
@@ -130,7 +143,9 @@ function connectionOf(entry, now = Date.now()) {
   return { state: 'failed', message: 'A sessão abriu mas não chegou à plataforma. Abra a sessão: as três linhas no fim dizem qual dos passos falta. Se não as tem, cole de novo as instruções do passo 2 na tarefa agendada.' };
 }
 
+const MODES = ['cloud', 'local'];
 const view = (entry) => ({
+  mode: MODES.includes(entry?.mode) ? entry.mode : 'cloud',
   ready: Boolean(entry?.trigger && entry.token), trigger: entry?.trigger || '', updatedAt: entry?.updatedAt || '',
   connection: { ...connectionOf(entry), at: entry?.test?.confirmedAt || entry?.test?.at || '', url: entry?.test?.url || '' },
 });
@@ -240,4 +255,4 @@ function mcpFile(existing, origin) {
   return `${JSON.stringify({ ...current, mcpServers: { ...(current.mcpServers || {}), [MCP_NAME]: { type: 'http', url: `${origin}/api/projects/mcp` } } }, null, 2)}\n`;
 }
 
-module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };
+module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, MODES, setMode, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };
