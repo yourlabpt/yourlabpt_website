@@ -1330,8 +1330,11 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const project = req.loadedProject;
       if ((await sessionStatus(project.id)).mode === 'local') {
-        // On the server: a run with no repository, that only calls back through the MCP on this machine.
-        const opener = async (text, code) => { runner.enqueue({ kind: 'test', code, projectId: project.id, taskId: `test-${project.id}`, userId: req.auth.user.id, port: platformPort(), text }); return { url: '' }; };
+        // On the server: a run in a clone of the project's repository (proves the login, Git access and
+        // the MCP), that only calls back with the repository it sees.
+        const repository = gitRepositories.normalizeProjectRepository(project.repository);
+        if (!repository) return res.status(409).json({ message: 'Este projecto não tem repositório ligado: ligue um em Definições do projecto → Repositório.' });
+        const opener = async (text, code) => { runner.enqueue({ kind: 'test', code, projectId: project.id, taskId: `test-${project.id}`, userId: req.auth.user.id, repository, branch: repository.defaultBranch || 'main', port: platformPort(), text }); return { url: '' }; };
         return res.json(await claudeSessions.startTest(dataDir, project.id, { localReady: true, opener, origin: `http://host.docker.internal:${platformPort()}` }));
       }
       // A session without the .mcp.json cannot answer: say so here, before spending a session on it.

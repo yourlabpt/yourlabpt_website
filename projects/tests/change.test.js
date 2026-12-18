@@ -616,4 +616,10 @@ test('Servidor: «Começar» runs Claude here, in a clone on the task branch; th
   await waitFor(() => fakeDocker.runs.length === 2);
   const second = fakeDocker.runs[1].args;
   assert.equal(second[second.indexOf('--resume') + 1], 'sess_1');
+
+  // «Testar» in Servidor mode runs in a clone of the repository: login, Git access and MCP in one go.
+  const test = await call('POST', '/claude-sessions/test');
+  assert.equal(test.status, 200, test.body.message);
+  await waitFor(() => fakeDocker.runs.length === 3);
+  assert.ok(fs.existsSync(path.join(fakeDocker.runs[2].work, 'yourlab', 'project.md')), 'the test sees the repository');
 });
