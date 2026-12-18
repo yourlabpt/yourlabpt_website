@@ -5,7 +5,7 @@
  * its task (task-resolve.js). Setup, step by step: docs/claude-sessions-setup.md.
  */
 (function initClaudePage() {
-  const state = { connections: {}, projectId: '', link: null, setup: false, prompts: [], open: '', busy: false, error: '', tools: [], newKey: '', serverKey: '', preview: null };
+  const state = { connections: {}, projectId: '', link: null, setup: false, prompts: [], open: '', busy: false, error: '', tools: [], newKey: '', serverKey: '', preview: null, server: null };
   let timer = 0;
 
   const api = (path, options) => window.apiRequest(path, options);
@@ -66,12 +66,13 @@
     if (!link) return '<p class="muted-text">A ler a ligação…</p>';
     if (!link.github) return '<p class="claude-note">As sessões só trabalham em repositórios do GitHub. Ligue um em Definições do projecto → Repositório.</p>';
     const { state: now, message, at, url } = link.connection;
-    const open = state.setup || now === 'off' || !link.mcp;
     const mode = link.mode || 'cloud';
+    const local = mode === 'local';
+    const open = !local && (state.setup || now === 'off' || !link.mcp);
     const modes = `
       <div class="st-inline claude-modes" role="group" aria-label="Onde correm as tarefas">
         <button type="button" class="btn tiny ${mode === 'cloud' ? 'primary' : 'ghost'}" data-claude-mode="cloud" aria-pressed="${mode === 'cloud'}">Nuvem · claude.ai</button>
-        <button type="button" class="btn tiny ghost" data-claude-mode="local" aria-pressed="${mode === 'local'}" disabled title="Em construção: passo 3 do plano">Servidor · brevemente</button>
+        <button type="button" class="btn tiny ${mode === 'local' ? 'primary' : 'ghost'}" data-claude-mode="local" aria-pressed="${mode === 'local'}" title="${state.server?.configured ? 'O Claude corre neste servidor' : 'Cole primeiro o token, em «Servidor»'}">Servidor · aqui</button>
         <button type="button" class="btn tiny ghost" data-claude="preview" aria-expanded="${Boolean(state.preview)}">${state.preview ? 'Esconder o que o Claude recebe' : 'Ver o que o Claude recebe'}</button>
       </div>
       ${state.preview ? `<div class="claude-preview">${state.preview.sections.map((part, index) => `
@@ -81,9 +82,9 @@
         <p>${badge(link.connection)} ${esc(message)}</p>
         ${at || url ? `<p class="ios-footnote">${at ? `${now === 'ok' ? 'Confirmado' : 'Último teste'} ${esc(window.IosKit.ago(at))}` : ''}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">abrir a sessão</a>` : ''}</p>` : ''}
         <div class="st-inline">
-          ${link.ready ? `<button type="button" class="btn ${now === 'ok' ? '' : 'primary'}" data-claude="test" ${state.busy || now === 'testing' || !link.mcp ? 'disabled' : ''} title="${link.mcp ? 'Abre uma sessão que só responde à plataforma' : 'Prepare primeiro o repositório (passo 1)'}">${now === 'testing' ? 'À espera da sessão…' : now === 'untested' ? 'Testar a ligação' : 'Testar de novo'}</button>` : ''}
+          ${link.ready ? `<button type="button" class="btn ${now === 'ok' ? '' : 'primary'}" data-claude="test" ${state.busy || now === 'testing' || (!local && !link.mcp) ? 'disabled' : ''} title="${local ? 'Corre o Claude no servidor, só para responder à plataforma' : link.mcp ? 'Abre uma sessão que só responde à plataforma' : 'Prepare primeiro o repositório (passo 1)'}">${now === 'testing' ? 'À espera da sessão…' : now === 'untested' ? 'Testar a ligação' : 'Testar de novo'}</button>` : ''}
           ${now === 'testing' ? '<button type="button" class="btn ghost" data-claude="cancel">Cancelar</button>' : ''}
-          ${now === 'off' ? '' : `<button type="button" class="btn ghost" data-claude="setup" aria-expanded="${open}">${open ? 'Esconder os passos' : 'Ver os passos da ligação'}</button>`}
+          ${now === 'off' || local ? '' : `<button type="button" class="btn ghost" data-claude="setup" aria-expanded="${open}">${open ? 'Esconder os passos' : 'Ver os passos da ligação'}</button>`}
         </div>
       </div>
       ${open ? setupMarkup(link) : ''}`;
@@ -130,6 +131,15 @@
 
   async function act(what) {
     if (what === 'setup') { state.setup = !state.setup; paintConnection(); return; }
+    if (what === 'serverToken') {
+      try {
+        state.server = await api('/claude-runner', { method: 'PUT', body: { token: document.getElementById('claudeServerToken').value.trim() } });
+        toast('Login do servidor guardado.');
+      } catch (error) { toast(error.message, 'error'); }
+      paintServer();
+      paintConnection();
+      return;
+    }
     if (what === 'preview') {
       try { state.preview = state.preview ? null : await api(`/${encodeURIComponent(state.projectId)}/claude-preview`); } catch (error) { toast(error.message, 'error'); }
       paintConnection();
@@ -157,6 +167,28 @@
     state.busy = false;
     document.activeElement?.blur?.();
     await loadLink({ quiet: true });
+  }
+
+  /* ------------------------------------------------------------ the server's Claude login */
+
+  function paintServer() {
+    const host = document.getElementById('claudeServer');
+    if (!host) return;
+    const server = state.server;
+    if (!server) { host.innerHTML = '<p class="muted-text">A ler…</p>'; return; }
+    host.innerHTML = `
+      <div class="claude-detail">
+        <p>${window.IosKit.badge(server.configured ? 'green' : 'gray', server.configured ? 'Login guardado' : 'Sem login')} ${server.running.length ? `A correr: ${server.running.length} · na fila: ${server.waiting}` : 'Nenhuma sessão a correr.'}</p>
+        <p class="ios-footnote">No servidor, uma vez, corra <code>claude setup-token</code> com a conta que vai pagar, e cole aqui o que ele mostra (começa por <code>sk-ant-oat01-</code>). Fica cifrado e não volta a ser mostrado.</p>
+        <div class="st-inline"><input class="ios-input" id="claudeServerToken" type="password" autocomplete="new-password" placeholder="${server.configured ? 'guardado; cole outro para o trocar' : 'sk-ant-oat01-…'}" aria-label="Token do Claude do servidor" />
+          <button type="button" class="btn tiny primary" data-claude="serverToken">Guardar</button></div>
+        <p class="ios-footnote mt-8">Depois, em cada projecto: «Servidor · aqui» e «Testar». A primeira vez prepara a imagem do contentor: uns minutos.</p>
+      </div>`;
+  }
+
+  async function loadServer() {
+    try { state.server = await api('/claude-runner'); } catch (error) { state.server = null; toast(error.message, 'error'); }
+    paintServer();
   }
 
   /* ------------------------------------------------------------ tools and other Claudes */
@@ -290,6 +322,7 @@
     if (!edited()) paintPrompts();
     paintElsewhere();
     if (!state.tools.length) loadTools(); else paintTools();
+    loadServer();
     const [links, prompts] = await Promise.all([api('/claude-connections').catch(() => null), state.prompts.length ? null : api('/claude-prompts').catch(() => null), loadLink({ quiet: Boolean(state.link) })]);
     if (links) state.connections = links.connections;
     if (prompts) { state.prompts = prompts.prompts; paintPrompts(); }

@@ -1,0 +1,213 @@
+/**
+ * Servidor mode (docs/claude-two-modes-plan.md, step 3): the platform runs Claude Code itself, one
+ * task at a time, in a container on this server, inside a clone of the task's repository.
+ *
+ * - The container sees only the task's clone and its own ~/.claude (kept per task, so the next
+ *   round resumes the same session). Not projects/data, not the Git token.
+ * - Claude reaches the platform's MCP on the host, with an access key made for the run and revoked
+ *   when it ends. Claude commits; the runner pushes (push()), when concluir_tarefa asks for the branch.
+ * - Every stream event becomes a progress line on the task (onEvent); the end goes to onEnd.
+ *
+ * The server's Claude login is a long-lived token (`claude setup-token`), kept encrypted in
+ * claude-runner.secret.json and handed to the container only as an environment variable.
+ */
+const fs = require('fs/promises');
+const path = require('path');
+const { spawn, execFile } = require('child_process');
+const secretBox = require('./secret-box');
+
+const FILE_NAME = 'claude-runner.secret.json';
+const IMAGE = 'yourlab/claude-runner';
+const IMAGE_DIR = path.join(__dirname, '..', 'runner');
+const MCP_NAME = 'yourlab-sessao';
+const LIMITS = { memory: '1500m', cpus: '2', minutes: 30, turns: 80 };
+
+const run = (command, args, options = {}) => new Promise((resolve, reject) => {
+  execFile(command, args, { maxBuffer: 16 * 1024 * 1024, ...options }, (error, stdout, stderr) => (error ? reject(new Error(String(stderr || error.message).trim().slice(0, 400))) : resolve(String(stdout))));
+});
+
+/** What Claude is doing, from one stream-json event, as a line a person reads; null to skip. */
+function progressOf(event) {
+  if (event?.type !== 'assistant') return null;
+  const use = (event.message?.content || []).find((part) => part.type === 'tool_use');
+  if (!use || String(use.name).startsWith('mcp__')) return null; // its own MCP calls report themselves
+  const input = use.input || {};
+  const file = String(input.file_path || input.path || '').replace(/^\/work\//, '');
+  const words = {
+    Bash: ['a correr um comando', String(input.command || '').split('\n')[0]],
+    Read: ['a ler', file], Edit: ['a escrever', file], MultiEdit: ['a escrever', file], Write: ['a escrever', file],
+    Grep: ['a procurar', String(input.pattern || '')], Glob: ['a procurar', String(input.pattern || '')],
+    TodoWrite: ['a planear', ''], WebFetch: ['a ler na web', String(input.url || '')], WebSearch: ['a pesquisar', String(input.query || '')],
+  }[use.name] || [`a usar ${use.name}`, ''];
+  return { step: words[0], note: words[1].slice(0, 160) };
+}
+
+function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = async () => {}, spawnImpl = spawn, exec = run, cloneUrl = (repository) => `https://github.com/${repository.fullName}.git`, gitToken = async () => '' }) {
+  const root = path.join(dataDir, 'runner');
+  const taskDir = (taskId) => path.join(root, taskId.replace(/[^\w-]/g, ''));
+  const file = path.join(dataDir, FILE_NAME);
+  let chain = Promise.resolve();
+  let waiting = 0;
+  const running = new Map();
+
+  async function settings() {
+    try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
+  }
+  const configured = async () => Boolean((await settings()).token);
+  async function configure(token) {
+    const value = String(token || '').trim();
+    if (!/^sk-ant-oat01-[\w-]{20,}$/.test(value)) throw new Error('Esse não é o token de `claude setup-token` (começa por sk-ant-oat01-).');
+    await fs.writeFile(file, JSON.stringify({ token: secretBox.encryptSecret(dataDir, value), updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+    return status();
+  }
+  async function status() {
+    const saved = await settings();
+    return { configured: Boolean(saved.token), updatedAt: saved.updatedAt || '', waiting, running: [...running.keys()] };
+  }
+
+  /** Git with the token only on this command line's header: never in .git/config, never in the container. */
+  async function git(cwd, args, { auth = false } = {}) {
+    const token = auth ? await gitToken() : '';
+    const header = token ? ['-c', `http.extraHeader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`] : [];
+    return exec('git', [...header, ...args], { cwd });
+  }
+
+  /** The task's clone on its branch: made on the first round, brought up to date on the next. */
+  async function prepare(repository, taskId, branch) {
+    const work = path.join(taskDir(taskId), 'work');
+    await fs.mkdir(path.join(taskDir(taskId), 'home'), { recursive: true });
+    const exists = await fs.stat(path.join(work, '.git')).then(() => true, () => false);
+    if (!exists) {
+      await git(root, ['clone', '--quiet', '--branch', repository.defaultBranch || 'main', cloneUrl(repository), work], { auth: true });
+      await git(work, ['checkout', '--quiet', '-B', branch]);
+    } else {
+      await git(work, ['fetch', '--quiet', 'origin'], { auth: true });
+    }
+    await git(work, ['config', 'user.name', 'Claude (YourLab)']);
+    await git(work, ['config', 'user.email', 'claude@yourlabpt.com']);
+    return work;
+  }
+
+  async function ensureImage() {
+    try { await exec('docker', ['image', 'inspect', IMAGE]); } catch { await exec('docker', ['build', '--quiet', '-t', IMAGE, IMAGE_DIR], { timeout: 15 * 60 * 1000 }); }
+  }
+
+  /**
+   * One run: queued behind the others, then the container. → { sessionId, costUsd, result, error }.
+   * job: { projectId, taskId, userId, repository?, branch?, text, resume?, port, system? }
+   */
+  function enqueue(job) {
+    waiting += 1;
+    const position = waiting;
+    if (position > 1) onEvent(job, { step: 'na fila do servidor', note: `à espera de ${position - 1} sessão${position > 2 ? 'ões' : ''}` }).catch(() => {});
+    const done = chain.then(() => { waiting -= 1; return execute(job); });
+    chain = done.catch(() => {});
+    return { position, done };
+  }
+
+  async function execute(job) {
+    const saved = await settings();
+    if (!saved.token) return finish(job, { sessionId: '', costUsd: 0, result: '', error: 'O servidor ainda não tem o login do Claude: cole o token na página Claude.' });
+    const home = path.join(taskDir(job.taskId), 'home');
+    let work;
+    let key = null;
+    let outcome;
+    try {
+      await onEvent(job, { step: 'a preparar', note: job.repository ? `cópia de ${job.repository.fullName}, ramo ${job.branch}` : 'teste de ligação' });
+      await ensureImage();
+      work = job.repository ? await prepare(job.repository, job.taskId, job.branch) : path.join(taskDir(job.taskId), 'work');
+      await fs.mkdir(work, { recursive: true });
+      await fs.mkdir(home, { recursive: true });
+      key = await accessKeys.create(dataDir, job.userId, `Servidor · ${job.taskId}`.slice(0, 60));
+      const config = { mcpServers: { [MCP_NAME]: { type: 'http', url: `http://host.docker.internal:${job.port}/api/projects/mcp`, headers: { Authorization: `Bearer ${key.key}` } } } };
+      await fs.writeFile(path.join(home, 'yourlab-mcp.json'), JSON.stringify(config), { mode: 0o600 });
+      outcome = await container(job, work, home, saved);
+    } catch (error) {
+      outcome = { sessionId: '', costUsd: 0, result: '', error: error.message };
+    } finally {
+      // The key dies with the run, before anyone hears it ended.
+      if (key) await accessKeys.revoke(dataDir, job.userId, key.record.id).catch(() => {});
+      await fs.rm(path.join(home, 'yourlab-mcp.json'), { force: true }).catch(() => {});
+    }
+    return finish(job, outcome);
+  }
+
+  function container(job, work, home, saved) {
+    const name = `yl-${job.taskId.replace(/[^\w-]/g, '')}`.slice(0, 60);
+    const args = [
+      'run', '--rm', '--name', name, '--memory', LIMITS.memory, '--cpus', LIMITS.cpus,
+      '--add-host', 'host.docker.internal:host-gateway',
+      '-v', `${path.resolve(work)}:/work`, '-v', `${path.resolve(home)}:/home/node/.claude`, '-w', '/work',
+      '-e', 'CLAUDE_CODE_OAUTH_TOKEN', IMAGE,
+      'claude', '-p', job.text, '--output-format', 'stream-json', '--verbose',
+      '--mcp-config', '/home/node/.claude/yourlab-mcp.json', '--strict-mcp-config',
+      '--permission-mode', 'bypassPermissions', '--max-turns', String(LIMITS.turns),
+      ...(job.system ? ['--append-system-prompt', job.system] : []),
+      ...(job.resume ? ['--resume', job.resume] : []),
+    ];
+    return new Promise((resolve) => {
+      const child = spawnImpl('docker', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: secretBox.decryptSecret(dataDir, saved.token) } });
+      running.set(job.taskId, { name, child });
+      const outcome = { sessionId: job.resume || '', costUsd: 0, result: '', error: '' };
+      let buffer = '';
+      let stderr = '';
+      // ponytail: one store write per line kept to the last 3 s; a run writes tens, not thousands.
+      let lastAt = 0;
+      const limit = setTimeout(() => { outcome.error = `Passou de ${LIMITS.minutes} minutos: parado.`; exec('docker', ['kill', name]).catch(() => {}); }, LIMITS.minutes * 60 * 1000);
+      child.stdout.on('data', (chunk) => {
+        buffer += chunk;
+        let index;
+        while ((index = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, index).trim();
+          buffer = buffer.slice(index + 1);
+          if (!line) continue;
+          let event;
+          try { event = JSON.parse(line); } catch { continue; }
+          if (event.type === 'system' && event.session_id) outcome.sessionId = event.session_id;
+          if (event.type === 'result') Object.assign(outcome, { costUsd: Number(event.total_cost_usd) || 0, result: String(event.result || '').slice(0, 2000), error: event.is_error ? String(event.result || event.subtype || 'erro').slice(0, 400) : outcome.error, sessionId: event.session_id || outcome.sessionId });
+          const line2 = progressOf(event);
+          if (line2 && Date.now() - lastAt > 3000) { lastAt = Date.now(); onEvent(job, line2, { sessionId: outcome.sessionId }).catch(() => {}); }
+        }
+      });
+      child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-2000); });
+      child.on('error', (error) => { outcome.error = error.code === 'ENOENT' ? 'O Docker não está instalado neste servidor.' : error.message; });
+      child.on('close', (code) => {
+        clearTimeout(limit);
+        running.delete(job.taskId);
+        if (code && !outcome.error) outcome.error = stderr.trim().split('\n').slice(-2).join(' ').slice(0, 400) || `O contentor saiu com o código ${code}.`;
+        resolve(outcome);
+      });
+    });
+  }
+
+  async function finish(job, outcome) {
+    await onEnd(job, outcome).catch(() => {});
+    return outcome;
+  }
+
+  /** «Parar»: the task's container, if one is running. */
+  async function stop(taskId) {
+    const entry = running.get(taskId);
+    if (!entry) return false;
+    await exec('docker', ['kill', entry.name]).catch(() => {});
+    return true;
+  }
+
+  /** concluir_tarefa named this branch: what Claude left uncommitted is committed, then pushed. */
+  async function push(taskId, branch) {
+    const work = path.join(taskDir(taskId), 'work');
+    if (!(await fs.stat(path.join(work, '.git')).then(() => true, () => false))) return false;
+    if ((await git(work, ['status', '--porcelain'])).trim()) {
+      await git(work, ['add', '-A']);
+      await git(work, ['commit', '--quiet', '-m', 'Claude: trabalho por gravar no fim da sessão']);
+    }
+    await git(work, ['push', '--quiet', '--force-with-lease', 'origin', `HEAD:refs/heads/${branch}`], { auth: true });
+    return true;
+  }
+
+  const hasClone = (taskId) => fs.stat(path.join(taskDir(taskId), 'work', '.git')).then(() => true, () => false);
+
+  return { configure, configured, status, enqueue, stop, push, hasClone, ensureImage };
+}
+
+module.exports = { createRunner, progressOf, run, FILE_NAME, IMAGE, LIMITS };

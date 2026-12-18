@@ -33,6 +33,9 @@ const codeMap = require('./code-map');
 const codeOutline = require('./code-outline');
 const { checkTrace } = require('./trace');
 const claudeSessions = require('./claude-sessions');
+const claudeRunner = require('./claude-runner');
+const accessKeys = require('./access-keys');
+const gitSettings = require('./git-provider-settings');
 const claudePrompts = require('./claude-prompts');
 const mcpRoutes = require('./mcp-routes');
 const taskState = require('../public/task-state');
@@ -1149,6 +1152,55 @@ function registerWorkspaceRoutes(app, deps) {
    * Opens a Claude session for a queued task and keeps it on the task, opened or not. The text
    * says only which task: the session reads the rest through the MCP, with its own key.
    */
+  /** Lines of what Claude is doing, on the task's last run (registar_progresso, the server's stream). */
+  async function addProgress(projectId, taskId, entries, patch = {}) {
+    let count = 0;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0 || !(list[index].runs || []).length) return;
+      const now = new Date().toISOString();
+      const runs = [...list[index].runs];
+      const last = runs[runs.length - 1];
+      const progress = [...(last.progress || []), ...entries.map((entry) => ({ at: now, step: String(entry.step || '').slice(0, 80), note: String(entry.note || '').slice(0, 300) }))].slice(-30);
+      runs[runs.length - 1] = { ...last, ...patch, progress, lastActivityAt: now };
+      count = progress.length;
+      list[index] = { ...list[index], runs, updatedAt: now };
+      workItems.setWorkItems(target, list);
+    });
+    return count;
+  }
+
+  /** Servidor mode (lib/claude-runner.js): Claude Code in a container here, one task at a time. */
+  const runner = deps.claudeRunner || claudeRunner.createRunner({
+    dataDir,
+    accessKeys,
+    gitToken: deps.runnerGitToken || (() => gitSettings.resolveGitToken(dataDir)),
+    // Tests put a fake Docker and a local origin here.
+    spawnImpl: deps.runnerSpawn, exec: deps.runnerExec, cloneUrl: deps.runnerCloneUrl,
+    onEvent: async (job, line, meta = {}) => {
+      if (job.kind === 'test') return;
+      await addProgress(job.projectId, job.taskId, [line], meta.sessionId ? { sessionId: meta.sessionId } : {});
+    },
+    onEnd: async (job, outcome) => {
+      if (job.kind === 'test') {
+        await claudeSessions.failTest(dataDir, job.projectId, job.code, outcome.error || `O Claude correu no servidor mas não chamou confirmar_ligacao. Disse: ${outcome.result.slice(0, 200) || 'nada'}`);
+        return;
+      }
+      const cost = outcome.costUsd ? `$${outcome.costUsd.toFixed(2)}` : '';
+      await addProgress(job.projectId, job.taskId, [{ step: outcome.error ? 'parou' : 'terminou', note: [outcome.error, cost].filter(Boolean).join(' · ') }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, ...(outcome.error ? { error: outcome.error } : {}) });
+      // Claude ends in concluir_tarefa or perguntar_pessoa; anything else is a run that stopped halfway.
+      const task = workItems.findWorkItem(await loadProject(job.projectId), job.taskId);
+      if (task && ['ready', 'planned', 'in_progress'].includes(task.status) && task.forClaude) {
+        await noteOnTask(job.projectId, job.taskId, job.userId, `O Claude terminou no servidor sem concluir nem perguntar. ${outcome.error || outcome.result.slice(0, 300)}`.trim(), 'failed');
+      }
+    },
+  });
+  const localReady = () => runner.configured();
+  const sessionStatus = async (projectId) => claudeSessions.status(dataDir, projectId, { localReady: await localReady() });
+  const platformPort = () => Number(deps.port || process.env.PORT) || 3000;
+
   async function openSession(project, taskId, actorUserId, reason) {
     if (opening.has(taskId)) return { error: 'Já está a abrir uma sessão para esta tarefa.' };
     opening.add(taskId);
@@ -1158,8 +1210,20 @@ function registerWorkspaceRoutes(app, deps) {
   async function fireSession(project, taskId, actorUserId, reason) {
     const run = { at: new Date().toISOString(), reason };
     try {
-      const title = workItems.findWorkItem(project, taskId)?.title || '';
-      Object.assign(run, await claudeSessions.open(dataDir, project.id, claudeSessions.taskText(project.id, taskId, title, reason), { fetchImpl: deps.sessionFetch }));
+      const task = workItems.findWorkItem(project, taskId);
+      const title = task?.title || '';
+      const { mode } = await sessionStatus(project.id);
+      if (mode === 'local') {
+        const repository = gitRepositories.normalizeProjectRepository(project.repository);
+        if (!repository) throw new Error('Este projecto não tem repositório ligado.');
+        const branch = openChange(task)?.branch || changes.branchFor(taskId);
+        // A change or an answer continues the same conversation; a new start begins a new one.
+        const resume = reason === 'start' ? '' : [...(task?.runs || [])].reverse().find((entry) => entry.mode === 'local' && entry.sessionId)?.sessionId || '';
+        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, repository, branch, resume, port: platformPort(), text: claudeSessions.taskText(project.id, taskId, title, reason, { branch }), system: await claudePrompts.writingStyle(dataDir) });
+        Object.assign(run, { mode: 'local', ...(position > 1 ? { progress: [{ at: run.at, step: 'na fila do servidor', note: `à espera de ${position - 1}` }] } : {}) });
+      } else {
+        Object.assign(run, await claudeSessions.open(dataDir, project.id, claudeSessions.taskText(project.id, taskId, title, reason), { fetchImpl: deps.sessionFetch }));
+      }
     } catch (error) {
       run.error = error.message;
     }
@@ -1177,7 +1241,7 @@ function registerWorkspaceRoutes(app, deps) {
 
   /** After a change or an answer: a session at once when the project has them, else the queue. */
   async function resumeWith(req, project, taskId, reason) {
-    if (!mayOpenSession(req) || !(await claudeSessions.status(dataDir, project.id)).ready) return null;
+    if (!mayOpenSession(req) || !(await sessionStatus(project.id)).ready) return null;
     return openSession(project, taskId, req.auth.user.id, reason);
   }
 
@@ -1189,7 +1253,7 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
       if (['completed', 'cancelled', 'waiting_review', 'waiting_input'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está por começar: veja o estado dela.' });
-      if (!(await claudeSessions.status(dataDir, project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, na página Claude.', needsSetup: true });
+      if (!(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, na página Claude.', needsSetup: true });
       const active = taskState.activeRun(task);
       if (active && task.status === 'in_progress' && req.body?.again !== true) return res.status(409).json({ message: 'O Claude já está a trabalhar nesta tarefa.' });
       if (active && task.status !== 'in_progress' && taskState.stateOf(task).label === 'Enviada ao Claude') return res.status(409).json({ message: 'A sessão desta tarefa ainda está a abrir.' });
@@ -1213,7 +1277,7 @@ function registerWorkspaceRoutes(app, deps) {
   app.get('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      return res.json({ ...(await claudeSessions.status(dataDir, req.loadedProject.id)), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), github: repository?.provider === 'github', repository: repository?.fullName || '' });
+      return res.json({ ...(await sessionStatus(req.loadedProject.id)), runner: await runner.status(), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), github: repository?.provider === 'github', repository: repository?.fullName || '' });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1222,7 +1286,7 @@ function registerWorkspaceRoutes(app, deps) {
   /** Where the project's tasks run (cloud or the server). */
   app.put('/api/projects/:projectId/claude-sessions/mode', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
-    try { return res.json(await claudeSessions.setMode(dataDir, req.loadedProject.id, String(req.body?.mode || ''))); } catch (error) { return res.status(400).json({ message: error.message }); }
+    try { return res.json(await claudeSessions.setMode(dataDir, req.loadedProject.id, String(req.body?.mode || ''), { localReady: await localReady() })); } catch (error) { return res.status(400).json({ message: error.message }); }
   });
 
   /**
@@ -1234,7 +1298,7 @@ function registerWorkspaceRoutes(app, deps) {
       const project = req.loadedProject;
       const tasks = workItems.getWorkItems(project);
       const task = tasks.find((item) => item.forClaude && !OUT_OF_QUEUE.has(item.status)) || tasks.find((item) => item.status === 'ready') || null;
-      const { mode } = await claudeSessions.status(dataDir, project.id);
+      const { mode } = await sessionStatus(project.id);
       const sections = [
         ...(mode === 'cloud' ? [{ title: 'Colado uma vez em claude.ai', text: claudeSessions.INSTRUCTIONS }] : []),
         { title: task ? `O pedido · ${task.title}` : 'O pedido · (exemplo: ainda não há tarefa na fila)', text: claudeSessions.taskText(project.id, task?.id || 'witem_…', task?.title || 'Título da tarefa', 'start') },
@@ -1248,15 +1312,28 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
+  /** The server's Claude login for Servidor mode: whether it is there, and to give it. Never returned. */
+  app.get('/api/projects/claude-runner', authMiddleware, requireRole('super_admin'), async (req, res) => res.json(await runner.status()));
+  app.put('/api/projects/claude-runner', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try { return res.json(await runner.configure(req.body?.token)); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
   /** Every linked project's connection, for the Claude page. */
   app.get('/api/projects/claude-connections', authMiddleware, requireRole('super_admin'), async (req, res) => {
-    try { return res.json({ connections: await claudeSessions.statuses(dataDir) }); } catch (error) { return res.status(500).json({ message: error.message }); }
+    try { return res.json({ connections: await claudeSessions.statuses(dataDir, { localReady: await localReady() }) }); } catch (error) { return res.status(500).json({ message: error.message }); }
   });
 
   /** «Testar a ligação»: a session that only calls back. */
   app.post('/api/projects/:projectId/claude-sessions/test', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     if (!mayOpenSession(req)) return res.status(403).json({ message: 'Só um administrador, na plataforma, abre sessões.' });
     try {
+      const project = req.loadedProject;
+      if ((await sessionStatus(project.id)).mode === 'local') {
+        // On the server: a run with no repository, that only calls back through the MCP on this machine.
+        const opener = async (text, code) => { runner.enqueue({ kind: 'test', code, projectId: project.id, taskId: `test-${project.id}`, userId: req.auth.user.id, port: platformPort(), text }); return { url: '' }; };
+        return res.json(await claudeSessions.startTest(dataDir, project.id, { localReady: true, opener, origin: `http://host.docker.internal:${platformPort()}` }));
+      }
       // A session without the .mcp.json cannot answer: say so here, before spending a session on it.
       if (!(await mcpPrepared(gitRepositories.normalizeProjectRepository(req.loadedProject.repository)))) return res.status(409).json({ message: 'O repositório ainda não tem o .mcp.json da plataforma: carregue em «Preparar o repositório» (passo 1) e teste depois.' });
       return res.json(await claudeSessions.startTest(dataDir, req.loadedProject.id, { fetchImpl: deps.sessionFetch, origin: `${req.protocol === 'http' && !/^(localhost|127\.)/.test(req.hostname) ? 'https' : req.protocol}://${req.get('host')}` }));
@@ -1278,7 +1355,7 @@ function registerWorkspaceRoutes(app, deps) {
   app.post('/api/projects/:projectId/claude-sessions/test/cancel', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
     try {
-      return res.json(await claudeSessions.cancelTest(dataDir, req.loadedProject.id));
+      return res.json(await claudeSessions.cancelTest(dataDir, req.loadedProject.id, { localReady: await localReady() }));
     } catch (error) {
       return res.status(409).json({ message: error.message });
     }
@@ -1289,7 +1366,9 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const code = String(req.body?.code || '').trim();
       if (!code) return res.status(400).json({ message: 'Falta o código do teste.' });
-      const { connection } = await claudeSessions.confirm(dataDir, req.loadedProject.id, { code, repository: req.body?.repository, expected: gitRepositories.normalizeProjectRepository(req.loadedProject.repository)?.fullName || '' });
+      const local = (await sessionStatus(req.loadedProject.id)).mode === 'local';
+      // On the server the test runs with no repository: there is no remote to compare.
+      const { connection } = await claudeSessions.confirm(dataDir, req.loadedProject.id, { code, repository: local ? '' : req.body?.repository, expected: gitRepositories.normalizeProjectRepository(req.loadedProject.repository)?.fullName || '', localReady: await localReady() });
       return res.json({ connection });
     } catch (error) {
       return res.status(409).json({ message: error.message });
@@ -1340,6 +1419,7 @@ function registerWorkspaceRoutes(app, deps) {
   /** Out of the pile again, untouched. */
   app.delete('/api/projects/:projectId/work-items/:workItemId/claude', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     if (!workItems.findWorkItem(req.loadedProject, req.params.workItemId)) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    await runner.stop(req.params.workItemId);
     // Out of the queue, what was asked of the last round is withdrawn: the Change is for review as it is.
     const pile = await setForClaude(req.loadedProject.id, req.params.workItemId, req.auth.user.id, false, { patch: (item) => (item.change?.status === 'open' ? { change: { ...item.change, request: '' }, status: 'waiting_review' } : {}) });
     return res.json({ queued: pile });
@@ -1357,21 +1437,8 @@ function registerWorkspaceRoutes(app, deps) {
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     if (!task.forClaude || !(task.runs || []).length) return res.status(409).json({ message: 'Esta tarefa não tem uma sessão do Claude aberta.' });
-    let progress = [];
-    await updateStore(async (store) => {
-      const target = store.projects.find((entry) => entry.id === req.loadedProject.id);
-      const list = workItems.getWorkItems(target);
-      const index = list.findIndex((entry) => entry.id === task.id);
-      if (index < 0) return;
-      const now = new Date().toISOString();
-      const runs = [...(list[index].runs || [])];
-      const last = runs[runs.length - 1];
-      progress = [...(last.progress || []), { at: now, step, note }].slice(-30);
-      runs[runs.length - 1] = { ...last, progress, lastActivityAt: now };
-      list[index] = { ...list[index], runs, updatedAt: now };
-      workItems.setWorkItems(target, list);
-    });
-    return res.json({ ok: true, steps: progress.length });
+    const steps = await addProgress(req.loadedProject.id, task.id, [{ step, note }]);
+    return res.json({ ok: true, steps });
   });
 
   app.post('/api/projects/:projectId/work-items/:workItemId/claude/start', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
@@ -1457,6 +1524,8 @@ function registerWorkspaceRoutes(app, deps) {
         if (!repository) return noRepository(res);
         if (branch === repository.defaultBranch) return res.status(400).json({ message: 'Esse é o ramo principal: o trabalho tem de estar num ramo à parte, para ser revisto.' });
         const previous = openChange(task)?.branch === branch ? openChange(task) : null;
+        // Servidor mode: Claude committed in the server's clone; the platform pushes it, never Claude.
+        if (await runner.hasClone(task.id)) await runner.push(task.id, branch);
         const adopted = await changes.adopt({ repository, task, branch, remoteClient });
         const now = new Date().toISOString();
         await saveChange(req.loadedProject.id, task.id, { ...adopted, pr: adopted.pr || previous?.pr || null, origin: 'branch', round: previous ? previous.round + 1 : 1, status: 'open', reason: '', request: '', openedAt: previous?.openedAt || now, roundAt: now });
