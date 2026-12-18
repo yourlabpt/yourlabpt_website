@@ -51,8 +51,8 @@
         <li><strong>Colar aqui e testar</strong> ${mark(link.ready)}
           <div class="form-grid compact mt-8">
             <label class="full">Fire URL<input id="claudeUrl" autocomplete="off" placeholder="${link.ready ? `${esc(link.trigger.slice(0, 10))}… (guardado)` : 'https://api.anthropic.com/v1/claude_code/routines/trig_…/fire'}" /></label>
-            <label class="full">Token<input id="claudeToken" type="password" autocomplete="new-password" placeholder="${link.ready ? 'guardado; cole outro para o trocar' : 'sk-ant-… (só aparece uma vez em claude.ai)'}" />
-              <small class="field-help">Fica cifrado no servidor e não volta a ser mostrado.</small></label>
+            <label class="full">Token do trigger<input id="claudeToken" type="password" autocomplete="new-password" placeholder="${link.ready ? 'guardado; cole outro para o trocar' : 'o de «Generate token» em claude.ai'}" />
+              <small class="field-help">O de <em>Generate token</em> na tarefa agendada, não o de <code>claude setup-token</code> (esse é para «Servidor · aqui»).</small></label>
           </div>
           <button type="button" class="btn tiny primary" data-claude="save">${link.mcp ? 'Guardar e testar' : 'Guardar'}</button>
           ${link.ready ? '<button type="button" class="btn tiny ghost" data-claude="remove">Desligar</button>' : ''}
@@ -66,18 +66,22 @@
     if (!link) return '<p class="muted-text">A ler a ligação…</p>';
     if (!link.github) return '<p class="claude-note">As sessões só trabalham em repositórios do GitHub. Ligue um em Definições do projecto → Repositório.</p>';
     const { state: now, message, at, url } = link.connection;
-    const mode = link.mode || 'cloud';
+    // «Servidor · aqui» picked before the server has its login: the login form, here, instead of an error.
+    const mode = state.pickLocal ? 'local' : (link.mode || 'cloud');
     const local = mode === 'local';
     const open = !local && (state.setup || now === 'off' || !link.mcp);
     const modes = `
+      <p class="ios-footnote">Onde corre o Claude deste projecto?</p>
       <div class="st-inline claude-modes" role="group" aria-label="Onde correm as tarefas">
         <button type="button" class="btn tiny ${mode === 'cloud' ? 'primary' : 'ghost'}" data-claude-mode="cloud" aria-pressed="${mode === 'cloud'}">Nuvem · claude.ai</button>
-        <button type="button" class="btn tiny ${mode === 'local' ? 'primary' : 'ghost'}" data-claude-mode="local" aria-pressed="${mode === 'local'}" title="${state.server?.configured ? 'O Claude corre neste servidor' : 'Cole primeiro o token, em «Servidor»'}">Servidor · aqui</button>
+        <button type="button" class="btn tiny ${local ? 'primary' : 'ghost'}" data-claude-mode="local" aria-pressed="${local}">Servidor · aqui</button>
         <button type="button" class="btn tiny ghost" data-claude="preview" aria-expanded="${Boolean(state.preview)}">${state.preview ? 'Esconder o que o Claude recebe' : 'Ver o que o Claude recebe'}</button>
       </div>
       ${state.preview ? `<div class="claude-preview">${state.preview.sections.map((part, index) => `
         <details ${index === 1 ? 'open' : ''}><summary>${index + 1}. ${esc(part.title)}</summary><pre class="ios-code">${esc(part.text)}</pre></details>`).join('')}</div>` : ''}`;
+    if (local && !state.server?.configured) return `${modes}${serverLoginMarkup()}`;
     return `${modes}
+      ${local ? `<p class="ios-footnote">${window.IosKit.badge('green', 'Login do servidor guardado')} <button type="button" class="btn tiny ghost" data-claude="serverChange">Trocar o token</button></p>${state.serverChange ? serverLoginMarkup() : ''}` : ''}
       <div class="claude-note is-${esc(now)}">
         <p>${badge(link.connection)} ${esc(message)}</p>
         ${at || url ? `<p class="ios-footnote">${at ? `${now === 'ok' ? 'Confirmado' : 'Último teste'} ${esc(window.IosKit.ago(at))}` : ''}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">abrir a sessão</a>` : ''}</p>` : ''}
@@ -131,13 +135,17 @@
 
   async function act(what) {
     if (what === 'setup') { state.setup = !state.setup; paintConnection(); return; }
+    if (what === 'serverChange') { state.serverChange = !state.serverChange; paintConnection(); return; }
     if (what === 'serverToken') {
       try {
         state.server = await api('/claude-runner', { method: 'PUT', body: { token: document.getElementById('claudeServerToken').value.trim() } });
-        toast('Login do servidor guardado.');
-      } catch (error) { toast(error.message, 'error'); }
-      paintServer();
-      paintConnection();
+        state.serverChange = false;
+        if (state.link?.mode !== 'local') take(await api(`${base()}/mode`, { method: 'PUT', body: { mode: 'local' } }));
+        state.pickLocal = false;
+        document.activeElement?.blur?.();
+        toast('Login do servidor guardado. A testar…');
+        await act('test');
+      } catch (error) { toast(error.message, 'error'); paintConnection(); }
       return;
     }
     if (what === 'preview') {
@@ -171,24 +179,23 @@
 
   /* ------------------------------------------------------------ the server's Claude login */
 
-  function paintServer() {
-    const host = document.getElementById('claudeServer');
-    if (!host) return;
-    const server = state.server;
-    if (!server) { host.innerHTML = '<p class="muted-text">A ler…</p>'; return; }
-    host.innerHTML = `
-      <div class="claude-detail">
-        <p>${window.IosKit.badge(server.configured ? 'green' : 'gray', server.configured ? 'Login guardado' : 'Sem login')} ${server.running.length ? `A correr: ${server.running.length} · na fila: ${server.waiting}` : 'Nenhuma sessão a correr.'}</p>
-        <p class="ios-footnote">No servidor, uma vez, corra <code>claude setup-token</code> com a conta que vai pagar, e cole aqui o que ele mostra (começa por <code>sk-ant-oat01-</code>). Fica cifrado e não volta a ser mostrado.</p>
-        <div class="st-inline"><input class="ios-input" id="claudeServerToken" type="password" autocomplete="new-password" placeholder="${server.configured ? 'guardado; cole outro para o trocar' : 'sk-ant-oat01-…'}" aria-label="Token do Claude do servidor" />
-          <button type="button" class="btn tiny primary" data-claude="serverToken">Guardar</button></div>
-        <p class="ios-footnote mt-8">Depois, em cada projecto: «Servidor · aqui» e «Testar». A primeira vez prepara a imagem do contentor: uns minutos.</p>
-      </div>`;
+  /** Servidor mode's one setup: the login, shared by every project. Two steps, nothing else. */
+  function serverLoginMarkup() {
+    if (!state.server) return '<p class="muted-text">A ler…</p>';
+    return `
+      <ol class="claude-steps">
+        <li><strong>No servidor, corra</strong> (com a conta Claude que paga):
+          ${copyField('claudeSetupCmd', 'claude setup-token', 'Comando')}</li>
+        <li><strong>Cole aqui o que ele mostra</strong> (começa por <code>sk-ant-oat01-</code>):
+          <div class="st-inline"><input class="ios-input" id="claudeServerToken" type="password" autocomplete="new-password" placeholder="sk-ant-oat01-…" aria-label="Token do Claude do servidor" />
+            <button type="button" class="btn tiny primary" data-claude="serverToken">Guardar e testar</button></div>
+          <small class="field-help">Vale para todos os projectos. Fica cifrado. O primeiro teste prepara o contentor: uns minutos.</small></li>
+      </ol>`;
   }
 
   async function loadServer() {
     try { state.server = await api('/claude-runner'); } catch (error) { state.server = null; toast(error.message, 'error'); }
-    paintServer();
+    paintConnection();
   }
 
   /* ------------------------------------------------------------ tools and other Claudes */
@@ -287,7 +294,8 @@
     const data = (name) => event.target.closest(`[data-${name}]`)?.dataset[name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())];
     const project = data('claude-project');
     const mode = data('claude-mode');
-    if (mode) { api(`${base()}/mode`, { method: 'PUT', body: { mode } }).then((link) => { take(link); state.preview = null; paintConnection(); }, (error) => toast(error.message, 'error')); return; }
+    if (mode === 'local' && !state.server?.configured) { state.pickLocal = true; paintConnection(); return; }
+    if (mode) { state.pickLocal = false; api(`${base()}/mode`, { method: 'PUT', body: { mode } }).then((link) => { take(link); state.preview = null; paintConnection(); }, (error) => toast(error.message, 'error')); return; }
     if (project) { state.projectId = project === state.projectId ? '' : project; state.setup = false; state.newKey = ''; state.preview = null; paintConnection(); loadLink(); return; }
     const copy = data('claude-copy');
     if (copy) { navigator.clipboard?.writeText(document.getElementById(copy)?.value || ''); toast('Copiado.'); return; }
