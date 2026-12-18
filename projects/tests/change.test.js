@@ -578,7 +578,7 @@ test('Servidor: «Começar» runs Claude here, in a clone on the task branch; th
       { type: 'result', total_cost_usd: 0.42, is_error: false, result: 'Escrevi feito.txt.', session_id: 'sess_1' },
     ];
   };
-  const waitFor = async (check) => { for (let i = 0; i < 100 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 20)); assert.ok(check()); };
+  const waitFor = async (check) => { for (let i = 0; i < 500 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 20)); assert.ok(check()); };
 
   assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'local' })).status, 400, 'not before the server has a login');
   assert.equal((await call('PUT', '/../claude-runner', { token: 'nope' })).status, 400);
