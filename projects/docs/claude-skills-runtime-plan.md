@@ -92,3 +92,25 @@ where steps 4 and 7 haven't run.
 7. **Install:** the vendored copy carries `.claude-plugin/` (installable as a local marketplace); «Ligar outro
    Claude» shows the commands.
 8. **Measure:** `scripts/compare-claude-modes.js` adds a table by skills used / not used.
+
+## Review (2026-12-21, after the build)
+
+Each step's «Done when» from §3, checked:
+
+| # | Done when | State |
+|---|---|---|
+| 1 | A real Servidor run shows the skills in its stream | **Half.** The image's headless `claude -p` lists all seven at init; no queued `[Servidor]` task has run since, so no `Skill` call is on record yet |
+| 2 | «Ver o que o Claude recebe» lists the skills per task | Built (`forTask`, tests in `change.test.js`) |
+| 3 | A Claude with no plugin completes `nothing-to-do` and `code-with-artefacts` by calling `ler_skill` | **Proven.** `yourlab-skills/mcp-floor/` (eval-only plugin: a stand-in for `ler_skill`, no skills), 3 runs per arm: **0.98** with `ler_skill`, 0.64 with nothing; `ler_skill yourlab-build` called in 6/6 runs; `code-with-artefacts` 1.00 ×3 against 0.40–0.60. In CI with the main suite |
+| 4 | Starting a Nuvem task on `agenda-marcacoes-kaua` leaves `.claude/skills/` pinned | Built; waits on the first Nuvem «Começar» |
+| 5 | The 5 + 5 agenda tasks each show the skills they used | Built; waits on those 10 runs |
+| 6 | «Testar» green only with all seven skills | Built; not yet clicked on agenda in both modes |
+| 7 | `claude plugin list` shows `yourlab` on the Mac and the server | **Not done:** install commands only shown, not run |
+| 8 | A with-skill vs without-skill table after the 10 agenda tasks | Script built; waits on the runs |
+
+**Left, in order:** run the 10 queued agenda tasks (5 Servidor, 5 Nuvem) — that closes 1, 4, 5 and 8 at once;
+«Testar» on agenda in both modes (6); install the plugin on the Mac and the server (7); add the
+`CLAUDE_CODE_OAUTH_TOKEN` secret on yourlab-skills so CI runs the suite and the floor.
+
+Unrelated to this work: 3 failing unit tests in digitalizept (`lead process — instruções e demo`,
+`no-image boilerplates`, `etapa + resultado tags`); the skills commits do not touch those files.
