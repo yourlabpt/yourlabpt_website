@@ -1,0 +1,15 @@
+{
+  "name": "yourlab-skills",
+  "owner": {
+    "name": "YourLab",
+    "url": "https://yourlabpt.com"
+  },
+  "plugins": [
+    {
+      "name": "yourlab",
+      "source": "./",
+      "description": "YourLab's build method and artefact skills."
+    }
+  ],
+  "description": "YourLab's way of building from its platform, as Claude skills with evals."
+}

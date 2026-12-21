@@ -38,6 +38,7 @@ function progressOf(event) {
     Bash: ['a correr um comando', String(input.command || '').split('\n')[0]],
     Read: ['a ler', file], Edit: ['a escrever', file], MultiEdit: ['a escrever', file], Write: ['a escrever', file],
     Grep: ['a procurar', String(input.pattern || '')], Glob: ['a procurar', String(input.pattern || '')],
+    Skill: ['a ler a skill', String(input.skill || '').replace(/^yourlab:/, '')],
     TodoWrite: ['a planear', ''], WebFetch: ['a ler na web', String(input.url || '')], WebSearch: ['a pesquisar', String(input.query || '')],
   }[use.name] || [`a usar ${use.name}`, ''];
   return { step: words[0], note: words[1].slice(0, 160) };
@@ -51,7 +52,7 @@ function memMb(text) {
   return Math.round(Number(match[1]) * scale);
 }
 
-function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = async () => {}, spawnImpl = spawn, exec = run, cloneUrl = (repository) => `https://github.com/${repository.fullName}.git`, gitToken = async () => '' }) {
+function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = async () => {}, onSkill = async () => {}, spawnImpl = spawn, exec = run, cloneUrl = (repository) => `https://github.com/${repository.fullName}.git`, gitToken = async () => '' }) {
   const root = path.join(dataDir, 'runner');
   const taskDir = (taskId) => path.join(root, taskId.replace(/[^\w-]/g, ''));
   const file = path.join(dataDir, FILE_NAME);
@@ -159,7 +160,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     return new Promise((resolve) => {
       const child = spawnImpl('docker', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: secretBox.decryptSecret(dataDir, saved.token) } });
       running.set(job.taskId, { name, child });
-      const outcome = { sessionId: job.resume || '', costUsd: 0, result: '', error: '', ramMb: 0 };
+      const outcome = { sessionId: job.resume || '', costUsd: 0, result: '', error: '', ramMb: 0, skillsAvailable: [], skillsUsed: [] };
       // ponytail: a 5 s sample misses spikes shorter than that; read the cgroup's memory.peak if they matter.
       const sampler = setInterval(() => {
         exec('docker', ['stats', '--no-stream', '--format', '{{.MemUsage}}', name]).then((text) => { outcome.ramMb = Math.max(outcome.ramMb, memMb(text)); }, () => {});
@@ -179,6 +180,12 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
           let event;
           try { event = JSON.parse(line); } catch { continue; }
           if (event.type === 'system' && event.session_id) outcome.sessionId = event.session_id;
+          // What Claude had (the init event lists its skills) and what it loaded (Skill calls), kept on the run.
+          if (event.type === 'system' && event.subtype === 'init') outcome.skillsAvailable = [...new Set((event.skills || []).map((name) => String(name).replace(/^yourlab:/, '')).filter((name) => name.startsWith('yourlab-')))];
+          for (const use of event.type === 'assistant' ? (event.message?.content || []).filter((part) => part.type === 'tool_use' && part.name === 'Skill') : []) {
+            const name = String(use.input?.skill || '').replace(/^yourlab:/, '');
+            if (name && !outcome.skillsUsed.includes(name)) { outcome.skillsUsed.push(name); onSkill(job, name).catch(() => {}); }
+          }
           if (event.type === 'result') Object.assign(outcome, { costUsd: Number(event.total_cost_usd) || 0, result: String(event.result || '').slice(0, 2000), error: event.is_error ? String(event.result || event.subtype || 'erro').slice(0, 400) : outcome.error, sessionId: event.session_id || outcome.sessionId });
           const line2 = progressOf(event);
           if (line2 && Date.now() - lastAt > 3000) { lastAt = Date.now(); onEvent(job, line2, { sessionId: outcome.sessionId }).catch(() => {}); }

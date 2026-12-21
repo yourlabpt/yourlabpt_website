@@ -26,7 +26,7 @@ function runsIn(projects) {
       for (const run of task.runs || []) {
         if (!run.endedAt || run.error) continue;
         const minutes = (Date.parse(run.endedAt) - Date.parse(run.at)) / 60000;
-        rows.push({ project: project.name, task: task.id, mode: run.mode || 'cloud', minutes, costUsd: run.costUsd || 0, ramMb: run.ramMb || 0, change: task.change || null });
+        rows.push({ project: project.name, task: task.id, mode: run.mode || 'cloud', minutes, costUsd: run.costUsd || 0, ramMb: run.ramMb || 0, change: task.change || null, skillsUsed: (run.skillsUsed || []).length > 0, skillsMissing: (run.skillsMissing || []).length > 0 });
       }
     }
   }
@@ -61,9 +61,31 @@ if (require.main === module) {
   const pct = (value) => (value == null ? '—' : `${Math.round(value * 100)}%`);
   console.log('| Modo | Tarefas | Rondas | Min/ronda (mediana) | Rondas/tarefa | Custo/ronda (mediana) | RAM pico | Revistas | Juntas à 1.ª ronda | Rejeitadas |');
   console.log('|---|---|---|---|---|---|---|---|---|---|');
-  for (const row of compare(runsIn(projects))) {
+  const rows = runsIn(projects);
+  for (const row of compare(rows)) {
     console.log(`| ${row.mode} | ${row.tasks} | ${row.runs} | ${fmt(row.minutes)} | ${fmt(row.roundsPerTask)} | ${row.costUsd == null ? '—' : `$${fmt(row.costUsd, 2)}`} | ${row.ramMbPeak == null ? '—' : `${row.ramMbPeak} MB`} | ${row.reviewed} | ${pct(row.mergedFirstRound)} | ${pct(row.rejected)} |`);
-  }
+  }  console.log('');
+  console.log('| Skills | Rondas | Com aviso de skill em falta | Revistas | Juntas à 1.ª ronda | Rejeitadas |');
+  console.log('|---|---|---|---|---|---|');
+  for (const row of bySkills(rows)) console.log(`| ${row.skills} | ${row.runs} | ${row.warned} | ${row.reviewed} | ${pct(row.mergedFirstRound)} | ${pct(row.rejected)} |`);
+
 }
 
-module.exports = { runsIn, compare, median };
+/** The same reviewed-Change shares, split by whether the run used the yourlab skills (claude-skills-runtime-plan.md, step 8). */
+function bySkills(rows) {
+  return [true, false].map((used) => {
+    const mine = rows.filter((row) => row.skillsUsed === used);
+    const reviewed = [...new Map(mine.filter((row) => ['merged', 'rejected'].includes(row.change?.status)).map((row) => [row.task, row.change])).values()];
+    const share = (count) => (reviewed.length ? count / reviewed.length : null);
+    return {
+      skills: used ? 'Com skills' : 'Sem skills',
+      runs: mine.length,
+      warned: mine.filter((row) => row.skillsMissing).length,
+      reviewed: reviewed.length,
+      mergedFirstRound: share(reviewed.filter((change) => change.status === 'merged' && Number(change.round) === 1).length),
+      rejected: share(reviewed.filter((change) => change.status === 'rejected').length),
+    };
+  });
+}
+
+module.exports = { runsIn, compare, bySkills, median };

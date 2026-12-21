@@ -39,14 +39,14 @@ function testText(projectId, code, origin) {
     'O pedido: um teste de ligação. Não alteres nenhum ficheiro nem crias ramos.',
     `projecto: ${projectId}`,
     `teste: ${code}`,
-    `1. Se tens a ferramenta confirmar_ligacao (MCP ${MCP_NAME}): chama-a com projeto=${projectId}, codigo=${code} e repositorio = dono/nome do \`git remote get-url origin\`. Termina.`,
+    `1. Se tens a ferramenta confirmar_ligacao (MCP ${MCP_NAME}): chama-a com projeto=${projectId}, codigo=${code}, repositorio = dono/nome do \`git remote get-url origin\` e skills = os nomes das skills que tens carregadas e começam por yourlab (separados por vírgulas; vazio se nenhuma). Termina.`,
     `2. Se não a tens: corre curl -s -m 10 -X POST ${origin}/api/projects/mcp -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' e envia por POST (Content-Type: application/json) para ${origin}/api/projects/claude-sessions/report o JSON {"codigo":"${code}","mcpJson":<true se o .mcp.json do repositório tem ${MCP_NAME}, senão false>,"ping":"<o que o curl devolveu, até 300 caracteres, ou o erro>"}. Não proponhas pôr a chave no repositório: ela vai só no Network secret. Termina.`,
   ].join('\n');
 }
 
 const REASONS = { start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' };
 /** A task: everything about how to work comes from ler_tarefa, which the admin edits on the platform. */
-function taskText(projectId, taskId, title, reason, { branch = '' } = {}) {
+function taskText(projectId, taskId, title, reason, { branch = '', skills = [] } = {}) {
   return [
     HEAD,
     `O pedido: trabalhar numa tarefa, com as ferramentas do MCP ${MCP_NAME}.`,
@@ -55,6 +55,7 @@ function taskText(projectId, taskId, title, reason, { branch = '' } = {}) {
     `tarefa: ${taskId}`,
     `título: ${String(title || '').slice(0, 200)}`,
     `motivo: ${REASONS[reason] || reason}`,
+    ...(skills.length ? [`Antes de começar, carrega as skills ${skills.join(', ')} (ferramenta Skill). Se não as tens, chama ler_skill (MCP) para cada uma.`] : []),
     `Chama ler_tarefa (projeto, tarefa) e depois comecar_tarefa, e segue \`instructions\` e \`masterRule\` que ler_tarefa devolve. Ao começar cada passo (ler, planear, escrever, testar, artefactos), chama registar_progresso com uma nota curta: é assim que a pessoa te segue. Faz só essa tarefa. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver \`missing\`, corrige no mesmo ramo e conclui de novo.`,
     `Sem as ferramentas do MCP ${MCP_NAME}: não alteres nada, diz que falta ligar o MCP (página Claude da plataforma, «Testar a ligação») e termina.`,
   ].join('\n');
@@ -131,7 +132,11 @@ function setMode(dataDir, projectId, mode, { localReady = false } = {}) {
 // A session takes a minute or two to start; after this, it is not coming.
 const CONFIRM_WITHIN_MS = 5 * 60 * 1000;
 
-/** off · untested · testing · ok · failed, with what to do about it. */
+// The yourlab skills a test session said it had; a test from before skills were asked counts as complete.
+const SKILLS = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup'];
+const missingSkills = (test) => (Array.isArray(test?.skills) ? SKILLS.filter((name) => !test.skills.map((entry) => String(entry).replace(/^yourlab:/, '')).includes(name)) : []);
+
+/** off · untested · testing · ok · partial (no skills) · failed, with what to do about it. */
 function connectionOf(entry, now = Date.now(), { localReady = false } = {}) {
   const local = entry?.mode === 'local';
   if (local && !localReady) return { state: 'off', message: 'Cole o token do Claude do servidor, em «Servidor», e teste.' };
@@ -142,7 +147,9 @@ function connectionOf(entry, now = Date.now(), { localReady = false } = {}) {
   if (test.confirmedAt) {
     return test.wrongRepository
       ? { state: 'failed', message: `A sessão abriu no repositório ${test.repository}, que não é o deste projecto. Mude-o na tarefa agendada, em claude.ai.` }
-      : { state: 'ok', message: local ? 'O Claude correu no servidor, leu a plataforma e respondeu.' : 'A sessão abriu, leu a plataforma e respondeu.' };
+      : missingSkills(test).length
+        ? { state: 'partial', message: `Chega à plataforma, mas sem as skills ${missingSkills(test).join(', ')}. ${local ? 'Teste de novo: o servidor copia-as em cada sessão.' : 'Carregue em «Preparar o repositório»: escreve-as em .claude/skills/.'}` }
+        : { state: 'ok', message: local ? 'O Claude correu no servidor, leu a plataforma e respondeu, com as skills yourlab.' : 'A sessão abriu, leu a plataforma e respondeu, com as skills yourlab.' };
   }
   if (now - Date.parse(test.at) < CONFIRM_WITHIN_MS) return { state: 'testing', message: local ? 'O Claude está a correr no servidor: uns segundos (a primeira vez, uns minutos, para preparar a imagem).' : 'A sessão está a abrir: um ou dois minutos. Se faltar algum passo, a sessão diz aqui qual.' };
   return { state: 'failed', message: 'A sessão abriu mas não chegou à plataforma. Abra a sessão: as três linhas no fim dizem qual dos passos falta. Se não as tem, cole de novo as instruções do passo 2 na tarefa agendada.' };
@@ -193,7 +200,7 @@ const failTest = (dataDir, projectId, code, message) => update(dataDir, (project
 const repositoryIn = (text) => String(text || '').trim().replace(/\.git$/, '').split(/[/:]/).filter(Boolean).slice(-2).join('/').slice(0, 200);
 
 /** The session calls back: with a test's code, or (no code) by starting a real task. */
-function confirm(dataDir, projectId, { code = '', repository = '', expected = '', localReady = false } = {}) {
+function confirm(dataDir, projectId, { code = '', repository = '', expected = '', localReady = false, skills = null } = {}) {
   return update(dataDir, (projects) => {
     const entry = projects[projectId];
     if (!entry) throw new Error('Este projecto não está ligado às sessões do Claude.');
@@ -201,7 +208,7 @@ function confirm(dataDir, projectId, { code = '', repository = '', expected = ''
     if (!code) { entry.test = { ...(entry.test || { at: now }), error: '', wrongRepository: false, confirmedAt: now }; return view(entry, { localReady }); }
     if (entry.test?.code !== code) throw new Error('Esse teste já não conta: há um mais recente.');
     const seen = repositoryIn(repository);
-    Object.assign(entry.test, { error: '', confirmedAt: now, repository: seen, wrongRepository: Boolean(seen && expected) && seen.toLowerCase() !== expected.toLowerCase() });
+    Object.assign(entry.test, { error: '', confirmedAt: now, repository: seen, wrongRepository: Boolean(seen && expected) && seen.toLowerCase() !== expected.toLowerCase(), ...(Array.isArray(skills) ? { skills } : {}) });
     return view(entry, { localReady });
   });
 }

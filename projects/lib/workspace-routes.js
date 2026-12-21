@@ -1060,7 +1060,10 @@ function registerWorkspaceRoutes(app, deps) {
     });
   }
 
-  const MASTER_RULE = 'Siga a skill yourlab-build (regra-mestra, o que vai para a tarefa, quando perguntar). Em resumo: código e os artefactos que o descrevem mudam juntos, no mesmo ramo; no fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
+  /** The skills a task needs, from its words and the files it points at or already changed. */
+  const skillsFor = (task) => yourlabSkills.forTask({ title: task?.title, description: task?.descriptionMarkdown, paths: [...(task?.sourceRefs || []).filter((ref) => ref.type === 'artifact').map((ref) => String(ref.id)), ...(task?.change?.paths || [])] });
+
+  const MASTER_RULE = 'Siga a skill yourlab-build (ou ler_skill, se não a tem) (regra-mestra, o que vai para a tarefa, quando perguntar). Em resumo: código e os artefactos que o descrevem mudam juntos, no mesmo ramo; no fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
 
   /** The master rule on a Change (lib/trace.js). The small model's own documents are their trace. */
   function traceOf(project, task, changed) {
@@ -1108,7 +1111,8 @@ function registerWorkspaceRoutes(app, deps) {
         notReadyToBuild: buildGate(project, task).missing.map((item) => `${item.id} ${item.label}: ${item.how}`),
         // The formats are the yourlab skills (yourlab-diagram, -spec, -adr, -phase, -project, -mockup); this is what they cannot know.
         rules: 'Formatos: as skills yourlab-* (e yourlab/GUIDE.md). Código só dentro de mayWriteIn. Ficheiros inteiros. Não mexa em meta.canvas. Antes de entregar, validar. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as de arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
-        skills: yourlabSkills.version(),
+        // The skills this task needs (docs/claude-skills-runtime-plan.md): loaded, or fetched with ler_skill.
+        skills: { ...yourlabSkills.version(), use: skillsFor(task), how: 'Carrega estas skills (ferramenta Skill) antes de começar. Se não as tens, chama ler_skill para cada uma.' },
         // A diagram the task touches comes with Archify's rules for its type, as «Resolver com IA» gets them.
         archify: Object.fromEntries(artefacts.filter((file) => archifyDiagram.isPath(file.path)).map((file) => {
           const type = archifyDiagram.parse(file.content).type?.id || 'architecture';
@@ -1165,6 +1169,38 @@ function registerWorkspaceRoutes(app, deps) {
     return count;
   }
 
+  /** The skills a run used, merged into its last run (Servidor stream, ler_skill, concluir_tarefa). */
+  async function noteSkillsUsed(projectId, taskId, names, via) {
+    const clean = [...new Set((names || []).map((name) => String(name).replace(/^yourlab:/, '').trim()).filter((name) => yourlabSkills.NAMES.includes(name)))];
+    if (!clean.length) return;
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === projectId);
+      const list = workItems.getWorkItems(target);
+      const index = list.findIndex((entry) => entry.id === taskId);
+      if (index < 0 || !(list[index].runs || []).length) return;
+      const runs = [...list[index].runs];
+      const last = runs[runs.length - 1];
+      runs[runs.length - 1] = { ...last, skillsUsed: [...new Set([...(last.skillsUsed || []), ...clean])], skillsVia: [...new Set([...(last.skillsVia || []), via])] };
+      list[index] = { ...list[index], runs };
+      workItems.setWorkItems(target, list);
+    });
+  }
+
+  /**
+   * An artefact written without its skill: a line on the run, so the review sees it. Only for runs that
+   * say which skills they used (the Servidor stream, ler_skill, concluir_tarefa) — silence is not proof.
+   */
+  async function warnSkills(projectId, taskId) {
+    const task = workItems.findWorkItem(await loadProject(projectId), taskId);
+    const run = (task?.runs || []).slice(-1)[0];
+    if (!run || !task.change?.paths?.length) return;
+    const needed = [...new Set(task.change.paths.map(yourlabSkills.skillOfPath).filter(Boolean))];
+    const used = run.skillsUsed || [];
+    const missing = needed.filter((name) => !used.includes(name));
+    if (!missing.length) return;
+    await addProgress(projectId, taskId, [{ step: 'aviso', note: used.length ? `escreveu artefactos sem a skill ${missing.join(', ')}` : `não disse que skills usou (precisava de ${missing.join(', ')})` }], { skillsMissing: missing });
+  }
+
   /** Servidor mode (lib/claude-runner.js): Claude Code in a container here, one task at a time. */
   const runner = deps.claudeRunner || claudeRunner.createRunner({
     dataDir,
@@ -1176,13 +1212,15 @@ function registerWorkspaceRoutes(app, deps) {
       if (job.kind === 'test') return;
       await addProgress(job.projectId, job.taskId, [line], meta.sessionId ? { sessionId: meta.sessionId } : {});
     },
+    // A skill loaded in the container is kept at once: concluir_tarefa (and its warning) comes before the run ends.
+    onSkill: async (job, name) => { if (job.kind !== 'test') await noteSkillsUsed(job.projectId, job.taskId, [name], 'servidor'); },
     onEnd: async (job, outcome) => {
       if (job.kind === 'test') {
         await claudeSessions.failTest(dataDir, job.projectId, job.code, outcome.error || `O Claude correu no servidor mas não chamou confirmar_ligacao. Disse: ${outcome.result.slice(0, 200) || 'nada'}`);
         return;
       }
       const cost = outcome.costUsd ? `$${outcome.costUsd.toFixed(2)}` : '';
-      await addProgress(job.projectId, job.taskId, [{ step: outcome.error ? 'parou' : 'terminou', note: [outcome.error, cost].filter(Boolean).join(' · ') }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, ...(outcome.ramMb ? { ramMb: outcome.ramMb } : {}), ...(outcome.error ? { error: outcome.error } : {}) });
+      await addProgress(job.projectId, job.taskId, [{ step: outcome.error ? 'parou' : 'terminou', note: [outcome.error, cost].filter(Boolean).join(' · ') }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, ...(outcome.ramMb ? { ramMb: outcome.ramMb } : {}), ...(outcome.skillsAvailable?.length ? { skillsAvailable: outcome.skillsAvailable } : {}), ...(outcome.error ? { error: outcome.error } : {}) });
       // Claude ends in concluir_tarefa or perguntar_pessoa; anything else is a run that stopped halfway.
       const task = workItems.findWorkItem(await loadProject(job.projectId), job.taskId);
       if (task && ['ready', 'planned', 'in_progress'].includes(task.status) && task.forClaude) {
@@ -1213,10 +1251,19 @@ function registerWorkspaceRoutes(app, deps) {
         const branch = openChange(task)?.branch || changes.branchFor(taskId);
         // A change or an answer continues the same conversation; a new start begins a new one.
         const resume = reason === 'start' ? '' : [...(task?.runs || [])].reverse().find((entry) => entry.mode === 'local' && entry.sessionId)?.sessionId || '';
-        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, repository, branch, resume, port: platformPort(), text: claudeSessions.taskText(project.id, taskId, title, reason, { branch }), system: await claudePrompts.writingStyle(dataDir) });
+        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, repository, branch, resume, port: platformPort(), text: claudeSessions.taskText(project.id, taskId, title, reason, { branch, skills: skillsFor(task) }), system: await claudePrompts.writingStyle(dataDir) });
         Object.assign(run, { mode: 'local', ...(position > 1 ? { progress: [{ at: run.at, step: 'na fila do servidor', note: `à espera de ${position - 1}` }] } : {}) });
       } else {
-        Object.assign(run, await claudeSessions.open(dataDir, project.id, claudeSessions.taskText(project.id, taskId, title, reason), { fetchImpl: deps.sessionFetch }));
+        // The cloud session reads the skills from the repository it clones: bring them to the pinned version
+        // first. A failure here does not stop the session — ler_skill still serves them over the MCP.
+        const repository = gitRepositories.normalizeProjectRepository(project.repository);
+        if (repository && !(await skillsCurrent(repository))) {
+          // What happened is a line on the run (the run keeps its progress lines, not extra fields).
+          let note;
+          try { await workspaceIo.writeFiles(dataDir, repository, yourlabSkills.repositoryFiles(), `skills yourlab ${yourlabSkills.version().version} para as sessões do Claude`); note = `skills ${yourlabSkills.version().version} escritas em .claude/skills/`; } catch (error) { note = `não foi possível escrever as skills no repositório (${error.message.slice(0, 160)}): a sessão usa ler_skill`; }
+          run.progress = [{ at: new Date().toISOString(), step: 'skills', note }];
+        }
+        Object.assign(run, await claudeSessions.open(dataDir, project.id, claudeSessions.taskText(project.id, taskId, title, reason, { skills: skillsFor(task) }), { fetchImpl: deps.sessionFetch }));
       }
     } catch (error) {
       run.error = error.message;
@@ -1263,21 +1310,30 @@ function registerWorkspaceRoutes(app, deps) {
   /* ------------------------------------------------------------ the project's link to Claude sessions */
 
   /** Whether the repository's main branch has the platform in its .mcp.json: without it no session can call back. */
-  /** The repository has the platform's MCP and the current yourlab skills (cloud sessions read both from the clone). */
+  /** The repository's .claude/skills/ holds the pinned yourlab skills, file for file (cloud sessions read them from the clone). */
+  async function skillsCurrent(repository, reader = null) {
+    if (!repository) return false;
+    try {
+      const read = reader || await workspaceSync.pickReader(repository, { remoteClient });
+      for (const file of yourlabSkills.repositoryFiles()) if ((await read.readFile(file.path).catch(() => '')) !== file.content) return false;
+      return true;
+    } catch { return false; }
+  }
+
+  /** The repository has the platform's MCP and the current yourlab skills. */
   async function mcpPrepared(repository) {
     if (!repository) return false;
     try {
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
       if (!JSON.parse(await reader.readFile('.mcp.json') || '{}').mcpServers?.[claudeSessions.MCP_NAME]) return false;
-      const build = yourlabSkills.repositoryFiles().find((file) => file.path === '.claude/skills/yourlab-build/SKILL.md');
-      return (await reader.readFile(build.path).catch(() => '')) === build.content;
+      return skillsCurrent(repository, reader);
     } catch { return false; }
   }
 
   app.get('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      return res.json({ ...(await sessionStatus(req.loadedProject.id)), runner: await runner.status(), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), skills: yourlabSkills.version(), github: repository?.provider === 'github', repository: repository?.fullName || '' });
+      return res.json({ ...(await sessionStatus(req.loadedProject.id)), runner: await runner.status(), instructions: claudeSessions.INSTRUCTIONS, mcp: await mcpPrepared(repository), skills: { ...yourlabSkills.version(), inRepository: await skillsCurrent(repository) }, github: repository?.provider === 'github', repository: repository?.fullName || '' });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1301,7 +1357,7 @@ function registerWorkspaceRoutes(app, deps) {
       const { mode } = await sessionStatus(project.id);
       const sections = [
         ...(mode === 'cloud' ? [{ title: 'Colado uma vez em claude.ai', text: claudeSessions.INSTRUCTIONS }] : []),
-        { title: task ? `O pedido · ${task.title}` : 'O pedido · (exemplo: ainda não há tarefa na fila)', text: claudeSessions.taskText(project.id, task?.id || 'witem_…', task?.title || 'Título da tarefa', 'start') },
+        { title: task ? `O pedido · ${task.title}` : 'O pedido · (exemplo: ainda não há tarefa na fila)', text: claudeSessions.taskText(project.id, task?.id || 'witem_…', task?.title || 'Título da tarefa', 'start', { skills: task ? skillsFor(task) : ['yourlab-build'] }) },
         { title: 'Ao ligar-se ao MCP', text: await mcpRoutes.instructionsFor(dataDir) },
         { title: 'Com a tarefa (ler_tarefa → instructions)', text: await claudePrompts.instructionsFor(dataDir, task || {}) },
         { title: 'Regra-mestra (ler_tarefa → masterRule)', text: MASTER_RULE },
@@ -1317,6 +1373,21 @@ function registerWorkspaceRoutes(app, deps) {
   app.put('/api/projects/claude-runner', authMiddleware, requireRole('super_admin'), async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
     try { return res.json(await runner.configure(req.body?.token)); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
+  /**
+   * ler_skill (MCP): a yourlab skill's text, pinned version, for a Claude that does not have it loaded.
+   * With a task, the read is kept on its last run (step 5 of the runtime plan: what was used).
+   */
+  app.get('/api/projects/claude-skills/:name', authMiddleware, requireRole('super_admin', 'partner'), (req, res) => {
+    const skill = yourlabSkills.readSkill(String(req.params.name || '').replace(/^yourlab:/, ''));
+    return skill ? res.json(skill) : res.status(404).json({ message: `Não há essa skill. Há: ${yourlabSkills.NAMES.join(', ')}.` });
+  });
+  app.get('/api/projects/:projectId/work-items/:workItemId/skills/:name', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const skill = yourlabSkills.readSkill(String(req.params.name || '').replace(/^yourlab:/, ''));
+    if (!skill) return res.status(404).json({ message: `Não há essa skill. Há: ${yourlabSkills.NAMES.join(', ')}.` });
+    await noteSkillsUsed(req.loadedProject.id, req.params.workItemId, [skill.name], 'ler_skill').catch(() => {});
+    return res.json(skill);
   });
 
   /** «Casos por avaliar»: what people said of Claude's work on this project, by skill (lib/eval-cases.js). */
@@ -1407,8 +1478,9 @@ function registerWorkspaceRoutes(app, deps) {
       const code = String(req.body?.code || '').trim();
       if (!code) return res.status(400).json({ message: 'Falta o código do teste.' });
       const local = (await sessionStatus(req.loadedProject.id)).mode === 'local';
-      // On the server the test runs with no repository: there is no remote to compare.
-      const { connection } = await claudeSessions.confirm(dataDir, req.loadedProject.id, { code, repository: local ? '' : req.body?.repository, expected: gitRepositories.normalizeProjectRepository(req.loadedProject.repository)?.fullName || '', localReady: await localReady() });
+      // Both modes run in a clone of the repository now: the remote it names is compared in both.
+      const skills = typeof req.body?.skills === 'string' ? req.body.skills.split(/[,\s]+/).filter(Boolean) : Array.isArray(req.body?.skills) ? req.body.skills : null;
+      const { connection } = await claudeSessions.confirm(dataDir, req.loadedProject.id, { code, repository: req.body?.repository, expected: gitRepositories.normalizeProjectRepository(req.loadedProject.repository)?.fullName || '', localReady: await localReady(), skills });
       return res.json({ connection });
     } catch (error) {
       return res.status(409).json({ message: error.message });
@@ -1560,6 +1632,8 @@ function registerWorkspaceRoutes(app, deps) {
     // What the diff cannot show, kept on the task: the tests, and why no artefact changed.
     const lines = (value) => String(value || '').split('\n').map((line) => line.replace(/^[-*\s]+/, '').trim()).filter(Boolean).slice(0, 12).map((line) => line.slice(0, 300));
     const record = { tests: lines(req.body?.tests), noArtefacts: String(req.body?.noArtefacts || '').trim().slice(0, 500) };
+    // The skills Claude says it used: kept on the run, next to the ones the platform saw it load.
+    await noteSkillsUsed(req.loadedProject.id, task.id, Array.isArray(req.body?.skills) ? req.body.skills : [], 'concluir_tarefa').catch(() => {});
     if (branch) {
       try {
         // Never a name git could read as an option («-…»), a range («..») or a lock file.
@@ -1582,6 +1656,7 @@ function registerWorkspaceRoutes(app, deps) {
         }
         await recordAiDecisions(req.loadedProject.id, task.id, req.auth.user.id, ai.decisions, adopted.paths);
         const missing = await traceMissing(req.loadedProject.id, task.id, repository);
+        await warnSkills(req.loadedProject.id, task.id);
         const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `${req.auth.viaAccessKey ? 'O Claude' : 'Alguém'} trabalhou no ramo ${branch}: ${summary} Reveja a alteração e junte-a, ou rejeite-a.`, 'waiting_review');
         return res.json({ task: saved, change: saved?.change || null, adrs: ai.files.map((file) => file.path), missing });
       } catch (error) {
@@ -1593,6 +1668,7 @@ function registerWorkspaceRoutes(app, deps) {
       await saveChange(req.loadedProject.id, task.id, { record });
       const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
       const missing = repository ? await traceMissing(req.loadedProject.id, task.id, repository) : [];
+      await warnSkills(req.loadedProject.id, task.id);
       const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, `${req.auth.viaAccessKey ? 'O Claude' : 'Alguém'} concluiu: ${summary}`, 'waiting_review');
       return res.json({ task: saved, change: saved?.change || null, missing });
     }

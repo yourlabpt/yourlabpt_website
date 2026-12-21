@@ -13,7 +13,7 @@
   const base = () => `/${encodeURIComponent(state.projectId)}/claude-sessions`;
   const toast = (message, kind = 'ok') => window.showToast?.(message, kind);
 
-  const WORD = { off: ['gray', 'Por ligar'], untested: ['amber', 'Por testar'], testing: ['amber', 'A testar…'], ok: ['green', 'Ligado'], failed: ['red', 'Não chega'] };
+  const WORD = { off: ['gray', 'Por ligar'], untested: ['amber', 'Por testar'], testing: ['amber', 'A testar…'], ok: ['green', 'Ligado'], partial: ['amber', 'Sem as skills'], failed: ['red', 'Não chega'] };
   const badge = (connection) => window.IosKit.badge(...(WORD[connection?.state] || WORD.off));
   const mcpUrl = () => `${window.location.origin}/api/projects/mcp`;
   const copyField = (id, value, label) => `<div class="st-inline"><input class="ios-input" id="${id}" value="${esc(value)}" readonly aria-label="${esc(label)}" /><button type="button" class="btn tiny" data-claude-copy="${id}">Copiar</button></div>`;
@@ -71,7 +71,7 @@
     const local = mode === 'local';
     const open = !local && (state.setup || now === 'off' || !link.mcp);
     const modes = `
-      <p class="ios-footnote">Onde corre o Claude deste projecto?${link.skills ? ` · skills yourlab ${esc(link.skills.version)} (${esc(link.skills.commit)})` : ''}</p>
+      <p class="ios-footnote">Onde corre o Claude deste projecto?${link.skills ? ` · skills yourlab ${esc(link.skills.version)} (${esc(link.skills.commit)})${mode === 'cloud' ? (link.skills.inRepository ? ' · no repositório ✓' : ' · no repositório: desactualizadas (actualizam-se ao «Começar»)') : ''}` : ''}</p>
       <div class="st-inline claude-modes" role="group" aria-label="Onde correm as tarefas">
         <button type="button" class="btn tiny ${mode === 'cloud' ? 'primary' : 'ghost'}" data-claude-mode="cloud" aria-pressed="${mode === 'cloud'}">Nuvem · claude.ai</button>
         <button type="button" class="btn tiny ${local ? 'primary' : 'ghost'}" data-claude-mode="local" aria-pressed="${local}">Servidor · aqui</button>
@@ -255,6 +255,10 @@
         ${copyField('claudeAddCmd', `claude mcp add --transport http --scope user yourlab ${mcpUrl()} --header "Authorization: Bearer ${key}"`, 'Comando para ligar')}
         ${state.serverKey ? '<small class="field-help">A chave vai no comando e só aparece agora. Revoga-se em Conta → Claude.</small>' : '<button type="button" class="btn tiny mt-8" data-claude="serverKey">Criar uma chave e pô-la no comando</button>'}
         <p class="ios-footnote mt-8">Depois, no terminal: <code>claude mcp list</code> mostra <em>yourlab</em> ligado, e pode pedir, por exemplo, «resolve a fila do Claude do projecto X».</p>
+        <p class="mt-8">As skills yourlab no mesmo Claude (o método e o formato de cada artefacto), uma vez:</p>
+        ${copyField('claudeSkillsMarket', 'claude plugin marketplace add yourlabpt/yourlab-skills', 'Comando para juntar o marketplace')}
+        ${copyField('claudeSkillsInstall', 'claude plugin install yourlab@yourlab-skills', 'Comando para instalar as skills')}
+        <p class="ios-footnote mt-8">Sem acesso ao repositório yourlab-skills (é privado), use a cópia da plataforma: <code>claude plugin marketplace add &lt;pasta da plataforma&gt;/projects/vendor/yourlab-skills</code>. No claude.ai (chat), junte o plugin em claude.ai/customize/plugins. Sem as skills, o Claude usa <code>ler_skill</code> pelo MCP.</p>
       </div>`;
   }
 

@@ -357,7 +357,7 @@ const FIRE = 'https://api.anthropic.com/v1/claude_code/routines/trig_0123456789a
 const TOKEN = `sk-ant-oat01-${'x'.repeat(40)}`;
 
 test('«Começar» opens a session for one task; a change and an answer open the next one', async (t) => {
-  const { call, asKey, as, fired, task, dataDir, store } = await server(t);
+  const { call, asKey, as, fired, task, dataDir, store , origin} = await server(t);
   const id = 'witem_aaa111';
   assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).body.needsSetup, true);
   // The token goes only to Anthropic's address, is kept encrypted, and never comes back.
@@ -382,6 +382,8 @@ test('«Começar» opens a session for one task; a change and an answer open the
   assert.equal(fired[0].url, FIRE);
   assert.equal(fired[0].headers.Authorization, `Bearer ${TOKEN}`);
   assert.match(JSON.parse(fired[0].body).text, /projeto: p1\ntarefa: witem_aaa111/);
+  assert.match(JSON.parse(fired[0].body).text, /carrega as skills yourlab-build, yourlab-diagram/, 'the request names the skills the task needs');
+  assert.equal(git(origin, ['show', 'main:.claude/skills/yourlab-build/SKILL.md']), require('../lib/yourlab-skills').repositoryFiles().find((file) => file.path.endsWith('yourlab-build/SKILL.md')).content.trim(), 'the cloud session clones the current skills');
   assert.deepEqual([task(id).runs[0].url, task(id).status, task(id).forClaude], ['https://claude.ai/code/cse_1', 'ready', true]);
   assert.equal((await call('POST', `/work-items/${id}/claude/run`, {})).status, 409, 'not twice');
   assert.deepEqual((await call('GET', '/claude-queue')).body.tasks, [], 'no other Claude takes it');
@@ -392,7 +394,7 @@ test('«Começar» opens a session for one task; a change and an answer open the
   // Progress is kept on the run, in both modes, and the task says what Claude is doing.
   assert.equal((await call('POST', `/work-items/${id}/progress`, {})).status, 400);
   await call('POST', `/work-items/${id}/progress`, { step: 'a correr os testes', note: '214 passaram' });
-  assert.deepEqual(task(id).runs[0].progress.map((entry) => entry.step), ['cedo', 'a correr os testes']);
+  assert.deepEqual(task(id).runs[0].progress.map((entry) => entry.step), ['skills', 'cedo', 'a correr os testes']);
   assert.equal(taskState.stateOf(task(id)).next, 'a correr os testes — 214 passaram');
   assert.equal(taskState.stepsOf(task(id))[1].note, 'a correr os testes');
   assert.equal(task(id).updates.some((update) => /testes/.test(update.body || '')), false, 'a step is not news');
@@ -601,7 +603,8 @@ test('Servidor: «Começar» runs Claude here, in a clone on the task branch; th
   fakeDocker.script = ({ work }) => {
     fs.writeFileSync(path.join(work, 'feito.txt'), 'sim\n');
     return [
-      { type: 'system', subtype: 'init', session_id: 'sess_1' },
+      { type: 'system', subtype: 'init', session_id: 'sess_1', skills: ['yourlab-build', 'yourlab-diagram', 'other'] },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'yourlab:yourlab-build' } }] } },
       { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: '/work/feito.txt' } }] } },
       { type: 'result', total_cost_usd: 0.42, is_error: false, result: 'Escrevi feito.txt.', session_id: 'sess_1' },
     ];
@@ -628,7 +631,8 @@ test('Servidor: «Começar» runs Claude here, in a clone on the task branch; th
   assert.match(first.args[first.args.indexOf('--append-system-prompt') + 1], /15 linhas/);
   const run = task(id).runs.at(-1);
   assert.deepEqual([run.mode, run.sessionId, run.costUsd, run.skills], ['local', 'sess_1', 0.42, require('../lib/yourlab-skills').version().version]);
-  assert.deepEqual(run.progress.map((line) => line.step), ['a preparar', 'a escrever', 'terminou']);
+  assert.deepEqual(run.progress.map((line) => line.step), ['a preparar', 'a ler a skill', 'terminou'], 'one line per 3 s: the skill, then the end');
+  assert.deepEqual([run.skillsUsed, run.skillsAvailable], [['yourlab-build'], ['yourlab-build', 'yourlab-diagram']], 'what Claude had and what it loaded, from the stream');
   assert.match(task(id).updates.at(-1).bodyMarkdown, /sem concluir nem perguntar/, 'a run that stops halfway says so');
   assert.deepEqual(await require('../lib/access-keys').list(dataDir, 'u1'), [], 'the run\'s key is revoked');
   const home = first.args[first.args.indexOf(`${first.work}:/work`) + 2].split(':')[0];
@@ -667,4 +671,49 @@ test('validar: the checks a write would meet, on files not written yet', async (
   const good = await call('POST', '/workspace/validate', { files: [{ path: 'yourlab/workflows/cupoes.md', content: FLOW }] });
   assert.deepEqual([good.body.ok, good.body.problems.filter((entry) => entry.level === 'error')], [true, []]);
   assert.equal((await call('POST', '/workspace/validate', { files: [] })).status, 400);
+});
+
+test('skills at work: ler_tarefa says which, ler_skill serves them and keeps the read, concluir_tarefa reports, a missing one is a line', async (t) => {
+  const { call, task } = await server(t);
+  const id = 'witem_aaa111';
+  const context = (await call('GET', `/work-items/${id}/context`)).body;
+  assert.deepEqual(context.skills.use, ['yourlab-build', 'yourlab-diagram'], 'the method, and the artefact it points at (a workflow)');
+  assert.match(context.masterRule, /ler_skill/);
+
+  const plain = await call('GET', '/../claude-skills/yourlab:yourlab-spec');
+  assert.equal(plain.status, 200);
+  assert.match(plain.body.skill, /name: yourlab-spec/);
+  assert.match(plain.body.format, /## Requirements/);
+  assert.equal((await call('GET', '/../claude-skills/nope')).status, 404);
+
+  // A task's run keeps what was read (ler_skill) and what Claude says it used (concluir_tarefa).
+  await call('POST', `/work-items/${id}/claude`, {});
+  await call('POST', `/work-items/${id}/claude/start`);
+  task(id).runs = [{ at: new Date().toISOString(), reason: 'start', mode: 'cloud' }];
+  assert.equal((await call('GET', `/work-items/${id}/skills/yourlab-build`)).status, 200);
+  assert.deepEqual(task(id).runs[0].skillsUsed, ['yourlab-build']);
+  await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'yourlab/workflows/cupoes.md', content: FLOW }, { path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' }] });
+  await call('POST', `/work-items/${id}/done`, { summary: 'Feito.', tests: 'node --test — passa', skills: ['yourlab:yourlab-spec'] });
+  assert.deepEqual(task(id).runs[0].skillsUsed, ['yourlab-build', 'yourlab-spec']);
+  assert.deepEqual(task(id).runs[0].skillsMissing, ['yourlab-diagram'], 'a workflow written without the diagram skill');
+  assert.match(task(id).runs[0].progress.at(-1).note, /sem a skill yourlab-diagram/);
+});
+
+test('«Testar» checks the skills: a session that lacks them is amber, with the fix', () => {
+  const { connectionOf } = require('../lib/claude-sessions');
+  const entry = (skills) => ({ mode: 'cloud', trigger: 't', token: 'x', test: { at: new Date().toISOString(), confirmedAt: new Date().toISOString(), ...(skills ? { skills } : {}) } });
+  assert.equal(connectionOf(entry(require('../lib/yourlab-skills').NAMES)).state, 'ok');
+  assert.equal(connectionOf(entry(null)).state, 'ok', 'a test from before skills were asked');
+  const partial = connectionOf(entry(['yourlab:yourlab-build']));
+  assert.equal(partial.state, 'partial');
+  assert.match(partial.message, /yourlab-diagram[\s\S]*Preparar o repositório/);
+});
+
+test('which skills a task needs: the method, the artefacts it points at, and what its words ask for', () => {
+  const { forTask, readSkill } = require('../lib/yourlab-skills');
+  assert.deepEqual(forTask({ title: 'Desenhar o fluxo de cancelamento' }), ['yourlab-build', 'yourlab-diagram']);
+  assert.deepEqual(forTask({ title: 'Validar datas', paths: ['openspec/specs/marcacoes/spec.md', 'src/a.js'] }), ['yourlab-build', 'yourlab-spec']);
+  assert.deepEqual(forTask({ title: 'Corrigir um erro' }), ['yourlab-build']);
+  assert.equal(readSkill('yourlab-build').format, '', 'the method has no format of its own');
+  assert.equal(readSkill('../etc'), null);
 });

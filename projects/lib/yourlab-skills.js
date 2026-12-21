@@ -42,4 +42,46 @@ async function installInto(claudeHome) {
   }
 }
 
-module.exports = { DIR, version, guideText, repositoryFiles, installInto };
+const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup'];
+// Which artefact skill a path needs (the same map as lib/eval-cases.js).
+const BY_PATH = [
+  [/^yourlab\/diagrams\/|^yourlab\/database\.md$|^yourlab\/workflows\//, 'yourlab-diagram'],
+  [/^openspec\/specs\//, 'yourlab-spec'],
+  [/^yourlab\/decisions\//, 'yourlab-adr'],
+  [/^yourlab\/phases\//, 'yourlab-phase'],
+  [/^yourlab\/(project|ideas|questions)\.md$/, 'yourlab-project'],
+  [/^yourlab\/mockup\//, 'yourlab-mockup'],
+];
+// And what a task's words ask for, when it points at no file yet.
+const BY_WORDS = [
+  [/diagrama|fluxo|workflow|arquitectura|arquitetura|base de dados|tabela/i, 'yourlab-diagram'],
+  [/requisito|spec|cen[aá]rio|caso de teste/i, 'yourlab-spec'],
+  [/\badr\b|decis[aã]o de arquitectura|depend[eê]ncia nova/i, 'yourlab-adr'],
+  [/\bfase\b|roadmap|entreg[aá]ve/i, 'yourlab-phase'],
+  [/project\.md|caracter[ií]stica|objetivo|ideia|quest[aã]o/i, 'yourlab-project'],
+  [/mockup|ecr[aã]|prot[oó]tipo/i, 'yourlab-mockup'],
+];
+
+const skillOfPath = (filePath) => BY_PATH.find(([pattern]) => pattern.test(String(filePath)))?.[1] || '';
+
+/** The skills a task needs: always the method, plus the artefact skill of every path it touches or names. */
+function forTask({ title = '', description = '', paths = [] } = {}) {
+  const words = `${title}\n${description}`;
+  const found = new Set(['yourlab-build', ...paths.map(skillOfPath).filter(Boolean), ...BY_WORDS.filter(([pattern]) => pattern.test(words)).map(([, name]) => name)]);
+  return NAMES.filter((name) => found.has(name));
+}
+
+/** One skill's text, for a Claude that does not have it loaded (MCP ler_skill). */
+function readSkill(name) {
+  if (!NAMES.includes(name)) return null;
+  const has = (file) => fs.existsSync(path.join(SKILLS, name, file));
+  return {
+    name,
+    version: version().version,
+    skill: fs.readFileSync(path.join(SKILLS, name, 'SKILL.md'), 'utf8'),
+    // The method's long reference is the repository's yourlab/GUIDE.md; an artefact skill comes with its format.
+    format: has('format.md') ? fs.readFileSync(path.join(SKILLS, name, 'format.md'), 'utf8') : '',
+  };
+}
+
+module.exports = { DIR, NAMES, version, guideText, repositoryFiles, installInto, forTask, skillOfPath, readSkill };

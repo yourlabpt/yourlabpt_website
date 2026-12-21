@@ -1,6 +1,6 @@
 # Plan: the yourlab skills at work in every request
 
-Draft, 2026-12-21. Nothing built yet. Follows [claude-skills-plan.md](claude-skills-plan.md), which
+Draft, 2026-12-21. **Built 2026-12-21** — see «Built» at the end. Follows [claude-skills-plan.md](claude-skills-plan.md), which
 built the skills and showed in evals that they work (0.95 with, 0.45 without). This plan makes sure
 they are **loaded and used when real requests run**, and that the platform can prove it.
 
@@ -71,3 +71,24 @@ where steps 4 and 7 haven't run.
   clones (the docs say cloud sessions do; a routine is a cloud session) — confirmed by step 6's test.
 - Whether the server can read the private `yourlab-skills` repository for `claude plugin install` (step 7);
   if not, install from the vendored copy with `--plugin-dir`.
+
+## Built (2026-12-21)
+
+1. **Servidor proven:** in the real `yourlab/claude-runner` image, headless `claude -p` lists all seven
+   `yourlab-*` skills in its init event, from `~/.claude/skills` (what the runner already does); `--plugin-dir`
+   works too and was not needed.
+2. **Skills per task:** `ler_tarefa` returns `skills.use` (`lib/yourlab-skills.js` `forTask`: the method + the
+   artefact skill of every path the task points at or changed + what its words ask for); the request text names them.
+3. **`ler_skill`** (core MCP tool, `GET /api/projects/claude-skills/:name`, or per task to keep the read).
+   `masterRule`, the `claude-mcp` text and `guardar_artefacto` point to it, with `validar`.
+4. **Nuvem:** «Começar» compares `.claude/skills/` with the pinned copy, file for file, and writes it when it
+   differs (a `skills` line on the run says so; a failure does not stop the session). The Claude page shows
+   «no repositório ✓ / desactualizadas».
+5. **Recorded:** `run.skillsAvailable` (init event), `run.skillsUsed` (Servidor `Skill` calls, `ler_skill`,
+   `concluir_tarefa.skills`), `run.skillsMissing` with an «aviso» line when an artefact was written without its
+   skill. The task's session line shows them.
+6. **«Testar»:** the test session reports its yourlab skills; missing ones give the amber state «Sem as skills»
+   with the fix per mode.
+7. **Install:** the vendored copy carries `.claude-plugin/` (installable as a local marketplace); «Ligar outro
+   Claude» shows the commands.
+8. **Measure:** `scripts/compare-claude-modes.js` adds a table by skills used / not used.

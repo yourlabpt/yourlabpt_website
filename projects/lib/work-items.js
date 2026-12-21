@@ -106,6 +106,11 @@ function normalizeRuns(raw) {
     mode: entry?.mode === 'local' ? 'local' : 'cloud', costUsd: Number(entry?.costUsd) || 0,
     // The server's RAM peak (docker stats) and the yourlab skills version it ran with: compared in the plans' step 5.
     ramMb: Number(entry?.ramMb) || 0, skills: textOr(entry?.skills),
+    // Which yourlab skills the run had, loaded, and lacked for what it wrote (docs/claude-skills-runtime-plan.md).
+    skillsAvailable: ensureArray(entry?.skillsAvailable).map((name) => textOr(name)).filter(Boolean).slice(0, 20),
+    skillsUsed: ensureArray(entry?.skillsUsed).map((name) => textOr(name)).filter(Boolean).slice(0, 20),
+    skillsVia: ensureArray(entry?.skillsVia).map((name) => textOr(name)).filter(Boolean).slice(0, 5),
+    skillsMissing: ensureArray(entry?.skillsMissing).map((name) => textOr(name)).filter(Boolean).slice(0, 20),
     // What Claude said it was doing (registar_progresso, the server's stream), the last 30.
     lastActivityAt: textOr(entry?.lastActivityAt),
     progress: ensureArray(entry?.progress).map((step) => ({ at: textOr(step?.at), step: textOr(step?.step).slice(0, 80), note: textOr(step?.note).slice(0, 300) })).filter((step) => step.at && step.step).slice(-30),

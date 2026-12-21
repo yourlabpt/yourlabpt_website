@@ -21,7 +21,7 @@ test('a key verifies to its owner, is stored only as a hash, and stops after rev
 });
 
 test('the MCP offers the artefact and task tools', () => {
-  assert.deepEqual(TOOLS.map((tool) => tool.name), ['listar_projectos', 'ler_projecto', 'ler_artefacto', 'guardar_artefacto', 'actualizar_guia', 'verificar', 'validar', 'fila_claude', 'listar_tarefas', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'ler_ficheiro', 'escrever_ficheiros', 'concluir_tarefa', 'criar_tarefa', 'por_na_fila', 'ler_requisitos', 'ler_documentos', 'ler_actividade', 'abrir_questao']);
+  assert.deepEqual(TOOLS.map((tool) => tool.name), ['listar_projectos', 'ler_projecto', 'ler_artefacto', 'guardar_artefacto', 'actualizar_guia', 'verificar', 'ler_skill', 'validar', 'fila_claude', 'listar_tarefas', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'ler_ficheiro', 'escrever_ficheiros', 'concluir_tarefa', 'criar_tarefa', 'por_na_fila', 'ler_requisitos', 'ler_documentos', 'ler_actividade', 'abrir_questao']);
 });
 
 test('over HTTP: a missing key says where to get one; a git remote finds the project; a save needs the sha it read', async () => {

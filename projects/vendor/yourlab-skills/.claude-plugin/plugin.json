@@ -1,0 +1,6 @@
+{
+  "name": "yourlab",
+  "version": "0.1.0",
+  "description": "How YourLab builds from its platform: the method (yourlab-build) and one skill per artefact (diagram, spec, ADR, phase, project, mockup), each with evals.",
+  "author": { "name": "YourLab", "url": "https://yourlabpt.com" }
+}

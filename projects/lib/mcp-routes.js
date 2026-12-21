@@ -29,7 +29,7 @@ async function instructionsFor(dataDir) {
 }
 
 // The task's way in and out: turning one off breaks the sessions, so these stay on.
-const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa', 'validar']);
+const CORE = new Set(['listar_projectos', 'ler_tarefa', 'comecar_tarefa', 'registar_progresso', 'confirmar_ligacao', 'perguntar_pessoa', 'concluir_tarefa', 'validar', 'ler_skill']);
 const SETTINGS_FILE = 'mcp-tools.json';
 
 async function disabledTools(dataDir) {
@@ -97,7 +97,7 @@ const TOOLS = [
   },
   {
     name: 'guardar_artefacto',
-    description: 'Grava um artefacto inteiro no ramo principal, como o editor da plataforma: sem git do seu lado. Um ficheiro novo vai sem sha; um existente leva o sha de ler_artefacto, e se alguém gravou entretanto a gravação é recusada (leia de novo e volte a aplicar). Recusa também um diagrama que não se desenha e a mudança do estado ou da decisão de um ADR. Deixa uma tarefa com a diferença, para uma pessoa rever. Não grava GUIDE.md, versions.md nem código.',
+    description: 'Grava um artefacto inteiro no ramo principal, como o editor da plataforma: sem git do seu lado. Um ficheiro novo vai sem sha; um existente leva o sha de ler_artefacto, e se alguém gravou entretanto a gravação é recusada (leia de novo e volte a aplicar). Recusa também um diagrama que não se desenha e a mudança do estado ou da decisão de um ADR. Deixa uma tarefa com a diferença, para uma pessoa rever. Não grava GUIDE.md, versions.md nem código. Antes de escrever: a skill do artefacto (carregada, ou ler_skill) e validar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -120,6 +120,12 @@ const TOOLS = [
     name: 'verificar',
     description: 'O que deixou de bater certo no projecto: erros de formato, ligações a pastas que não existem, pastas que nenhum diagrama desenha, artefactos mais antigos que o código, regras de ADR aceites quebradas.',
     inputSchema: { type: 'object', properties: { projeto: projectArg }, required: ['projeto'] },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'ler_skill',
+    description: 'O texto de uma skill da YourLab (o método e o formato de cada artefacto), na versão que a plataforma usa: yourlab-build, yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup. Use quando ler_tarefa (skills.use) pede uma skill que não tem carregada, e antes de escrever um artefacto sem a skill dele. Siga-a como se estivesse carregada.',
+    inputSchema: { type: 'object', properties: { nome: { type: 'string' }, projeto: projectArg, tarefa: taskArg }, required: ['nome'] },
     annotations: { readOnlyHint: true },
   },
   {
@@ -161,7 +167,7 @@ const TOOLS = [
   {
     name: 'confirmar_ligacao',
     description: 'Só para um teste de ligação pedido pela plataforma: diz que a sessão abriu e chega aqui. Use o código recebido e o repositório onde está.',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, codigo: { type: 'string' }, repositorio: { type: 'string', description: 'dono/nome, do git remote' } }, required: ['projeto', 'codigo'] },
+    inputSchema: { type: 'object', properties: { projeto: projectArg, codigo: { type: 'string' }, repositorio: { type: 'string', description: 'dono/nome, do git remote' }, skills: { type: 'string', description: 'As skills carregadas que começam por yourlab, separadas por vírgulas.' } }, required: ['projeto', 'codigo'] },
     annotations: { destructiveHint: false, idempotentHint: true },
   },
   {
@@ -197,7 +203,7 @@ const TOOLS = [
   {
     name: 'concluir_tarefa',
     description: 'Para trabalho feito no repositório local: diga o que foi feito e o ramo onde fez push (nunca o principal). O ramo passa a ser a alteração da tarefa, à espera de revisão. O ramo traz também os artefactos que descrevem o código (regra-mestra): se `missing` não vier vazio, junte o que falta ao mesmo ramo, faça push e conclua de novo. Sem ramo: depois de escrever_ficheiros, junta os testes à alteração; sem alteração, fecha a tarefa com o resumo (por exemplo, quando não havia nada a mudar).',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' }, testes: { type: 'string', description: 'O comando que correu e o resultado, uma linha cada; ou porque não correu testes.' }, sem_artefactos: { type: 'string', description: 'Só se o código mudou e nenhum artefacto: porque não era preciso.' }, decisoes: decisionsArg }, required: ['projeto', 'tarefa', 'resumo'] },
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, resumo: { type: 'string' }, ramo: { type: 'string', description: 'O ramo com o trabalho, já enviado (push) para o remoto.' }, testes: { type: 'string', description: 'O comando que correu e o resultado, uma linha cada; ou porque não correu testes.' }, sem_artefactos: { type: 'string', description: 'Só se o código mudou e nenhum artefacto: porque não era preciso.' }, skills: { type: 'string', description: 'As skills yourlab que usou, separadas por vírgulas.' }, decisoes: decisionsArg }, required: ['projeto', 'tarefa', 'resumo'] },
   },
   {
     name: 'criar_tarefa',
@@ -327,6 +333,14 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
       const id = await projectId(req, args.projeto);
       return callApi(req, 'GET', `/${enc(id)}/workspace/drift`);
     },
+    async ler_skill(req, args) {
+      const name = encodeURIComponent(String(args.nome || ''));
+      if (args.projeto && args.tarefa) {
+        const id = await projectId(req, args.projeto);
+        return callApi(req, 'GET', `/${enc(id)}/work-items/${enc(args.tarefa)}/skills/${name}`);
+      }
+      return callApi(req, 'GET', `/claude-skills/${name}`);
+    },
     async validar(req, args) {
       const id = await projectId(req, args.projeto);
       return callApi(req, 'POST', `/${enc(id)}/workspace/validate`, { files: (args.ficheiros || []).map((file) => ({ path: file.caminho, content: file.conteudo })) });
@@ -357,7 +371,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     },
     async confirmar_ligacao(req, args) {
       const id = await projectId(req, args.projeto);
-      const { connection } = await callApi(req, 'POST', `/${enc(id)}/claude-sessions/confirm`, { code: args.codigo, repository: args.repositorio });
+      const { connection } = await callApi(req, 'POST', `/${enc(id)}/claude-sessions/confirm`, { code: args.codigo, repository: args.repositorio, skills: args.skills ?? null });
       return { ...connection, next: 'O teste acabou. Termine aqui.' };
     },
     async perguntar_pessoa(req, args) {
@@ -427,7 +441,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     },
     async concluir_tarefa(req, args) {
       const id = await projectId(req, args.projeto);
-      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '', tests: args.testes || '', noArtefacts: args.sem_artefactos || '', decisions: decisionsFrom(args) });
+      const result = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/done`, { summary: args.resumo, branch: args.ramo || '', tests: args.testes || '', noArtefacts: args.sem_artefactos || '', skills: String(args.skills || '').split(/[,\s]+/).filter(Boolean), decisions: decisionsFrom(args) });
       return { taskStatus: result.task?.status || '', branch: result.change?.branch || '', adrs: result.adrs || [], ...ruleNext(result.missing) };
     },
   };
