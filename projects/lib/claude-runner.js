@@ -104,7 +104,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
 
   /**
    * One run: queued behind the others, then the container. → { sessionId, costUsd, result, error }.
-   * job: { projectId, taskId, userId, repository?, branch?, text, resume?, port, system? }
+   * job: { projectId, taskId, userId, repository?, branch?, text, resume?, port, system?, settings? }
    */
   function enqueue(job) {
     waiting += 1;
@@ -146,14 +146,18 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
 
   function container(job, work, home, saved) {
     const name = `yl-${job.taskId.replace(/[^\w-]/g, '')}`.slice(0, 60);
+    // The project's settings (claude-sessions runOf); without them, the defaults.
+    const runSettings = { model: '', effort: '', turns: LIMITS.turns, minutes: LIMITS.minutes, ...(job.settings || {}) };
     const args = [
       'run', '--rm', '--name', name, '--memory', LIMITS.memory, '--cpus', LIMITS.cpus,
       '--add-host', 'host.docker.internal:host-gateway',
       '-v', `${path.resolve(work)}:/work`, '-v', `${path.resolve(home)}:/home/node/.claude`, '-w', '/work',
       '-e', 'CLAUDE_CODE_OAUTH_TOKEN', IMAGE,
       'claude', '-p', job.text, '--output-format', 'stream-json', '--verbose',
+      ...(runSettings.model ? ['--model', runSettings.model] : []),
+      ...(runSettings.effort ? ['--effort', runSettings.effort] : []),
       '--mcp-config', '/home/node/.claude/yourlab-mcp.json', '--strict-mcp-config',
-      '--permission-mode', 'bypassPermissions', '--max-turns', String(LIMITS.turns),
+      '--permission-mode', 'bypassPermissions', '--max-turns', String(runSettings.turns),
       ...(job.system ? ['--append-system-prompt', job.system] : []),
       ...(job.resume ? ['--resume', job.resume] : []),
     ];
@@ -169,7 +173,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
       let stderr = '';
       // ponytail: one store write per line kept to the last 3 s; a run writes tens, not thousands.
       let lastAt = 0;
-      const limit = setTimeout(() => { outcome.error = `Passou de ${LIMITS.minutes} minutos: parado.`; exec('docker', ['kill', name]).catch(() => {}); }, LIMITS.minutes * 60 * 1000);
+      const limit = setTimeout(() => { outcome.error = `Passou de ${runSettings.minutes} minutos: parado.`; exec('docker', ['kill', name]).catch(() => {}); }, runSettings.minutes * 60 * 1000);
       child.stdout.on('data', (chunk) => {
         buffer += chunk;
         let index;

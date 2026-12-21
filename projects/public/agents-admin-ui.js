@@ -60,6 +60,34 @@
       </ol>`;
   }
 
+  /* ------------------------------------------------------------ how a session runs */
+
+  const MODEL_WORD = { '': 'Predefinido do Claude Code', fable: 'Fable — o mais capaz', opus: 'Opus', sonnet: 'Sonnet — mais rápido', haiku: 'Haiku — o mais barato' };
+  const EFFORT_WORD = { '': 'Predefinido', low: 'Baixo', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo' };
+  const options = (words, value) => Object.entries(words).map(([key, label]) => `<option value="${esc(key)}" ${key === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+
+  /** Servidor: the project's model, effort, turns and time limit, used from the next «Começar». */
+  function runMarkup(local) {
+    const run = state.link?.run || { model: '', effort: '', turns: 80, minutes: 30 };
+    if (!local) return `<p class="ios-footnote claude-run-cloud">Na nuvem, o modelo e os limites são os da tarefa agendada: mudam-se em <a href="https://claude.ai/code/routines" target="_blank" rel="noopener noreferrer">claude.ai/code/routines</a>.</p>`;
+    return `
+      <section class="claude-run" aria-labelledby="claudeRunTitle">
+        <h3 class="av-label" id="claudeRunTitle">Como corre cada sessão</h3>
+        <div class="form-grid compact">
+          <label>Modelo<select class="ios-input" id="claudeRunModel">${options(MODEL_WORD, run.model)}</select></label>
+          <label>Esforço<select class="ios-input" id="claudeRunEffort">${options(EFFORT_WORD, run.effort)}</select></label>
+          <label>Voltas, no máximo<input class="ios-input" id="claudeRunTurns" type="number" min="10" max="200" step="5" value="${esc(run.turns)}" inputmode="numeric" />
+            <small class="field-help">Cada ferramenta que o Claude usa é uma volta. 10 a 200.</small></label>
+          <label>Minutos, no máximo<input class="ios-input" id="claudeRunMinutes" type="number" min="5" max="60" step="5" value="${esc(run.minutes)}" inputmode="numeric" />
+            <small class="field-help">Passado isto, a sessão pára. 5 a 60.</small></label>
+        </div>
+        <div class="st-inline">
+          <button type="button" class="btn tiny primary" data-claude="run" ${state.busy ? 'disabled' : ''}>Guardar</button>
+          <span class="ios-footnote">Vale a partir do próximo «Começar» deste projecto. Cada sessão guarda como correu.</span>
+        </div>
+      </section>`;
+  }
+
   function connectionMarkup() {
     const link = state.link;
     if (state.error) return `<p class="claude-note is-failed">${esc(state.error)}</p>`;
@@ -91,14 +119,15 @@
           ${now === 'off' || local ? '' : `<button type="button" class="btn ghost" data-claude="setup" aria-expanded="${open}">${open ? 'Esconder os passos' : 'Ver os passos da ligação'}</button>`}
         </div>
       </div>
-      ${open ? setupMarkup(link) : ''}`;
+      ${open ? setupMarkup(link) : ''}
+      ${link.ready ? runMarkup(local) : ''}`;
   }
 
   function paintConnection() {
     const host = document.getElementById('claudeConnection');
     if (!host) return;
     // What is being pasted in stays in.
-    if (host.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    if (host.contains(document.activeElement) && document.activeElement.matches('input, select')) return;
     const projects = window.state?.projects || [];
     host.innerHTML = projects.length ? `
       <div class="ios-list">${projects.map((project) => `
@@ -146,6 +175,16 @@
         toast('Login do servidor guardado. A testar…');
         await act('test');
       } catch (error) { toast(error.message, 'error'); paintConnection(); }
+      return;
+    }
+    if (what === 'run') {
+      const value = (id) => document.getElementById(id)?.value ?? '';
+      try {
+        take(await api(`${base()}/run`, { method: 'PUT', body: { model: value('claudeRunModel'), effort: value('claudeRunEffort'), turns: Number(value('claudeRunTurns')), minutes: Number(value('claudeRunMinutes')) } }));
+        document.activeElement?.blur?.();
+        toast('Guardado. Vale a partir da próxima sessão.');
+      } catch (error) { toast(error.message, 'error'); }
+      paintConnection();
       return;
     }
     if (what === 'preview') {

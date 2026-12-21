@@ -717,3 +717,30 @@ test('which skills a task needs: the method, the artefacts it points at, and wha
   assert.equal(readSkill('yourlab-build').format, '', 'the method has no format of its own');
   assert.equal(readSkill('../etc'), null);
 });
+
+test('Servidor: the project\'s run settings (model, effort, turns, minutes) reach `claude -p` and stay on the run', async (t) => {
+  const { call, task } = await server(t);
+  const id = 'witem_aaa111';
+  fakeDocker.runs = [];
+  fakeDocker.script = () => [{ type: 'result', total_cost_usd: 0.1, is_error: false, result: 'ok', session_id: 's' }];
+  const waitFor = async (check) => { for (let i = 0; i < 500 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 20)); assert.ok(check()); };
+  await call('PUT', '/../claude-runner', { token: `sk-ant-oat01-${'y'.repeat(40)}` });
+  await call('PUT', '/claude-sessions/mode', { mode: 'local' });
+
+  // Defaults: no --model / --effort, 80 turns.
+  assert.deepEqual((await call('GET', '/claude-sessions')).body.run, { model: '', effort: '', turns: 80, minutes: 30 });
+  for (const bad of [{ model: 'gpt' }, { effort: 'huge' }, { turns: 5 }, { turns: 201 }, { minutes: 90 }, { turns: 12.5 }]) {
+    assert.equal((await call('PUT', '/claude-sessions/run', bad)).status, 400, JSON.stringify(bad));
+  }
+  const saved = await call('PUT', '/claude-sessions/run', { model: 'opus', effort: 'high', turns: 120, minutes: 45 });
+  assert.equal(saved.status, 200, saved.body.message);
+  assert.deepEqual(saved.body.run, { model: 'opus', effort: 'high', turns: 120, minutes: 45 });
+  assert.equal((await call('PUT', '/claude-sessions/mode', { mode: 'local' })).body.run.model, 'opus', 'changing mode keeps them');
+
+  await call('POST', `/work-items/${id}/claude/run`, {});
+  await waitFor(() => fakeDocker.runs.length === 1 && task(id).runs.at(-1)?.costUsd);
+  const { args } = fakeDocker.runs[0];
+  const flag = (name) => args[args.indexOf(name) + 1];
+  assert.deepEqual([flag('--model'), flag('--effort'), flag('--max-turns')], ['opus', 'high', '120']);
+  assert.deepEqual(task(id).runs.at(-1).settings, { model: 'opus', effort: 'high', turns: 120, minutes: 45 });
+});

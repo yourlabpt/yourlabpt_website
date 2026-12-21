@@ -107,7 +107,7 @@ function configure(dataDir, projectId, { url, token }) {
     if (!secret && before?.trigger !== trigger) throw new Error('Cole também o token desse trigger.');
     if (secret && !/^sk-ant-[\w-]{20,}$/.test(secret)) throw new Error('Esse token não parece o do trigger (começa por sk-ant-).');
     // Another trigger or token: what was proved before says nothing about these.
-    projects[projectId] = { ...(before?.mode ? { mode: before.mode } : {}), trigger, token: secret ? secretBox.encryptSecret(dataDir, secret) : before.token, updatedAt: new Date().toISOString(), ...(secret ? {} : { test: before.test }) };
+    projects[projectId] = { ...(before?.mode ? { mode: before.mode } : {}), ...(before?.run ? { run: before.run } : {}), trigger, token: secret ? secretBox.encryptSecret(dataDir, secret) : before.token, updatedAt: new Date().toISOString(), ...(secret ? {} : { test: before.test }) };
     return view(projects[projectId]);
   });
 }
@@ -156,6 +156,43 @@ function connectionOf(entry, now = Date.now(), { localReady = false } = {}) {
 }
 
 const MODES = ['cloud', 'local'];
+
+/**
+ * How a Servidor run is set (claude -p flags and the runner's clock), per project. Empty model or
+ * effort = Claude Code's own default. In Nuvem these are the scheduled task's, set on claude.ai.
+ */
+const RUN = {
+  models: ['', 'fable', 'opus', 'sonnet', 'haiku'],
+  efforts: ['', 'low', 'medium', 'high', 'xhigh', 'max'],
+  turns: { min: 10, max: 200, default: 80 },
+  minutes: { min: 5, max: 60, default: 30 },
+};
+const runOf = (entry) => {
+  const saved = entry?.run || {};
+  const within = (value, { min, max, default: fallback }) => (Number.isInteger(value) && value >= min && value <= max ? value : fallback);
+  return {
+    model: RUN.models.includes(saved.model) ? saved.model : '',
+    effort: RUN.efforts.includes(saved.effort) ? saved.effort : '',
+    turns: within(saved.turns, RUN.turns),
+    minutes: within(saved.minutes, RUN.minutes),
+  };
+};
+/** Saves the project's run settings; a value out of range is refused with what is allowed. */
+function setRun(dataDir, projectId, input = {}, { localReady = false } = {}) {
+  const run = {
+    model: String(input.model ?? ''), effort: String(input.effort ?? ''),
+    turns: Number(input.turns ?? RUN.turns.default), minutes: Number(input.minutes ?? RUN.minutes.default),
+  };
+  if (!RUN.models.includes(run.model)) throw new Error(`Modelo desconhecido: ${RUN.models.filter(Boolean).join(', ')} ou vazio (o predefinido).`);
+  if (!RUN.efforts.includes(run.effort)) throw new Error(`Esforço desconhecido: ${RUN.efforts.filter(Boolean).join(', ')} ou vazio (o predefinido).`);
+  if (!Number.isInteger(run.turns) || run.turns < RUN.turns.min || run.turns > RUN.turns.max) throw new Error(`Voltas: de ${RUN.turns.min} a ${RUN.turns.max}.`);
+  if (!Number.isInteger(run.minutes) || run.minutes < RUN.minutes.min || run.minutes > RUN.minutes.max) throw new Error(`Minutos: de ${RUN.minutes.min} a ${RUN.minutes.max}.`);
+  return update(dataDir, (projects) => {
+    projects[projectId] = { ...(projects[projectId] || {}), run };
+    return view(projects[projectId], { localReady });
+  });
+}
+
 /** `ready`: «Começar» can open a session, in the project's mode. localReady: the server has the Claude login. */
 const view = (entry, { localReady = false } = {}) => {
   const mode = MODES.includes(entry?.mode) ? entry.mode : 'cloud';
@@ -163,6 +200,7 @@ const view = (entry, { localReady = false } = {}) => {
     mode,
     ready: mode === 'local' ? localReady : Boolean(entry?.trigger && entry.token),
     trigger: entry?.trigger || '', updatedAt: entry?.updatedAt || '',
+    run: runOf(entry),
     connection: { ...connectionOf(entry, Date.now(), { localReady }), at: entry?.test?.confirmedAt || entry?.test?.at || '', url: entry?.test?.url || '' },
   };
 };
@@ -281,4 +319,4 @@ function mcpFile(existing, origin) {
   return `${JSON.stringify({ ...current, mcpServers: { ...(current.mcpServers || {}), [MCP_NAME]: { type: 'http', url: `${origin}/api/projects/mcp` } } }, null, 2)}\n`;
 }
 
-module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, MODES, setMode, failTest, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };
+module.exports = { FILE_NAME, INSTRUCTIONS, MCP_NAME, MODES, RUN, runOf, setRun, setMode, failTest, testText, taskText, diagnosis, report, cancelTest, triggerIn, configure, remove, status, statuses, connectionOf, startTest, confirm, open, mcpFile };

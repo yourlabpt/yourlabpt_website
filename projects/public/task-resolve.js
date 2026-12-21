@@ -145,6 +145,10 @@
   }
 
   const RUN_WORD = { start: 'começo', revise: 'alteração pedida', answer: 'resposta dada' };
+  /** How a server run was set (Claude page → «Como corre cada sessão»): « · opus, esforço high, 80 voltas, 30 min». */
+  const runSettingsText = (run) => (run.settings
+    ? ` · ${esc([run.settings.model || 'modelo predefinido', run.settings.effort ? `esforço ${run.settings.effort}` : '', run.settings.turns ? `${run.settings.turns} voltas` : '', run.settings.minutes ? `${run.settings.minutes} min` : ''].filter(Boolean).join(', '))}`
+    : '');
   const STEP_GLYPH = { done: '✓', run: '●', wait: '!', fail: '×', todo: '' };
   const STEP_WORD = { done: 'feito', run: 'a decorrer', wait: 'à espera', fail: 'falhou', todo: 'por fazer' };
 
@@ -180,7 +184,7 @@
         <li class="is-${step.state}"><b aria-hidden="true">${STEP_GLYPH[step.state]}</b><span><strong>${esc(step.label)}</strong><small>${esc(step.note || STEP_WORD[step.state])}</small></span></li>`).join('')}</ol>
       ${progressMarkup(item)}
       ${rows.length ? `<div class="ado-made"><h3 class="ado-section-title">Produzido nesta tarefa</h3><dl>${rows.map(([label, list]) => `<dt>${label}</dt><dd>${list.slice(0, 12).map((entry) => `<div>${entry}</div>`).join('')}${list.length > 12 ? `<div><small>e mais ${list.length - 12}</small></div>` : ''}</dd>`).join('')}</dl></div>` : ''}
-      ${(item.runs || []).length ? `<details class="ado-advanced-details"><summary>Sessões do Claude · ${item.runs.length}</summary>${[...item.runs].reverse().map((run) => `<p class="ado-section-hint">${esc(new Date(run.at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))} · ${esc(RUN_WORD[run.reason])} · ${run.error ? esc(run.error) : run.mode === 'local' ? `no servidor${run.costUsd ? ` · $${esc(run.costUsd.toFixed(2))}` : ''}` : run.url ? `<a href="${esc(run.url)}" target="_blank" rel="noopener">abrir em claude.ai</a>` : 'aberta'}${(run.skillsUsed || []).length ? ` · skills: ${esc(run.skillsUsed.join(', '))}` : ''}${(run.skillsMissing || []).length ? ` · <strong>sem ${esc(run.skillsMissing.join(', '))}</strong>` : ''}</p>`).join('')}</details>` : ''}`;
+      ${(item.runs || []).length ? `<details class="ado-advanced-details"><summary>Sessões do Claude · ${item.runs.length}</summary>${[...item.runs].reverse().map((run) => `<p class="ado-section-hint">${esc(new Date(run.at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))} · ${esc(RUN_WORD[run.reason])} · ${run.error ? esc(run.error) : run.mode === 'local' ? `no servidor${runSettingsText(run)}${run.costUsd ? ` · $${esc(run.costUsd.toFixed(2))}` : ''}` : run.url ? `<a href="${esc(run.url)}" target="_blank" rel="noopener">abrir em claude.ai</a>` : 'aberta'}${(run.skillsUsed || []).length ? ` · skills: ${esc(run.skillsUsed.join(', '))}` : ''}${(run.skillsMissing || []).length ? ` · <strong>sem ${esc(run.skillsMissing.join(', '))}</strong>` : ''}</p>`).join('')}</details>` : ''}`;
   }
 
   /** «Começar»: a session of its own for this task. */

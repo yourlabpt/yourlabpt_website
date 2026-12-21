@@ -2747,6 +2747,11 @@ text.st-tapped, text.st-tapped tspan { font-weight: 700 !important; fill: #a1620
 .claude-steps { margin: 0; padding-left: 20px; }
 .claude-steps li { margin-bottom: 16px; line-height: 1.5; }
 #claudePage .claude-steps .btn { margin-top: 8px; }
+.claude-run { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-card); display: flex; flex-direction: column; gap: 10px; }
+.claude-run .av-label { margin: 0; }
+.claude-run .form-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.claude-run .st-inline { align-items: center; gap: 10px; flex-wrap: wrap; }
+.claude-run-cloud { margin: 0; }
 #claudePage .claude-prompt { min-height: 300px; }
 .claude-version { margin-top: 12px; }
 .claude-version pre { white-space: pre-wrap; }

@@ -1244,15 +1244,15 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const task = workItems.findWorkItem(project, taskId);
       const title = task?.title || '';
-      const { mode } = await sessionStatus(project.id);
+      const { mode, run: settings } = await sessionStatus(project.id);
       if (mode === 'local') {
         const repository = gitRepositories.normalizeProjectRepository(project.repository);
         if (!repository) throw new Error('Este projecto não tem repositório ligado.');
         const branch = openChange(task)?.branch || changes.branchFor(taskId);
         // A change or an answer continues the same conversation; a new start begins a new one.
         const resume = reason === 'start' ? '' : [...(task?.runs || [])].reverse().find((entry) => entry.mode === 'local' && entry.sessionId)?.sessionId || '';
-        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, repository, branch, resume, port: platformPort(), text: claudeSessions.taskText(project.id, taskId, title, reason, { branch, skills: skillsFor(task) }), system: await claudePrompts.writingStyle(dataDir) });
-        Object.assign(run, { mode: 'local', ...(position > 1 ? { progress: [{ at: run.at, step: 'na fila do servidor', note: `à espera de ${position - 1}` }] } : {}) });
+        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, repository, branch, resume, port: platformPort(), settings, text: claudeSessions.taskText(project.id, taskId, title, reason, { branch, skills: skillsFor(task) }), system: await claudePrompts.writingStyle(dataDir) });
+        Object.assign(run, { mode: 'local', settings, ...(position > 1 ? { progress: [{ at: run.at, step: 'na fila do servidor', note: `à espera de ${position - 1}` }] } : {}) });
       } else {
         // The cloud session reads the skills from the repository it clones: bring them to the pinned version
         // first. A failure here does not stop the session — ler_skill still serves them over the MCP.
@@ -1343,6 +1343,12 @@ function registerWorkspaceRoutes(app, deps) {
   app.put('/api/projects/:projectId/claude-sessions/mode', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
     try { return res.json(await claudeSessions.setMode(dataDir, req.loadedProject.id, String(req.body?.mode || ''), { localReady: await localReady() })); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
+  /** How the project's Servidor runs are set: model, effort, turns, minutes (claude-sessions setRun). */
+  app.put('/api/projects/:projectId/claude-sessions/run', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só na plataforma.' });
+    try { return res.json(await claudeSessions.setRun(dataDir, req.loadedProject.id, req.body || {}, { localReady: await localReady() })); } catch (error) { return res.status(400).json({ message: error.message }); }
   });
 
   /**

@@ -106,6 +106,8 @@ function normalizeRuns(raw) {
     mode: entry?.mode === 'local' ? 'local' : 'cloud', costUsd: Number(entry?.costUsd) || 0,
     // The server's RAM peak (docker stats) and the yourlab skills version it ran with: compared in the plans' step 5.
     ramMb: Number(entry?.ramMb) || 0, skills: textOr(entry?.skills),
+    // On the server, how it was set to run (lib/claude-sessions.js runOf): model, effort, turns, minutes.
+    ...(entry?.settings && typeof entry.settings === 'object' ? { settings: { model: textOr(entry.settings.model).slice(0, 40), effort: textOr(entry.settings.effort).slice(0, 10), turns: Number(entry.settings.turns) || 0, minutes: Number(entry.settings.minutes) || 0 } } : {}),
     // Which yourlab skills the run had, loaded, and lacked for what it wrote (docs/claude-skills-runtime-plan.md).
     skillsAvailable: ensureArray(entry?.skillsAvailable).map((name) => textOr(name)).filter(Boolean).slice(0, 20),
     skillsUsed: ensureArray(entry?.skillsUsed).map((name) => textOr(name)).filter(Boolean).slice(0, 20),
