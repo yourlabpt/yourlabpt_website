@@ -1095,12 +1095,15 @@ function registerRequirementsPlatform(app, options) {
     res.type('html').send(assetVersions.versioned(await fs.readFile(path.join(publicDir, file), 'utf8'), publicDir));
   };
   const serveProjectsApp = servePage('index.html');
-  // The new pages, beside the old ones until every function has moved (docs/nova/CONTINUAR.md).
-  app.get('/projects/nova', servePage('nova/index.html'));
-  app.get('/projects', serveProjectsApp);
-  app.get('/projects/:projectId/tasks', serveProjectsApp);
-  app.get('/projects/:projectId/tasks/:taskId', serveProjectsApp);
-  app.get('/projects/:projectId/tasks/requests/:requestId/plan', serveProjectsApp);
+  // The new pages answer at every address; the old ones stay at /projects/antiga until the owner
+  // lets them go (docs/nova/CONTINUAR.md).
+  const serveNova = servePage('nova/index.html');
+  app.get('/projects/antiga', serveProjectsApp);
+  app.get('/projects/nova', serveNova);
+  app.get('/projects', serveNova);
+  app.get('/projects/:projectId/tasks', serveNova);
+  app.get('/projects/:projectId/tasks/:taskId', serveNova);
+  app.get('/projects/:projectId/tasks/requests/:requestId/plan', serveNova);
 
   app.get('/api/projects/version', async (req, res) => {
     const versionPath = path.join(platformDir, 'public', 'build-version.txt');

@@ -219,8 +219,8 @@ function paginaTarefa() {
     corpo = cartao(`<h2>${h(t.title)}</h2><p>${estado(e.label)}${e.next ? ` ${h(e.next)}` : ''}</p>${pedido}<div class="fila">${t.status === 'completed' ? bt('Reabrir', passar('ready'), 's') : `${pausa ? bt('Continuar', mandarClaude(t, '/claude/run', {}, 'A continuar de onde parou.', relerT), 'p') : bt('Pedir à IA', enviarIA(t, relerT), 'p')}${t.change ? '' : bt('Marcar como feita', passar('completed'), 's')}`}${bt('Editar', editar, 's')}</div>`, t.status === 'completed' ? 'verde' : '');
   }
   const hist = lista(t.updates).filter((u) => u.note || u.message || u.text || u.bodyMarkdown).slice(-12).reverse();
-  return passosMudanca(aRever ? 'Rever' : aConstruir || pergunta ? 'Construir' : t.status === 'completed' ? '' : 'Pedir') + corpo
-    + cartao(`${maisDaTarefa(t, relerT)}${hist.length ? `<details><summary>O que já aconteceu</summary>${hist.map((u) => `<p class="m">${h(quando(u.createdAt))}: ${h(u.note || u.message || u.text || u.bodyMarkdown)}</p>`).join('')}</details>` : ''}`);
+  return passosMudanca(aRever ? 'Rever' : aConstruir || pergunta ? 'Construir' : t.status === 'completed' ? '' : 'Pedir') + cartaoResultado(t, relerT) + corpo
+    + cartao(`${ligacoesTarefa(t)}${maisDaTarefa(t, relerT)}${hist.length ? `<details><summary>O que já aconteceu</summary>${hist.map((u) => `<p class="m">${h(quando(u.createdAt))}: ${h(u.note || u.message || u.text || u.bodyMarkdown)}</p>`).join('')}</details>` : ''}`);
 }
 function reverMudanca(t, rv, relerT, post) {
   const maus = lista(rv.checks?.results).filter((x) => x.level === 'error');

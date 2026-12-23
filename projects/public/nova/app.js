@@ -11,10 +11,20 @@ function endereco() {
   if (S.pid) for (const k of ['pag', 'sub', 'tarefa', 'pai']) if (S[k] && !(k === 'pag' && S[k] === 'Hoje')) q.set(k, S[k]);
   if (S.pid && S.vista === 'tudo') { q.set('vista', 'tudo'); if (S.tab[S.pag]) q.set('tab', S.tab[S.pag]); }
   if (S.pid && S.pag === 'Desenho' && S.lente !== 'apps') q.set('lente', S.lente);
-  return `/projects/nova${q.size ? `?${q}` : ''}`;
+  return `/projects${q.size ? `?${q}` : ''}`;
+}
+/** Os endereços da plataforma antiga, em mensagens e marcadores, abrem a página certa desta. */
+const DE_ANTES = { hoje: ['Hoje'], projetos: ['Hoje'], projeto: ['Hoje'], plano: ['Biblioteca', 'No repositório'], tarefas: ['Trabalho'], camada0: ['Canvas', 'Sucesso e limites'], requisitos: ['Requisitos', 'Requisitos'], decisoes: ['Decisões'], documentos: ['Biblioteca', 'Documentos'], perguntas: ['Canvas', 'Perguntas'], gerar: ['Biblioteca', 'Propostas e pacotes'], atas: ['Biblioteca', 'Atas'], atividade: ['Biblioteca', 'Histórico'], agentes: ['Definições', 'IA'], conta: ['Definições', 'A minha conta'], definicoesPlataforma: ['Definições', 'Plataforma'], definicoes: ['Definições', 'Projecto'] };
+function enderecoDeAntes(q) {
+  const t = window.location.pathname.match(/^\/projects\/([^/]+)\/tasks(?:\/(?!requests\/)([^/]+))?/);
+  const antes = DE_ANTES[q.get('tab')];
+  if (!t && !antes && !q.get('project') && !q.get('projectId')) return q;
+  const [pag, tab] = t ? ['Trabalho'] : antes || ['Hoje'];
+  const de = { projecto: t ? decodeURIComponent(t[1]) : q.get('project') || q.get('projectId') || '', pag, tarefa: t?.[2] ? decodeURIComponent(t[2]) : '', ...(tab ? { vista: 'tudo', tab } : {}) };
+  return new URLSearchParams(Object.entries(de).filter(([, v]) => v));
 }
 function doEndereco() {
-  const q = new URLSearchParams(window.location.search);
+  const q = enderecoDeAntes(new URLSearchParams(window.location.search));
   const pid = q.get('projecto') || '';
   if (pid !== S.pid) limparProjecto();
   Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : 'guiado', lente: ['volta', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', ligar: '', comp: null });
@@ -136,13 +146,17 @@ function ecraProjectos() {
 ${cliente ? '' : cartao(`<details><summary>Arquivados e no lixo</summary>${linhas([...arq.map((p) => ({ id: p.id, nome: p.name, estado: 'Arquivado', accoes: [ac('Abrir', () => ir({ pid: p.id })), ac('Voltar a usar', mudarEstado(p, 'active'))] })), ...lista(S.lixoP).map((p) => ({ id: p.id, nome: p.name, estado: 'No lixo', accoes: [ac('Recuperar', mudarEstado(p, 'active'))] }))], 'Nenhum arquivado.')}${S.lixoP ? '' : bt('Ver o lixo', async () => { S.lixoP = (await api('/projects?lixo=1')).projects.filter((p) => p.status === 'lixo'); if (!S.lixoP.length) avisar('O lixo está vazio.'); desenhar(); })}</details>`)}`;
 }
 /** Um projecto que já existe no GitHub, com o nome e o que lá estiver escrito. */
-const trazerRepo = () => janela('Trazer de um repositório', [{ id: 'repository', nome: 'Dono e nome', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], async (v) => {
-  const r = await api('/projects/from-repository', { method: 'POST', body: v });
-  await lerProjectos();
-  document.getElementById('janela').close();
-  await ir({ pid: r.project.id });
-  avisar('Trazido. Veja no Desenho o que o código já tem, em «Criar desenho a partir do código».');
-}, { botao: 'Trazer', texto: 'Cria o projecto e liga-o ao repositório. O código não muda.' });
+const trazerRepo = async () => {
+  const trazer = async (repository) => {
+    const r = await api('/projects/from-repository', { method: 'POST', body: { repository } });
+    await lerProjectos();
+    await ir({ pid: r.project.id });
+    avisar('Trazido. Veja no Desenho o que o código já tem, em «Criar desenho a partir do código».');
+  };
+  avisar('A ler os repositórios da conta…');
+  const s = await api('/repository-suggestions').then((r) => lista(r.suggestions)).catch(() => []);
+  return escolherRepo('Trazer de um repositório', trazer, s);
+};
 
 /** O que o cliente vê: a meta, o que já saiu, e onde responder. */
 function ecraCliente() {
@@ -234,7 +248,7 @@ function desenhar() {
   const focado = document.activeElement?.dataset?.id;
   let html;
   if (!S.user) html = ecraEntrar();
-  else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${paginaTodos()}<div class="fila">${bt('Sair', sair)}</div></div></main>` : `<div class="quadro">${menu()}<main><div class="dentro">${paginaTodos()}</div></main></div>`;
+  else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${paginaTodos()}<div class="fila">${S.pag === 'Definições' ? bt('Voltar aos projectos', () => ir({ pag: 'Hoje' })) : bt('A minha conta', () => ir({ pag: 'Definições' }))}${bt('Sair', sair)}</div></div></main>` : `<div class="quadro">${menu()}<main><div class="dentro">${paginaTodos()}</div></main></div>`;
   else if (ehCliente()) html = `<main><div class="dentro">${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
   else html = `<div class="quadro">${menu()}<main><div class="dentro">${pagina()}</div></main></div>`;
   el.innerHTML = html;
@@ -248,6 +262,7 @@ function desenhar() {
   if (foco !== null) { const i = el.querySelector(`[data-m=${campo}]`); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }
   if (focado) el.querySelector(`.no[data-id="${CSS.escape(focado)}"]`)?.focus();
   ligarMesa();
+  S.ecra?.depois?.();
 }
 
 document.addEventListener('click', (ev) => {

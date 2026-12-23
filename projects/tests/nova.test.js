@@ -417,3 +417,25 @@ describe('o modo Guiado', () => {
     assert.deepEqual(o.map((x) => Boolean(x.recomendada)), [false, true]);
   });
 });
+
+describe('o editor de diagramas da plataforma antiga, dentro da nova', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const PUB = path.join(__dirname, '..', 'public');
+  const html = fs.readFileSync(path.join(PUB, 'nova', 'index.html'), 'utf8');
+  const pecas = [...html.matchAll(/data-oficina src="\/projects\/static\/([\w.-]+)\?v=/g)].map((m) => m[1]);
+
+  it('todas as peças existem, e cada uma vem depois das que usa', () => {
+    for (const p of pecas) assert.ok(fs.existsSync(path.join(PUB, p)), p);
+    const antes = (a, b) => assert.ok(pecas.indexOf(a) >= 0 && pecas.indexOf(a) < pecas.indexOf(b), `${a} antes de ${b}`);
+    antes('archify-editor.js', 'diagram-layout.js');
+    antes('diagram-layout.js', 'diagram-canvas.js');
+    antes('block-explorer.js', 'archify-view.js');
+  });
+
+  it('a nova responde em todos os endereços, e a antiga fica em /projects/antiga', () => {
+    const api = fs.readFileSync(path.join(__dirname, '..', 'api.js'), 'utf8');
+    for (const e of ['/projects', '/projects/nova', '/projects/:projectId/tasks', '/projects/:projectId/tasks/:taskId']) assert.ok(api.includes(`app.get('${e}', serveNova)`), e);
+    assert.ok(api.includes("app.get('/projects/antiga', serveProjectsApp)"));
+  });
+});

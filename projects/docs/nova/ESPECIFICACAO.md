@@ -64,6 +64,22 @@ A plataforma não entra em servidores. Guarda um pedido; de minuto a minuto, o s
 - Repor dados só existe no teste.
 - Se falhar, abre um problema em Observar.
 
+### O que veio da plataforma antiga, tal como estava
+
+O editor de diagramas não foi refeito: são os mesmos ficheiros (`diagram-canvas.js`, `diagram-layout.js`, `archify-*.js`, `code-blocks.js`, `block-explorer.js`), lidos só quando se abre um diagrama. Traz os dez tipos, o desenho à mão, as diferenças para o código, o que está dentro de cada parte e a exportação. `oficina.js` dá-lhe o que ele espera encontrar à volta.
+
+Da antiga vieram também:
+
+- **Requisitos:** o formulário com os casos linha a linha, e a arrumação por parte do sistema, funcionalidade, fase e «dentro uns dos outros», com exportar e apagar todos.
+- **Ficheiros do repositório:** todos, com a versão aprovada, o rascunho guardado no aparelho, ver as diferenças antes de guardar, e «O que mais muda?» depois.
+- **Ecrãs do repositório,** com as ligações entre eles a funcionar.
+- **Repositórios:** escolher da lista da conta, e trazer os que já têm documentação.
+- **Tarefas:** datas, registar resultado, rever o resultado de um agente, de onde vem e de que depende.
+- **Decisões** tomadas dentro de tarefas, que se podem escrever no repositório; e as duas primeiras de um projecto.
+- **Aspecto** claro ou escuro; o cliente muda a sua conta; os endereços antigos abrem a página certa.
+
+O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «prompt runs» e pacotes para colar noutra IA (hoje é a fila do Claude e «Separar com a IA»), os agentes por projecto, os dispositivos ligados e o piloto do estado de engenharia. As rotas e os dados continuam lá.
+
 ### O que não se fez, e porquê
 
 - **Automatismos:** nada muda sozinho, de propósito.
@@ -109,7 +125,7 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 7. **As propostas do canvas pedem-se,** num botão que escreve todas de uma vez. No desenho já lá estão. A IA não gasta sem alguém pedir.
 8. **Os três tamanhos de um pedido** são uma escolha (Pequena, Normal, Grande), que a IA preenche depois de ler a frase. No desenho eram exemplos já escritos.
 9. **Decidir pede o motivo** e escreve a decisão no repositório. Sem repositório ligado não se decide: escolhe-se e adia-se.
-10. **«Juntar imagem» em Protótipo** e **«Registar resultado» de uma tarefa** não existem: carrega-se a imagem em Documentos, e o resultado escreve-se num comentário.
+10. **«Juntar imagem» em Protótipo** não existe: carrega-se a imagem em Documentos.
 11. **Botões a mais do que no desenho,** onde o trabalho real os pede: «Pôr esta versão em uso», «Fechar o ciclo», «Pausar», «Tirar da fila», «Mais sobre este bloco» e o separador «Feitas».
 
 ## Por decidir

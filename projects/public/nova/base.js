@@ -150,19 +150,23 @@ async function correr(fn, ev) {
  * Uma pergunta numa janela. `campos`: { id, nome, ajuda, tipo, valor, opcoes, obrigatorio }.
  * `fim` recebe os valores; se falhar, a janela fica aberta com o motivo.
  */
+const linhaCaso = (c = {}) => `<div class="caso"><input class="i" aria-label="Nome do caso" placeholder="Nome" value="${h(c.title)}" /><input class="i" aria-label="Quando acontece" placeholder="Quando…" value="${h(c.when)}" /><input class="i" aria-label="O que se vê" placeholder="Então…" value="${h(c.then)}" /><button type="button" class="k" data-menos-caso aria-label="Retirar este caso">×</button></div>`;
 function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false } = {}) {
   const d = document.getElementById('janela');
   const campo = (c) => {
     const at = `name="${h(c.id)}" ${c.obrigatorio ? 'required' : ''}`;
     const dentro = c.tipo === 'texto' ? `<textarea ${at} rows="${c.linhas || 4}">${h(c.valor)}</textarea>`
       : c.tipo === 'escolha' ? `<select ${at}>${c.opcoes.map(([v, n]) => `<option value="${h(v)}" ${String(v) === String(c.valor ?? '') ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>`
+        : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
         : c.tipo === 'ficheiro' ? `<input class="i" type="file" ${at} />`
           : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
+    if (c.tipo === 'casos') return `<div class="campo">${h(c.nome)}${dentro}</div>`;
     return `<label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>`;
   };
   d.innerHTML = `<form><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}${campos.map(campo).join('')}<p class="erro" role="alert" hidden></p><div class="fila"><button class="p" type="submit">${h(botao)}</button><button class="s" type="button">Cancelar</button></div></form>`;
   const f = d.querySelector('form');
   f.querySelector('.s').onclick = () => d.close();
+  f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
   if (perigo) f.querySelector('.p').style.color = 'var(--erro)';
   f.onsubmit = async (ev) => {
     ev.preventDefault();
@@ -172,6 +176,7 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
     er.hidden = true;
     try {
       const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x.trim() : x]));
+      for (const casa of f.querySelectorAll('[data-casos]')) v[casa.dataset.casos] = [...casa.querySelectorAll('.caso')].map((x) => { const [title, when, then] = [...x.querySelectorAll('input')].map((y) => y.value.trim()); return { title, when, then }; }).filter((x) => x.title || x.when || x.then);
       const r = await fim(v);
       if (r !== false) d.close();
     } catch (e) { er.textContent = e.message; er.hidden = false; }

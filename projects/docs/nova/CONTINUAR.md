@@ -2,7 +2,7 @@
 
 Ponto de entrada para quem retoma, pessoa ou IA. Leia este ficheiro, depois `ESPECIFICACAO.md`.
 
-Ramo: `nova-plataforma`. A plataforma antiga continua em `/projects`, sem mudanças visíveis além de uma ligação no menu da pessoa. A nova está em `/projects/nova` e usa a mesma conta, os mesmos projectos e a mesma sessão.
+Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A antiga fica em `/projects/antiga` até o dono a dispensar. A nova usa a mesma conta, os mesmos projectos e a mesma sessão.
 
 > **Este repositório é público.** Não escreva aqui nomes de clientes, dados de projectos nem código de repositórios privados.
 
@@ -18,6 +18,8 @@ Ramo: `nova-plataforma`. A plataforma antiga continua em `/projects`, sem mudan�
 | `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
 | `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
+| `projects/public/nova/oficina.js` | O que veio da antiga: o editor de diagramas, os ficheiros do repositório, os ecrãs, os requisitos por área, o resultado de uma tarefa |
+| `projects/public/nova/diagramas.css` | As cores do editor de diagramas nesta moldura |
 | `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
 | `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
@@ -64,6 +66,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Crítica da IA ao desenho, em perguntas, e o desenho enviado com cada tarefa (experimentada com um modelo simulado; falta com o verdadeiro)
 - [x] Nenhuma página abre a plataforma antiga
 - [x] Cada página posta ao lado do desenho aprovado e corrigida (o modo Guiado foi refeito)
+- [x] As funções que faltavam da antiga passaram para a nova, com o editor de diagramas reutilizado
 - [ ] O dono confere a nova
 - [x] O que estava em «Falta» na tabela da `ESPECIFICACAO.md`: publicar, pesquisar, pausar, comparar rondas, ordenar fases e perguntas
 - [ ] Publicar num servidor verdadeiro (ensaiado com comandos inventados)
@@ -75,7 +78,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 2. Experimentar «Rever e juntar» com uma mudança real do Claude.
 3. Pedir uma crítica com a chave verdadeira da DeepInfra e ler as perguntas: se derem a resposta ou forem vagas, afinar o método em `skills/_packs/criticar-desenho/SKILL.md`.
 4. Experimentar com a chave verdadeira: opções para decidir, separar uma ata, rascunho do canvas, protótipo. Foram experimentadas só com respostas simuladas.
-5. **Depois de o dono conferir:** `/projects` passa a abrir a nova, e apagam-se as páginas antigas. As rotas ficam: a nova usa-as.
+5. **Depois de o dono conferir:** apagam-se as páginas antigas (`public/index.html` e os seus scripts). **Não apague** os que estão em `data-oficina` no `public/nova/index.html`, nem `task-state.js`: a nova usa-os. As rotas do servidor também ficam.
 6. Ligar um servidor: Publicar › Ambientes › «Ligar o servidor» tem os três passos. Comece pelo teste e por «Ver registos», que não muda nada.
 7. Ligar a pesquisa: Definições › Plataforma › «Pesquisa na internet».
 
@@ -90,7 +93,7 @@ KEEP_SERVER_DATA=1 ./scripts/deploy-pull.sh
 
 Sem `KEEP_SERVER_DATA=1`, o script repõe os ficheiros de `projects/data` que estão no repositório por cima dos do servidor. A nova plataforma guarda o seu trabalho nesses ficheiros, por isso perdia-se (fica uma cópia ao lado, em `yourlab-deploy-backups`).
 
-3. Abra `/projects/nova`. Não há migração: `project.nova` nasce vazio na primeira mudança.
+3. Abra `/projects`. Não há migração: `project.nova` nasce vazio na primeira mudança.
 
 Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `project.nova`.
 

@@ -50,39 +50,63 @@ const foto = () => S.d.pasta?.workspace?.snapshot || {};
 const relerRepo = () => pedir(`${Q()}/workspace/sync`, { method: 'POST', body: {} }, 'Repositório lido.', 'pasta', 'projecto', 'decisoes');
 const lerFicheiro = (path) => api(`${Q()}/workspace/file?path=${encodeURIComponent(path)}`);
 /** Grava um ficheiro inteiro. Com o sha de quando se abriu: se alguém o mudou, recusa. */
-const gravarFicheiro = (path, content, sha = '') => pedir(`${Q()}/workspace/file`, { method: 'PUT', body: { path, content, previousSha: sha } }, 'Guardado no repositório.', 'pasta', 'projecto', 'decisoes', 'tarefas');
+const gravarFicheiro = (path, content, sha = '', decisions = []) => pedir(`${Q()}/workspace/file`, { method: 'PUT', body: { path, content, previousSha: sha, decisions } }, 'Guardado no repositório.', 'pasta', 'projecto', 'decisoes', 'tarefas');
 
 /** Um ficheiro aberto: lê-se, muda-se à mão ou por uma frase à IA, comparam-se versões, aprova-se. */
-async function abrirFicheiro(path, titulo = '') {
-  const e = { path, f: null, hist: null, dif: null, prop: null, erro: '', vista: '' };
+async function abrirFicheiro(path, nome = '') {
+  if (!S.d.pasta) await ler('pasta');
+  const titulo = nome || nomeFicheiro(path);
+  const e = { path, f: null, hist: null, dif: null, prop: null, erro: '', vista: '', quadro: null, ed: null };
   const diagrama = /diagrams\/[^/]+\.json$/.test(path);
   const ecraMockup = /mockup\/.+\.html$/.test(path);
   const reler = async () => {
     try { e.f = await lerFicheiro(path); } catch (x) { e.erro = x.message; }
     desenhar();
     e.hist = await api(`${Q()}/workspace/history?path=${encodeURIComponent(path)}`).catch(() => null);
-    if (diagrama && e.f) e.vista = await api(`${Q()}/archify/render`, { method: 'POST', body: { path } }).then((r) => r.html).catch(() => '');
+    if (/\.(json|mmd)$/.test(path) && e.f) e.quadro = await (async () => { const d = diagrama ? { content: e.f.content } : await paraDiagrama(path, e.f.content); return quadroParaLer(path, d.content); })().catch((x) => { e.erroQuadro = x.message; return null; });
+    if (ecraMockup && e.f) e.vista = await api(`${Q()}/workspace/mockup-link?screen=${encodeURIComponent(path.split('/').pop())}`).then((r) => r.url).catch(() => '');
     desenhar();
   };
-  const guardar = async (conteudo) => { await gravarFicheiro(path, conteudo, e.f.sha); e.prop = null; await reler(); };
-  const editar = () => janela(`Editar ${titulo || path.split('/').pop()}`, [{ id: 'c', nome: 'Texto', tipo: 'texto', linhas: 18, valor: e.prop?.content || e.f.content, obrigatorio: true }], (v) => guardar(v.c.endsWith('\n') ? v.c : `${v.c}\n`), { texto: 'Fica guardado no repositório, com a versão anterior no histórico.' });
+  const guardar = async (conteudo) => {
+    if (!conteudo.trim()) throw new Error('O texto está vazio.');
+    const r = await gravarFicheiro(path, conteudo.endsWith('\n') ? conteudo : `${conteudo}\n`, e.f.sha, e.prop?.decisions || []);
+    if (e.prop) respostaIA(e.prop, true);
+    porRascunho(path, null);
+    Object.assign(e, { prop: null, ed: null });
+    await reler();
+    return depoisDeGuardar(path, r);
+  };
+  // Escreve-se na página, com o rascunho guardado neste aparelho até se guardar no repositório.
+  const editar = (t = e.prop?.content || lerRascunho(path) || e.f.content) => { e.ed = { t, ver: null }; desenhar(); };
+  const texto = () => { e.ed.t = document.getElementById('ficheiro-texto').value; porRascunho(path, e.ed.t === e.f.content ? null : e.ed.t); return e.ed.t; };
+  const verAntesDeGuardar = async () => { const t = texto(); e.ed.ver = await api(`${Q()}/workspace/preview`, { method: 'POST', body: { path, content: t } }); desenhar(); };
+  const cartaoEditar = () => cartao(`<h3>Editar</h3><textarea id="ficheiro-texto" rows="22" aria-label="Texto do ficheiro" style="font-family:ui-monospace,Menlo,monospace;font-size:14px">${h(e.ed.t)}</textarea><p class="m">O que escrever fica neste aparelho até o guardar. A versão anterior fica no histórico.</p><div class="fila">${bt('Guardar no repositório', () => guardar(texto()), 'p')}${bt('Ver como fica', verAntesDeGuardar, 's')}${bt('Fechar sem guardar', () => { porRascunho(path, null); e.ed = null; desenhar(); }, 's')}</div>`)
+    + (e.ed.ver ? cartao(`<h3>O que muda</h3>${lista(e.ed.ver.findings).map((x) => `<p class="m">Linha ${x.line}: ${h(x.message)}</p>`).join('')}${e.ed.t === e.f.content ? '<p>Nada mudou.</p>' : verDif(difLinhas(e.f.content, e.ed.t))}${/\.md$/.test(path) ? `<details><summary>Ler como texto</summary>${lerMarkdown(e.ed.t)}</details>` : ''}`, lista(e.ed.ver.findings).length ? 'laranja' : '') : '');
+  const desenharMao = async () => { const feito = /\.json$/.test(path) ? { path, content: lerRascunho(path) || e.f.content, sha: e.f.sha, notas: lerRascunho(path) ? ['Continua o que estava por guardar.'] : [] } : await paraDiagrama(path, e.f.content); if (feito.sha === undefined && lista(foto().files).some((x) => x.path === feito.path)) return abrirFicheiro(feito.path); if (feito.sha === undefined) feito.notas = [`Feito a partir de ${path.split('/').pop()}, que fica onde está. Só entra no repositório quando guardar.`, ...feito.notas]; return abrirQuadro(feito.path, { titulo, ...feito }); };
   const pedirIA = () => janela('Dizer a mudança à IA', [{ id: 'request', nome: 'O que mudar, numa frase', tipo: 'texto', obrigatorio: true }], async (v) => {
     const r = await api(`${Q()}/packs/edit_artefact`, { method: 'POST', body: { path, request: v.request } });
     if (!r.result?.file) throw new Error('A IA não devolveu um ficheiro válido. Diga de outra forma.');
-    e.prop = { ...r.result.file, resumo: r.result.summary };
+    e.prop = { ...r.result.file, resumo: r.result.summary, decisions: r.result.decisions, runId: r.runId };
+    e.ed = null;
     desenhar();
   }, { botao: 'Pedir', texto: 'Mostra a mudança antes de guardar. Pode demorar um minuto.' });
   const aprovado = lista(e.hist?.approvals);
-  abrirEcra(titulo || path.split('/').pop(), () => {
+  abrirEcra(titulo, () => {
     if (e.erro) return cartao(`<h3>Não consegui abrir</h3><p>${h(e.erro)}</p>`, 'laranja');
     if (!e.f) return cartao('<p>A abrir…</p>');
     const v = lista(e.hist?.approvals).slice(-1)[0];
-    return cartao(`<p class="m">${h(path)}${v ? `. Versão ${v.version} aprovada por ${h(v.by)}` : ''}</p><div class="fila">${bt('Editar', editar, 'p')}${bt('Dizer a mudança à IA', pedirIA, 's')}${/decisions\//.test(path) ? '' : bt('Aprovar', async () => { await pedir(`${Q()}/workspace/approve`, { method: 'POST', body: { path } }, 'Aprovado. A IA só o muda se você deixar.', 'pasta'); await reler(); }, 's')}${bt('Descarregar', () => guardarNoAparelho(path.split('/').pop(), e.f.content), 's')}</div>`)
-      + (e.prop ? cartao(`<h3>A IA propõe: ${h(e.prop.resumo || '')}</h3>${lista(e.prop.findings).length ? `<p class="m">${e.prop.findings.map(h).join(' ')}</p>` : ''}${verDif(difLinhas(e.f.content, e.prop.content))}<div class="fila">${bt('Guardar esta versão', () => guardar(e.prop.content), 'p')}${bt('Mudar antes de guardar', editar, 's')}${bt('Descartar', () => { e.prop = null; desenhar(); }, 's')}</div>`, 'ouro') : '')
-      + (diagrama ? cartao(e.vista ? `<iframe class="desenhado" sandbox="allow-scripts" title="${h(titulo)}" srcdoc="${h(e.vista)}"></iframe>` : '<p class="m">A desenhar…</p>') : ecraMockup ? cartao(`<iframe class="desenhado" sandbox="" title="${h(titulo)}" srcdoc="${h(e.f.content)}"></iframe>`) : cartao(lerMarkdown(e.f.content)))
+    if (e.ed) return cartaoEditar();
+    const rascunho = lerRascunho(path);
+    return (rascunho !== null && !diagrama ? cartao(`<h3>Tem um rascunho por guardar</h3><div class="fila">${bt('Continuar', () => editar(rascunho), 'p')}${bt('Deitar fora', () => { porRascunho(path, null); desenhar(); }, 's')}</div>`, 'laranja') : '') + cartao(`<p class="m">${h(path)}${v ? `. Versão ${v.version} aprovada por ${h(v.by)}` : ''}</p><div class="fila">${diagrama || viraDiagrama(path) ? bt(diagrama ? (rascunho !== null ? 'Continuar o desenho' : 'Desenhar à mão') : 'Passar a diagrama', desenharMao, 'p') : ''}${bt(diagrama ? 'Editar o texto' : 'Editar', () => editar(), diagrama || viraDiagrama(path) ? 's' : 'p')}${ecraMockup ? bt('Ver todos os ecrãs', () => verEcrasRepo(path.split('/').pop()), 's') : ''}${bt('Dizer a mudança à IA', pedirIA, 's')}${/decisions\//.test(path) ? '' : bt('Aprovar', async () => { await pedir(`${Q()}/workspace/approve`, { method: 'POST', body: { path } }, 'Aprovado. A IA só o muda se você deixar.', 'pasta'); await reler(); }, 's')}${bt('Descarregar', () => guardarNoAparelho(path.split('/').pop(), e.f.content), 's')}</div>`)
+      + (e.prop ? cartao(`<h3>A IA propõe: ${h(e.prop.resumo || '')}</h3>${lista(e.prop.findings).length ? `<p class="m">${e.prop.findings.map(h).join(' ')}</p>` : ''}${verDif(difLinhas(e.f.content, e.prop.content))}<div class="fila">${bt('Guardar esta versão', () => guardar(e.prop.content), 'p')}${bt('Mudar antes de guardar', () => editar(e.prop.content), 's')}${bt('Descartar', () => { respostaIA(e.prop, false); e.prop = null; desenhar(); }, 's')}</div>`, 'ouro') : '')
+      + (e.quadro ? '<div data-quadro></div>' : /\.(json|mmd)$/.test(path) ? cartao(`<p class="m">${h(e.erroQuadro || 'A desenhar…')}</p>`) :  ecraMockup ? cartao(`<iframe class="desenhado" ${e.vista ? '' : 'sandbox=""'} title="${h(titulo)}" ${e.vista ? `src="${h(e.vista)}"` : `srcdoc="${h(e.f.content)}"`}></iframe>`) : cartao(lerMarkdown(e.f.content)))
+      + (e.f.view?.piece?.requirements ? cartao(`<h3>Os requisitos deste ficheiro</h3>${bt('Novo requisito', () => formRequisito(path, e.f), 's')}${linhas(e.f.view.piece.requirements.map((q, i) => ({ id: `rq${i}`, nome: q.title, desc: q.shall, estado: `${lista(q.scenarios).length} ${lista(q.scenarios).length === 1 ? 'caso' : 'casos'}`, accoes: [ac('Editar', () => formRequisito(path, e.f, q))] })))}`) : '')
       + (e.f.view?.findings?.length ? cartao(`<h3>A rever no texto</h3>${e.f.view.findings.map((x) => `<p class="m">Linha ${x.line}: ${h(x.message)}</p>`).join('')}`, 'laranja') : '')
       + cartao(`<h3>Versões</h3>${linhas(lista(e.hist?.revisions).slice(0, 20).map((r, i) => ({ id: r.sha, nome: r.message, desc: `${r.author}, ${quando(r.committedAt)}`, estado: i ? '' : 'Em uso', accoes: i ? [ac('Ver o que mudou', async () => { const x = await api(`${Q()}/workspace/version?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(r.sha)}`); e.dif = { sha: r.sha, t: x.diffToCurrent, content: x.content }; desenhar(); }), ac('Repor versão', () => confirmar('Voltar a este texto?', 'O actual fica no histórico.', async () => { const x = await api(`${Q()}/workspace/version?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(r.sha)}`); await guardar(x.content); }, 'Repor'))] : [] })), e.hist ? 'Só há a versão actual.' : 'A ler o histórico…')}${e.dif ? `<h3>Desde então mudou</h3>${deUnificado(e.dif.t)}` : ''}`);
   });
+  const ecra = S.ecra;
+  ecra.reler = reler;
+  ecra.depois = () => { const sitio = document.querySelector('[data-quadro]'); if (sitio && e.quadro) { sitio.replaceWith(e.quadro); e.quadro.montar(); } };
   await reler();
 }
 /** Um ficheiro novo, no formato certo, aberto para acabar de escrever. */
@@ -166,26 +190,28 @@ async function fecharFase(f) {
 
 // ---- requisitos escritos no repositório ------------------------------------------------
 const ficheiroDe = (r) => `openspec/specs/${r.capability}/spec.md`;
-/** Os casos escrevem-se um por linha: nome | quando | então. */
-const deCenarios = (l) => lista(l).map((c) => `${c.title} | ${c.when} | ${c.then}`).join('\n');
-const paraCenarios = (t) => String(t || '').split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((x) => x[0]).map(([title, when = '', then = '']) => ({ title, when, then }));
+const TIPO_REQUISITO = [['functional', 'O que o sistema faz'], ['non_functional', 'Como o faz: rapidez, segurança, custo'], ['stakeholder', 'O que uma pessoa precisa'], ['test_case', 'Um teste'], ['undefined', 'Ainda não sei'], ['out_of_scope', 'Fica de fora']];
+/** O formulário de um requisito do repositório, com os casos linha a linha. `la` vazio: um novo. */
+function formRequisito(path, f, la = null) {
+  const mudarSpec = async (corpo) => { const { content } = await api(`${Q()}/workspace/spec-edit`, { method: 'POST', body: { path, content: f.content, key: la ? la.id || la.title : '', ...corpo } }); const r = await gravarFicheiro(path, content, f.sha); return depoisDeGuardar(path, r); };
+  const r = la || { type: 'functional', priority: 'medium', scenarios: [] };
+  janela(la ? la.title : 'Novo requisito', [
+    { id: 'title', nome: 'O que se consegue fazer', valor: r.title, obrigatorio: true, ajuda: 'Comece por um verbo.' },
+    { id: 'shall', nome: 'O que faz o sistema?', tipo: 'texto', linhas: 3, valor: r.shall, obrigatorio: true },
+    { id: 'rationale', nome: 'Porque é preciso?', valor: r.rationale },
+    { id: 'scenarios', nome: 'Os casos que dizem quando está certo', tipo: 'casos', valor: r.scenarios },
+    { id: 'type', nome: 'Tipo', tipo: 'escolha', valor: r.type, opcoes: TIPO_REQUISITO }, { id: 'priority', nome: 'Prioridade', tipo: 'escolha', valor: r.priority || 'medium', opcoes: PRIORIDADE },
+    { id: 'module', nome: 'Que parte do sistema?', valor: r.module, ajuda: 'Exemplo: Backend' }, { id: 'id', nome: 'Número', valor: r.id, ajuda: 'Exemplo: FR-12' },
+    ...(la ? [{ id: 'apagar', nome: 'Ou apagar este requisito', tipo: 'escolha', opcoes: [['', 'Não, só guardar'], ['1', 'Sim, tirar do ficheiro']] }] : []),
+  ], async (v) => { const { apagar, ...requirement } = v; await mudarSpec(apagar ? { remove: true } : { requirement: { ...r, ...requirement } }); if (S.ecra?.reler) await S.ecra.reler(); }, { texto: `Está escrito em ${path}.` });
+}
 async function editarNoRepo(r) {
   const path = ficheiroDe(r);
   const f = await lerFicheiro(path);
-  const la = lista(f.view?.piece?.requirements).find((x) => (x.id && x.id === r.id) || x.title === r.title) || r;
-  const mudarSpec = async (corpo, aviso) => { const { content } = await api(`${Q()}/workspace/spec-edit`, { method: 'POST', body: { path, content: f.content, key: la.id || la.title, ...corpo } }); await gravarFicheiro(path, content, f.sha); if (aviso) avisar(aviso); };
-  janela(r.title, [
-    { id: 'title', nome: 'O que se consegue fazer', valor: la.title, obrigatorio: true },
-    { id: 'shall', nome: 'O que faz o sistema?', tipo: 'texto', valor: la.shall, obrigatorio: true },
-    { id: 'rationale', nome: 'Porque é preciso?', valor: la.rationale },
-    { id: 'cenarios', nome: 'Os casos que dizem quando está certo', tipo: 'texto', linhas: 5, valor: deCenarios(la.scenarios), ajuda: 'Um por linha: nome | quando acontece | o que se vê' },
-    { id: 'apagar', nome: 'Ou apagar este requisito', tipo: 'escolha', opcoes: [['', 'Não, só guardar'], ['1', 'Sim, tirar do ficheiro']] },
-  ], (v) => (v.apagar ? mudarSpec({ remove: true }, 'Tirado do ficheiro. O texto anterior fica no histórico.') : mudarSpec({ requirement: { ...la, title: v.title, shall: v.shall, rationale: v.rationale, scenarios: paraCenarios(v.cenarios) } })), { texto: `Está escrito em ${path}.` });
+  formRequisito(path, f, lista(f.view?.piece?.requirements).find((x) => (x.id && x.id === r.id) || x.title === r.title) || r);
 }
 
 // ---- diagramas e código ----------------------------------------------------------------
-const TIPO_DIAGRAMA = [['sequence', 'Sequência: o que acontece, por ordem'], ['lifecycle', 'Estados: por que fases passa uma coisa'], ['architecture', 'Arquitectura: que partes há, e onde correm'], ['dataflow', 'Fluxo de dados: por onde passam'], ['erd', 'Dados: o que se guarda e como se liga'], ['workflow', 'Fluxo: passos e escolhas']];
-const novoDiagrama = () => novoFicheiro('diagram', 'Novo diagrama', 'A que pergunta responde? Exemplo: mensagem que chega duas vezes', [{ id: 'type', nome: 'Tipo', tipo: 'escolha', opcoes: TIPO_DIAGRAMA }]);
 
 const lerCodigo = async () => { if (!S.d.codigo) { avisar('A ler o código…'); S.d.codigo = await api(`${Q()}/workspace/code-index`); } return S.d.codigo; };
 const dentroDe = (caminho, pastas) => pastas.some((p) => caminho === p || caminho.startsWith(`${p}/`));

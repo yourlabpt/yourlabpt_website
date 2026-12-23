@@ -6,7 +6,7 @@ const PAPEL = { super_admin: 'administrador', partner: 'parceiro', client: 'clie
 const ligada = () => S.d.projecto?.repository?.name;
 
 // ---- projecto --------------------------------------------------------------------------
-const ligarRepo = () => janela(ligada() ? 'Ligar outro repositório' : 'Ligar um repositório', [{ id: 'repository', nome: 'Dono e nome', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], (v) => pedir(`${Q()}/repository/link`, { method: 'POST', body: v }, 'Ligado.', 'projecto', 'pasta'), { botao: 'Ligar' });
+const ligarRepo = () => escolherRepo(ligada() ? 'Ligar outro repositório' : 'Ligar um repositório', async (repository) => { await pedir(`${Q()}/repository/link`, { method: 'POST', body: { repository } }, '', 'projecto', 'pasta'); fecharEcra(); avisar('Ligado.'); });
 const pastaRepo = () => janela('Pasta do repositório no servidor', [{ id: 'localPath', nome: 'Caminho', valor: S.d.projecto.repository.localPath, ajuda: 'Só se o código estiver no mesmo servidor. Vazio: lê-se do GitHub.' }], (v) => pedir(`${Q()}/repository`, { method: 'PATCH', body: v }, 'Guardado.', 'projecto', 'pasta'));
 const desligarRepo = () => confirmar('Desligar o repositório?', 'O código não é apagado. A plataforma deixa de o ler, e as decisões escritas deixam de aparecer aqui.', () => pedir(`${Q()}/repository`, { method: 'DELETE' }, 'Desligado.', 'projecto', 'pasta', 'decisoes'), 'Desligar');
 const nomesPessoas = async () => new Map((await api('/users').then((r) => r.users).catch(() => [])).map((u) => [u.id, u]));
