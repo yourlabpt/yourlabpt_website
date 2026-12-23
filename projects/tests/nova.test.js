@@ -193,6 +193,7 @@ describe('o desenho ao lado do código', () => {
 it('um cliente não vê o desenho, o lixo nem o canvas', () => {
   const p = projecto({ members: [{ userId: 'u1', role: 'client' }] });
   fazer(p, 'bloco_criar', { nome: 'Segredo' });
+  fazer(p, 'sub_criar', { nome: 'Agenda', pasta: 'src/Segredo' });
   const visto = nova.paraQuemVe(p, { id: 'u1', role: 'client' });
   assert.equal(visto.cliente, true);
   assert.doesNotMatch(JSON.stringify(visto), /Segredo/);

@@ -616,6 +616,8 @@ function paraQuemVe(project, user) {
   const cliente = isClientViewer(user, project);
   const base = { rev: n.rev, subs: n.subs, cliente };
   if (cliente) {
+    // Names only: the folder and the wording are the team's.
+    base.subs = n.subs.filter((x) => !x.arquivado).map(({ id, nome }) => ({ id, nome }));
     const c = n.ciclos.find((x) => x.estado === 'em_curso');
     return { ...base, ciclo: c ? { numero: c.numero, meta: c.meta, ate: c.ate } : null, publicacoes: n.publicacoes.filter((p) => p.ambiente === 'producao').map(({ versao, notas, em }) => ({ versao, notas, em })) };
   }
