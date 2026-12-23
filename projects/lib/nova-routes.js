@@ -28,7 +28,7 @@ const DIAGRAMA = /^yourlab\/diagrams\/[\w.-]+\.json$/;
 const TESTE = /(\.|\/)(test|spec|tests|__tests__)(\.|\/)/;
 
 function registerNovaRoutes(app, deps) {
-  const { runPack, authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir } = deps;
+  const { runPack, authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir, textoDoDocumento = async (doc) => doc } = deps;
   const remoteClient = () => workspaceIo.remoteClient(dataDir);
   const interno = requireRole('super_admin', 'partner');
 
@@ -88,7 +88,8 @@ function registerNovaRoutes(app, deps) {
         input = { modo: pedido, pergunta: q?.pergunta || '', resposta: respostas[q?.id]?.texto || '', canvas };
       } else if (pedido === 'texto') {
         pack = 'tirar_de_texto';
-        const doc = (project.documents || []).find((d) => d.id === req.body?.documento);
+        const guardado = (project.documents || []).find((d) => d.id === req.body?.documento);
+        const doc = guardado ? await textoDoDocumento(guardado, project.id) : null;
         const ata = (project.meetingMinutes || []).find((m) => m.id === req.body?.ata);
         const jaTem = [...(project.requirements || []).slice(0, 80).map((r) => `- ${r.title}`), ...(project.clarificationQuestions || []).slice(0, 30).map((q) => `- ${q.question}`)].join('\n');
         input = { texto: String(doc ? doc.contentMarkdown || doc.extractedText || '' : ata ? ata.rawText || ata.summary || '' : req.body?.texto || '').slice(0, 24000), so: String(req.body?.so || ''), jaTem };

@@ -182,7 +182,7 @@ const tarefaProblema = (p) => async () => { const t = await criarTarefa({ titulo
 // ---- biblioteca ------------------------------------------------------------------------
 const doProjecto = (campo) => lista(S.d.projecto?.[campo]);
 const carregarFicheiro = () => janela('Carregar um ficheiro', [{ id: 'document', nome: 'Ficheiro', tipo: 'ficheiro', obrigatorio: true }], async (v) => { const f = new FormData(); f.append('document', v.document); await pedir(`${P()}/documents/upload`, { method: 'POST', body: f }, 'Carregado.', 'projecto'); }, { botao: 'Carregar' });
-const colarTexto = () => janela('Colar um texto', [{ id: 'title', nome: 'Título', obrigatorio: true }, { id: 'contentMarkdown', nome: 'Texto', tipo: 'texto', linhas: 10, obrigatorio: true }], (v) => pedir(`${P()}/documents/text`, { method: 'POST', body: v }, 'Guardado.', 'projecto'));
+const colarTexto = () => janela('Colar um texto', [{ id: 'title', nome: 'Título', obrigatorio: true }, { id: 'contentMarkdown', nome: 'Texto', tipo: 'texto', linhas: 10, obrigatorio: true }], (v) => pedir(`${P()}/documents/text`, { method: 'POST', body: { ...v, docType: 'other' } }, 'Guardado.', 'projecto'));
 const novaAta = () => janela('Nova ata', [{ id: 'title', nome: 'Com quem falou?', obrigatorio: true }, { id: 'meetingDate', nome: 'Quando', tipo: 'date', valor: new Date().toISOString().slice(0, 10) }, { id: 'rawText', nome: 'O que foi dito', tipo: 'texto', linhas: 10, obrigatorio: true }], (v) => pedir(`${P()}/meeting-minutes`, { method: 'POST', body: v }, 'Ata guardada.', 'projecto'));
 async function descarregar(caminho, nome) {
   const r = await fetch(API + caminho, { headers: { Authorization: `Bearer ${S.token}` } });

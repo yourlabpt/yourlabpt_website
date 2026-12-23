@@ -955,6 +955,7 @@ function registerRequirementsPlatform(app, options) {
       assumptions: ensureArray(project.assumptions),
       risks: ensureArray(project.risks),
       integrations: ensureArray(project.integrations),
+      ...(viewer?.role === 'client' ? {} : { aiMonthlyCapUsd: Number(project.aiMonthlyCapUsd) || 0 }),
       repository: gitRepositories.normalizeProjectRepository(project.repository),
       // What is being built decides which policy and which questions apply.
       productType: buildPolicies.normalizeProductType(project.productType),
@@ -2577,8 +2578,10 @@ function registerRequirementsPlatform(app, options) {
         const document = project.documents.find((entry) => entry.id === documentId);
         if (!document) throw new Error('Documento nao encontrado.');
 
+        // The text lives in a file of its own: read it first, or a new title would save it empty.
+        const inteiro = await blobStore.hydrateDocument(document, projectId, dataDir, readJson);
         const normalized = phaseContent.normalizeProjectDocument({
-          ...document,
+          ...inteiro,
           ...patch,
           id: document.id,
           updatedAt: nowIso(),
@@ -3583,9 +3586,9 @@ function registerRequirementsPlatform(app, options) {
       project.updatedAt = nowIso();
 
       await updateStore(async (store) => {
-        if (!store.projects.some((entry) => entry.id === project.id)) {
-          store.projects.push(project);
-        }
+        const guardado = store.projects.find((entry) => entry.id === project.id);
+        if (guardado) Object.assign(guardado, { roadmap: project.roadmap, updatedAt: project.updatedAt });
+        else store.projects.push(project);
         appendActivity(store, {
           actorUserId: req.auth.user.id,
           projectId: project.id,
@@ -3632,9 +3635,9 @@ function registerRequirementsPlatform(app, options) {
       project.updatedAt = nowIso();
 
       await updateStore(async (store) => {
-        if (!store.projects.some((entry) => entry.id === project.id)) {
-          store.projects.push(project);
-        }
+        const guardado = store.projects.find((entry) => entry.id === project.id);
+        if (guardado) Object.assign(guardado, { roadmap: project.roadmap, updatedAt: project.updatedAt });
+        else store.projects.push(project);
         appendActivity(store, {
           actorUserId: req.auth.user.id,
           projectId: project.id,
@@ -4071,6 +4074,7 @@ function registerRequirementsPlatform(app, options) {
     updateStore,
     appendActivity,
     dataDir,
+    textoDoDocumento: (doc, projectId) => blobStore.hydrateDocument(doc, projectId, dataDir, readJson),
   });
 
   registerEpicRoutes(app, {

@@ -16,22 +16,31 @@ A referência é o mockup aprovado (artefacto privado do dono, «Plataforma de p
 
 ## Páginas
 
-Estado: **feito** funciona na página nova; **abre a antiga** leva à página antiga, no sítio certo; **falta** ainda não existe em lado nenhum.
+Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado mostra e ainda não existe.
 
-| Página | Porquê | Feito | Abre a antiga | Falta |
-| --- | --- | --- | --- | --- |
-| Todos os projectos | Continuar onde ficou | criar, arquivar, lixo, o que espera por si, procurar | | |
-| Hoje | O que precisa de si | lista ordenada, subprojectos (criar, editar, arquivar, apagar) | | escolher avisos; adiar um item para amanhã; passar um subprojecto a projecto |
-| Canvas | Quem precisa, e o que é palpite | nove perguntas com exemplo, prova com pessoa e frase, versões, perguntas, riscos | guião da conversa com o cliente, sucesso e limites | proposta da IA e aprofundar com a IA dentro da página; comparar duas versões lado a lado; exportar |
-| Requisitos | O que se consegue fazer | criar, editar, aprovar (pede o que falta para testar), tarefa, lixo | fases, ordem, testes, importar; gerar ecrãs | jornadas; versões do conjunto |
-| Desenho | De que peças é feito | mesa (criar, ligar, arrastar, descer), À volta, Aplicações, Onde corre, peças, acessos, «Ver como», vistas, versões, trazer de um diagrama, comparar com o código, crítica da IA em perguntas | outros diagramas | página de dados (entidades, prazos); exportar e apresentar; ler o código de uma peça função a função |
-| Decisões | O que é caro desfazer | aceitar, rejeitar, adiar com sinal, verificar agora | escrever decisão nova, substituir | pesquisar opções actuais dentro da página |
-| Plano | Partes que se acabam | ciclos com meta, tarefas do ciclo, fechar com lição | fases, cronologia | temas |
-| Trabalho | Nada entra sem ver | pedir, editar, pôr na fila, começar, responder, rever ficheiros e verificações, juntar, pedir alteração, rejeitar, sugestões, lixo | quadro, mais opções da tarefa, fila | comparar rondas lado a lado; mudar várias |
-| Publicar | Nas mãos de quem usa | registo de teste e produção com confirmações, alojamento, vista do cliente | pedir aprovação | publicar e voltar atrás pela plataforma |
-| Observar | O que aconteceu | problemas com lição, provar o canvas, medidas do trabalho | | sinais lidos do servidor (demora, uso, erros, folga) |
-| Biblioteca | O que entrou e saiu | documentos, atas, histórico, lixo de 30 dias | abrir documento, sugestões da ata, gerar propostas, anular | |
-| Definições | O que se escolhe uma vez | projecto, repositório (ligar, criar), convidar, arquivar, apagar, chaves, conta | IA, plataforma, papéis, limites | |
+| Página | Porquê | Feito | Falta |
+| --- | --- | --- | --- |
+| Todos os projectos | Continuar onde ficou | criar, arquivar, lixo, o que espera por si, procurar | |
+| Hoje | O que precisa de si | lista ordenada, adiar para amanhã, escolher avisos, subprojectos (criar, editar, arquivar, apagar, passar a projecto) | |
+| Canvas | Quem precisa, e o que é palpite | nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
+| Requisitos | O que se consegue fazer | jornadas, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
+| Desenho | De que peças é feito | mesa, níveis, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
+| Decisões | O que é caro desfazer | escrever, preparar opções com a IA, aceitar, rejeitar, substituir, adiar com sinal, verificações, exportar, o que falta para construir | procurar opções actuais na internet |
+| Plano | Partes que se acabam | ciclos, fases (ordem, requisitos, fechar com lição), cronologia, temas | mudar a ordem ou apagar fases escritas no repositório |
+| Trabalho | Nada entra sem ver | pedir, rever, juntar, quadro, mudar várias, comentar, responsável, prioridade, dividir com a IA, copiar instruções, fila, sugestões | comparar rondas lado a lado; pausar a meio |
+| Publicar | Nas mãos de quem usa | registo de teste e produção com confirmações, alojamento, pedir aprovação ao cliente | publicar e voltar atrás pela plataforma; repor os dados do teste; ver registos do servidor |
+| Observar | O que aconteceu | sinais com limites e história, problemas com lição, provar o canvas, medidas | |
+| Biblioteca | O que entrou e saiu | documentos (abrir, mudar o nome, separar com a IA), atas com sugestões, propostas e pacotes, histórico, lixo de 30 dias | |
+| Definições | O que se escolhe uma vez | projecto, repositório, pessoas, limite de IA, onde corre o Claude, fornecedores, papéis, instruções com versões, ferramentas, casos de teste, GitHub, Google, utilizadores, regras da casa, perguntas do canvas, conta | mudar a ordem das perguntas do canvas |
+| O que o cliente vê | Responder sem aprender a plataforma | meta, versões, aprovar ou pedir mudanças, responder às perguntas que lhe mostram, documentos | |
+
+### Porque falta o que falta
+
+- **Procurar na internet:** a plataforma não tem um serviço de pesquisa ligado. A IA diz o que confirmar na fonte.
+- **Comparar rondas:** só se guarda o número da ronda. As mudanças de cada uma estão no git.
+- **Publicar, voltar atrás, registos e dados do teste:** mexem no servidor. Precisam de uma decisão do dono.
+- **Pausar a IA:** o Claude corre até ao limite de voltas ou de minutos. Pode tirar-se a tarefa da fila.
+- **Automatismos:** nada muda sozinho, de propósito. A criação automática de tarefas já estava desligada na plataforma antiga.
 
 ## Níveis do desenho
 
@@ -41,7 +50,7 @@ Estado: **feito** funciona na página nova; **abre a antiga** leva à página an
 | Aplicações | produtos, gestão do negócio, base comum | blocos sem `pai`; os subprojectos têm `sub` |
 | Onde corre | as mesmas aplicações por pasta do repositório | calculado de `ficheiros` |
 | Peças | as responsabilidades de um bloco | blocos com `pai` |
-| Código | função a função | falta |
+| Código | os ficheiros de um bloco e as suas funções | lido do repositório na altura, em Desenho › Níveis › Ver o código |
 
 Nos dois primeiros níveis a IA pára e pergunta quando o desenho não chega. Nas peças, só avisa na revisão. A regra vai com cada tarefa (`drawing` em `ler_tarefa`, feito por `nova.desenhoDaTarefa`), com as aplicações e as peças do subprojecto da tarefa.
 
@@ -65,6 +74,9 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 2. **A dica «Agora»** está por cima da mesa, e não por baixo: com muitos blocos ficava fora do ecrã.
 3. **A comparação mostra três diferenças de cada vez,** primeiro os círculos directos. Um repositório real deu mais de cem.
 4. **Publicar regista, não publica.** Publicar pela plataforma mexe no servidor e precisa de uma decisão.
+
+5. **A visita guiada** é uma lista do que cada página faz, e não um passeio passo a passo.
+6. **O pedido de aprovação não envia email.** O cliente vê-o quando entra.
 
 ## Por decidir
 
