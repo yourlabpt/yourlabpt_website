@@ -98,10 +98,12 @@ function normalizeQuestions(raw) {
 }
 
 /** The Claude sessions the platform opened for this task, oldest first (lib/claude-sessions.js). */
-const RUN_REASONS = new Set(['start', 'revise', 'answer']);
+const RUN_REASONS = new Set(['start', 'revise', 'answer', 'continue']);
 function normalizeRuns(raw) {
   return ensureArray(raw).map((entry) => ({
     at: textOr(entry?.at), reason: RUN_REASONS.has(entry?.reason) ? entry.reason : 'start', sessionId: textOr(entry?.sessionId), url: /^https:\/\/claude\.ai\//.test(textOr(entry?.url)) ? textOr(entry.url) : '', startedAt: textOr(entry?.startedAt), endedAt: textOr(entry?.endedAt), error: textOr(entry?.error).slice(0, 400),
+    // Stopped by a person who means to go on: the next one continues the same conversation.
+    ...(entry?.paused === true ? { paused: true } : {}),
     // Where it ran (cloud or the server) and, on the server, what it cost.
     mode: entry?.mode === 'local' ? 'local' : 'cloud', costUsd: Number(entry?.costUsd) || 0,
     // The server's RAM peak (docker stats) and the yourlab skills version it ran with: compared in the plans' step 5.
@@ -149,6 +151,8 @@ function normalizeChange(raw) {
     costUsd: Number(raw.costUsd) || 0,
     openedAt: textOr(raw.openedAt),
     roundAt: textOr(raw.roundAt),
+    // Where each round left the branch, so two of them can be put side by side.
+    rounds: ensureArray(raw.rounds).filter((r) => Number(r?.round) && /^[0-9a-f]{7,40}$/.test(r?.sha || '')).map((r) => ({ round: Number(r.round), sha: r.sha, at: textOr(r.at), asked: textOr(r.asked).slice(0, 600) })).slice(-20),
     updatedAt: textOr(raw.updatedAt),
     closedAt: textOr(raw.closedAt),
     closedBy: textOr(raw.closedBy),

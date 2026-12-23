@@ -118,7 +118,8 @@ function normalizar(raw) {
       tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
     } : null)).filter(Boolean),
     problemas: lista(n.problemas).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), titulo: texto(p.titulo, 200), detalhe: texto(p.detalhe), sub: texto(p.sub, 60), estado: p.estado === 'fechado' ? 'fechado' : 'aberto', licao: texto(p.licao, 1000), em: texto(p.em, 40) } : null)).filter(Boolean),
-    publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)) } : null)).filter(Boolean),
+    publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
+    ordens: ordens.normalizar(n.ordens),
     alojamento: { sitio: texto(n.alojamento?.sitio, 200), custo: texto(n.alojamento?.custo, 100), teste: texto(n.alojamento?.teste, 300), producao: texto(n.alojamento?.producao, 300), motivo: texto(n.alojamento?.motivo, 600) },
     adiadas: lista(n.adiadas).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), sinal: texto(a.sinal, 300), sub: texto(a.sub, 60), em: texto(a.em, 40) } : null)).filter(Boolean),
     // Which subproject a task, requirement, document… belongs to. The item itself is not changed.
@@ -186,6 +187,9 @@ const DO_PROJECTO = {
 const achar = (l, id, nome) => l.find((x) => x.id === id) || erro(`${nome} não encontrado.`);
 const subValido = (n, sub) => { if (sub && !n.subs.some((s) => s.id === sub)) erro('Subprojecto não encontrado.'); return sub || ''; };
 
+const ordens = require('./nova-ordens')({ texto, lista, novoId, erro, achar, get CONFIRMACOES() { return CONFIRMACOES; } });
+/** What a server reports: it happens while people work, so it never makes their next click fail. */
+const SEM_REV = new Set(['sinal_registar', 'ordem_levar', 'ordem_acabar']);
 const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
 
 /** Every change a person can make. Each gets (n, args, ctx) and answers with what to tell them. */
@@ -462,6 +466,11 @@ const OPS = {
     n.publicacoes.unshift({ id: novoId('pub'), versao, ambiente, notas: texto(a.notas), em: ctx.agora, por: ctx.nome, confirmacoes: lista(a.confirmacoes) });
     return { aviso: `Versão ${versao} registada em ${ambiente === 'producao' ? 'produção' : 'teste'}.` };
   },
+  publicacao_editar(n, a) {
+    const p = achar(n.publicacoes, a.id, 'Versão');
+    p.notas = texto(a.notas) || erro('Diga o que mudou, para quem usa.');
+    return { aviso: 'Notas guardadas.' };
+  },
   problema_criar(n, a, ctx) {
     n.problemas.unshift({ id: novoId('prb'), titulo: texto(a.titulo, 200) || erro('O que falhou?'), detalhe: texto(a.detalhe), sub: subValido(n, a.sub), estado: 'aberto', licao: '', em: ctx.agora });
     return { aviso: 'Problema registado.' };
@@ -608,10 +617,11 @@ function desenhoDaTarefa(project, taskId) {
 }
 
 /** The house: the rules every project starts from, and the canvas questions as this studio asks them. */
-const casa = { regras: '', perguntas: {} };
+const casa = { regras: '', perguntas: {}, ordem: {} };
 function definirCasa(raw = {}) {
   casa.regras = texto(raw.regras, 6000);
   casa.perguntas = {};
+  casa.ordem = Object.fromEntries(Object.keys(CANVAS).map((k) => [k, lista(raw.ordem?.[k]).map((id) => texto(id, 60)).filter((id) => CANVAS[k].some((q) => q.id === id))]));
   for (const grupo of Object.values(CANVAS)) {
     for (const q of grupo) {
       const p = raw.perguntas?.[q.id];
@@ -620,8 +630,9 @@ function definirCasa(raw = {}) {
   }
   return verCasa();
 }
-const comCasa = (l) => l.map((q) => ({ ...q, ...(casa.perguntas[q.id] || {}) }));
-const verCasa = () => ({ regras: casa.regras, perguntas: Object.fromEntries(Object.entries(CANVAS).map(([k, l]) => [k, comCasa(l).map((q) => ({ id: q.id, nome: q.nome, pergunta: q.pergunta, exemplo: q.exemplo, mudada: Boolean(casa.perguntas[q.id]) }))])) });
+const naOrdem = (l) => { const o = Object.entries(CANVAS).find(([, g]) => g === l); const ids = casa.ordem[o?.[0]] || []; return ids.length ? [...l].sort((a, b) => (ids.indexOf(a.id) + 1 || 99) - (ids.indexOf(b.id) + 1 || 99)) : l; };
+const comCasa = (l) => naOrdem(l).map((q) => ({ ...q, ...(casa.perguntas[q.id] || {}) }));
+const verCasa = () => ({ regras: casa.regras, ordem: casa.ordem, perguntas: Object.fromEntries(Object.entries(CANVAS).map(([k, l]) => [k, comCasa(l).map((q) => ({ id: q.id, nome: q.nome, pergunta: q.pergunta, exemplo: q.exemplo, mudada: Boolean(casa.perguntas[q.id]) }))])) });
 
 /** A subproject leaves: its canvas, drawing, requirements and tasks go to a project of their own. */
 function separar(origem, destino, subId, { nome = '', agora = new Date().toISOString() } = {}) {
@@ -674,7 +685,7 @@ function lugar(n, pai) {
  */
 function aplicar(project, { op, args = {}, rev }, { nome = '', quemId = '', agora = new Date().toISOString(), doServidor = false } = {}) {
   const n = ler(project);
-  const ops = doServidor ? { ...OPS, ...registos.DO_SERVIDOR } : OPS;
+  const ops = doServidor ? { ...OPS, ...registos.DO_SERVIDOR, ...ordens.DO_SERVIDOR } : OPS;
   if (!Object.prototype.hasOwnProperty.call(ops, op) || (op === 'criticas_guardar' && !doServidor)) erro('Acção desconhecida.');
   if (rev !== undefined && rev !== null && numero(rev, -1) !== n.rev) {
     const e = new Error('Alguém mudou isto entretanto. A página foi actualizada: veja e repita.');
@@ -684,7 +695,7 @@ function aplicar(project, { op, args = {}, rev }, { nome = '', quemId = '', agor
   const r = ops[op](n, args && typeof args === 'object' ? args : {}, { project, nome, quemId, agora }) || {};
   const limite = new Date(Date.parse(agora) - LIXO_DIAS * 86400000).toISOString();
   n.lixo = n.lixo.filter((l) => !l.em || l.em >= limite);
-  n.rev += 1;
+  if (!SEM_REV.has(op)) n.rev += 1;
   project.nova = normalizar(n);
   return r;
 }

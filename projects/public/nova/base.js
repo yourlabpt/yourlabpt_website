@@ -41,7 +41,7 @@ async function api(caminho, { method = 'GET', body } = {}) {
   let j = null;
   try { j = t ? JSON.parse(t) : null; } catch { j = { message: 'O servidor respondeu de uma forma que não se percebe.' }; }
   if (r.status === 401 && S.user) { S.user = null; S.token = ''; desenhar(); throw new Error('A sessão terminou. Entre outra vez.'); }
-  if (!r.ok) { const e = new Error(j?.message || `Erro ${r.status}`); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error(j?.message || `Erro ${r.status}`); e.status = r.status; e.dados = j; throw e; }
   if (r.status === 202 && j?.jobId) return esperar(j.jobId);
   return j;
 }
@@ -59,7 +59,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
@@ -72,6 +72,7 @@ const FONTES = {
   historico: () => api(`${P()}/activity`),
   intencao: () => api(`${Q()}/intake`),
   temas: () => api(`${Q()}/epics`),
+  servidor: () => api(`${Q()}/nova/ordens`),
   mockups: () => api(`${Q()}/mockups`).then((r) => r.sessions),
   sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
   deriva: () => api(`${Q()}/workspace/drift`),
@@ -81,11 +82,12 @@ const FONTES = {
   git: () => api('/git-provider/settings').then((r) => r.settings),
   modelos: () => api('/llm-provider/settings').then((r) => r.settings),
   google: () => api('/auth/google/settings'),
+  pesquisa: () => api('/nova-pesquisa'),
   personas: () => api('/agent-platform/personas'),
   ferramentas: () => api('/mcp-tools').then((r) => r.tools),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo', 'servidor'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {

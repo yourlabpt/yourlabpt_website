@@ -12,6 +12,8 @@ C4Container
   }
   System_Ext(deepinfra, "DeepInfra", "Modelos de IA")
   System_Ext(github, "GitHub", "Repositórios")
+  System_Ext(tavily, "Tavily", "Pesquisa na internet, opcional")
+  System_Ext(alojamento, "Servidor de cada projecto", "Onde a aplicação do projecto corre")
   Rel(pessoa, paginas, "Abre no browser", "HTTPS")
   Rel(paginas, servidor, "Pede e envia dados", "JSON/HTTPS")
   Rel(servidor, plataforma, "Passa os pedidos /api/projects a", "chamada em processo")
@@ -20,6 +22,8 @@ C4Container
   Rel(servidor, deepinfra, "Pede respostas do chat a", "HTTPS")
   Rel(plataforma, deepinfra, "Corre os pacotes de prompts em", "HTTPS")
   Rel(plataforma, github, "Lê e escreve yourlab/ e código em", "HTTPS")
+  Rel(plataforma, tavily, "Procura opções actuais em", "HTTPS")
+  Rel(alojamento, plataforma, "Vem buscar os pedidos de publicação a", "HTTPS, de minuto a minuto")
 
 %% code: servidor = server
 %% code: plataforma = projects

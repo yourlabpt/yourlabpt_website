@@ -129,6 +129,13 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.equal(res.body.change.round, 2);
   assert.equal(git(root, ['rev-list', '--count', 'main..yourlab/t-aaa111']), '2');
 
+  // The two rounds, side by side: only what the second one changed.
+  res = await call('GET', '/work-items/witem_aaa111/change/rounds?de=1&ate=2');
+  assert.equal(res.status, 200, res.body.message);
+  const mudou = res.body.files.find((file) => file.path === 'src/coupons/validate.js');
+  assert.match(mudou.diff, /- module\.exports = \(code\) => code\.length === 8/);
+  assert.equal((await call('GET', '/work-items/witem_aaa111/change/rounds?de=1&ate=9')).status, 404);
+
   // Rule the decisions: the ADR in Decisões, the design one on the task.
   assert.equal((await call('POST', '/workspace/decisions/rule', { path: 'yourlab/decisions/0001-usar-a-sibs-para-validar.md', accepted: true })).status, 200);
   const design = task('witem_aaa111').updates.find((update) => update.decision?.proposal === 'Chamar validate ao ficheiro');

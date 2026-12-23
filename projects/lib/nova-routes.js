@@ -18,7 +18,9 @@ const fs = require('fs').promises;
 const path = require('path');
 const dns = require('dns').promises;
 const net = require('net');
+const workItems = require('./work-items');
 const projectAccess = require('./project-access');
+const pesquisa = require('./pesquisa');
 
 const MAX_LOCAL = 900;
 const MAX_REMOTO = 120;
@@ -63,7 +65,7 @@ function registerNovaRoutes(app, deps) {
   app.put('/api/projects/nova-casa', authMiddleware, requireRole('super_admin'), async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só uma pessoa, na plataforma.' });
     try {
-      const guardada = { regras: String(req.body?.regras ?? nova.verCasa().regras), perguntas: req.body?.perguntas || Object.fromEntries(Object.values(nova.verCasa().perguntas).flat().filter((q) => q.mudada).map((q) => [q.id, q])) };
+      const guardada = { regras: String(req.body?.regras ?? nova.verCasa().regras), ordem: req.body?.ordem || nova.verCasa().ordem, perguntas: req.body?.perguntas || Object.fromEntries(Object.values(nova.verCasa().perguntas).flat().filter((q) => q.mudada).map((q) => [q.id, q])) };
       const casa = nova.definirCasa(guardada);
       await fs.writeFile(ficheiroCasa, `${JSON.stringify(guardada, null, 2)}\n`);
       return res.json({ casa });
@@ -97,11 +99,26 @@ function registerNovaRoutes(app, deps) {
       } else if (pedido === 'opcoes') {
         pack = 'opcoes_decisao';
         input = { pergunta: String(req.body?.pergunta || '').slice(0, 400), projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') };
+      } else if (pedido === 'pesquisar') {
+        pack = 'comparar_fontes';
+        const pergunta = String(req.body?.pergunta || '').trim().slice(0, 380);
+        if (pergunta.length < 8) throw new Error('Escreva a pergunta a decidir.');
+        input = { pergunta, projecto: [n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n'), fontes: await pesquisa.procurar(dataDir, pergunta) };
+      } else if (pedido === 'rascunho') {
+        pack = 'rascunho_pagina';
+        const aqui = (x) => !sub || !x.sub || x.sub === sub;
+        const req1 = (project.requirements || []).filter((r) => r.type !== 'test_case' && (!sub || n.etiquetas[r.id] === sub)).slice(0, 80).map((r) => `- ${r.title}`).join('\n');
+        const tipo = String(req.body?.tipo || '');
+        const jaTem = { jornadas: n.jornadas.filter(aqui).map((j) => `- ${j.titulo}`), dados: n.entidades.filter(aqui).map((e) => `- ${e.nome}`), ciclo: n.ciclos.slice(0, 8).map((c) => `- ${c.meta}`), requisitos: [req1] }[tipo] || [];
+        input = { tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map((j) => `${j.quem}: ${j.titulo}. ${j.passos.join(' ')}`).join('\n')}`, tipo !== 'requisitos' && req1 && `Requisitos:\n${req1}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') };
+      } else if (pedido === 'explicar') {
+        pack = 'explicar';
+        input = { nome: String(req.body?.nome || '').slice(0, 200), texto: String(req.body?.texto || '').slice(0, 14000) };
       } else throw new Error('Pedido desconhecido.');
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
-      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções' }[pack], request: input.pergunta || '', outcome, error: outcome.error || '' }).catch(() => null);
+      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', explicar: 'Explicar' }[pack], request: input.pergunta || input.nome || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
-      return res.json({ ...outcome.result, custoUsd: outcome.costUsd });
+      return res.json({ ...outcome.result, ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
     } catch (error) { return falhou(res, error); }
   });
 
@@ -127,6 +144,69 @@ function registerNovaRoutes(app, deps) {
         for (const p of [origem, destino]) { p.updatedAt = new Date().toISOString(); appendActivity(store, { actorUserId: req.auth.user.id, projectId: p.id, action: 'nova_separar', details: r }); }
       });
       return res.json(r);
+    } catch (error) { return falhou(res, error); }
+  });
+
+  app.get('/api/projects/nova-pesquisa', authMiddleware, interno, async (req, res) => res.json(await pesquisa.estado(dataDir)));
+  app.put('/api/projects/nova-pesquisa', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só uma pessoa, na plataforma.' });
+    try { return res.json(await pesquisa.guardar(dataDir, req.body?.chave)); } catch (error) { return falhou(res, error); }
+  });
+
+  /** The phases written in the repository: their order is in the file names, so moving one renames them. */
+  app.post('/api/projects/:projectId/nova/fases', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const FASE = /^yourlab\/phases\/\d{2}-([a-z0-9-]+\.md)$/;
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      const reader = await leitor(req.loadedProject);
+      const ha = (await reader.listTree('yourlab/phases', { limit: 200 })).filter((p) => FASE.test(p)).sort();
+      const ordem = (Array.isArray(req.body?.ordem) ? req.body.ordem : []).map(String);
+      if (!ordem.length || new Set(ordem).size !== ordem.length || ordem.some((p) => !ha.includes(p))) throw new Error('As fases mudaram entretanto. Leia o repositório de novo.');
+      const fora = ha.filter((p) => !ordem.includes(p));
+      if (fora.length > 1) throw new Error('Apague uma fase de cada vez.');
+      const muda = ordem.map((p, i) => ({ de: p, para: `yourlab/phases/${String(i + 1).padStart(2, '0')}-${p.match(FASE)[1]}` })).filter((x) => x.de !== x.para);
+      if (new Set([...ordem.filter((p) => !muda.some((m) => m.de === p)), ...muda.map((m) => m.para)]).size !== ordem.length) throw new Error('Há duas fases com o mesmo nome. Mude o nome de uma primeiro.');
+      const files = await Promise.all(muda.map(async (m) => ({ path: m.para, content: await reader.readFile(m.de) })));
+      const novos = new Set(muda.map((m) => m.para));
+      await workspaceIo.writeFiles(dataDir, repository, files, fora.length ? 'yourlab: fase apagada' : 'yourlab: ordem das fases', { remove: [...fora, ...muda.map((m) => m.de)].filter((p) => !novos.has(p)) });
+      const nomes = new Map(muda.map((m) => [m.de, m.para]));
+      if (nomes.size) await mudar(req, 'nova_fases', (project) => {
+        const l = workItems.getWorkItems(project);
+        workItems.setWorkItems(project, l.map((t) => (t.sourceRefs?.some((r) => nomes.has(r.id)) ? { ...t, sourceRefs: t.sourceRefs.map((r) => (nomes.has(r.id) ? { ...r, id: nomes.get(r.id) } : r)) } : t)));
+        return {};
+      });
+      return res.json({ aviso: fora.length ? 'Fase apagada. O texto fica no histórico do repositório.' : 'Ordem guardada no repositório.' });
+    } catch (error) { return falhou(res, error); }
+  });
+
+  // ---- publishing: a person asks here; the project's server comes for it (lib/nova-ordens.js)
+  const vistos = new Map();
+  app.get('/api/projects/:projectId/nova/ordens', authMiddleware, interno, loadProjectForUser, (req, res) => res.json({ vistos: Object.fromEntries(['teste', 'producao'].map((a) => [a, vistos.get(`${req.params.projectId}:${a}`) || ''])) }));
+  app.post('/api/projects/:projectId/nova/ordens', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Publicar é de uma pessoa, na plataforma.' });
+    try {
+      const op = req.body?.op === 'cancelar' ? 'ordem_cancelar' : 'ordem_pedir';
+      return res.json(await mudar(req, `nova_${op}`, (project) => nova.aplicar(project, { op, args: req.body?.args }, { ...quem(req), doServidor: true })));
+    } catch (error) { return falhou(res, error); }
+  });
+  app.get('/api/projects/:projectId/nova/ordens/seguinte', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
+    try {
+      const ambiente = req.query.ambiente === 'producao' ? 'producao' : 'teste';
+      vistos.set(`${req.params.projectId}:${ambiente}`, new Date().toISOString());
+      res.type('text/plain');
+      // Asked every minute: without an order, nothing is written.
+      if (!nova.ler(req.loadedProject).ordens.some((o) => o.ambiente === ambiente && o.estado === 'pedida')) return res.send('');
+      const { ordem } = await mudar(req, 'nova_ordem_levar', (project) => nova.aplicar(project, { op: 'ordem_levar', args: { ambiente } }, { ...quem(req), doServidor: true }));
+      return res.send(ordem ? `${ordem.id} ${ordem.accao} ${ordem.commit}\n` : '');
+    } catch (error) { return falhou(res, error); }
+  });
+  app.post('/api/projects/:projectId/nova/ordens/:ordemId', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
+    try {
+      let saida = '';
+      if (typeof req.body === 'string') saida = req.body;
+      else for await (const parte of req) { saida += parte; if (saida.length > 200000) throw new Error('Texto grande de mais.'); }
+      await mudar(req, 'nova_ordem_acabar', (project) => nova.aplicar(project, { op: 'ordem_acabar', args: { id: req.params.ordemId, ok: req.query.ok === '1', commit: String(req.query.commit || ''), saida } }, { ...quem(req), doServidor: true }));
+      return res.json({ ok: true });
     } catch (error) { return falhou(res, error); }
   });
 

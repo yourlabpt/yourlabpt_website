@@ -292,6 +292,70 @@ PACKS.opcoes_decisao = {
   inputError: ({ input }) => (umaLinha(input?.pergunta).length < 8 ? 'Escreva a pergunta a decidir.' : ''),
 };
 
+/** The options for one decision, from what was found today. An option without a source is thrown away. */
+PACKS.comparar_fontes = {
+  label: 'Comparar o que se encontrou',
+  describe: { slice: 'Os resultados da pesquisa, numerados, e o que o projecto é.', change: 'A pergunta a decidir.' },
+  skill: '_packs/comparar-fontes',
+  sliceLabel: 'O projecto e os resultados:',
+  sliceMax: 20000,
+  slice: ({ input }) => [input.projecto, ...input.fontes.map((f) => `[${f.n}] ${f.titulo}${f.data ? ` (${f.data})` : ''}\n${f.texto}`)].filter(Boolean).join('\n\n'),
+  change: ({ input }) => `A decidir: ${input.pergunta}`,
+  contract: [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    '{"opcoes":[{"nome":"<curto>","ganha":"<uma frase>","custa":"<uma frase>","quando":"<uma frase>","fontes":[<número do resultado>]}],"atencao":"<o que não bate certo, ou é antigo>"}',
+    'Duas ou três opções.',
+  ].join('\n'),
+  validate(answer, { input }) {
+    const raw = Array.isArray(answer?.opcoes) ? answer.opcoes : [];
+    const ha = new Set(input.fontes.map((f) => f.n));
+    const opcoes = raw.map((o) => ({ nome: umaLinha(o?.nome, 120), ganha: umaLinha(o?.ganha), custa: umaLinha(o?.custa), quando: umaLinha(o?.quando), fontes: [...new Set((Array.isArray(o?.fontes) ? o.fontes : []).map(Number))].filter((n) => ha.has(n)) })).filter((o) => o.nome && o.ganha && o.custa && o.fontes.length).slice(0, 3);
+    return { result: { opcoes, atencao: umaLinha(answer?.atencao), summary: `${opcoes.length} opções, com fonte.` }, dropped: raw.length - opcoes.length };
+  },
+  inputError: ({ input }) => (!input?.fontes?.length ? 'A pesquisa não encontrou nada. Escreva a pergunta de outra forma.' : ''),
+};
+
+const RASCUNHOS = {
+  jornadas: { nome: 'jornadas', forma: '{"quem":"<tipo de pessoa>","titulo":"<o que quer conseguir>","passos":["<um passo, com quem o faz>"],"porque":"<de onde vem>"}', le: (x) => ({ quem: umaLinha(x?.quem, 120), titulo: umaLinha(x?.titulo, 160), passos: (Array.isArray(x?.passos) ? x.passos : []).map((p) => umaLinha(p, 300)).filter(Boolean).slice(0, 12) }), ok: (x) => x.quem && x.titulo && x.passos.length > 1 },
+  requisitos: { nome: 'requisitos', forma: '{"titulo":"<começa por um verbo>","quando":"<quando acontece>","faz":"<o que faz o sistema>","medida":"<quanto, ou em quanto tempo; vazio se o material não o diz>","porque":"<de onde vem>"}', le: (x) => ({ titulo: umaLinha(x?.titulo, 160), quando: umaLinha(x?.quando, 300), faz: umaLinha(x?.faz, 300), medida: umaLinha(x?.medida, 200) }), ok: (x) => x.titulo && x.faz },
+  dados: { nome: 'dados a guardar', forma: '{"nome":"<o que é>","guarda":"<o que se guarda>","pessoal":<true se for sobre pessoas>,"porque":"<de onde vem>"}', le: (x) => ({ nome: umaLinha(x?.nome, 80), guarda: umaLinha(x?.guarda, 400), pessoal: x?.pessoal === true }), ok: (x) => x.nome && x.guarda },
+  ciclo: { nome: 'metas para uma semana', forma: '{"meta":"<o que alguém poderá fazer no fim>","porque":"<de onde vem>"}', le: (x) => ({ meta: umaLinha(x?.meta, 200) }), ok: (x) => x.meta },
+};
+/** A first draft of a page, from what the project already says. Each item waits for a person. */
+PACKS.rascunho_pagina = {
+  label: 'Rascunho de uma página',
+  describe: { slice: 'O canvas, o desenho, os requisitos e o que esta página já tem.', change: 'Que página, e o que ainda falta nela.' },
+  skill: '_packs/rascunho-pagina',
+  sliceLabel: 'O projecto:',
+  slice: ({ input }) => input.projecto,
+  change: ({ input }) => `Escreva: ${RASCUNHOS[input.tipo]?.nome}. Já existe:\n${input.jaTem || '(nada)'}`,
+  contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[${RASCUNHOS[input.tipo]?.forma || '{}'}]}\nNo máximo 5.`,
+  validate(answer, { input }) {
+    const t = RASCUNHOS[input.tipo];
+    const raw = Array.isArray(answer?.itens) ? answer.itens : [];
+    const itens = raw.map((x) => ({ ...t.le(x), porque: umaLinha(x?.porque) })).filter((x) => t.ok(x) && x.porque).slice(0, 5);
+    return { result: { itens, summary: `${itens.length} ${t.nome}, em rascunho.` }, dropped: raw.length - itens.length };
+  },
+  inputError: ({ input }) => (!RASCUNHOS[input?.tipo] ? 'Página desconhecida.' : umaLinha(input.projecto).length < 60 ? 'O projecto ainda diz pouco. Responda primeiro às perguntas do canvas.' : ''),
+};
+
+/** One decision or one piece of code, in other words. */
+PACKS.explicar = {
+  label: 'Explicar',
+  describe: { slice: 'A decisão ou o código, inteiros.', change: 'O nome do que se explica.' },
+  skill: '_packs/explicar',
+  sliceLabel: 'O que há para explicar:',
+  sliceMax: 14000,
+  slice: ({ input }) => input.texto,
+  change: ({ input }) => `Explique: ${input.nome}`,
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"ideia":"<duas ou três frases>","exemplo":"<um exemplo concreto>","cuidado":"<uma frase>","pergunta":"<uma pergunta>"}',
+  validate(answer) {
+    const r = { ideia: umaLinha(answer?.ideia, 900), exemplo: umaLinha(answer?.exemplo, 700), cuidado: umaLinha(answer?.cuidado), pergunta: umaLinha(answer?.pergunta) };
+    return { result: { ...r, summary: r.ideia.slice(0, 160) }, dropped: r.ideia ? 0 : 1 };
+  },
+  inputError: ({ input }) => (umaLinha(input?.texto).length < 20 ? 'Há pouco texto para explicar.' : ''),
+};
+
 /** The drawing of the new pages, after a person made it. It answers with questions, never with a drawing. */
 PACKS.criticar_desenho = {
   label: 'Criticar o desenho',

@@ -2,7 +2,7 @@
 
 Ponto de entrada para quem retoma, pessoa ou IA. Leia este ficheiro, depois `ESPECIFICACAO.md`.
 
-Ramo: `nova-plataforma`. A plataforma antiga continua em `/projects`, sem mudanças além de uma ligação no menu da pessoa. A nova está em `/projects/nova` e usa a mesma conta, os mesmos projectos e a mesma sessão.
+Ramo: `nova-plataforma`. A plataforma antiga continua em `/projects`, sem mudanças visíveis além de uma ligação no menu da pessoa. A nova está em `/projects/nova` e usa a mesma conta, os mesmos projectos e a mesma sessão.
 
 > **Este repositório é público.** Não escreva aqui nomes de clientes, dados de projectos nem código de repositórios privados.
 
@@ -16,11 +16,14 @@ Ramo: `nova-plataforma`. A plataforma antiga continua em `/projects`, sem mudan�
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
 | `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas, com `guiado` e `tabs` |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
+| `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
+| `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
+| `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
-| `projects/tests/nova.test.js` | Os testes do modelo |
+| `projects/tests/nova.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro |
 | `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
 
 ## Como acrescentar uma função
@@ -60,7 +63,9 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Crítica da IA ao desenho, em perguntas, e o desenho enviado com cada tarefa (experimentada com um modelo simulado; falta com o verdadeiro)
 - [x] Nenhuma página abre a plataforma antiga
 - [ ] O dono confere a nova
-- [ ] O que está em «Falta» na tabela da `ESPECIFICACAO.md`
+- [x] O que estava em «Falta» na tabela da `ESPECIFICACAO.md`: publicar, pesquisar, pausar, comparar rondas, ordenar fases e perguntas
+- [ ] Publicar num servidor verdadeiro (ensaiado com comandos inventados)
+- [ ] Pesquisar com uma chave verdadeira da Tavily (ensaiado com respostas simuladas)
 
 ## A seguir, por esta ordem
 
@@ -69,7 +74,8 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 3. Pedir uma crítica com a chave verdadeira da DeepInfra e ler as perguntas: se derem a resposta ou forem vagas, afinar o método em `skills/_packs/criticar-desenho/SKILL.md`.
 4. Experimentar com a chave verdadeira: opções para decidir, separar uma ata, rascunho do canvas, protótipo. Foram experimentadas só com respostas simuladas.
 5. **Depois de o dono conferir:** `/projects` passa a abrir a nova, e apagam-se as páginas antigas. As rotas ficam: a nova usa-as.
-6. Publicar pela plataforma, quando houver decisão.
+6. Ligar um servidor: Publicar › Ambientes › «Ligar o servidor» tem os três passos. Comece pelo teste e por «Ver registos», que não muda nada.
+7. Ligar a pesquisa: Definições › Plataforma › «Pesquisa na internet».
 
 ## Pôr no servidor
 

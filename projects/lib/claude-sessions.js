@@ -44,7 +44,7 @@ function testText(projectId, code, origin) {
   ].join('\n');
 }
 
-const REASONS = { start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta' };
+const REASONS = { start: 'começar', revise: 'outra ronda, com o que a pessoa pediu para mudar', answer: 'a pessoa respondeu à pergunta', continue: 'continuar: uma pessoa pôs a sessão em pausa, e o que estava feito ficou na pasta' };
 /** A task: everything about how to work comes from ler_tarefa, which the admin edits on the platform. */
 function taskText(projectId, taskId, title, reason, { branch = '', skills = [] } = {}) {
   return [

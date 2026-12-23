@@ -59,6 +59,9 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
   let chain = Promise.resolve();
   let waiting = 0;
   const running = new Map();
+  // Queued or being prepared, by task; and the ones a person stopped before their container was up.
+  const pending = new Map();
+  const stopped = new Set();
 
   async function settings() {
     try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch (error) { if (error.code === 'ENOENT') return {}; throw error; }
@@ -108,6 +111,8 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
    */
   function enqueue(job) {
     waiting += 1;
+    stopped.delete(job.taskId);
+    pending.set(job.taskId, (pending.get(job.taskId) || 0) + 1);
     const position = waiting;
     if (position > 1) onEvent(job, { step: 'na fila do servidor', note: `à espera de ${position - 1} sessão${position > 2 ? 'ões' : ''}` }).catch(() => {});
     const done = chain.then(() => { waiting -= 1; return execute(job); });
@@ -116,6 +121,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
   }
 
   async function execute(job) {
+    if (stopped.has(job.taskId)) return finish(job, { sessionId: job.resume || '', costUsd: 0, result: '', error: '', stopped: true });
     const saved = await settings();
     if (!saved.token) return finish(job, { sessionId: '', costUsd: 0, result: '', error: 'O servidor ainda não tem o login do Claude: cole o token na página Claude.' });
     const home = path.join(taskDir(job.taskId), 'home');
@@ -133,7 +139,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
       key = await accessKeys.create(dataDir, job.userId, `Servidor · ${job.taskId}`.slice(0, 60));
       const config = { mcpServers: { [MCP_NAME]: { type: 'http', url: `http://host.docker.internal:${job.port}/api/projects/mcp`, headers: { Authorization: `Bearer ${key.key}` } } } };
       await fs.writeFile(path.join(home, 'yourlab-mcp.json'), JSON.stringify(config), { mode: 0o600 });
-      outcome = await container(job, work, home, saved);
+      outcome = stopped.has(job.taskId) ? { sessionId: job.resume || '', costUsd: 0, result: '', error: '', stopped: true } : await container(job, work, home, saved);
     } catch (error) {
       outcome = { sessionId: '', costUsd: 0, result: '', error: error.message };
     } finally {
@@ -163,7 +169,8 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     ];
     return new Promise((resolve) => {
       const child = spawnImpl('docker', args, { env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: secretBox.decryptSecret(dataDir, saved.token) } });
-      running.set(job.taskId, { name, child });
+      const me = { name, child, stopped: false };
+      running.set(job.taskId, me);
       const outcome = { sessionId: job.resume || '', costUsd: 0, result: '', error: '', ramMb: 0, skillsAvailable: [], skillsUsed: [] };
       // ponytail: a 5 s sample misses spikes shorter than that; read the cgroup's memory.peak if they matter.
       const sampler = setInterval(() => {
@@ -201,21 +208,27 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
         clearTimeout(limit);
         clearInterval(sampler);
         running.delete(job.taskId);
-        if (code && !outcome.error) outcome.error = stderr.trim().split('\n').slice(-2).join(' ').slice(0, 400) || `O contentor saiu com o código ${code}.`;
+        if (me.stopped) Object.assign(outcome, { stopped: true, error: '' });
+        else if (code && !outcome.error) outcome.error = stderr.trim().split('\n').slice(-2).join(' ').slice(0, 400) || `O contentor saiu com o código ${code}.`;
         resolve(outcome);
       });
     });
   }
 
   async function finish(job, outcome) {
+    const left = (pending.get(job.taskId) || 1) - 1;
+    if (left > 0) pending.set(job.taskId, left); else { pending.delete(job.taskId); stopped.delete(job.taskId); }
     await onEnd(job, outcome).catch(() => {});
     return outcome;
   }
 
-  /** «Parar»: the task's container, if one is running. */
+  /** «Parar»: the task's container, or its place in the queue. The clone and the conversation stay. */
   async function stop(taskId) {
+    if (!pending.has(taskId)) return false;
+    stopped.add(taskId);
     const entry = running.get(taskId);
-    if (!entry) return false;
+    if (!entry) return true;
+    entry.stopped = true;
     await exec('docker', ['kill', entry.name]).catch(() => {});
     return true;
   }
