@@ -772,4 +772,13 @@ function paraQuemVe(project, user) {
   return { ...base, ...n, avisos: n.avisos[user?.id] || [], tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras }, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub) }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
-module.exports = { OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
+/** Renumbering requirements gives them other ids: what points at them here follows. */
+function trocarIds(project, idMap) {
+  if (!project?.nova || !idMap?.size) return;
+  const n = project.nova;
+  const novo = (id) => idMap.get(id) || id;
+  n.etiquetas = Object.fromEntries(Object.entries(n.etiquetas || {}).map(([id, sub]) => [novo(id), sub]));
+  for (const c of lista(n.conjuntos)) for (const r of lista(c.requisitos)) r.id = novo(r.id);
+}
+
+module.exports = { trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };

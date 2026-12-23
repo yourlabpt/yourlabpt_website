@@ -365,4 +365,14 @@ describe('o resto das páginas', () => {
     nova.definirCasa({});
     assert.notEqual(nova.perguntasDe(p, '')[0].pergunta, 'Quem paga mesmo?');
   });
+
+  it('ao renumerar requisitos, o subprojecto e as versões acompanham o número novo', () => {
+    const p = projecto({ requirements: [{ id: 'FR-01', title: 'A', type: 'functional' }, { id: 'FR-02', title: 'B', type: 'functional' }] });
+    const { id } = fazer(p, 'sub_criar', { nome: 'Agenda' });
+    fazer(p, 'etiquetar', { sub: id, ids: ['FR-02'] });
+    fazer(p, 'requisitos_guardar', { sub: id, motivo: 'Primeira' });
+    nova.trocarIds(p, new Map([['FR-01', 'FR-02'], ['FR-02', 'FR-01']]));
+    assert.deepEqual(p.nova.etiquetas, { 'FR-01': id });
+    assert.equal(p.nova.conjuntos[0].requisitos[0].id, 'FR-01');
+  });
 });

@@ -3199,6 +3199,7 @@ function registerRequirementsPlatform(app, options) {
         const result = reqHierarchy.renumberRequirementInProject(project, requirementId, targetSlot);
         project.requirements = result.requirements.map((entry) => normalizeRequirementRecord(entry));
         changedId = result.changedId;
+        require('./lib/nova').trocarIds(project, result.idMap);
         project.updatedAt = nowIso();
 
         appendActivity(store, {

@@ -9,7 +9,7 @@ const CHAVE = 'requirements_platform_token'; // a mesma sessão da plataforma an
 const S = {
   token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
   d: {}, // o que se leu deste projecto, por nome
-  pai: '', sel: '', ligar: '', lente: 'apps', pessoa: '', todas: false, comp: null, q: null, saltar: 0, tarefa: '', novo: null,
+  pai: '', sel: '', ligar: '', lente: 'apps', pessoa: '', todas: false, comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
 };
 try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
 
@@ -21,6 +21,7 @@ const quando = (iso) => {
   const dias = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000);
   return dias <= 0 ? 'hoje' : dias === 1 ? 'ontem' : dias < 7 ? `há ${dias} dias` : new Date(t).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' });
 };
+const PRIORIDADE = [['high', 'Alta'], ['medium', 'Média'], ['low', 'Baixa']];
 const curto = (t, n = 140) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 
 // ---- acções: cada botão guarda a sua função enquanto o ecrã existir -------------------
@@ -30,8 +31,6 @@ const bt = (nome, fn, cls = 'k', extra = '') => (typeof fn === 'string'
   ? `<a class="${cls}" href="${h(fn)}" ${extra}>${h(nome)}</a>`
   : `<button type="button" class="${cls}" ${faz(fn)} ${extra}>${h(nome)}</button>`);
 const ac = (nome, fn, dica = '') => ({ nome, fn, dica });
-/** A página antiga que ainda faz isto, já aberta no sítio certo. */
-const antiga = (tab) => `/projects?tab=${encodeURIComponent(tab)}${S.pid ? `&project=${encodeURIComponent(S.pid)}` : ''}`;
 
 // ---- servidor --------------------------------------------------------------------------
 async function api(caminho, { method = 'GET', body } = {}) {
@@ -60,7 +59,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], etiquetas: {}, desenhos: [], alojamento: {}, circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
@@ -71,6 +70,8 @@ const FONTES = {
   pasta: () => api(`${Q()}/workspace`),
   medidas: () => api(`${Q()}/measures`),
   historico: () => api(`${P()}/activity`),
+  intencao: () => api(`${Q()}/intake`),
+  temas: () => api(`${Q()}/epics`),
   mockups: () => api(`${Q()}/mockups`).then((r) => r.sessions),
   sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
   deriva: () => api(`${Q()}/workspace/drift`),
@@ -84,7 +85,7 @@ const FONTES = {
   ferramentas: () => api('/mcp-tools').then((r) => r.tools),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {
