@@ -107,7 +107,7 @@ async function mudar(op, args = {}, { calado = false } = {}) {
   try {
     const r = await api(`${Q()}/nova`, { method: 'POST', body: { op, args, rev: N().rev } });
     S.d.nova = r.nova;
-    if (['apagar', 'recuperar'].includes(op)) esquecer('projecto');
+    if (['apagar', 'recuperar'].includes(op)) esquecer('projecto', 'tarefas');
     esquecer('historico');
     if (r.aviso && !calado) avisar(r.aviso, r.anular ? ['Anular', () => mudar('recuperar', { id: r.anular })] : null);
     await carregar();
@@ -188,7 +188,10 @@ const aqui = (sub) => !S.sub || !sub || sub === S.sub;
 function linha(x) {
   const aberta = S.lin === x.id;
   const de = S.sub ? (x.sub ? '' : x.sub === undefined ? '' : 'vem do projecto') : nomeSub(x.sub);
-  return `<div class="linha"><button type="button" class="r" aria-expanded="${aberta}" ${faz(() => { S.lin = aberta ? '' : x.id; if (!aberta && x.abrir) x.abrir(); desenhar(); })}><span><b>${h(x.nome)}</b>${x.desc ? `<br><span class="m">${h(curto(x.desc))}</span>` : ''}</span><span class="fim">${estado(x.estado)}${de ? `${x.estado ? '<br>' : ''}<span class="m">${h(de)}</span>` : ''}</span></button>${aberta ? `${x.corpo ? `<div class="accoes">${x.corpo()}</div>` : ''}<div class="accoes">${lista(x.accoes).filter(Boolean).map((a) => bt(a.nome, a.fn, /^(Apagar|Retirar|Rejeitar|Revogar)/.test(a.nome) ? 'k perigo' : 'k', a.dica ? `title="${h(a.dica)}"` : '')).join('')}</div>` : ''}</div>`;
+  const dentro = `<span><b>${h(x.nome)}</b>${x.desc ? `<br><span class="m">${h(curto(x.desc))}</span>` : ''}</span><span class="fim">${estado(x.estado)}${de ? `${x.estado ? '<br>' : ''}<span class="m">${h(de)}</span>` : ''}</span>`;
+  // Sem nada para fazer nem para ler, uma linha não finge que abre.
+  if (!lista(x.accoes).some(Boolean) && !x.corpo) return `<div class="linha"><div class="r">${dentro}</div></div>`;
+  return `<div class="linha"><button type="button" class="r" aria-expanded="${aberta}" ${faz(() => { S.lin = aberta ? '' : x.id; if (!aberta && x.abrir) x.abrir(); desenhar(); })}>${dentro}</button>${aberta ? `${x.corpo ? `<div class="accoes">${x.corpo()}</div>` : ''}<div class="accoes">${lista(x.accoes).filter(Boolean).map((a) => bt(a.nome, a.fn, /^(Apagar|Retirar|Rejeitar|Revogar)/.test(a.nome) ? 'k perigo' : 'k', a.dica ? `title="${h(a.dica)}"` : '')).join('')}</div>` : ''}</div>`;
 }
 const linhas = (l, vazio = 'Ainda não há nada aqui.') => `<div class="w">${l.length ? l.sort((a, b) => (S.sub ? Number(b.sub === S.sub) - Number(a.sub === S.sub) : 0)).map(linha).join('') : `<p class="m">${h(vazio)}</p>`}</div>`;
 const cartao = (dentro, cls = '') => `<section class="b ${cls}">${dentro}</section>`;

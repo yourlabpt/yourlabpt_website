@@ -28,6 +28,7 @@ function limparProjecto() {
 /** Ir a outro sítio. O que não se diz fica, menos o que só fazia sentido na página de onde se sai. */
 function ir(p) {
   if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = 'Hoje'; S.vista = 'guiado'; }
+  S.busca = '';
   if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: 'guiado', ligar: '', sel: '', comp: null });
   if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', ligar: '', comp: null, lin: '', saltar: 0, tarefa: '' });
   const { tab, ...resto } = p;
@@ -95,7 +96,7 @@ const novoProjecto = () => janela('Novo projecto', [
   await lerProjectos();
   const id = r.project?.id || r.id;
   let erro = '';
-  if (repository) try { await api(`/${encodeURIComponent(id)}/repository`, { method: 'POST', body: { repository } }); } catch (e) { erro = e.message; }
+  if (repository) try { await api(`/${encodeURIComponent(id)}/repository/link`, { method: 'POST', body: { repository } }); } catch (e) { erro = e.message; }
   document.getElementById('janela').close();
   await ir({ pid: id });
   await ir({ pag: 'Canvas' });
@@ -132,12 +133,29 @@ function menu() {
   let g = null;
   const itens = GRUPOS.map((p) => { const sep = g !== null && PAGINAS[p].g !== g ? '<hr />' : ''; g = PAGINAS[p].g; return `${sep}<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}>${p}${n(p)}</button>`; }).join('');
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
-  return `<nav class="menu" aria-label="Páginas"><button type="button" class="n" ${faz(() => ir({ pid: '' }))}>‹ Todos os projectos</button><label>Está em<select data-m="nivel"><option value="">${h(S.d.projecto?.name || '…')}${subs.length ? ' (tudo)' : ''}</option>${subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('')}<option value="+">+ Novo subprojecto</option></select></label><div class="lista">${itens}</div><hr /><a class="n" href="${h(antiga('hoje'))}">Plataforma antiga</a></nav>`;
+  return `<nav class="menu" aria-label="Páginas"><button type="button" class="n" ${faz(() => ir({ pid: '' }))}>‹ Todos os projectos</button><label>Está em<select data-m="nivel"><option value="">${h(S.d.projecto?.name || '…')}${subs.length ? ' (tudo)' : ''}</option>${subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('')}<option value="+">+ Novo subprojecto</option></select></label><label>Procurar<input class="i" type="search" data-m="busca" value="${h(S.busca)}" placeholder="função, tarefa, bloco" /></label><div class="lista">${itens}</div><hr /><a class="n" href="${h(antiga('hoje'))}">Plataforma antiga</a></nav>`;
+}
+
+/** O que se procura: uma função da plataforma, ou uma coisa deste projecto. */
+function encontrados() {
+  const t = S.busca.toLowerCase();
+  const tem = (...x) => x.join(' ').toLowerCase().includes(t);
+  const abrir = (p) => ac('Abrir', () => { S.busca = ''; return ir(p); });
+  const l = [];
+  for (const [p, x] of Object.entries(PAGINAS)) {
+    if (tem(p, x.porque)) l.push({ id: `b:${p}`, nome: p, desc: x.porque, accoes: [abrir({ pag: p })] });
+    for (const tb of Object.keys(x.tabs)) if (tem(tb) && tb !== p) l.push({ id: `b:${p}/${tb}`, nome: `${p}, ${tb}`, accoes: [ac('Abrir', async () => { S.busca = ''; await ir({ pag: p }); await ir({ tab: tb }); })] });
+  }
+  for (const x of tarefas()) if (tem(x.title)) l.push({ id: `b:${x.id}`, nome: x.title, estado: 'Tarefa', accoes: [abrir({ pag: 'Trabalho', tarefa: x.id })] });
+  for (const b of N().blocos) if (tem(b.nome, b.frase)) l.push({ id: `b:${b.id}`, nome: b.nome, desc: b.frase, estado: 'Bloco', accoes: [ac('Abrir', async () => { S.busca = ''; await ir({ pag: 'Desenho', sub: '', lente: DE_FORA.includes(b.tipo) ? 'volta' : 'apps' }); await ir({ pai: b.pai, sel: b.id }); })] });
+  for (const r of requisitos()) if (tem(r.id, r.title)) l.push({ id: `b:${r.id}`, nome: r.title, estado: 'Requisito', accoes: [ac('Abrir', async () => { S.busca = ''; await ir({ pag: 'Requisitos' }); S.q = r.id; await ir({ tab: 'Requisitos' }); })] });
+  return cartao(`<h2>${conta(l.length, 'resultado', 'resultados')}</h2>${linhas(l.slice(0, 40), 'Nada com essa palavra.')}`);
 }
 
 function pagina() {
   const p = PAGINAS[S.pag];
   if (!S.d.nova || !S.d.projecto) return falta('nova', 'este projecto') || falta('projecto', 'este projecto') || '<p class="espera">A abrir…</p>';
+  if (S.busca) return encontrados();
   const tudo = S.vista === 'tudo' || !p.guiado;
   const rev = revisoes(S.pag);
   const relacao = (t, l) => (l ? `<span class="fila"><span class="m">${t}</span>${l.map((x) => bt(x, () => ir({ pag: x }), 'k')).join('')}</span>` : '');
@@ -150,7 +168,8 @@ ${p.vem ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao
 function desenhar() {
   accoes = [];
   const el = document.getElementById('app');
-  const foco = document.activeElement?.dataset?.m === 'q' ? document.activeElement.selectionStart : null;
+  const campo = ['q', 'busca'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
+  const foco = campo ? document.activeElement.selectionStart : null;
   const focado = document.activeElement?.dataset?.id;
   let html;
   if (!S.user) html = ecraEntrar();
@@ -159,7 +178,7 @@ function desenhar() {
   else html = `<div class="quadro">${menu()}<main><div class="dentro">${pagina()}</div></main></div>`;
   el.innerHTML = html;
   document.title = S.pid && S.d.projecto ? `${S.pag}, ${S.d.projecto.name}` : 'Projectos, YourLab';
-  if (foco !== null) { const i = el.querySelector('[data-m=q]'); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }
+  if (foco !== null) { const i = el.querySelector(`[data-m=${campo}]`); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }
   if (focado) el.querySelector(`.no[data-id="${CSS.escape(focado)}"]`)?.focus();
   ligarMesa();
 }
@@ -173,7 +192,7 @@ document.addEventListener('click', (ev) => {
   correr(async () => { el.disabled = true; try { await fn(ev); } finally { el.disabled = false; } });
 });
 document.addEventListener('submit', (ev) => { if (ev.target.dataset.f === 'entrar') { ev.preventDefault(); entrar1(ev.target); } });
-document.addEventListener('input', (ev) => { if (ev.target.dataset.m === 'q') { S.q = ev.target.value; desenhar(); } });
+document.addEventListener('input', (ev) => { const { m } = ev.target.dataset; if (m === 'q' || m === 'busca') { S[m] = ev.target.value; desenhar(); } });
 document.addEventListener('change', (ev) => {
   const { m } = ev.target.dataset;
   if (m === 'nivel') { if (ev.target.value === '+') { desenhar(); novoSub(); } else correr(() => ir({ sub: ev.target.value })); }

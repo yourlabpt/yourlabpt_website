@@ -197,3 +197,27 @@ it('um cliente não vê o desenho, o lixo nem o canvas', () => {
   assert.equal(visto.cliente, true);
   assert.doesNotMatch(JSON.stringify(visto), /Segredo/);
 });
+
+it('a deleted task and a deleted requirement come back whole; a task the AI holds does not go', () => {
+  const p = projecto();
+  p.workItems = [{ id: 'witem_a', title: 'Avisar cedo', descriptionMarkdown: 'Ao fim de duas horas', status: 'planned' }, { id: 'witem_b', title: 'Na fila', status: 'ready', forClaude: true }];
+  p.requirements = [{ id: 'FR-001', title: 'Marcar pelo chat' }];
+  const t = nova.aplicar(p, { op: 'apagar', args: { tipo: 'tarefa', id: 'witem_a' } }, {});
+  const r = nova.aplicar(p, { op: 'apagar', args: { tipo: 'requisito', id: 'FR-001' } }, {});
+  assert.equal(p.workItems.length, 1);
+  assert.equal(p.requirements.length, 0);
+  assert.throws(() => nova.aplicar(p, { op: 'apagar', args: { tipo: 'tarefa', id: 'witem_b' } }, {}), /fila/);
+  nova.aplicar(p, { op: 'recuperar', args: { id: t.anular } }, {});
+  nova.aplicar(p, { op: 'recuperar', args: { id: r.anular } }, {});
+  assert.equal(p.workItems.find((x) => x.id === 'witem_a').descriptionMarkdown, 'Ao fim de duas horas');
+  assert.equal(p.workItemTombstones.length, 0);
+  assert.equal(p.requirements[0].title, 'Marcar pelo chat');
+});
+
+it('a block becomes a subproject instead of being drawn twice', () => {
+  const p = projecto();
+  const b = nova.aplicar(p, { op: 'bloco_criar', args: { nome: 'Agenda', frase: 'O que tem hora' } }, {});
+  const s = nova.aplicar(p, { op: 'sub_criar', args: { nome: 'Agenda', bloco: b.id } }, {});
+  assert.equal(p.nova.blocos.length, 1);
+  assert.equal(p.nova.blocos[0].sub, s.id);
+});

@@ -11,6 +11,7 @@
  */
 const crypto = require('crypto');
 const { isClientViewer } = require('./project-access');
+const workItems = require('./work-items');
 
 const LIXO_DIAS = 30;
 const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca', 'sistema'];
@@ -172,6 +173,7 @@ const DO_PROJECTO = {
   pergunta: ['clarificationQuestions', (q) => q.question],
   risco: ['risks', (r) => (typeof r === 'string' ? r : r?.title || r?.text)],
   gerado: ['generated', (g) => g.label || g.mode || 'Documento gerado'],
+  requisito: ['requirements', (r) => r.title],
 };
 
 const achar = (l, id, nome) => l.find((x) => x.id === id) || erro(`${nome} não encontrado.`);
@@ -451,6 +453,17 @@ const OPS = {
 
   // ---- lixo
   apagar(n, a, ctx) {
+    if (a.tipo === 'tarefa') {
+      const l = workItems.getWorkItems(ctx.project);
+      const t = achar(l, a.id, 'Tarefa');
+      if (l.some((x) => x.parentTaskId === t.id)) erro('Esta tarefa tem outras dentro. Apague-as primeiro.');
+      if (t.forClaude || t.change?.status === 'open') erro('A IA está com esta tarefa. Tire-a da fila, ou rejeite a mudança, e apague depois.');
+      const lx = paraLixo(n, 'tarefa', t.title, t, ctx, { etiqueta: n.etiquetas[t.id] || '' });
+      // The tombstone stops a sync from planning the same task again; bringing it back lifts it.
+      lx.extra.pedra = workItems.addWorkItemTombstone(ctx.project, t, { deletedAt: ctx.agora, deletedBy: ctx.nome, reason: 'lixo' })?.id || '';
+      workItems.setWorkItems(ctx.project, l.filter((x) => x.id !== t.id));
+      return { aviso: `${lx.nome} foi para o lixo. Pode recuperar durante ${LIXO_DIAS} dias.`, anular: lx.id };
+    }
     const [campo, nome] = DO_PROJECTO[a.tipo] || erro('Isto não se apaga daqui.');
     const l = lista(ctx.project[campo]);
     const i = l.findIndex((x, k) => (a.id !== undefined && x?.id === a.id) || (a.id === undefined && k === numero(a.indice, -1)));
@@ -462,7 +475,11 @@ const OPS = {
   recuperar(n, a, ctx) {
     const l = achar(n.lixo, a.id, 'Item');
     const x = l.extra || {};
-    if (DO_PROJECTO[l.tipo]) {
+    if (l.tipo === 'tarefa') {
+      if (x.pedra) workItems.restoreWorkItemTombstone(ctx.project, x.pedra);
+      workItems.setWorkItems(ctx.project, [...workItems.getWorkItems(ctx.project).filter((t) => t.id !== l.item.id), l.item]);
+      if (x.etiqueta) n.etiquetas[l.item.id] = x.etiqueta;
+    } else if (DO_PROJECTO[l.tipo]) {
       const [campo] = DO_PROJECTO[l.tipo];
       const arr = [...lista(ctx.project[campo])];
       arr.splice(Math.min(numero(x.indice), arr.length), 0, l.item);

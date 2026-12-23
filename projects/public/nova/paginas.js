@@ -31,7 +31,7 @@ function aEspera() {
   for (const t of tarefasDe('failed', 'blocked')) l.push({ id: `e:${t.id}`, nome: `Desbloquear: ${t.title}`, desc: 'Parou e precisa de si.', estado: 'Parada', sub: subDe(t.id), fazer: () => ir({ pag: 'Trabalho', tarefa: t.id }), botao: 'Ver o que aconteceu' });
   if (!S.sub) {
     for (const a of pendentes()) l.push({ id: `e:${a.file}`, nome: `Decidir: ${a.title}`, desc: a.decision, estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Ver a decisão' });
-    for (const a of propostas()) l.push({ id: `e:${a.updateId}`, nome: `Decidir: ${curto(a.proposal, 90)}`, desc: a.taskTitle || a.scope?.title || '', estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Ver a decisão' });
+    for (const a of propostas()) l.push({ id: `e:${a.updateId}`, nome: `Decidir: ${curto(a.proposal, 90)}`, desc: a.rationale || a.taskTitle || '', estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Ver a decisão' });
   }
   for (const r of revisoes()) l.push({ id: `e:${r.id}`, nome: `${r.pagina}: ${r.texto}`, desc: r.porque, estado: 'Para rever', sub: r.sub, fazer: () => ir({ pag: r.pagina, sub: r.sub || S.sub }), botao: `Abrir ${r.pagina}`, extra: ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id })) });
   for (const p of N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub))) l.push({ id: `e:${p.id}`, nome: `Problema: ${p.titulo}`, desc: p.detalhe, estado: 'Aberto', sub: p.sub, fazer: () => ir({ pag: 'Observar', vista: 'guiado' }), botao: 'Ver o problema' });
@@ -64,36 +64,43 @@ const herdadas = () => (S.sub ? N().perguntas.projecto.filter((q) => (canvasDe('
 
 // ---- requisitos ------------------------------------------------------------------------
 const requisitos = () => lista(S.d.projecto?.requirements).filter((r) => aqui(subDe(r.id)));
+const APROVADO = new Set(['approved', 'planned', 'in_development', 'validated', 'delivered']);
 const PRIORIDADE = [['high', 'Alta'], ['medium', 'Média'], ['low', 'Baixa']];
-const editarRequisito = (r) => janela(r ? r.title : 'Novo requisito', [
+/** O que a plataforma exige para aprovar um requisito: cinco respostas curtas. */
+const PARTES = [['condition', 'Quando acontece?', 'Exemplo: um contacto escreve e ninguém responde'], ['shall', 'O que faz o sistema?', 'Exemplo: avisa o consultor no telemóvel'], ['measure', 'Quanto, ou em quanto tempo?', 'Exemplo: ao fim de duas horas'], ['rationale', 'Porque é preciso?', ''], ['verification', 'Como se testa?', 'Exemplo: escrever pelo chat e esperar pelo aviso']];
+const faltamPartes = (r) => r.type === 'functional' && PARTES.some(([k]) => !r[k]);
+const editarRequisito = (r, aprovar = false) => janela(aprovar ? 'Para aprovar, falta poder testá-lo' : r ? r.title : 'Novo requisito', [
   { id: 'title', nome: 'O que se consegue fazer', valor: r?.title, obrigatorio: true, ajuda: 'Comece por um verbo. Exemplo: marcar uma visita pelo chat' },
-  { id: 'description', nome: 'Como se sabe que funciona', tipo: 'texto', valor: r?.description, ajuda: 'Dado…, quando…, então… Alguém tem de o conseguir testar.' },
   ...(r ? [] : [{ id: 'type', nome: 'Tipo', tipo: 'escolha', opcoes: [['functional', 'O que o sistema faz'], ['non_functional', 'Como o faz: rapidez, segurança, custo'], ['stakeholder', 'O que uma pessoa precisa']] }]),
+  ...PARTES.map(([id, nome, ajuda]) => ({ id, nome, ajuda, valor: r?.[id], obrigatorio: aprovar })),
   { id: 'priority', nome: 'Prioridade', tipo: 'escolha', valor: r?.priority || 'medium', opcoes: PRIORIDADE },
 ], async (v) => {
-  const x = await api(`${P()}/requirements${r ? `/${encodeURIComponent(r.id)}` : ''}`, { method: r ? 'PATCH' : 'POST', body: v });
-  const id = x?.requirement?.id;
-  if (!r && S.sub && id) await mudar('etiquetar', { ids: [id], sub: S.sub }, { calado: true });
+  const antes = new Set(doProjecto('requirements').map((x) => x.id));
+  const x = await api(`${P()}/requirements${r ? `/${encodeURIComponent(r.id)}` : ''}`, { method: r ? 'PATCH' : 'POST', body: aprovar ? { ...v, status: 'approved' } : v });
+  const novo = lista(x?.project?.requirements).find((y) => !antes.has(y.id));
+  if (!r && S.sub && novo) await mudar('etiquetar', { ids: [novo.id], sub: S.sub }, { calado: true });
   esquecer('projecto');
-  avisar('Guardado.');
+  avisar(aprovar ? 'Aprovado.' : 'Guardado.');
   await carregar();
-});
+}, { botao: aprovar ? 'Aprovar' : 'Guardar', texto: r || aprovar ? '' : 'O que não souber pode ficar em branco. Só é preciso para aprovar.' });
+const aprovarRequisito = (r) => (faltamPartes(r) ? editarRequisito(r, true) : pedir(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: { status: 'approved' } }, 'Aprovado.', 'projecto'));
+const textoRequisito = (r) => (PARTES.some(([k]) => r[k]) ? [r.condition && `Quando ${r.condition}`, r.shall, r.measure].filter(Boolean).join(', ') : r.description);
 const linhaRequisito = (r) => ({
-  id: r.id, nome: r.title, desc: r.description || r.shall, sub: subDe(r.id), estado: r.status === 'approved' ? 'Aprovado' : 'Rascunho',
+  id: r.id, nome: r.title, desc: textoRequisito(r) || 'Falta dizer como se sabe que funciona.', sub: subDe(r.id), estado: APROVADO.has(r.status) ? 'Aprovado' : r.source === 'openspec' ? 'No repositório' : 'Rascunho',
   accoes: r.source === 'openspec' ? [naAntiga('Editar no repositório', 'requisitos'), porNumSub(r.id, r.title), tarefaDe(r)] : [
     ac('Editar', () => editarRequisito(r)),
-    r.status === 'approved' ? null : ac('Aprovar', () => pedir(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: { status: 'approved' } }, 'Aprovado.', 'projecto')),
+    APROVADO.has(r.status) ? null : ac('Aprovar', () => aprovarRequisito(r)),
     tarefaDe(r), porNumSub(r.id, r.title), naAntiga('Fases, ordem e testes', 'requisitos'),
-    ac('Apagar', () => confirmar(`Apagar «${curto(r.title, 80)}»?`, 'Um requisito apagado não vai para o lixo desta página. Pode anulá-lo no Histórico.', () => pedir(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'DELETE' }, 'Apagado.', 'projecto'))),
+    lixoDe('requisito', r.id),
   ],
 });
-const tarefaDe = (r) => ac('Criar tarefa', async () => { const t = await criarTarefa({ titulo: r.title, texto: `${r.description || r.shall || r.title}\n\nRequisito: ${r.id}`, sub: subDe(r.id) || S.sub }); ir({ pag: 'Trabalho', tarefa: t.id }); });
+const tarefaDe = (r) => ac('Criar tarefa', async () => { const t = await criarTarefa({ titulo: r.title, texto: `${textoRequisito(r) || r.title}\n\nRequisito: ${r.id}`, sub: subDe(r.id) || S.sub }); ir({ pag: 'Trabalho', tarefa: t.id }); });
 const filtro = (nome) => `<label class="campo">Procurar${''}<input class="i" type="search" data-m="q" value="${h(S.q || '')}" placeholder="${h(nome)}" /></label>`;
 const passa = (...t) => !S.q || t.join(' ').toLowerCase().includes(S.q.toLowerCase());
 
 // ---- decisões --------------------------------------------------------------------------
 const decidirAdr = (a, accepted) => confirmar(accepted ? 'Aceitar esta decisão?' : 'Rejeitar esta decisão?', `${a.title}. Fica escrito no repositório, com o seu nome.`, () => pedir(`${Q()}/workspace/decisions/rule`, { method: 'POST', body: { path: a.file, accepted } }, accepted ? 'Aceite.' : 'Rejeitada.', 'decisoes', 'pasta'), accepted ? 'Aceitar' : 'Rejeitar');
-const decidirProposta = (e, accepted) => pedir(`${P()}/work-items/${encodeURIComponent(e.taskId)}/decisions/${encodeURIComponent(e.updateId)}`, { method: 'POST', body: { accepted } }, accepted ? 'Aceite.' : 'Rejeitada.', 'decisoes', 'tarefas');
+const decidirProposta = (e, accepted) => pedir(`${P()}/work-items/${encodeURIComponent(e.workItemId)}/decisions/${encodeURIComponent(e.updateId)}`, { method: 'POST', body: { accepted } }, accepted ? 'Aceite.' : 'Rejeitada.', 'decisoes', 'tarefas');
 const adiar = (titulo = '') => janela('Adiar com um sinal', [{ id: 'titulo', nome: 'Que decisão?', valor: titulo, obrigatorio: true }, { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', obrigatorio: true, ajuda: 'Exemplo: quando houver mais do que um servidor' }], (v) => mudar('adiar', { ...v, sub: S.sub }), { botao: 'Adiar' });
 const corpoAdr = (a) => `<div class="w" style="display:flex;flex-direction:column;gap:10px">${[['Contexto', a.context], ['Decisão', a.decision], ['O que custa', a.consequences]].filter(([, t]) => t).map(([n, t]) => `<p><b>${n}.</b> ${h(t)}</p>`).join('')}</div>`;
 
@@ -122,12 +129,7 @@ function paginaTarefa() {
   const editar = () => janela('Mudar a tarefa', [{ id: 'title', nome: 'O que quer?', valor: t.title, obrigatorio: true }, { id: 'descriptionMarkdown', nome: 'Como se sabe que está pronto?', tipo: 'texto', linhas: 8, valor: t.descriptionMarkdown, obrigatorio: true }, { id: 'complexity', nome: 'Tamanho', tipo: 'escolha', valor: t.complexity, opcoes: TAMANHO }], async (v) => { await api(`${P()}/work-items/${encodeURIComponent(t.id)}`, { method: 'PATCH', body: v }); await relerT(); });
   const mudarEstado = (status) => async () => { await api(`${P()}/work-items/${encodeURIComponent(t.id)}`, { method: 'PATCH', body: { status } }); await relerT(); };
   const cab = cartao(`${voltar}<h2>${h(t.title)}</h2><p>${estado(e.label)}${e.next ? ` ${h(e.next)}` : ''}</p><p style="white-space:pre-wrap">${h(t.descriptionMarkdown)}</p>
-<div class="fila">${t.status === 'completed' ? '' : t.forClaude ? `${bt('Começar', post('/claude/start', {}, 'A sessão está a abrir.'), 'p')}${bt('Tirar da fila', async () => { await api(`${W(t)}/claude`, { method: 'DELETE' }); await relerT(); }, 's')}` : t.change?.status === 'open' ? '' : bt('Pedir à IA', post('/claude', {}, 'Na fila do Claude.'), 'p')}${bt('Editar', editar, 's')}${t.change || t.status === 'completed' ? '' : bt('Marcar como feita', mudarEstado('completed'), 's')}${t.status === 'completed' ? bt('Reabrir', mudarEstado('ready'), 's') : ''}${bt('Mais opções', `/projects/${encodeURIComponent(S.pid)}/tasks/${encodeURIComponent(t.id)}`, 's')}${bt('Apagar', () => confirmar('Apagar esta tarefa?', 'Pode recuperá-la logo a seguir, no aviso.', async () => {
-    await api(`${P()}/work-items/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
-    esquecer('tarefas');
-    ir({ tarefa: '' });
-    avisar('Tarefa apagada.', ['Anular', () => pedir(`${P()}/work-item-tombstones/${encodeURIComponent(t.id)}/restore`, { method: 'POST', body: {} }, 'Recuperada.', 'tarefas')]);
-  }), 's')}</div>`);
+<div class="fila">${t.status === 'completed' ? '' : t.forClaude ? `${bt('Começar', post('/claude/start', {}, 'A sessão está a abrir.'), 'p')}${bt('Tirar da fila', async () => { await api(`${W(t)}/claude`, { method: 'DELETE' }); await relerT(); }, 's')}` : t.change?.status === 'open' ? '' : bt('Pedir à IA', post('/claude', {}, 'Na fila do Claude.'), 'p')}${bt('Editar', editar, 's')}${t.change || t.status === 'completed' ? '' : bt('Marcar como feita', mudarEstado('completed'), 's')}${t.status === 'completed' ? bt('Reabrir', mudarEstado('ready'), 's') : ''}${bt('Mais opções', `/projects/${encodeURIComponent(S.pid)}/tasks/${encodeURIComponent(t.id)}`, 's')}${bt('Apagar', async () => { await mudar('apagar', { tipo: 'tarefa', id: t.id }); await ir({ tarefa: '' }); }, 's')}</div>`);
   const perg = pergunta ? cartao(`<h2>A IA pergunta</h2><p>${h(pergunta.question)}</p>${lista(pergunta.options).length ? `<p class="m">${lista(pergunta.options).map(h).join(' · ')}</p>` : ''}${bt('Responder', () => janela(pergunta.question, [{ id: 'answer', nome: 'A sua resposta', tipo: 'texto', obrigatorio: true }], async (v) => { await api(`${W(t)}/answer`, { method: 'POST', body: v }); await relerT(); }, { botao: 'Responder' }), 'p')}`, 'ouro') : '';
   let rever = '';
   if (t.change?.status === 'open') {
@@ -244,8 +246,8 @@ const PAGINAS = {
     guiado: () => {
       const l = requisitos();
       if (!l.length) return cartao(`<h2>O que é a primeira coisa que alguém consegue fazer?</h2><p>Escreva-a como a diria a quem vai usar. «Marcar uma visita pelo chat», e não «endpoint de marcações».</p>${bt('Escrever o primeiro', () => editarRequisito(null), 'p')}`, 'ouro');
-      const r = l.find((x) => x.status !== 'approved' && x.source !== 'openspec');
-      if (r) return cartao(`<p class="m">Rascunho, por aprovar.</p><h2>${h(r.title)}</h2><p>${h(curto(r.description || 'Falta dizer como se sabe que funciona.', 400))}</p><p>Alguém consegue testar isto e dizer «funciona» ou «não funciona»?</p><div class="fila">${bt('Sim, aprovar', () => pedir(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: { status: 'approved' } }, 'Aprovado.', 'projecto'), 'p')}${bt('Ainda não, editar', () => editarRequisito(r), 's')}</div>`, 'ouro');
+      const r = l.find((x) => !APROVADO.has(x.status) && x.status !== 'excluded' && x.source !== 'openspec');
+      if (r) return cartao(`<p class="m">Rascunho, por aprovar.</p><h2>${h(r.title)}</h2><p>${h(curto(textoRequisito(r) || 'Falta dizer como se sabe que funciona.', 400))}</p><p>Alguém consegue testar isto e dizer «funciona» ou «não funciona»?</p><div class="fila">${bt('Sim, aprovar', () => aprovarRequisito(r), 'p')}${bt('Ainda não, editar', () => editarRequisito(r), 's')}</div>`, 'ouro');
       return cartao(`<h2>${conta(l.length, 'requisito escrito', 'requisitos escritos')}</h2><p>O desenho responde ao que está aqui?</p><div class="fila">${bt('Ir ao desenho', () => ir({ pag: 'Desenho' }), 'p')}${bt('Novo requisito', () => editarRequisito(null), 's')}</div>`, 'verde');
     },
     tabs: {
@@ -275,7 +277,7 @@ const PAGINAS = {
       const a = pendentes()[0];
       if (a) return cartao(`<h2>${h(a.title)}</h2>${corpoAdr(a)}<div class="fila">${bt('Aceitar', () => decidirAdr(a, true), 'p')}${bt('Rejeitar', () => decidirAdr(a, false), 's')}${bt('Adiar com um sinal', () => adiar(a.title), 's')}</div>`, 'ouro');
       const e = propostas()[0];
-      if (e) return cartao(`<p class="m">A IA propõe</p><h2>${h(e.proposal)}</h2><p>${h(e.reason || e.why || e.change || '')}</p><div class="fila">${bt('Aceitar', () => decidirProposta(e, true), 'p')}${bt('Rejeitar', () => decidirProposta(e, false), 's')}</div>`, 'ouro');
+      if (e) return cartao(`<p class="m">A IA propõe</p><h2>${h(e.proposal)}</h2><p>${h(e.rationale || '')}</p><div class="fila">${bt('Aceitar', () => decidirProposta(e, true), 'p')}${bt('Rejeitar', () => decidirProposta(e, false), 's')}</div>`, 'ouro');
       return cartao(`<h2>Nada por decidir</h2><p>Escreva uma decisão quando for caro voltar atrás: a base de dados, onde corre, como se dividem as peças.</p><div class="fila">${bt('Nova decisão', antiga('decisoes'), 'p')}${bt('Adiar uma decisão', () => adiar(), 's')}</div>`, 'verde');
     },
     tabs: {
@@ -370,7 +372,7 @@ const PAGINAS = {
     tabs: {
       Projecto: () => comTexto('Quem é, onde está o código e quem entra.', [], linhas([
         { id: 'p1', nome: 'Nome, tipo e cliente', desc: `${S.d.projecto?.name}, ${S.d.projecto?.clientName ? `projecto para ${S.d.projecto.clientName}` : 'projecto interno'}.`, accoes: [ac('Editar', editarProjecto)] },
-        { id: 'p2', nome: 'Repositório', desc: S.d.projecto?.repository?.name ? `${S.d.projecto.repository.owner}/${S.d.projecto.repository.name}` : 'Sem código, a comparação e as decisões escritas não funcionam.', estado: S.d.projecto?.repository?.name ? 'Ligado' : 'Falta ligar', accoes: [ac('Ligar pelo nome', () => janela('Ligar um repositório', [{ id: 'repository', nome: 'Dono e nome', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], (v) => pedir(`${Q()}/repository`, { method: 'POST', body: v }, 'Ligado.', 'projecto', 'pasta'), { botao: 'Ligar' })), naAntiga('Criar ou desligar', 'definicoes')] },
+        { id: 'p2', nome: 'Repositório', desc: S.d.projecto?.repository?.name ? `${S.d.projecto.repository.owner}/${S.d.projecto.repository.name}` : 'Sem código, a comparação e as decisões escritas não funcionam.', estado: S.d.projecto?.repository?.name ? 'Ligado' : 'Falta ligar', accoes: [ac('Ligar pelo nome', () => janela('Ligar um repositório', [{ id: 'repository', nome: 'Dono e nome', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], (v) => pedir(`${Q()}/repository/link`, { method: 'POST', body: v }, 'Ligado.', 'projecto', 'pasta'), { botao: 'Ligar' })), S.d.projecto?.repository?.name ? null : ac('Criar um novo', () => janela('Criar um repositório', [{ id: 'name', nome: 'Nome', obrigatorio: true, ajuda: 'Só letras, números e hífens. Exemplo: agenda-do-salao' }], (v) => pedir(`${Q()}/repository/create`, { method: 'POST', body: { name: v.name, visibility: 'private' } }, 'Criado e ligado.', 'projecto', 'pasta'), { botao: 'Criar', texto: 'Fica privado, na conta GitHub da plataforma.' })), naAntiga('Mudar ou desligar', 'definicoes')] },
         ...N().subs.map((s) => ({ id: s.id, nome: `Pasta de ${s.nome}`, desc: s.pasta || 'Falta dizer onde está o código.', estado: s.pasta ? '' : 'Falta', accoes: [ac('Mudar', () => editarSub(s))] })),
         { id: 'p3', nome: 'Pessoas', desc: `${conta(doProjecto('members').length, 'pessoa', 'pessoas')} além dos administradores.`, accoes: [ac('Convidar', convidar), naAntiga('Mudar papel ou retirar', 'definicoes'), S.d.projecto?.clientName ? ac('Ver como o cliente', () => { S.comoCliente = true; desenhar(); }) : null] },
         { id: 'p4', nome: 'O que corre sozinho, limites e condições', desc: 'Automatismos, limite de IA, moeda e idioma.', accoes: [naAntiga('Abrir', 'definicoes')] },

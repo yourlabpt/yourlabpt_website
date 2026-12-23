@@ -200,8 +200,8 @@ function mesa() {
   const semBloco = S.sub && !pai;
   return `${nivel}${cartao(`<h2>${h(titulo)}</h2><p>${pergunta}</p>${verComo}
 <div class="fila">${bt('Novo bloco', novoBloco)}${bt(S.ligar ? 'Cancelar a ligação' : 'Ligar a outro bloco', () => { if (!S.ligar && !S.sel) throw new Error('Escolha primeiro um bloco.'); S.ligar = S.ligar ? '' : S.sel; desenhar(); }, 'k', `aria-pressed="${Boolean(S.ligar)}"`)}${bt(S.todas ? 'Só as deste bloco' : 'Ver todas as ligações', () => { S.todas = !S.todas; desenhar(); })}${bt('Trazer de um diagrama', trazerDiagrama)}</div>
-<div class="mesa"><div style="height:${alto}px;width:${largo}px"><svg width="${largo}" height="${alto}" aria-hidden="true">${setas(blocos)}</svg>${blocos.map(no).join('')}</div></div>
-<p class="dica"><b>Agora:</b> ${h(semBloco ? 'Este subprojecto ainda não aparece no desenho do projecto.' : dica(blocos))}</p>${detalhe}
+<p class="dica"><b>Agora:</b> ${h(semBloco ? 'Este subprojecto ainda não aparece no desenho do projecto.' : dica(blocos))}</p>
+<div class="mesa"><div style="height:${alto}px;width:${largo}px"><svg width="${largo}" height="${alto}" aria-hidden="true">${setas(blocos)}</svg>${blocos.map(no).join('')}</div></div>${detalhe}
 <div class="fila">${topo && S.lente === 'volta' ? bt('Passar às aplicações', irNivel('apps'), 'p') : bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Guardar como versão', () => janela('Guardar esta versão do desenho', [{ id: 'motivo', nome: 'Porque mudou?', obrigatorio: true }], (v) => mudar('desenho_guardar', { pai, motivo: v.motivo })), 's')}</div>`)}${diferencas()}`;
 }
 
