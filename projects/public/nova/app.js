@@ -177,6 +177,8 @@ ${docs.length ? cartao(`<h3>Documentos</h3>${linhas(docs.map((d) => ({ id: d.id,
 ${dadas.length ? cartao(`<h3>O que já respondeu</h3>${linhas(dadas.map((a) => ({ id: a.id, nome: a.titulo, desc: a.resposta, estado: a.estado === 'aprovada' ? 'Aprovado' : 'Pediu mudanças', accoes: [] })))}`) : ''}`;
 }
 
+/** A YourLab, e por baixo a plataforma: três blocos ligados, como na mesa de desenho. */
+const marca = () => `<button type="button" class="marca" aria-label="YourLab Projectos: ver todos os projectos" ${faz(() => ir({ pid: '', pag: 'Hoje' }))}><img src="/projects/static/nova/logo-yourlab.png" alt="" width="124" /><span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 7h8M6 10v3a4 4 0 0 0 4 4h1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2" y="3" width="8" height="8" rx="2" fill="var(--ouro)"/><rect x="14" y="3" width="8" height="8" rx="2" fill="currentColor"/><rect x="11" y="13" width="8" height="8" rx="2" fill="currentColor"/></svg>Projectos</span></button>`;
 function menu() {
   const quantas = (p) => {
     if (!S.pid || !S.d.nova) return 0;
@@ -186,7 +188,7 @@ function menu() {
   const item = (p) => { const n = quantas(p); return `<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${n ? `aria-label="${p}, ${n} a rever"` : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}><span>${p}</span>${n ? `<small ${p === 'Hoje' ? 'class="agora"' : ''}>${p === 'Hoje' ? `${n} a rever` : n}</small>` : ''}</button>`; };
   const apoio = GRUPOS.filter((p) => PAGINAS[p].g === 'Apoio' && (S.pid || p === 'Definições'));
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
-  return `<nav class="menu" aria-label="Plataforma"><label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
+  return `<nav class="menu" aria-label="Plataforma">${marca()}<label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
 }
 /** A versão em uso das três páginas que têm versões. */
 function versaoEmUso() {
