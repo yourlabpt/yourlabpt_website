@@ -24,7 +24,7 @@ Estado: **feito** funciona na página nova; **abre a antiga** leva à página an
 | Hoje | O que precisa de si | lista ordenada, subprojectos (criar, editar, arquivar, apagar) | | escolher avisos; adiar um item para amanhã; passar um subprojecto a projecto |
 | Canvas | Quem precisa, e o que é palpite | nove perguntas com exemplo, prova com pessoa e frase, versões, perguntas, riscos | guião da conversa com o cliente, sucesso e limites | proposta da IA e aprofundar com a IA dentro da página; comparar duas versões lado a lado; exportar |
 | Requisitos | O que se consegue fazer | criar, editar, aprovar (pede o que falta para testar), tarefa, lixo | fases, ordem, testes, importar; gerar ecrãs | jornadas; versões do conjunto |
-| Desenho | De que peças é feito | mesa (criar, ligar, arrastar, descer), À volta, Aplicações, Onde corre, peças, acessos, «Ver como», vistas, versões, trazer de um diagrama, comparar com o código | outros diagramas | página de dados (entidades, prazos); exportar e apresentar; ler o código de uma peça função a função; crítica da IA ao desenho |
+| Desenho | De que peças é feito | mesa (criar, ligar, arrastar, descer), À volta, Aplicações, Onde corre, peças, acessos, «Ver como», vistas, versões, trazer de um diagrama, comparar com o código, crítica da IA em perguntas | outros diagramas | página de dados (entidades, prazos); exportar e apresentar; ler o código de uma peça função a função |
 | Decisões | O que é caro desfazer | aceitar, rejeitar, adiar com sinal, verificar agora | escrever decisão nova, substituir | pesquisar opções actuais dentro da página |
 | Plano | Partes que se acabam | ciclos com meta, tarefas do ciclo, fechar com lição | fases, cronologia | temas |
 | Trabalho | Nada entra sem ver | pedir, editar, pôr na fila, começar, responder, rever ficheiros e verificações, juntar, pedir alteração, rejeitar, sugestões, lixo | quadro, mais opções da tarefa, fila | comparar rondas lado a lado; mudar várias |
@@ -43,7 +43,17 @@ Estado: **feito** funciona na página nova; **abre a antiga** leva à página an
 | Peças | as responsabilidades de um bloco | blocos com `pai` |
 | Código | função a função | falta |
 
-Nos dois primeiros níveis a IA deve parar e perguntar quando o desenho não chega. Nas peças, só avisa na revisão. **Falta** aplicar esta regra ao que é enviado à IA.
+Nos dois primeiros níveis a IA pára e pergunta quando o desenho não chega. Nas peças, só avisa na revisão. A regra vai com cada tarefa (`drawing` em `ler_tarefa`, feito por `nova.desenhoDaTarefa`), com as aplicações e as peças do subprojecto da tarefa.
+
+## A crítica da IA
+
+1. Só aparece depois de haver dois blocos, uma frase em cada um e uma ligação. Antes, o botão diz o que falta.
+2. Lê o nível que está aberto, o canvas, os títulos dos requisitos e o que já foi respondido. Não lê código.
+3. Devolve até cinco perguntas e uma frase sobre o que está bem. Nunca um desenho nem uma solução. O que fale de blocos inventados, ou não seja uma pergunta, é deitado fora.
+4. Mostra uma de cada vez. A pessoa responde «Já mudei o desenho» ou «Está certo assim, porque…», e o motivo fica escrito. A IA não repete o que já foi respondido.
+5. Se o desenho mudar depois, a página diz que a crítica é de um desenho anterior.
+
+O método está em `skills/_packs/criticar-desenho/SKILL.md` e pode ter versões, como os outros. Usa a chave da DeepInfra das Definições e conta para o limite mensal do projecto.
 
 ## Aspecto
 

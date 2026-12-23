@@ -16,6 +16,7 @@
  * history.
  */
 const llmCall = require('./llm-call');
+const { TIPOS_CRITICA } = require('./nova');
 const promptRegistry = require('./prompt-registry');
 const skills = require('./skills');
 const openspecFormat = require('./openspec-format');
@@ -218,6 +219,35 @@ const PACKS = {
     },
     inputError: ({ task }) => (!task ? 'Tarefa não encontrada.' : ''),
   },
+};
+
+/** The drawing of the new pages, after a person made it. It answers with questions, never with a drawing. */
+PACKS.criticar_desenho = {
+  label: 'Criticar o desenho',
+  describe: { slice: 'Os blocos e as ligações deste nível, o canvas, os títulos dos requisitos e o que já respondeu.', change: 'O pedido fixo: fazer perguntas sobre os pontos fracos.' },
+  skill: '_packs/criticar-desenho',
+  sliceLabel: 'O desenho:',
+  slice: ({ input }) => input.desenho,
+  change: () => 'Leia o desenho e faça as perguntas que mais o podem melhorar.',
+  contract: [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    `{"perguntas":[{"tipo":"${TIPOS_CRITICA.join('|')}","blocos":["<id do bloco>"],"pergunta":"<uma pergunta>","porque":"<o que no desenho a levanta>"}],`,
+    ' "forte":"<uma frase: o que está bem>"}',
+    'No máximo 5 perguntas, a mais importante primeiro. Lista vazia se o desenho está de pé.',
+  ].join('\n'),
+  validate(answer, { input }) {
+    const ids = new Set(input.ids);
+    const raw = Array.isArray(answer?.perguntas) ? answer.perguntas : [];
+    const linha = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    // About a block that is not there, or not a question: the critic went beyond its job.
+    const perguntas = raw
+      .map((p) => ({ tipo: String(p?.tipo || ''), blocos: (Array.isArray(p?.blocos) ? p.blocos : []).map(String).filter((id) => ids.has(id)), pergunta: linha(p?.pergunta), porque: linha(p?.porque) }))
+      .filter((p) => p.blocos.length && p.pergunta.endsWith('?') && p.porque && TIPOS_CRITICA.includes(p.tipo))
+      .slice(0, 5);
+    const forte = linha(answer?.forte);
+    return { result: { perguntas, forte, summary: `${perguntas.length} perguntas. ${forte}`.trim() }, dropped: raw.length - perguntas.length };
+  },
+  inputError: ({ input }) => (!input?.desenho || !input?.ids?.length ? 'Não há desenho para criticar.' : ''),
 };
 
 /**

@@ -222,3 +222,64 @@ it('a block becomes a subproject instead of being drawn twice', () => {
   assert.equal(p.nova.blocos.length, 1);
   assert.equal(p.nova.blocos[0].sub, s.id);
 });
+
+describe('a crítica da IA ao desenho', () => {
+  const packs = require('../lib/prompt-packs');
+  const desenhado = () => {
+    const p = projecto();
+    const a = fazer(p, 'bloco_criar', { nome: 'Agenda', frase: 'Guarda as horas' }).id;
+    const b = fazer(p, 'bloco_criar', { nome: 'Avisos', frase: 'Avisa o dono' }).id;
+    return { p, a, b };
+  };
+
+  it('só olha depois de o engenheiro desenhar: blocos, frases e ligações', () => {
+    const { p, a, b } = desenhado();
+    assert.match(nova.faltaParaCriticar(projecto()), /Desenhe primeiro/);
+    assert.match(nova.faltaParaCriticar(p), /Ligue primeiro/);
+    fazer(p, 'ligacao_trocar', { de: a, para: b });
+    assert.equal(nova.faltaParaCriticar(p), '');
+    fazer(p, 'bloco_editar', { id: b, frase: '' });
+    assert.match(nova.faltaParaCriticar(p), /«Avisos»/);
+  });
+
+  it('deita fora blocos inventados e respostas que não são perguntas', () => {
+    const { result, dropped } = packs.PACKS.criticar_desenho.validate({ forte: 'Nomes claros.', perguntas: [
+      { tipo: 'circulo', blocos: ['a', 'inventado'], pergunta: 'Quem avisa quem?', porque: 'Os dois ligam-se.' },
+      { tipo: 'falta', blocos: ['inventado'], pergunta: 'E isto?', porque: 'x' },
+      { tipo: 'falta', blocos: ['a'], pergunta: 'Use uma fila.', porque: 'x' },
+    ] }, { input: { ids: ['a', 'b'] } });
+    assert.equal(dropped, 2);
+    assert.deepEqual(result.perguntas[0].blocos, ['a']);
+  });
+
+  it('o que se respondeu fica, vai no pedido seguinte, e nota que o desenho mudou', () => {
+    const { p, a, b } = desenhado();
+    fazer(p, 'ligacao_trocar', { de: a, para: b });
+    const pergunta = { tipo: 'nome', blocos: [a], pergunta: 'O nome chega?', porque: 'Agenda.' };
+    fazer(p, 'criticas_guardar', { pai: '', perguntas: [pergunta, pergunta], forte: 'Simples.' });
+    const id = p.nova.criticas[0].id;
+    assert.throws(() => fazer(p, 'critica_responder', { id, estado: 'certo' }), /porque está certo/);
+    fazer(p, 'critica_responder', { id, estado: 'certo', resposta: 'é o nome que o cliente usa' });
+    assert.match(nova.paraCriticar(p), /é o nome que o cliente usa/);
+    fazer(p, 'criticas_guardar', { pai: '', perguntas: [] });
+    assert.equal(p.nova.criticas.length, 1);
+    const antes = nova.paraQuemVe(p, { id: 'x', role: 'super_admin' });
+    assert.equal(antes.impressoes.topo, antes.pareceres.topo.desenho);
+    fazer(p, 'bloco_editar', { id: b, x: 400 });
+    assert.equal(nova.paraQuemVe(p, { id: 'x', role: 'super_admin' }).impressoes.topo, antes.pareceres.topo.desenho);
+    fazer(p, 'bloco_editar', { id: b, nome: 'Recados' });
+    assert.notEqual(nova.paraQuemVe(p, { id: 'x', role: 'super_admin' }).impressoes.topo, antes.pareceres.topo.desenho);
+  });
+
+  it('a tarefa leva o desenho, e a regra de parar entre aplicações', () => {
+    const { p, a } = desenhado();
+    assert.equal(nova.desenhoDaTarefa(projecto(), 't1'), null);
+    const sub = fazer(p, 'sub_criar', { nome: 'Agenda', bloco: a }).id;
+    fazer(p, 'bloco_criar', { nome: 'Leitor', frase: 'Percebe o texto', pai: a });
+    fazer(p, 'etiquetar', { ids: ['t1'], sub });
+    const d = nova.desenhoDaTarefa(p, 't1');
+    assert.match(d.pecas, /Leitor/);
+    assert.match(d.regra, /perguntar_pessoa/);
+    assert.equal(nova.desenhoDaTarefa(p, 't2').pecas, undefined);
+  });
+});

@@ -51,14 +51,16 @@ function dica(blocos) {
   if (S.ligar) return `Escolha o bloco de que «${bloco(S.ligar)?.nome}» precisa para trabalhar.`;
   if (S.pessoa) return N().pessoas.find((p) => p.id === S.pessoa)?.frase || 'Diga onde esta pessoa entra, em «Mudar acessos».';
   if (!blocos.length) return S.lente === 'volta' && !paiAgora() ? 'Quem usa isto, e de que serviços depende? Junte uma pessoa e um serviço.' : 'Que partes existem? Junte dois ou três blocos. Pode ficar torto.';
+  if (criticasAqui().length) return 'Responda à pergunta da IA, por baixo do desenho. Os blocos de que fala estão marcados.';
   const sem = blocos.find((b) => !b.frase);
   if (sem) return `Diga numa frase o que faz «${sem.nome}». Se precisar de um «e», talvez sejam dois blocos.`;
   if (blocos.length > 1 && !l.length) return 'Ligue os blocos: quem precisa de quem?';
   const so = blocos.length > 1 && blocos.find((b) => !l.some((x) => x.de === b.id || x.para === b.id));
   if (so) return `«${so.nome}» está sozinho. Falta uma ligação, ou não faz parte?`;
-  const c = l.map((x) => [x.de, x.para]).find(([a, b]) => l.some((y) => y.de === b && y.para === a));
+  const c = l.map((x) => [x.de, x.para]).find(([a, b]) => l.some((y) => y.de === b && y.para === a) && !lista(N().criticas).some((k) => k.estado === 'certo' && k.tipo === 'circulo' && k.blocos.includes(a) && k.blocos.includes(b)));
   if (c) return `«${bloco(c[0]).nome}» e «${bloco(c[1]).nome}» precisam um do outro. Mudar um pode partir o outro: o que é que os dois partilham?`;
   if (blocos.every((b) => !b.ficheiros.length) && S.lente !== 'volta') return 'O desenho está de pé. Se já há código, diga em que pasta está cada bloco, para o comparar.';
+  if (!N().pareceres?.[paiAgora() || 'topo'] && blocos.length > 1 && S.lente !== 'volta') return 'O desenho está de pé. Peça uma crítica: a IA faz perguntas, e a resposta é sua.';
   return S.lente === 'volta' && !paiAgora() ? 'O desenho está de pé. Passe às aplicações.' : 'O desenho está de pé. Compare-o com o código, ou desça a um bloco.';
 }
 
@@ -134,6 +136,34 @@ const novoBloco = () => {
   ], async (v) => { const r = await mudar('bloco_criar', { ...v, pai }); S.sel = r.id; desenhar(); }, { botao: 'Juntar' });
 };
 
+const TIPO_CRITICA = { mistura: 'Duas coisas num bloco?', circulo: 'Um círculo', direccao: 'Quem depende de quem', falta: 'Falta alguma coisa?', sozinho: 'Um bloco sozinho', nome: 'O nome diz o que faz?' };
+const criticasAqui = (estadoC = 'aberta') => lista(N().criticas).filter((c) => c.pai === paiAgora() && (estadoC === 'aberta') === (c.estado === 'aberta'));
+/** O engenheiro já desenhou: agora a IA pergunta. Não desenha nem dá a resposta. */
+async function criticar() {
+  avisar('A IA está a ler o seu desenho…');
+  const r = await api(`${Q()}/nova/criticar`, { method: 'POST', body: { pai: paiAgora() } });
+  S.d.nova = r.nova;
+  esquecer('historico', 'tarefas', 'medidas');
+  avisar(r.aviso);
+  await carregar();
+  document.querySelector('.parecer')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+/** Uma pergunta de cada vez, com os blocos de que fala acesos na mesa. */
+function parecer() {
+  const p = N().pareceres?.[paiAgora() || 'topo'];
+  if (!p) return '';
+  const abertas = criticasAqui();
+  const dadas = criticasAqui('respondida');
+  const mudou = N().impressoes?.[paiAgora() || 'topo'] !== p.desenho;
+  const c = abertas[0];
+  const historia = dadas.length ? `<details><summary>${conta(dadas.length, 'pergunta já respondida', 'perguntas já respondidas')}</summary>${dadas.map((x) => `<p class="m"><b>${h(x.pergunta)}</b> ${x.estado === 'mudei' ? 'Mudou o desenho' : 'Está certo assim'}${x.resposta ? `: ${h(x.resposta)}` : '.'}</p>`).join('')}</details>` : '';
+  if (!c) return cartao(`<h3>${mudou ? 'O desenho mudou desde a última crítica' : 'Sem perguntas por responder'}</h3>${p.forte ? `<p>O que está bem: ${h(p.forte)}</p>` : ''}${mudou ? bt('Pedir outra crítica', criticar, 's') : ''}${historia}`, `parecer ${mudou ? '' : 'verde'}`);
+  const nomes = c.blocos.map((id) => bloco(id)).filter(Boolean);
+  return cartao(`<p class="m">A IA pergunta, ${abertas.length === 1 ? 'só falta esta' : `faltam ${abertas.length}`}. ${h(TIPO_CRITICA[c.tipo] || '')}</p><h2>${h(c.pergunta)}</h2><p>Porque pergunta: ${h(c.porque)}</p>
+<div class="fila">${nomes.map((b) => bt(`Ver ${b.nome}`, () => { S.sel = b.id; desenhar(); document.querySelector('.mesa')?.scrollIntoView({ block: 'center' }); })).join('')}</div>
+<div class="fila">${bt('Já mudei o desenho', () => janela('O que mudou?', [{ id: 'resposta', nome: 'Numa frase', ajuda: 'Pode deixar em branco.' }], (v) => mudar('critica_responder', { id: c.id, estado: 'mudei', resposta: v.resposta })), 'p')}${bt('Está certo assim, porque…', () => janela(c.pergunta, [{ id: 'resposta', nome: 'Porque está certo assim?', tipo: 'texto', obrigatorio: true, ajuda: 'Fica escrito. A IA não volta a perguntar o mesmo.' }], (v) => mudar('critica_responder', { id: c.id, estado: 'certo', resposta: v.resposta })), 's')}</div>${historia}`, 'ouro parecer');
+}
+
 async function comparar() {
   avisar('A ler o código…');
   S.comp = { pai: paiAgora(), ...(await api(`${Q()}/nova/comparar?pai=${encodeURIComponent(paiAgora())}`)) };
@@ -202,9 +232,10 @@ function mesa() {
   const sel = bloco(S.sel);
   const nomes = (l) => l.map((id) => bloco(id)?.nome).filter(Boolean).map(h).join(', ') || 'nada';
   const verComo = topo && S.lente === 'apps' ? `<div class="fila w"><label class="fila" style="font-weight:600">Ver como <select data-m="pessoa" style="width:auto;font-weight:400"><option value="">quem constrói (tudo)</option>${N().pessoas.map((p) => `<option value="${h(p.id)}" ${p.id === S.pessoa ? 'selected' : ''}>${h(p.nome)}</option>`).join('')}</select></label>${quem ? bt('Mudar acessos', () => editarAcessos(quem)) : bt('Novo tipo de pessoa', novaPessoa)}${bt('Guardar esta vista', () => janela('Guardar esta vista', [{ id: 'nome', nome: 'Nome', obrigatorio: true, valor: quem ? `O que ${quem.nome} alcança` : '' }], (v) => mudar('vista_criar', { nome: v.nome, pai, pessoa: S.pessoa })))}</div>` : '';
+  const perguntados = new Set(criticasAqui()[0]?.blocos || []);
   const no = (b) => {
     const acesso = quem ? quem.acessos[b.id] || '' : null;
-    return `<button type="button" class="no ${b.tipo} ${b.frase ? '' : 'sem'} ${acesso === '' ? 'fora' : ''}" data-id="${h(b.id)}" aria-pressed="${b.id === S.sel || b.id === S.ligar}" style="left:${b.x}px;top:${b.y}px">${h(b.nome)}${acesso === null ? '' : `<small>${h(acesso || 'não entra')}</small>`}</button>`;
+    return `<button type="button" class="no ${b.tipo} ${b.frase ? '' : 'sem'} ${acesso === '' ? 'fora' : ''} ${perguntados.has(b.id) ? 'perguntado' : ''}" data-id="${h(b.id)}" aria-pressed="${b.id === S.sel || b.id === S.ligar}" style="left:${b.x}px;top:${b.y}px">${h(b.nome)}${acesso === null ? '' : `<small>${h(acesso || 'não entra')}</small>`}</button>`;
   };
   const detalhe = sel ? `<div class="w" style="display:flex;flex-direction:column;gap:12px"><p><b>${h(sel.nome)}.</b> ${h(sel.frase || 'Ainda sem uma frase a dizer o que faz.')}</p><p class="m">Precisa de ${nomes(N().ligacoes.filter((l) => l.de === sel.id).map((l) => l.para))}. É preciso para ${nomes(N().ligacoes.filter((l) => l.para === sel.id).map((l) => l.de))}.${sel.ficheiros.length ? ` Código: ${h(sel.ficheiros.join(', '))}.` : ''}</p><div class="fila">${DE_FORA.includes(sel.tipo) ? (sel.tipo === 'sistema' ? bt('Ver as aplicações', irNivel('apps'), 'p') : '') : bt(`Entrar em ${sel.nome}`, () => entrar(sel), 'p')}${bt('Editar', () => editarBloco(sel), 's')}${!sel.pai && !sel.sub && sel.tipo === 'aplicacao' ? bt('Tornar subprojecto', () => tornarSub(sel), 's') : ''}${sel.sub ? '' : bt('Apagar', () => mudar('bloco_apagar', { id: sel.id }), 's')}</div></div>` : '';
   const semBloco = S.sub && !pai;
@@ -212,7 +243,7 @@ function mesa() {
 <div class="fila">${bt('Novo bloco', novoBloco)}${bt(S.ligar ? 'Cancelar a ligação' : 'Ligar a outro bloco', () => { if (!S.ligar && !S.sel) throw new Error('Escolha primeiro um bloco.'); S.ligar = S.ligar ? '' : S.sel; desenhar(); }, 'k', `aria-pressed="${Boolean(S.ligar)}"`)}${bt(S.todas ? 'Só as deste bloco' : 'Ver todas as ligações', () => { S.todas = !S.todas; desenhar(); })}${bt('Trazer de um diagrama', trazerDiagrama)}</div>
 <p class="dica"><b>Agora:</b> ${h(semBloco ? 'Este subprojecto ainda não aparece no desenho do projecto.' : dica(blocos))}</p>
 <div class="mesa"><div style="height:${alto}px;width:${largo}px"><svg width="${largo}" height="${alto}" aria-hidden="true">${setas(blocos)}</svg>${blocos.map(no).join('')}</div></div>${detalhe}
-<div class="fila">${topo && S.lente === 'volta' ? bt('Passar às aplicações', irNivel('apps'), 'p') : bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Guardar como versão', () => janela('Guardar esta versão do desenho', [{ id: 'motivo', nome: 'Porque mudou?', obrigatorio: true }], (v) => mudar('desenho_guardar', { pai, motivo: v.motivo })), 's')}</div>`)}${diferencas()}`;
+<div class="fila">${topo && S.lente === 'volta' ? bt('Passar às aplicações', irNivel('apps'), 'p') : bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${topo && S.lente === 'volta' ? '' : bt('Pedir crítica à IA', criticar, 's')}${bt('Guardar como versão', () => janela('Guardar esta versão do desenho', [{ id: 'motivo', nome: 'Porque mudou?', obrigatorio: true }], (v) => mudar('desenho_guardar', { pai, motivo: v.motivo })), 's')}</div>`)}${topo && S.lente === 'volta' ? '' : parecer()}${diferencas()}`;
 }
 
 const tornarSub = (b) => confirmar(`Tornar «${b.nome}» um subprojecto?`, 'Passa a ter canvas, desenho e tarefas próprios. Usa o que é decidido no projecto.', async () => {

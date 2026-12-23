@@ -5,6 +5,7 @@
  *   POST /api/projects/:projectId/nova            { op, args, rev } — one change, see lib/nova.js OPS
  *   GET  /api/projects/:projectId/nova/comparar   the drawing beside the code (?pai=blockId)
  *   POST /api/projects/:projectId/nova/diagrama   { ficheiro, pai } — bring the blocks of a diagram in
+ *   POST /api/projects/:projectId/nova/criticar   { pai } — the AI asks about a drawing already made
  *   POST /api/projects/:projectId/nova/estado     { estado } — active · on_hold · arquivado · lixo
  */
 const nova = require('./nova');
@@ -12,6 +13,7 @@ const codeMap = require('./code-map');
 const workspaceSync = require('./workspace-sync');
 const workspaceIo = require('./workspace-io');
 const gitRepositories = require('./git-repositories');
+const { recordAiRun } = require('./ai-runs');
 
 const MAX_LOCAL = 900;
 const MAX_REMOTO = 120;
@@ -21,7 +23,7 @@ const DIAGRAMA = /^yourlab\/diagrams\/[\w.-]+\.json$/;
 const TESTE = /(\.|\/)(test|spec|tests|__tests__)(\.|\/)/;
 
 function registerNovaRoutes(app, deps) {
-  const { authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir } = deps;
+  const { runPack, authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir } = deps;
   const remoteClient = () => workspaceIo.remoteClient(dataDir);
   const interno = requireRole('super_admin', 'partner');
 
@@ -49,9 +51,27 @@ function registerNovaRoutes(app, deps) {
 
   app.get('/api/projects/:projectId/nova', authMiddleware, loadProjectForUser, (req, res) => res.json({ nova: nova.paraQuemVe(req.loadedProject, req.auth.user) }));
 
+  /** The AI looks at a drawing a person already made, and asks. It never draws. */
+  app.post('/api/projects/:projectId/nova/criticar', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const pai = String(req.body?.pai || '');
+      const falta = nova.faltaParaCriticar(req.loadedProject, pai);
+      if (falta) return res.status(409).json({ message: falta });
+      const blocos = nova.ler(req.loadedProject).blocos.filter((b) => b.pai === pai);
+      const nome = blocos.length && pai ? nova.ler(req.loadedProject).blocos.find((b) => b.id === pai)?.nome : 'as aplicações';
+      const outcome = await runPack('criticar_desenho', { projectId: req.params.projectId, snapshot: req.loadedProject.workspace?.snapshot || null, input: { desenho: nova.paraCriticar(req.loadedProject, pai), ids: blocos.map((b) => b.id) } });
+      await recordAiRun({ updateStore, appendActivity }, req.params.projectId, req.auth.user.id, { title: 'Crítica ao desenho', target: nome, outcome, error: outcome.error || '' }).catch(() => null);
+      if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
+      return res.json({ ...(await mudar(req, 'nova_criticar', (project) => nova.aplicar(project, { op: 'criticas_guardar', args: { pai, ...outcome.result } }, quem(req)))), custoUsd: outcome.costUsd });
+    } catch (error) {
+      return falhou(res, error);
+    }
+  });
+
   app.post('/api/projects/:projectId/nova', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
     try {
       const op = String(req.body?.op || '');
+      if (op === 'criticas_guardar') throw new Error('Acção desconhecida.');
       return res.json(await mudar(req, `nova_${op.slice(0, 40)}`, (project) => nova.aplicar(project, { op, args: req.body?.args, rev: req.body?.rev }, quem(req))));
     } catch (error) {
       return falhou(res, error);

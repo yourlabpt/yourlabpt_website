@@ -4059,7 +4059,9 @@ function registerRequirementsPlatform(app, options) {
     startMockupRun: options.mockupRunner || createMockupRunner({ dataDir }),
   });
 
+  const packRunner = options.packRunner || createPackRunner({ dataDir, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
   registerNovaRoutes(app, {
+    runPack: packRunner,
     authMiddleware,
     requireRole,
     loadProjectForUser,
@@ -4102,7 +4104,7 @@ function registerRequirementsPlatform(app, options) {
     appendActivity,
     dataDir,
     loadProject: ensureProjectLoaded,
-    runPack: options.packRunner || createPackRunner({ dataDir, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 }),
+    runPack: packRunner,
   });
 
   registerOpenspecRoutes(app, {

@@ -51,18 +51,18 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Comparar com o código, experimentado num repositório real
 - [x] Canvas com versões e o que rever; ciclos; decisões adiadas; lixo de 30 dias
 - [x] Rever e juntar mudanças da IA (as rotas são as que já existiam; falta experimentar com uma mudança verdadeira)
+- [x] Crítica da IA ao desenho, em perguntas, e o desenho enviado com cada tarefa (experimentada com um modelo simulado; falta com o verdadeiro)
 - [ ] O que está em «Falta» na tabela da `ESPECIFICACAO.md`
 
 ## A seguir, por esta ordem
 
 1. O dono experimenta com um projecto real e confirma os quatro desvios da `ESPECIFICACAO.md`.
 2. Experimentar «Rever e juntar» com uma mudança real do Claude.
-3. Enviar o desenho à IA com cada tarefa: blocos e ligações do nível certo, e a regra de parar e perguntar.
-4. Crítica da IA ao desenho, depois de o engenheiro desenhar.
-5. Passar para a nova o que ainda abre a antiga, página a página. Comece por Decisões (escrever uma nova) e Requisitos (fases e ordem).
-6. Jornadas, dados e código função a função.
-7. Sinais do servidor em Observar, e publicar pela plataforma.
-8. Só quando a coluna «Abre a antiga» estiver vazia: `/projects` passa a abrir a nova, e apagam-se as páginas antigas.
+3. Pedir uma crítica com a chave verdadeira da DeepInfra e ler as perguntas: se derem a resposta ou forem vagas, afinar o método em `skills/_packs/criticar-desenho/SKILL.md`.
+4. Passar para a nova o que ainda abre a antiga, página a página. Comece por Decisões (escrever uma nova) e Requisitos (fases e ordem).
+5. Jornadas, dados e código função a função.
+6. Sinais do servidor em Observar, e publicar pela plataforma.
+7. Só quando a coluna «Abre a antiga» estiver vazia: `/projects` passa a abrir a nova, e apagam-se as páginas antigas.
 
 ## Pôr no servidor
 

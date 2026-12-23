@@ -16,6 +16,7 @@ const workItems = require('./work-items');
 const LIXO_DIAS = 30;
 const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca', 'sistema'];
 const ESTADOS_CICLO = ['em_curso', 'fechado'];
+const TIPOS_CRITICA = ['mistura', 'circulo', 'direccao', 'falta', 'sozinho', 'nome'];
 const PROVAS = ['por_provar', 'provado', 'caiu', 'perguntar'];
 
 /** The canvas questions, in the order they are asked. `sub`: only what is different there. */
@@ -122,6 +123,11 @@ function normalizar(raw) {
     adiadas: lista(n.adiadas).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), sinal: texto(a.sinal, 300), sub: texto(a.sub, 60), em: texto(a.em, 40) } : null)).filter(Boolean),
     // Which subproject a task, requirement, document… belongs to. The item itself is not changed.
     etiquetas: Object.fromEntries(Object.entries(n.etiquetas || {}).filter(([k, v]) => texto(k) && subs.some((s) => s.id === v))),
+    criticas: lista(n.criticas).map((c) => (c && texto(c.id) && texto(c.pergunta) ? {
+      id: texto(c.id, 60), pai: texto(c.pai, 60), tipo: TIPOS_CRITICA.includes(c.tipo) ? c.tipo : 'falta', blocos: lista(c.blocos).filter((b) => ids.has(b)), pergunta: texto(c.pergunta, 400), porque: texto(c.porque, 400),
+      estado: ['mudei', 'certo'].includes(c.estado) ? c.estado : 'aberta', resposta: texto(c.resposta, 600), em: texto(c.em, 40),
+    } : null)).filter(Boolean).slice(0, 60),
+    pareceres: Object.fromEntries(Object.entries(n.pareceres || {}).filter(([k, v]) => (k === 'topo' || ids.has(k)) && v?.em).map(([k, v]) => [k, { em: texto(v.em, 40), forte: texto(v.forte, 400), desenho: texto(v.desenho, 40) }])),
     lixo: lista(n.lixo).filter((l) => l && texto(l.id) && l.item).map((l) => ({ id: texto(l.id, 60), tipo: texto(l.tipo, 40), nome: texto(l.nome, 200), item: l.item, extra: l.extra || null, em: texto(l.em, 40), por: texto(l.por, 80) })),
   };
 }
@@ -301,6 +307,23 @@ const OPS = {
     }
     for (const l of lista(a.ligacoes)) if (mapa[l.de] && mapa[l.para] && mapa[l.de] !== mapa[l.para] && !n.ligacoes.some((x) => x.de === mapa[l.de] && x.para === mapa[l.para])) n.ligacoes.push({ de: mapa[l.de], para: mapa[l.para], frase: texto(l.frase, 200) });
     return { aviso: `${novos} blocos novos, ${vindos.length - novos} já existiam.` };
+  },
+
+  // ---- a crítica da IA, depois de o engenheiro desenhar
+  /** Written by the route with what the model asked. What a person answered stays; what was open is replaced. */
+  criticas_guardar(n, a, ctx) {
+    const pai = texto(a.pai, 60);
+    const novas = lista(a.perguntas).slice(0, 5).map((p) => ({ id: novoId('crt'), pai, tipo: p.tipo, blocos: lista(p.blocos), pergunta: p.pergunta, porque: p.porque, estado: 'aberta', resposta: '', em: ctx.agora }));
+    n.criticas = [...novas, ...n.criticas.filter((c) => c.pai !== pai || c.estado !== 'aberta')];
+    n.pareceres[pai || 'topo'] = { em: ctx.agora, forte: texto(a.forte, 400), desenho: impressao(n, pai) };
+    return { aviso: novas.length ? `${novas.length === 1 ? 'Uma pergunta' : `${novas.length} perguntas`} sobre o seu desenho.` : 'Sem perguntas: o desenho está de pé.' };
+  },
+  critica_responder(n, a) {
+    const c = achar(n.criticas, a.id, 'Pergunta');
+    c.estado = a.estado === 'mudei' ? 'mudei' : 'certo';
+    c.resposta = texto(a.resposta, 600);
+    if (c.estado === 'certo' && !c.resposta) erro('Diga porque está certo assim: é o que fica escrito para quem vier depois.');
+    return { aviso: 'Guardado.' };
   },
 
   // ---- pessoas, acessos e vistas
@@ -514,6 +537,71 @@ const OPS = {
 };
 
 /** What only a person can confirm before production. */
+/** What the drawing of one level says, as a short print: another print means it was changed since. */
+function impressao(n, pai) {
+  const b = n.blocos.filter((x) => x.pai === pai);
+  const ids = new Set(b.map((x) => x.id));
+  const dito = JSON.stringify([b.map((x) => [x.id, x.nome, x.frase, x.tipo]), n.ligacoes.filter((l) => ids.has(l.de) && ids.has(l.para)).map((l) => [l.de, l.para])]);
+  return crypto.createHash('sha1').update(dito).digest('hex').slice(0, 12);
+}
+
+const linhaDoBloco = (b) => `${b.id} · ${b.nome} (${b.tipo})${b.frase ? `: ${b.frase}` : ''}`;
+/** One level of the drawing in words: the blocks, then who needs whom. */
+function nivelEmTexto(n, pai) {
+  const b = n.blocos.filter((x) => x.pai === pai);
+  const nome = new Map(b.map((x) => [x.id, x.nome]));
+  const l = n.ligacoes.filter((x) => nome.has(x.de) && nome.has(x.para));
+  return [`Blocos:\n${b.map(linhaDoBloco).join('\n')}`, l.length ? `Ligações (quem precisa de quem):\n${l.map((x) => `${nome.get(x.de)} -> ${nome.get(x.para)}${x.frase ? ` (${x.frase})` : ''}`).join('\n')}` : 'Ligações: nenhuma.'].join('\n\n');
+}
+
+/** What is missing before the AI may look: the engineer draws first. Empty when it is ready. */
+function faltaParaCriticar(project, pai = '') {
+  const n = ler(project);
+  const b = n.blocos.filter((x) => x.pai === pai);
+  if (b.length < 2) return 'Desenhe primeiro: a crítica só faz sentido com dois blocos ou mais.';
+  const sem = b.find((x) => !x.frase);
+  if (sem) return `Diga primeiro, numa frase, o que faz «${sem.nome}». A IA critica o que pensou, não pensa por si.`;
+  const ids = new Set(b.map((x) => x.id));
+  if (!n.ligacoes.some((l) => ids.has(l.de) && ids.has(l.para))) return 'Ligue primeiro os blocos: quem precisa de quem?';
+  return '';
+}
+
+/** Everything the critic reads: this level, where it sits, what it has to serve, and what was already answered. */
+function paraCriticar(project, pai = '') {
+  const n = ler(project);
+  const bloco = n.blocos.find((b) => b.id === pai);
+  const sub = bloco?.sub || '';
+  const c = n.canvas[sub]?.emUso?.respostas || n.canvas[sub]?.rascunho?.respostas || {};
+  const canvas = perguntasDe(project, sub).filter((q) => c[q.id]?.texto).map((q) => `${q.pergunta} ${c[q.id].texto}`);
+  const requisitos = lista(project.requirements).filter((r) => !sub || n.etiquetas[r.id] === sub).slice(0, 60).map((r) => `- ${texto(r.title, 140)}`);
+  const respondidas = n.criticas.filter((x) => x.pai === pai && x.estado !== 'aberta').slice(0, 20).map((x) => `- ${x.pergunta} Resposta: ${x.estado === 'mudei' ? 'mudei o desenho' : 'está certo assim'}${x.resposta ? `, ${x.resposta}` : ''}.`);
+  return [
+    bloco ? `Nível: as peças de «${bloco.nome}»${bloco.frase ? ` (${bloco.frase})` : ''}.` : `Nível: as aplicações de «${project.name}», e quem está à volta.`,
+    nivelEmTexto(n, pai),
+    canvas.length ? `O que o canvas diz:\n${canvas.join('\n')}` : '',
+    requisitos.length ? `Requisitos:\n${requisitos.join('\n')}` : '',
+    respondidas.length ? `Já perguntado e respondido (não repita):\n${respondidas.join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+/**
+ * The drawing beside a task, for the AI that writes the code (ler_tarefa). Two rules, as
+ * decided: between applications it stops and asks; between the pieces of one it goes on and says so.
+ */
+function desenhoDaTarefa(project, taskId) {
+  const n = ler(project);
+  if (!n.blocos.length) return null;
+  const sub = n.subs.find((s) => s.id === n.etiquetas[taskId]);
+  const bloco = sub && n.blocos.find((b) => b.sub === sub.id);
+  const dentro = bloco && n.blocos.some((b) => b.pai === bloco.id);
+  return {
+    aplicacoes: nivelEmTexto(n, ''),
+    ...(sub ? { subprojecto: { nome: sub.nome, faz: sub.frase, pasta: sub.pasta } } : {}),
+    ...(dentro ? { pecas: nivelEmTexto(n, bloco.id) } : {}),
+    regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, pare e use perguntar_pessoa antes de escrever código. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
+  };
+}
+
 const CONFIRMACOES = ['A cópia de segurança foi reposta, não só feita', 'A versão anterior volta com um comando', 'Nenhuma chave está no código', 'Cada pessoa vê só o que é seu', 'Experimentei no telemóvel, em teste'];
 
 /** The next free place on the board, in rows of five. */
@@ -621,7 +709,7 @@ function paraQuemVe(project, user) {
     const c = n.ciclos.find((x) => x.estado === 'em_curso');
     return { ...base, ciclo: c ? { numero: c.numero, meta: c.meta, ate: c.ate } : null, publicacoes: n.publicacoes.filter((p) => p.ambiente === 'producao').map(({ versao, notas, em }) => ({ versao, notas, em })) };
   }
-  return { ...base, ...n, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: CANVAS.sub }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS };
+  return { ...base, ...n, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: CANVAS.sub }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
-module.exports = { OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe };
+module.exports = { OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, TIPOS_CRITICA };

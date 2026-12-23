@@ -26,6 +26,7 @@ const workspaceSync = require('./workspace-sync');
 const workItems = require('./work-items');
 const promptPacks = require('./prompt-packs');
 const aiSteps = require('./ai-steps');
+const nova = require('./nova');
 const aiRuns = require('./ai-runs');
 const diagramKinds = require('./diagram-kinds');
 const workspaceIo = require('./workspace-io');
@@ -1094,6 +1095,8 @@ function registerWorkspaceRoutes(app, deps) {
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
+        // The engineer's drawing (new pages), and when to stop and ask about it.
+        drawing: nova.desenhoDaTarefa(project, task.id) || undefined,
         // How to work, as the admin wrote it on the platform's Claude page: follow it.
         instructions: await claudePrompts.instructionsFor(dataDir, task),
         masterRule: MASTER_RULE,
