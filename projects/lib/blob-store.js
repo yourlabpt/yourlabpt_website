@@ -406,6 +406,7 @@ module.exports = {
   hydratePromptRun,
   hydrateExecutionPlan,
   hydrateAgentJob,
+  externalizeDocument,
   hydrateDocument,
   hydrateHumanReview,
   resolveSnapshotData,
