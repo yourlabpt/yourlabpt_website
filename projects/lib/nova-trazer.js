@@ -14,6 +14,8 @@ const chave = (v) => texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 const base = (f) => String(f).split('/').pop().replace(/\.(json|html)$/, '');
 /** Os que, num diagrama, não são do próprio sistema. */
 const DE_FORA = new Set(['external', 'person', 'cloud']);
+/** Um bloco que no contexto é o próprio sistema: C4 desenha-o no meio, e abre-se no nível seguinte. */
+const sistema = (b) => ({ ...b, tipo: 'sistema', forma: '', ficheiros: [] });
 
 /** Os diagramas de arquitectura, com a camada de cada um: 1 à volta, 2 aplicações, 3 peças. */
 function arquitecturas(snapshot) {
@@ -74,9 +76,8 @@ function trazer(project, snapshot, ctx = {}) {
   const aplicacoes = todas.filter((d) => d.camada === 2);
   if (contexto) {
     const v = comPessoas(nova.deArchify(contexto.diagrama), contexto.diagrama);
-    // O próprio sistema não é um bloco: é o que está dentro que se desenha.
     const fora = new Set(lista(contexto.diagrama.components).filter((c) => DE_FORA.has(c.type)).map((c) => c.id));
-    fazer('blocos_importar', { blocos: aplicacoes.length ? v.blocos.filter((b) => fora.has(b.id)).map((b) => (b.tipo === 'pessoa' ? b : { ...b, tipo: 'externo' })) : v.blocos, ligacoes: v.ligacoes });
+    fazer('blocos_importar', { blocos: v.blocos.map((b) => (fora.has(b.id) ? (b.tipo === 'pessoa' ? b : { ...b, tipo: 'externo' }) : aplicacoes.length ? sistema(b) : b)), ligacoes: v.ligacoes });
   }
   for (const d of aplicacoes) fazer('blocos_importar', comPessoas(nova.deArchify(d.diagrama), d.diagrama));
   for (const d of todas.filter((x) => x.camada > 2)) {

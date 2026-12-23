@@ -468,7 +468,7 @@ describe('trazer o que o repositório já tem', () => {
     const de = (nome) => p.nova.blocos.find((b) => b.nome === nome);
     assert.equal(de('Dono').tipo, 'pessoa');
     assert.equal(de('Pagamentos').tipo, 'externo');
-    assert.equal(de('Loja'), undefined, 'o próprio sistema não é um bloco');
+    assert.equal(de('Loja').tipo, 'sistema', 'no contexto, o próprio sistema está no meio');
     assert.equal(de('Agenda').pai, de('Servidor').id);
     assert.equal(p.nova.blocos.filter((b) => b.nome === 'Dono').length, 1);
     assert.deepEqual(r.deixados, ['yourlab/diagrams/modulos.json']);
@@ -485,5 +485,81 @@ describe('trazer o que o repositório já tem', () => {
   it('sem leitura do repositório, diz o que falta', () => {
     assert.throws(() => trazer(projecto(), null), /ainda não foi lido/);
     assert.equal(passo('Marca (`POST /x`): entra na agenda.'), 'Marca');
+  });
+});
+
+describe('o desenho no quadro, por níveis C4', () => {
+  const C4 = require('../public/nova/c4');
+  const Editor = require('../public/archify-editor');
+  const Archify = require('../public/archify-diagram');
+  const Layout = require('../public/diagram-layout');
+  const comDesenho = () => {
+    const p = projecto();
+    const b = (nome, tipo, extra = {}) => nova.aplicar(p, { op: 'bloco_criar', args: { nome, tipo, ...extra } }).id;
+    const ids = { dono: b('Dono', 'pessoa'), banco: b('Banco', 'externo'), app: b('App', 'aplicacao', { forma: 'frontend' }), api: b('API', 'aplicacao', { tecnologia: 'Node' }), dados: b('Base de dados', 'base') };
+    ids.agenda = b('Agenda', 'peca', { pai: ids.api });
+    for (const [de, para, l] of [['dono', 'app', {}], ['app', 'api', { tipo: 'chama', como: 'HTTPS', frase: 'pede as horas' }], ['api', 'dados', {}], ['api', 'banco', { tipo: 'envia', linha: 'dashed' }], ['agenda', 'dados', {}]]) nova.aplicar(p, { op: 'ligacao_trocar', args: { de: ids[de], para: ids[para], ...l } });
+    return { p, ids };
+  };
+  const passar = (p, onde, mudar, mapa = {}) => {
+    const antes = JSON.stringify(C4.paraQuadro(p.nova, onde));
+    const args = C4.mudancas(antes, mudar(antes), { n: p.nova, ...onde, mapa, contorno: onde.nome });
+    return args && nova.aplicar(p, { op: 'quadro_guardar', args }, { nome: 'Ana', agora: '2026-01-01T00:00:00Z' });
+  };
+  const apps = { pai: '', lente: 'apps', nome: 'Loja' };
+
+  it('cada nível mostra o que é dele, com o nome que o C4 lhe dá', () => {
+    const { p, ids } = comDesenho();
+    const contexto = C4.paraQuadro(p.nova, { lente: 'volta', nome: 'Loja' });
+    assert.deepEqual(contexto.components.map((c) => c.type), ['system', 'person', 'external']);
+    const d = C4.paraQuadro(p.nova, apps);
+    assert.deepEqual(d.components.map((c) => c.label), ['App', 'API', 'Base de dados', 'Dono', 'Banco']);
+    const legenda = Layout.scene(d, { level: 2, kinds: C4.TIPOS[2] }).nodes.map((n) => n.caption);
+    assert.deepEqual(legenda, ['Contentor: Aplicação, ecrã', 'Contentor: Serviço, Node', 'Contentor: Base de dados', 'Pessoa', 'Sistema externo']);
+    const dentro = C4.paraQuadro(p.nova, { pai: ids.api, nome: 'API' });
+    assert.deepEqual(dentro.components.map((c) => c.label), ['Agenda', 'Base de dados']);
+  });
+
+  it('cada linha diz o tipo de relação, dito ou pelo que está em cada ponta', () => {
+    const { p } = comDesenho();
+    assert.deepEqual(C4.paraQuadro(p.nova, apps).connections.map((l) => l.label), ['[usa]', 'pede as horas [chama e espera resposta · HTTPS]', '[lê e escreve]', '[envia sem esperar]']);
+    assert.deepEqual(Archify.readRelation('Guarda [lê e escreve · SQL]'), { text: 'Guarda', kind: 'escreve', how: 'SQL' });
+    assert.deepEqual(Archify.readRelation('lê [HTTPS]'), { text: 'lê', kind: '', how: 'HTTPS' });
+    assert.equal(Archify.writeRelation({}), '');
+  });
+
+  it('sem mudanças não guarda nada; mudar o tipo de uma linha guarda só essa', () => {
+    const { p, ids } = comDesenho();
+    assert.equal(passar(p, apps, (t) => t), null);
+    passar(p, apps, (t) => Editor.edit(t, { op: 'link', index: 1, field: 'label', value: 'pede as horas [lê · HTTPS]' }));
+    assert.deepEqual(p.nova.ligacoes.filter((l) => l.tipo).map((l) => l.tipo), ['le', 'envia']);
+    assert.equal(p.nova.ligacoes.find((l) => l.de === ids.dono).tipo, '', 'o que se adivinhou não fica escrito');
+  });
+
+  it('criar, ligar e arrumar no quadro; tirar um de fora não o apaga; desfazer recupera', () => {
+    const { p, ids } = comDesenho();
+    const mapa = { fila: 'blc_fila', correio: 'blc_correio' };
+    passar(p, apps, (t) => [{ op: 'addPart', label: 'Fila', type: 'messagebus' }, { op: 'addPart', label: 'Correio', type: 'external', free: true }, { op: 'addLink', from: ids.api, to: 'fila' }, { op: 'positions', value: { fila: [10, 20], [ids.api]: [5, 5] } }].reduce(Editor.edit, t), mapa);
+    const fila = p.nova.blocos.find((b) => b.id === 'blc_fila');
+    assert.deepEqual([fila.nome, fila.forma, fila.tipo, fila.pai], ['Fila', 'messagebus', 'aplicacao', '']);
+    assert.equal(p.nova.blocos.find((b) => b.id === 'blc_correio').tipo, 'externo');
+    assert.deepEqual(p.nova.quadros.apps.pos.blc_fila, [10, 20]);
+    assert.ok(C4.paraQuadro(p.nova, apps).components.some((c) => c.label === 'Correio'), 'fica à vista mesmo sem linha');
+    passar(p, apps, (t) => Editor.edit(t, { op: 'removePart', id: ids.banco }));
+    assert.ok(p.nova.blocos.some((b) => b.id === ids.banco));
+    assert.ok(!C4.paraQuadro(p.nova, apps).components.some((c) => c.id === ids.banco));
+    const cheio = JSON.stringify(C4.paraQuadro(p.nova, apps));
+    passar(p, apps, (t) => Editor.edit(t, { op: 'removePart', id: ids.api }));
+    assert.ok(!p.nova.blocos.some((b) => [ids.api, ids.agenda].includes(b.id)), 'vai com o que tem dentro');
+    passar(p, apps, () => cheio);
+    assert.ok(p.nova.blocos.some((b) => b.id === ids.agenda), 'volta inteiro');
+    assert.equal(p.nova.lixo.filter((l) => l.tipo === 'bloco').length, 0);
+  });
+
+  it('o sistema do meio passa a existir com a primeira mudança no contexto', () => {
+    const { p, ids } = comDesenho();
+    passar(p, { lente: 'volta', nome: 'Loja' }, (t) => Editor.edit(t, { op: 'addLink', from: ids.dono, to: C4.SISTEMA }));
+    assert.equal(p.nova.blocos.find((b) => b.id === C4.SISTEMA).tipo, 'sistema');
+    assert.ok(p.nova.ligacoes.some((l) => l.para === C4.SISTEMA));
   });
 });

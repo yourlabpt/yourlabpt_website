@@ -11,6 +11,8 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | Ficheiro | O que é |
 | --- | --- |
 | `projects/lib/nova.js` | O modelo (`project.nova`) e todas as mudanças possíveis (`OPS`). Puro, sem Express |
+| `projects/public/nova/c4.js` | O desenho das páginas no quadro de diagramas, e de volta: níveis C4, tipos de relação, o que mudou. Puro, também nos testes |
+| `projects/public/nova/requisitos.js` | O editor de requisitos: lista e formulário lado a lado, do repositório e da plataforma |
 | `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica |
 | `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |

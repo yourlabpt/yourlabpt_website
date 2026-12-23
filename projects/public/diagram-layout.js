@@ -44,8 +44,16 @@
   const labelOf = (item) => String(item.label || item.title || item.name || item.id || '');
 
   /** What a box says and how big it is. `rows` are a table's fields or a class's members. */
-  function box(type, item) {
-    const kinds = Editor.SPEC[type]?.kinds || [];
+  /** C4: what a box is, at the level being drawn. `tech` is only on drawings of the pages, never in a file. */
+  function c4Caption(level, item, kind) {
+    const outside = { person: 'Pessoa', system: 'O nosso sistema', external: level === 1 ? 'Sistema externo' : kind }[item.type];
+    const words = outside || `${{ 1: 'Sistema', 2: 'Contentor', 3: 'Componente' }[level] || ''}: ${kind}`;
+    const all = item.tech ? `${words}, ${item.tech}` : words;
+    return all.length > 34 ? `${all.slice(0, 33)}…` : all;
+  }
+
+  function box(type, item, level = 0, own = null) {
+    const kinds = own || Editor.SPEC[type]?.kinds || [];
     const base = { id: item.id, item, kind: item.type || item.kind || '', change: item.change || '', drill: Boolean(item.drilldowns?.length || item.href), linked: Boolean(item.sources?.length) };
     if (type === 'erd' || type === 'class') {
       const rows = [
@@ -61,10 +69,11 @@
       return { ...base, table: true, caption: type === 'class' ? CLASS_KIND[item.kind] || 'classe' : '', lines, subs, rows, head, w, h: head + (rows.length ? rows.length * 20 + 8 : 0) };
     }
     // `caption` is for drawings made on the spot (the code's levels), never in a file.
-    const caption = item.caption || kinds.find(([id]) => id === item.type)?.[1] || '';
+    const kind = kinds.find(([id]) => id === item.type)?.[1] || '';
+    const caption = item.caption || (type === 'architecture' && level && level < 4 ? c4Caption(level, item, kind) : kind);
     const lines = wrap(labelOf(item), 22, 3);
     const subs = wrap(item.sublabel, 30, 3);
-    const w = clamp(Math.round(Math.max(...lines.map((line) => line.length * 8), ...subs.map((line) => line.length * 6.2), caption.length * 6.6, 0) + 36), 128, 224);
+    const w = clamp(Math.round(Math.max(...lines.map((line) => line.length * 8), ...subs.map((line) => line.length * 6.2), caption.length * (level ? 7.4 : 6.6), 0) + 36), 128, level ? 290 : 224);
     return { ...base, caption, lines, subs, w, h: 20 + (caption ? 14 : 0) + lines.length * 18 + (subs.length ? 3 + subs.length * 14 : 0) };
   }
 
@@ -333,9 +342,9 @@
   }
 
   /** Boxes and lines, placed by themselves or by hand: architecture, states, tables, classes, trees. */
-  function graphScene(diagram, type) {
+  function graphScene(diagram, type, level = 0, kinds = null) {
     const spec = Editor.SPEC[type];
-    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item));
+    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item, level, kinds));
     const ids = new Set(nodes.map((node) => node.id));
     const links = type === 'tree' ? nodes.filter((node) => ids.has(node.item.parent)).map((node) => ({ from: node.item.parent, to: node.id, parent: true, change: node.change === 'removed' ? 'removed' : '' }))
       : listOf(diagram, spec.links).filter((item) => ids.has(item.from) && ids.has(item.to));
@@ -471,10 +480,12 @@
   }
 
   /** Where everything goes. Never throws on a half-written diagram: what cannot be placed is left out. */
-  function scene(diagram) {
+  /** `level`: the C4 layer an architecture is drawn at (1 to 3); without it, boxes say only their type.
+   *  `kinds`: the names of the types there, when they are not the format's own. */
+  function scene(diagram, { level = 0, kinds = null } = {}) {
     const type = diagram?.diagram_type;
     const made = type === 'sequence' ? sequenceScene(diagram) : type === 'timeline' ? timelineScene(diagram) : type === 'waterfall' ? waterfallScene(diagram)
-      : type === 'workflow' || type === 'dataflow' ? gridScene(diagram, type) : Editor.SPEC[type] ? graphScene(diagram, type) : null;
+      : type === 'workflow' || type === 'dataflow' ? gridScene(diagram, type) : Editor.SPEC[type] ? graphScene(diagram, type, level, kinds) : null;
     if (!made) return null;
     made.title = String(diagram.meta?.title || '');
     made.bounds = bounds(made);
@@ -492,9 +503,10 @@ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 --dg-frontend:#6ea2ff;--dg-backend:#4fc78d;--dg-database:#ad8bf5;--dg-cloud:#4cc3d6;--dg-security:#f0965c;--dg-messagebus:#ea7cc7;--dg-external:#a5a5ab}
 .dg text{fill:var(--dg-ink);font-size:13px}
 .dg-box{fill:var(--dg-box);stroke:var(--dg-edge);stroke-width:1.2}
-.dg-node{--k:var(--dg-external)}
+.dg-node{--k:var(--dg-external)}.dg-node.k-person{--k:var(--dg-frontend)}.dg-node.k-system{--k:var(--dg-pick)}
 .dg-node.k-frontend,.dg-node.k-active{--k:var(--dg-frontend)}.dg-node.k-backend,.dg-node.k-success,.dg-node.k-recovery,.dg-node.k-ok{--k:var(--dg-backend)}.dg-node.k-database,.dg-node.k-start,.dg-node.k-change{--k:var(--dg-database)}
 .dg-node.k-cloud,.dg-node.k-waiting,.dg-node.k-action{--k:var(--dg-cloud)}.dg-node.k-security,.dg-node.k-decision,.dg-node.k-alert,.dg-node.k-incomplete{--k:var(--dg-security)}.dg-node.k-messagebus,.dg-node.k-failure,.dg-node.k-error{--k:var(--dg-messagebus)}
+.is-dense .dg-edge:not(.is-near) :is(.dg-words,.dg-plate){display:none}.is-dense .dg-edge.is-near .dg-path{stroke:var(--dg-ink);stroke-width:2.2}
 .dg-mark{fill:var(--k)}.dg-wash{fill:var(--k);opacity:.12}
 .dg text.dg-cap{fill:var(--k);font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
 .dg text.dg-name{font-size:14px;font-weight:600}.dg text.dg-sub{fill:var(--dg-soft);font-size:11.5px}

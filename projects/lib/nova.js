@@ -14,6 +14,9 @@ const { isClientViewer } = require('./project-access');
 const workItems = require('./work-items');
 
 const LIXO_DIAS = 30;
+const Archify = require('../public/archify-diagram');
+const FORMAS = ['frontend', 'backend', 'database', 'messagebus', 'cloud', 'security'];
+const RELACOES = Archify.RELATIONS.map(([id]) => id);
 const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca', 'sistema'];
 const ESTADOS_CICLO = ['em_curso', 'fechado'];
 const TIPOS_CRITICA = ['mistura', 'circulo', 'direccao', 'falta', 'sozinho', 'nome'];
@@ -64,6 +67,10 @@ function normalizarBloco(b) {
     nome: texto(b.nome, 80) || 'Sem nome',
     frase: texto(b.frase, 300),
     tipo: TIPOS_BLOCO.includes(b.tipo) ? b.tipo : 'peca',
+    // Como se desenha (C4): serviço, ecrã, base de dados… e com que é feito.
+    forma: FORMAS.includes(b.forma) ? b.forma : '',
+    tecnologia: texto(b.tecnologia, 80),
+    grupo: texto(b.grupo, 60),
     pai: texto(b.pai, 60),
     sub: texto(b.sub, 60),
     ficheiros: [...new Set(lista(b.ficheiros).map(caminho).filter(Boolean))].slice(0, 40),
@@ -71,6 +78,8 @@ function normalizarBloco(b) {
     y: Math.max(0, Math.min(4000, Math.round(numero(b.y)))),
   };
 }
+
+const normalizarLigacao = (l) => ({ de: l.de, para: l.para, frase: texto(l.frase, 200), tipo: RELACOES.includes(l.tipo) ? l.tipo : '', como: texto(l.como, 80), linha: ['emphasis', 'dashed', 'security'].includes(l.linha) ? l.linha : '' });
 
 function normalizarVersao(v) {
   if (!v || typeof v !== 'object') return null;
@@ -95,7 +104,7 @@ function normalizar(raw) {
     if (!l || l.de === l.para || !ids.has(l.de) || !ids.has(l.para) || vistos.has(k)) return false;
     vistos.add(k);
     return true;
-  }).map((l) => ({ de: l.de, para: l.para, frase: texto(l.frase, 200) }));
+  }).map(normalizarLigacao);
   const canvas = {};
   for (const [k, c] of Object.entries(n.canvas || {})) {
     canvas[texto(k, 60)] = { emUso: normalizarVersao(c?.emUso), rascunho: normalizarVersao(c?.rascunho), anteriores: lista(c?.anteriores).map(normalizarVersao).filter(Boolean).slice(0, 30) };
@@ -106,6 +115,11 @@ function normalizar(raw) {
     blocos,
     ligacoes,
     canvas,
+    // Onde cada pessoa arrumou os blocos em cada nível, e os de fora que quis ver nele.
+    quadros: Object.fromEntries(Object.entries(n.quadros || {}).filter(([k]) => ['volta', 'apps'].includes(k) || ids.has(k)).map(([k, q]) => [k, {
+      pos: q?.pos && typeof q.pos === 'object' ? Object.fromEntries(Object.entries(q.pos).filter(([b, p]) => ids.has(b) && Array.isArray(p)).map(([b, p]) => [b, [Math.round(numero(p[0])), Math.round(numero(p[1]))]])) : null,
+      fora: lista(q?.fora).filter((b) => ids.has(b)),
+    }])),
     pessoas: lista(n.pessoas).map((p) => (p && texto(p.id) ? {
       id: texto(p.id, 60), nome: texto(p.nome, 80) || 'Sem nome', frase: texto(p.frase, 300),
       acessos: Object.fromEntries(Object.entries(p.acessos || {}).filter(([b, t]) => ids.has(b) && texto(t)).map(([b, t]) => [b, texto(t, 60)])),
@@ -248,7 +262,7 @@ const OPS = {
   },
   bloco_editar(n, a) {
     const b = achar(n.blocos, a.id, 'Bloco');
-    const novo = normalizarBloco({ ...b, ...Object.fromEntries(['nome', 'frase', 'tipo', 'ficheiros', 'x', 'y'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
+    const novo = normalizarBloco({ ...b, ...Object.fromEntries(['nome', 'frase', 'tipo', 'forma', 'tecnologia', 'grupo', 'ficheiros', 'x', 'y'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
     Object.assign(b, novo);
     const s = n.subs.find((x) => x.id === b.sub);
     if (s) { s.nome = b.nome; s.frase = b.frase; }
@@ -274,8 +288,50 @@ const OPS = {
     const i = n.ligacoes.findIndex((l) => l.de === de.id && l.para === para.id);
     if (i >= 0) { n.ligacoes.splice(i, 1); return { aviso: `${de.nome} deixou de precisar de ${para.nome}.` }; }
     const circulo = chega(n.ligacoes, para.id, de.id);
-    n.ligacoes.push({ de: de.id, para: para.id, frase: texto(a.frase, 200) });
+    n.ligacoes.push(normalizarLigacao({ ...a, de: de.id, para: para.id }));
     return { aviso: circulo ? `Fez um círculo: ${para.nome} já precisa de ${de.nome}. Mudar um pode partir o outro. Pense no que os dois partilham.` : '', circulo };
+  },
+  ligacao_editar(n, a) {
+    const l = n.ligacoes.find((x) => x.de === a.de && x.para === a.para) || erro('Essa ligação já não existe.');
+    Object.assign(l, normalizarLigacao({ ...l, ...Object.fromEntries(['frase', 'tipo', 'como', 'linha'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) }));
+    return { aviso: '' };
+  },
+  /**
+   * What changed on the drawing board of one level, all at once: `criar`, `editar`, `apagar`
+   * (blocks), `ligar` (new or changed), `desligar`, and where things sit. A block deleted
+   * and brought back by «desfazer» comes back whole from the trash.
+   */
+  quadro_guardar(n, a, ctx) {
+    const pai = texto(a.pai, 60);
+    if (pai && !n.blocos.some((b) => b.id === pai)) erro('O bloco de cima já não existe.');
+    const mapa = {};
+    const recusados = [];
+    const de = (id) => mapa[id] || id;
+    for (const b of lista(a.criar)) {
+      const id = /^[\w-]{3,60}$/.test(b?.id || '') ? b.id : erro('Um bloco veio sem identificação.');
+      const noLixo = n.lixo.find((l) => l.tipo === 'bloco' && lista(l.item).some((x) => x.id === id));
+      if (noLixo) OPS.recuperar(n, { id: noLixo.id }, ctx);
+      const deFora = ['pessoa', 'externo', 'sistema'].includes(b.tipo);
+      const igual = n.blocos.find((x) => x.id === id) || (deFora && n.blocos.find((x) => !x.pai && x.tipo === b.tipo && x.nome.toLowerCase() === texto(b.nome).toLowerCase()));
+      if (igual) { mapa[id] = igual.id; if (igual.id === id) OPS.bloco_editar(n, { ...b, id }, ctx); continue; }
+      n.blocos.push(normalizarBloco({ ...b, id, pai: deFora ? '' : pai, sub: '', nome: b.nome || 'Novo bloco' }));
+    }
+    for (const b of lista(a.editar)) if (n.blocos.some((x) => x.id === de(b.id))) OPS.bloco_editar(n, { ...b, id: de(b.id) }, ctx);
+    for (const id of lista(a.apagar)) {
+      const b = n.blocos.find((x) => x.id === id);
+      if (b?.sub) recusados.push(b.nome); else if (b) OPS.bloco_apagar(n, { id }, ctx);
+    }
+    for (const l of lista(a.desligar)) n.ligacoes = n.ligacoes.filter((x) => !(x.de === de(l.de) && x.para === de(l.para)));
+    for (const l of lista(a.ligar)) {
+      const nova1 = normalizarLigacao({ ...l, de: de(l.de), para: de(l.para) });
+      if (nova1.de === nova1.para || ![nova1.de, nova1.para].every((id) => n.blocos.some((b) => b.id === id))) continue;
+      const antiga = n.ligacoes.find((x) => x.de === nova1.de && x.para === nova1.para);
+      if (antiga) Object.assign(antiga, nova1); else n.ligacoes.push(nova1);
+    }
+    n.quadros[pai || (a.lente === 'volta' ? 'volta' : 'apps')] = {
+      pos: a.pos ? Object.fromEntries(Object.entries(a.pos).map(([id, p]) => [de(id), p])) : null, fora: lista(a.fora).map(de),
+    };
+    return { aviso: recusados.length ? `«${recusados.join('», «')}» é um subprojecto. Apaga-se em Hoje.` : '', mapa, recusados };
   },
   desenho_guardar(n, a, ctx) {
     const pai = texto(a.pai, 60);
@@ -312,6 +368,7 @@ const OPS = {
         mapa[b.id] = igual.id;
         igual.ficheiros = [...new Set([...igual.ficheiros, ...b.ficheiros])];
         if (!igual.frase) igual.frase = b.frase;
+        if (!igual.forma) igual.forma = b.forma;
       } else {
         const id = novoId('blc');
         mapa[b.id] = id;
@@ -319,7 +376,7 @@ const OPS = {
         novos += 1;
       }
     }
-    for (const l of lista(a.ligacoes)) if (mapa[l.de] && mapa[l.para] && mapa[l.de] !== mapa[l.para] && !n.ligacoes.some((x) => x.de === mapa[l.de] && x.para === mapa[l.para])) n.ligacoes.push({ de: mapa[l.de], para: mapa[l.para], frase: texto(l.frase, 200) });
+    for (const l of lista(a.ligacoes)) if (mapa[l.de] && mapa[l.para] && mapa[l.de] !== mapa[l.para] && !n.ligacoes.some((x) => x.de === mapa[l.de] && x.para === mapa[l.para])) n.ligacoes.push(normalizarLigacao({ ...l, de: mapa[l.de], para: mapa[l.para] }));
     return { aviso: `${novos} blocos novos, ${vindos.length - novos} já existiam.` };
   },
 
@@ -769,11 +826,11 @@ function comparar(blocos, ligacoes, files, { importsOf, resolveImport }) {
 
 /** An Archify architecture diagram, as blocks and arrows to bring in. */
 function deArchify(diagrama, pai = '') {
-  const tipo = (t) => ({ external: 'externo', person: 'pessoa', security: 'base', messagebus: 'base', cloud: 'base', database: 'base' }[t] || (pai ? 'peca' : 'aplicacao'));
+  const tipo = (t) => ({ external: 'externo', person: 'pessoa', system: 'sistema', security: 'base', messagebus: 'base', cloud: 'base', database: 'base' }[t] || (pai ? 'peca' : 'aplicacao'));
   const blocos = lista(diagrama?.components).filter((c) => c?.id && c?.label).map((c) => ({
-    id: texto(c.id, 60), nome: c.label, frase: c.sublabel || '', tipo: tipo(c.type), pai, ficheiros: lista(c.sources).map((s) => s?.path).filter(Boolean),
+    id: texto(c.id, 60), nome: c.label, frase: c.sublabel || '', tipo: tipo(c.type), forma: c.type, pai, ficheiros: lista(c.sources).map((s) => s?.path).filter(Boolean),
   }));
-  return { blocos, ligacoes: lista(diagrama?.connections).map((c) => ({ de: c.from, para: c.to, frase: c.label || '' })) };
+  return { blocos, ligacoes: lista(diagrama?.connections).map((c) => { const r = Archify.readRelation(c.label); return { de: c.from, para: c.to, frase: r.text, tipo: r.kind, como: r.how, linha: c.variant || '' }; }) };
 }
 
 /** What the pages read. A client never sees the drawing, the costs of it or the trash. */

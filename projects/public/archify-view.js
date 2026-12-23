@@ -85,6 +85,7 @@ window.addEventListener('dblclick',function(e){var n=e.target&&e.target.closest?
     const explorer = code && projectId && path && window.BlockExplorer?.host?.canRead() ? window.BlockExplorer.context({ projectId, file: path, editable: Boolean(rest.editable) }) : null;
     const { attach, ...fromCode } = explorer || {};
     const board = window.DiagramCanvas.mount(host, {
+      level: /"diagram_type"\s*:\s*"architecture"/.test(content) ? window.ArchifyDiagram.layerOf(path, rest.name || '', 'architecture') : 0,
       ...rest, ...fromCode, key: path, path, text: content, onPart: onPart || window.ArchifyView.onPart, onDrill: drill,
       onArchify: projectId ? () => openArchify({ projectId, path, content, onDrill: drill }) : null,
     });
