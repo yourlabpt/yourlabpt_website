@@ -74,7 +74,7 @@ function guiadoCanvas() {
   const escrever = async () => { const v = campoDe('resposta'); if (!v) throw new Error('Escreva a sua resposta.'); await guardar(v, r.prova === 'provado' && v === r.texto ? 'provado' : 'por_provar'); passarQ(i); };
   const caixa = S.edita || !t
     ? `<textarea id="resposta" rows="3" aria-label="A sua resposta">${h(t)}</textarea><div class="fila">${bt('Guardar', escrever, 'p')}${t ? '' : `${bt('Pedir à IA uma proposta', proporTodas, 's')}${bt('Não sei', naoSei, 's')}`}</div>`
-    : `<div class="caixa"><p class="m">${r.texto ? 'A sua resposta' : 'Proposta da IA'}</p><p>${h(t)}</p></div><div class="fila">${bt('Está certo', certo, 'p')}${bt('Mudar', () => { S.edita = true; desenhar(); document.getElementById('resposta')?.focus(); }, 's')}${bt('Não sei', naoSei, 's')}</div>`;
+    : `<div class="caixa"><p class="m">${r.texto ? 'A sua resposta' : 'Proposta, por confirmar'}</p><p>${h(t)}</p></div><div class="fila">${bt('Está certo', certo, 'p')}${bt('Mudar', () => { S.edita = true; desenhar(); document.getElementById('resposta')?.focus(); }, 's')}${bt('Não sei', naoSei, 's')}</div>`;
   return cartao(`<p class="m">Pergunta ${i + 1} de ${l.length}</p><h2>${h(q.pergunta)}</h2>${caixa}<details><summary>Ver um exemplo</summary><p>${h(q.exemplo)}</p></details>`) + fim;
 }
 
@@ -85,7 +85,7 @@ const SETA = '<svg class="seta" width="24" height="12" viewBox="0 0 24 12" aria-
 const faixa = (j) => `<div class="faixa">${j.passos.map((p, k) => { const x = lerPasso(p, j); const nosso = /^(o sistema|a aplicação|a plataforma)$/i.test(x.quem) || [S.d.projecto?.name, ...N().subs.map((s) => s.nome)].some((n) => n && x.quem.toLowerCase() === n.toLowerCase()); return `${k ? SETA : ''}<div class="x ${nosso ? 'nosso' : ''}">${x.quem ? `<b>${h(x.quem)}</b>` : ''}<span>${h(x.faz)}</span></div>`; }).join('')}</div>`;
 function guiadoRequisitos() {
   const l = N().jornadas.filter((j) => aqui(j.sub)).sort((a, b) => Number(a.estado === 'aprovada') - Number(b.estado === 'aprovada'));
-  if (!l.length) return cartao(`<h2>O que acontece, passo a passo</h2><p>Escolha uma pessoa, e conte o que ela faz do princípio ao fim. Sem falar de tecnologia.</p><div class="fila">${bt('Escrever a primeira', () => editarJornada(null), 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('jornadas'), 's')}</div>`);
+  if (!l.length) return cartao(`<h2>O que acontece, passo a passo</h2><p>Escolha uma pessoa, e conte o que ela faz do princípio ao fim. Sem falar de tecnologia.</p><div class="fila">${bt('Escrever a primeira', () => editarJornada(null), 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('jornadas'), 's')}</div>${requisitos().length ? elo(`Ver os ${requisitos().length} requisitos que já existem`, () => verTudo('Por área')) : ''}`);
   const j = l.find((x) => x.id === S.jn) || l[0];
   const escolha = l.length > 1 ? `<nav class="abas" aria-label="Jornada">${l.slice(0, 6).map((x) => `<button type="button" class="t" aria-pressed="${x === j}" ${faz(() => { S.jn = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}</nav>` : '';
   return `${escolha}${cartao(`<h2>O que acontece, passo a passo</h2><p class="m">${h(j.quem)}: ${h(j.titulo)}</p>${faixa(j)}<p>${h(j.falha || 'Falta dizer o que acontece se correr mal.')}</p><div class="fila">${bt('Está certo, ver o desenho', async () => { if (j.estado !== 'aprovada') await mudar('jornada_aprovar', { id: j.id }, { calado: true }); await ir({ pag: 'Desenho' }); }, 'p')}${bt('Melhorar', () => editarJornada(j), 's')}</div>`)}`;
