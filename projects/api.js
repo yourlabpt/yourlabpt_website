@@ -51,6 +51,7 @@ workspaceIo.factory.normalizeRequirement = (entry) => normalizeRequirementRecord
 const { registerIntakeRoutes } = require('./lib/intake-routes');
 const { registerMockupRoutes } = require('./lib/mockup-routes');
 const { registerEpicRoutes } = require('./lib/epic-routes');
+const { registerNovaRoutes } = require('./lib/nova-routes');
 const ears = require('./lib/ears');
 const { createMockupRunner } = require('./lib/mockup-runner');
 const { createPackRunner } = require('./lib/prompt-packs');
@@ -1086,12 +1087,15 @@ function registerRequirementsPlatform(app, options) {
   app.use(asyncJobs);
 
   // The page is never cached; its scripts are, by address, so each address carries the file's change time.
-  const serveProjectsApp = async (req, res) => {
+  const servePage = (file) => async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     const publicDir = path.join(platformDir, 'public');
-    res.type('html').send(assetVersions.versioned(await fs.readFile(path.join(publicDir, 'index.html'), 'utf8'), publicDir));
+    res.type('html').send(assetVersions.versioned(await fs.readFile(path.join(publicDir, file), 'utf8'), publicDir));
   };
+  const serveProjectsApp = servePage('index.html');
+  // The new pages, beside the old ones until every function has moved (docs/nova/CONTINUAR.md).
+  app.get('/projects/nova', servePage('nova/index.html'));
   app.get('/projects', serveProjectsApp);
   app.get('/projects/:projectId/tasks', serveProjectsApp);
   app.get('/projects/:projectId/tasks/:taskId', serveProjectsApp);
@@ -1474,7 +1478,9 @@ function registerRequirementsPlatform(app, options) {
   app.get('/api/projects/projects', authMiddleware, async (req, res) => {
     await ensureStoreInitialized();
     const idx = await storeLayer.loadIndex();
-    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry));
+    // A project in the trash is out of every list; the new pages ask for it with ?lixo=1.
+    const lixo = req.query?.lixo === '1';
+    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && (lixo || entry.status !== 'lixo'));
     return res.json({ projects: visible.map((entry) => projectPayload.buildProjectListItem(entry)) });
   });
 
@@ -1487,7 +1493,7 @@ function registerRequirementsPlatform(app, options) {
     try {
       await ensureStoreInitialized();
       const idx = await storeLayer.loadIndex();
-      const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry));
+      const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && !['lixo', 'arquivado'].includes(entry.status));
       const loaded = [];
       for (const entry of visible) {
         // Sequential on purpose: the store is a file layer, and a burst of parallel
@@ -4051,6 +4057,17 @@ function registerRequirementsPlatform(app, options) {
     writeJson,
     // The generator is a seam: the default calls DeepInfra directly, a host can supply its own.
     startMockupRun: options.mockupRunner || createMockupRunner({ dataDir }),
+  });
+
+  registerNovaRoutes(app, {
+    authMiddleware,
+    requireRole,
+    loadProjectForUser,
+    requireProjectEditor,
+    requireProjectManager,
+    updateStore,
+    appendActivity,
+    dataDir,
   });
 
   registerEpicRoutes(app, {

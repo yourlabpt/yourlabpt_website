@@ -1,0 +1,199 @@
+/**
+ * Nova plataforma: one list of blocks behind every drawing, a canvas that keeps a version
+ * in use beside its draft, a trash that gives back exactly what it took, and a comparison
+ * with the code that only claims what it read.
+ */
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const nova = require('../lib/nova');
+const codeMap = require('../lib/code-map');
+
+const projecto = (over = {}) => ({ id: 'prj_1', name: 'Loja', projectType: 'interno', ...over });
+const fazer = (p, op, args = {}, rev) => nova.aplicar(p, { op, args, rev }, { nome: 'Ana', agora: '2026-12-23T10:00:00.000Z' });
+
+describe('subprojectos', () => {
+  it('nasce com um bloco no desenho, e o nome é o mesmo nos dois lados', () => {
+    const p = projecto();
+    const { id } = fazer(p, 'sub_criar', { nome: 'Agenda', pasta: './src/agenda/' });
+    const bloco = p.nova.blocos.find((b) => b.sub === id);
+    assert.equal(bloco.nome, 'Agenda');
+    assert.deepEqual(bloco.ficheiros, ['src/agenda']);
+    fazer(p, 'bloco_editar', { id: bloco.id, nome: 'Calendário' });
+    assert.equal(p.nova.subs[0].nome, 'Calendário');
+    fazer(p, 'sub_editar', { id, nome: 'Agenda' });
+    assert.equal(p.nova.blocos[0].nome, 'Agenda');
+  });
+
+  it('vai para o lixo e volta com as etiquetas e o canvas', () => {
+    const p = projecto();
+    const { id } = fazer(p, 'sub_criar', { nome: 'Agenda' });
+    fazer(p, 'etiquetar', { sub: id, ids: ['witem_1'] });
+    fazer(p, 'canvas_responder', { sub: id, bloco: 'para', texto: 'O dono' });
+    const { anular } = fazer(p, 'sub_apagar', { id });
+    assert.equal(p.nova.subs.length, 0);
+    assert.deepEqual(p.nova.etiquetas, {});
+    fazer(p, 'recuperar', { id: anular });
+    assert.equal(p.nova.etiquetas.witem_1, id);
+    assert.equal(p.nova.canvas[id].rascunho.respostas.para.texto, 'O dono');
+    assert.equal(p.nova.blocos[0].sub, id);
+  });
+});
+
+describe('o desenho', () => {
+  const montar = () => {
+    const p = projecto();
+    const a = fazer(p, 'bloco_criar', { nome: 'Agenda' }).id;
+    const b = fazer(p, 'bloco_criar', { nome: 'Atendimento' }).id;
+    const c = fazer(p, 'bloco_criar', { nome: 'Pessoas' }).id;
+    return { p, a, b, c };
+  };
+
+  it('avisa quando uma ligação fecha um círculo, mesmo passando por outros', () => {
+    const { p, a, b, c } = montar();
+    assert.equal(fazer(p, 'ligacao_trocar', { de: a, para: b }).circulo, false);
+    fazer(p, 'ligacao_trocar', { de: b, para: c });
+    assert.equal(fazer(p, 'ligacao_trocar', { de: c, para: a }).circulo, true);
+    assert.equal(nova.circulos(p.nova.ligacoes).length, 3);
+    fazer(p, 'ligacao_trocar', { de: c, para: a });
+    assert.deepEqual(nova.circulos(p.nova.ligacoes), []);
+  });
+
+  it('apagar um bloco leva o que está dentro, e recuperar traz tudo', () => {
+    const { p, a, b } = montar();
+    fazer(p, 'bloco_criar', { nome: 'Leitor', pai: a });
+    fazer(p, 'ligacao_trocar', { de: b, para: a });
+    const pes = fazer(p, 'pessoa_criar', { nome: 'Dono' }).id;
+    fazer(p, 'pessoa_editar', { id: pes, acessos: { [a]: 'gere', inventado: 'x' } });
+    assert.deepEqual(p.nova.pessoas[0].acessos, { [a]: 'gere' });
+    const antes = JSON.stringify([p.nova.blocos.map((x) => x.id).sort(), p.nova.ligacoes, p.nova.pessoas]);
+    const { anular } = fazer(p, 'bloco_apagar', { id: a });
+    assert.equal(p.nova.blocos.length, 2);
+    assert.equal(p.nova.ligacoes.length, 0);
+    fazer(p, 'recuperar', { id: anular });
+    assert.equal(JSON.stringify([p.nova.blocos.map((x) => x.id).sort(), p.nova.ligacoes, p.nova.pessoas]), antes);
+  });
+
+  it('guarda versões com motivo e volta a uma delas', () => {
+    const { p, a, b } = montar();
+    fazer(p, 'ligacao_trocar', { de: b, para: a });
+    assert.throws(() => fazer(p, 'desenho_guardar', {}), /porque mudou/);
+    fazer(p, 'desenho_guardar', { motivo: 'Primeira' });
+    fazer(p, 'ligacao_trocar', { de: b, para: a });
+    fazer(p, 'bloco_criar', { nome: 'Extra' });
+    fazer(p, 'desenho_repor', { v: 1 });
+    assert.equal(p.nova.ligacoes.length, 1);
+    assert.equal(p.nova.blocos.length, 3);
+    assert.equal(p.nova.lixo[0].nome, 'Extra');
+  });
+});
+
+describe('o canvas', () => {
+  it('melhora-se num rascunho, sem mexer na versão em uso', () => {
+    const p = projecto();
+    fazer(p, 'canvas_responder', { bloco: 'clientes', texto: 'Cabeleireiros' });
+    fazer(p, 'canvas_usar');
+    fazer(p, 'canvas_responder', { bloco: 'clientes', texto: 'Consultores' });
+    assert.equal(p.nova.canvas[''].emUso.respostas.clientes.texto, 'Cabeleireiros');
+    assert.throws(() => fazer(p, 'canvas_usar'), /porque mudou/);
+    fazer(p, 'canvas_usar', { motivo: 'Uma conversa' });
+    assert.equal(p.nova.canvas[''].emUso.v, 2);
+    assert.equal(p.nova.canvas[''].anteriores[0].v, 1);
+    assert.deepEqual(p.nova.revisoes.map((r) => r.pagina), ['Requisitos', 'Desenho', 'Plano']);
+  });
+
+  it('não aceita «provado» sem dizer quem o disse', () => {
+    const p = projecto();
+    assert.throws(() => fazer(p, 'canvas_responder', { bloco: 'clientes', prova: 'provado' }), /Quem o disse/);
+    fazer(p, 'canvas_responder', { bloco: 'clientes', texto: 'x', prova: 'provado', quem: 'A Rita: «perco dois por semana»' });
+  });
+
+  it('pergunta coisas diferentes a um projecto de cliente', () => {
+    assert.equal(nova.perguntasDe(projecto({ projectType: 'ideia' }), '')[0].id, 'problema');
+    assert.equal(nova.perguntasDe(projecto(), 'sub_1').length, 3);
+  });
+});
+
+describe('ciclos, publicação e lixo', () => {
+  it('um ciclo de cada vez, e a lição volta ao canvas', () => {
+    const p = projecto();
+    const { id } = fazer(p, 'ciclo_criar', { meta: 'Marcar pelo chat' });
+    assert.throws(() => fazer(p, 'ciclo_criar', { meta: 'Outra' }), /em curso/);
+    assert.throws(() => fazer(p, 'ciclo_fechar', { id }), /aprendeu/);
+    fazer(p, 'ciclo_fechar', { id, licao: 'Ninguém marca à noite', cumprida: true });
+    assert.equal(p.nova.revisoes[0].pagina, 'Canvas');
+  });
+
+  it('não regista produção sem a lista confirmada', () => {
+    const p = projecto();
+    assert.throws(() => fazer(p, 'publicacao_registar', { versao: '1', ambiente: 'producao' }), /confirmar/);
+    fazer(p, 'publicacao_registar', { versao: '1', ambiente: 'producao', confirmacoes: nova.CONFIRMACOES });
+  });
+
+  it('um documento volta à posição e ao subprojecto onde estava', () => {
+    const p = projecto({ documents: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }, { id: 'c', title: 'C' }] });
+    const sub = fazer(p, 'sub_criar', { nome: 'X' }).id;
+    fazer(p, 'etiquetar', { sub, ids: ['b'] });
+    const { anular } = fazer(p, 'apagar', { tipo: 'documento', id: 'b' });
+    assert.deepEqual(p.documents.map((d) => d.id), ['a', 'c']);
+    fazer(p, 'recuperar', { id: anular });
+    assert.deepEqual(p.documents.map((d) => d.id), ['a', 'b', 'c']);
+    assert.equal(p.nova.etiquetas.b, sub);
+  });
+
+  it('o que passou de 30 dias no lixo sai na mudança seguinte', () => {
+    const p = projecto({ documents: [{ id: 'a', title: 'A' }] });
+    nova.aplicar(p, { op: 'apagar', args: { tipo: 'documento', id: 'a' } }, { agora: '2026-10-01T00:00:00.000Z' });
+    fazer(p, 'sub_criar', { nome: 'X' });
+    assert.equal(p.nova.lixo.length, 0);
+  });
+
+  it('recusa escrever por cima do que outra pessoa mudou', () => {
+    const p = projecto();
+    fazer(p, 'sub_criar', { nome: 'A' }, 0);
+    assert.throws(() => fazer(p, 'sub_criar', { nome: 'B' }, 0), (e) => e.status === 409);
+    assert.throws(() => fazer(p, 'constructor'), /desconhecida/);
+  });
+});
+
+describe('o desenho ao lado do código', () => {
+  const blocos = [
+    { id: 'ag', nome: 'Agenda', tipo: 'aplicacao', ficheiros: ['src/agenda'] },
+    { id: 'at', nome: 'Atendimento', tipo: 'aplicacao', ficheiros: ['src/atendimento'] },
+    { id: 'tm', nome: 'Horas', tipo: 'base', ficheiros: ['src/agenda/tempo.js'] },
+    { id: 'pe', nome: 'Pessoas', tipo: 'gestao', ficheiros: [] },
+  ];
+  const files = [
+    { path: 'src/agenda/index.js', content: "const t = require('./tempo');\nconst a = require('../atendimento');\n" },
+    { path: 'src/agenda/tempo.js', content: '' },
+    { path: 'src/atendimento/index.js', content: "\nconst t = require('../agenda/tempo');\nconst g = require('../agenda');\nrequire('express');\n" },
+  ];
+  it('mostra o que falta com o ficheiro e a linha, o que sobra e os círculos', () => {
+    const r = nova.comparar(blocos, [{ de: 'at', para: 'ag' }, { de: 'tm', para: 'at' }], files, codeMap);
+    assert.equal(r.certas, 1);
+    assert.deepEqual(r.sobram, [{ de: 'tm', para: 'at' }]);
+    const falta = r.faltam.find((l) => l.de === 'ag' && l.para === 'at');
+    assert.deepEqual(falta.onde, [{ ficheiro: 'src/agenda/index.js', linha: 2 }]);
+    assert.equal(falta.circulo, true);
+    // The longest path wins: tempo.js is its own block, not part of Agenda.
+    assert.ok(r.faltam.some((l) => l.de === 'at' && l.para === 'tm'));
+    assert.deepEqual(r.semFicheiros, ['pe']);
+  });
+
+  it('traz as peças de um diagrama sem repetir as que já existem', () => {
+    const p = projecto();
+    fazer(p, 'bloco_criar', { nome: 'Agenda' });
+    const d = { components: [{ id: 'a', label: 'agenda', type: 'backend', sources: [{ path: 'src/agenda/' }] }, { id: 's', label: 'Stripe', type: 'external' }], connections: [{ from: 'a', to: 's', label: 'cobra' }] };
+    assert.match(fazer(p, 'blocos_importar', nova.deArchify(d)).aviso, /1 blocos novos, 1 já/);
+    assert.deepEqual(p.nova.blocos[0].ficheiros, ['src/agenda']);
+    assert.equal(p.nova.blocos[1].tipo, 'externo');
+    assert.equal(p.nova.ligacoes.length, 1);
+  });
+});
+
+it('um cliente não vê o desenho, o lixo nem o canvas', () => {
+  const p = projecto({ members: [{ userId: 'u1', role: 'client' }] });
+  fazer(p, 'bloco_criar', { nome: 'Segredo' });
+  const visto = nova.paraQuemVe(p, { id: 'u1', role: 'client' });
+  assert.equal(visto.cliente, true);
+  assert.doesNotMatch(JSON.stringify(visto), /Segredo/);
+});
