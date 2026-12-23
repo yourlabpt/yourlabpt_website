@@ -117,6 +117,8 @@ function normalizar(raw) {
       id: texto(c.id, 60), numero: Math.round(numero(c.numero, 1)), meta: texto(c.meta, 300), ate: texto(c.ate, 20), estado: ESTADOS_CICLO.includes(c.estado) ? c.estado : 'em_curso',
       tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
     } : null)).filter(Boolean),
+    // Quando se trouxe para as páginas o que o repositório já tinha, ou se disse que não.
+    trazido: texto(n.trazido, 40),
     problemas: lista(n.problemas).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), titulo: texto(p.titulo, 200), detalhe: texto(p.detalhe), sub: texto(p.sub, 60), estado: p.estado === 'fechado' ? 'fechado' : 'aberto', licao: texto(p.licao, 1000), em: texto(p.em, 40) } : null)).filter(Boolean),
     publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
     ordens: ordens.normalizar(n.ordens),
@@ -296,6 +298,10 @@ const OPS = {
     n.ligacoes = [...n.ligacoes.filter((l) => !fora.has(l.de) && !fora.has(l.para) && !(antes.has(l.de) && antes.has(l.para))), ...d.ligacoes];
     return { aviso: `O desenho voltou à versão ${d.v}.` };
   },
+  repositorio_trazido(n, a, ctx) {
+    n.trazido = ctx.agora;
+    return { aviso: '' };
+  },
   blocos_importar(n, a) {
     const vindos = lista(a.blocos).map(normalizarBloco).filter(Boolean);
     let novos = 0;
@@ -309,7 +315,7 @@ const OPS = {
       } else {
         const id = novoId('blc');
         mapa[b.id] = id;
-        n.blocos.push({ ...b, id, sub: '', ...lugar(n, b.pai) });
+        n.blocos.push({ ...b, id, sub: '', ...lugar(n, b.pai, b.tipo) });
         novos += 1;
       }
     }
@@ -674,8 +680,10 @@ function separar(origem, destino, subId, { nome = '', agora = new Date().toISOSt
 const CONFIRMACOES = ['A cópia de segurança foi reposta, não só feita', 'A versão anterior volta com um comando', 'Nenhuma chave está no código', 'Cada pessoa vê só o que é seu', 'Experimentei no telemóvel, em teste'];
 
 /** The next free place on the board, in rows of five. */
-function lugar(n, pai) {
-  const usados = n.blocos.filter((b) => b.pai === pai);
+// Quem está à volta e o que está dentro desenham-se em mesas diferentes: não disputam lugar.
+function lugar(n, pai, tipo = '') {
+  const fora = (t) => ['pessoa', 'externo'].includes(t);
+  const usados = n.blocos.filter((b) => b.pai === pai && (!tipo || fora(b.tipo) === fora(tipo)));
   for (let y = 10; y < 2000; y += 110) for (let x = 10; x <= 650; x += 160) if (!usados.some((b) => Math.abs(b.x - x) < 145 && Math.abs(b.y - y) < 72)) return { x, y };
   return { x: 10, y: 10 };
 }

@@ -66,6 +66,7 @@ async function carregar() {
   const t = S.vista === 'tudo' || !p.guiado ? FONTES_TAB[`${S.pag}/${separador()}`] || [] : [];
   const precisa = [...p.fontes, ...t].filter((n) => S.user.role !== 'client' || ['projecto', 'nova'].includes(n));
   if (await ler(...precisa)) desenhar();
+  if (S.user.role !== 'client' && porTrazer() && await ler('pasta')) desenhar();
   if (S.tarefa && S.pag === 'Trabalho') await abrirTarefa();
 }
 
@@ -75,7 +76,7 @@ const separador = () => { const l = separadores(); return l.includes(S.tab[S.pag
 
 // ---- ecrãs -----------------------------------------------------------------------------
 function ecraEntrar() {
-  return `<div class="entrada"><h1 style="font-size:26px">Entrar</h1><form data-f="entrar"><label class="campo">Email<input class="i" name="email" type="email" autocomplete="username" required /></label><label class="campo">Password<input class="i" name="password" type="password" autocomplete="current-password" required /></label><p class="e av" role="alert" hidden></p><button class="p" type="submit">Entrar</button><div id="google"></div></form></div>`;
+  return `<div class="entrada"><div class="marca">${LOGO}</div><h1 style="font-size:26px">Entrar</h1><form data-f="entrar"><label class="campo">Email<input class="i" name="email" type="email" autocomplete="username" required /></label><label class="campo">Password<input class="i" name="password" type="password" autocomplete="current-password" required /></label><p class="e av" role="alert" hidden></p><button class="p" type="submit">Entrar</button><div id="google"></div></form></div>`;
 }
 /** O botão da Google, quando a plataforma o tem ligado. Sem ele, entra-se com email e password. */
 async function botaoGoogle() {
@@ -177,6 +178,9 @@ ${docs.length ? cartao(`<h3>Documentos</h3>${linhas(docs.map((d) => ({ id: d.id,
 ${dadas.length ? cartao(`<h3>O que já respondeu</h3>${linhas(dadas.map((a) => ({ id: a.id, nome: a.titulo, desc: a.resposta, estado: a.estado === 'aprovada' ? 'Aprovado' : 'Pediu mudanças', accoes: [] })))}`) : ''}`;
 }
 
+/** A marca da YourLab com «Projectos» no lugar da segunda linha: uma peça só. */
+const LOGO = '<img src="/projects/static/nova/logo-projectos.png" alt="YourLab Projectos" />';
+const marca = () => `<button type="button" class="marca" title="Todos os projectos" ${faz(() => ir({ pid: '', pag: 'Hoje' }))}>${LOGO}</button>`;
 function menu() {
   const quantas = (p) => {
     if (!S.pid || !S.d.nova) return 0;
@@ -186,7 +190,7 @@ function menu() {
   const item = (p) => { const n = quantas(p); return `<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${n ? `aria-label="${p}, ${n} a rever"` : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}><span>${p}</span>${n ? `<small ${p === 'Hoje' ? 'class="agora"' : ''}>${p === 'Hoje' ? `${n} a rever` : n}</small>` : ''}</button>`; };
   const apoio = GRUPOS.filter((p) => PAGINAS[p].g === 'Apoio' && (S.pid || p === 'Definições'));
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
-  return `<nav class="menu" aria-label="Plataforma"><label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
+  return `<nav class="menu" aria-label="Plataforma">${marca()}<label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
 }
 /** A versão em uso das três páginas que têm versões. */
 function versaoEmUso() {
@@ -231,7 +235,7 @@ function pagina() {
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
   const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Em ${S.sub || subDe(S.tarefa) ? nomeSub(S.sub || subDe(S.tarefa)) : S.d.projecto.name}${ronda ? `, ronda ${ronda}` : ''}. Pode pedir outra as vezes que precisar.`;
   return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${versaoEmUso()}`, mudanca ? 'Uma mudança' : S.pag, lead, p.guiado && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${tudo === (k === 'tudo')}" ${faz(() => { S.lin = ''; return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '')}
-${tudo ? abas() + p.tabs[separador()]() : p.guiado()}
+${mudanca ? '' : cartaoDoRepo()}${tudo ? abas() + p.tabs[separador()]() : p.guiado()}
 ${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}
 ${p.vem && !mudanca ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao('Ao mudar, reveja', p.vai)}</div>` : ''}`;
 }
@@ -248,8 +252,8 @@ function desenhar() {
   const focado = document.activeElement?.dataset?.id;
   let html;
   if (!S.user) html = ecraEntrar();
-  else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${paginaTodos()}<div class="fila">${S.pag === 'Definições' ? bt('Voltar aos projectos', () => ir({ pag: 'Hoje' })) : bt('A minha conta', () => ir({ pag: 'Definições' }))}${bt('Sair', sair)}</div></div></main>` : `<div class="quadro">${menu()}<main><div class="dentro">${paginaTodos()}</div></main></div>`;
-  else if (ehCliente()) html = `<main><div class="dentro">${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
+  else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${marca()}${paginaTodos()}<div class="fila">${S.pag === 'Definições' ? bt('Voltar aos projectos', () => ir({ pag: 'Hoje' })) : bt('A minha conta', () => ir({ pag: 'Definições' }))}${bt('Sair', sair)}</div></div></main>` : `<div class="quadro">${menu()}<main><div class="dentro">${paginaTodos()}</div></main></div>`;
+  else if (ehCliente()) html = `<main><div class="dentro">${marca()}${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
   else html = `<div class="quadro">${menu()}<main><div class="dentro">${pagina()}</div></main></div>`;
   el.innerHTML = html;
   for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }

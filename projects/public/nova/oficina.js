@@ -143,11 +143,32 @@ function nomeFicheiro(path) {
 const GRUPOS_FICHEIROS = [['Intenção', /^yourlab\/(project|ideas|questions)\.md$/], ['Fases', /^yourlab\/phases\//], ['Requisitos', /^openspec\/specs\//], ['Diagramas e fluxos', /^yourlab\/(diagrams|workflows)\/|^yourlab\/database\.md$/], ['Decisões', /^yourlab\/decisions\//], ['Ecrãs', /^yourlab\/mockup\/.+\.html$/], ['Sessões da IA', /^yourlab\/sessions\//]];
 /** O último número aprovado de um ficheiro, se o texto ainda é o mesmo. */
 const aprovacaoDe = (f) => { const l = lista(foto().approvals).filter((v) => v.file === f.path); const v = l.at(-1); return !v ? '' : f.sha && v.sha && f.sha !== v.sha ? `Mudou desde a versão ${v.version}, a rever` : `Versão ${v.version}, aprovada`; };
-const ficheirosRepo = () => doRepo() || comTexto('Tudo o que está escrito na pasta da documentação. É o que a IA lê.', [ac('Novo ficheiro', novoFicheiroRepo), ac('Ler o repositório de novo', relerRepo), ac('Ver os ecrãs', () => verEcrasRepo())], `${filtro('nome ou pasta')}${GRUPOS_FICHEIROS.map(([nome, de]) => {
+const ficheirosRepo = () => doRepo() || comTexto('Tudo o que está escrito na pasta da documentação. É o que a IA lê.', [ac('Novo ficheiro', novoFicheiroRepo), ac('Trazer para as páginas', trazerDoRepo), ac('Ler o repositório de novo', relerRepo), ac('Ver os ecrãs', () => verEcrasRepo())], `${filtro('nome ou pasta')}${GRUPOS_FICHEIROS.map(([nome, de]) => {
   const l = lista(foto().files).filter((f) => de.test(f.path) && passa(nomeFicheiro(f.path), f.path));
   return l.length ? `<h3>${nome}</h3>${linhas(l.map((f) => ({ id: f.path, nome: nomeFicheiro(f.path), desc: f.path, estado: lerRascunho(f.path) === null ? aprovacaoDe(f) : 'Rascunho por guardar', accoes: [ac('Abrir', () => abrirFicheiro(f.path, nomeFicheiro(f.path)))] })))}` : '';
 }).join('') || '<p class="m">Nenhum com essa palavra.</p>'}`);
 const novoFicheiroRepo = () => janela('Novo ficheiro', [{ id: 'kind', nome: 'O que é?', tipo: 'escolha', opcoes: [['diagram', 'Um diagrama'], ['phase', 'Uma fase'], ['spec', 'Um grupo de requisitos'], ['mockup', 'Um ecrã'], ['ideas', 'Uma ideia'], ['questions', 'Uma pergunta']] }], (v) => { setTimeout(() => (v.kind === 'diagram' ? correr(novoNoQuadro) : novoFicheiro(v.kind, 'Novo ficheiro', 'Um nome curto.')), 0); }, { botao: 'Continuar' });
+
+// ---- o que já está escrito passa para as páginas ------------------------------------------
+/** Há uma pasta yourlab/ e as páginas ainda não sabem dela. */
+const porTrazer = () => Boolean(S.pid && !S.sub && ligada() && S.d.nova && !N().trazido && (!N().blocos.length || !N().jornadas.length));
+const trazerDoRepo = async () => {
+  if (!foto().files) await relerRepo();
+  const r = await api(`${Q()}/nova/trazer`, { method: 'POST', body: {} });
+  S.d.nova = r.nova;
+  esquecer('projecto', 'historico');
+  await carregar();
+  avisar(r.aviso, ['Ver o desenho', () => ir({ pag: 'Desenho', vista: 'guiado' })]);
+};
+function cartaoDoRepo() {
+  if (!porTrazer() || !['Hoje', 'Canvas', 'Requisitos', 'Desenho'].includes(S.pag) || S.d.pasta === undefined) return '';
+  const f = foto();
+  const erro = falhou('pasta');
+  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, 'ouro');
+  const reqs = lista(f.requirements).reduce((s, x) => s + lista(x.requirements).length, 0);
+  const tem = [lista(f.diagrams).length && conta(lista(f.diagrams).length, 'diagrama', 'diagramas'), lista(f.workflows).length && conta(lista(f.workflows).length, 'fluxo', 'fluxos'), reqs && conta(reqs, 'requisito', 'requisitos'), lista(f.phases).length && conta(lista(f.phases).length, 'fase', 'fases'), lista(f.questions).length && conta(lista(f.questions).length, 'pergunta', 'perguntas')].filter(Boolean);
+  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'No repositório' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, 'ouro') : '';
+}
 
 // ---- ecrãs escritos no repositório -------------------------------------------------------
 /** Os ecrãs como estão no repositório, com as ligações entre eles a funcionar. */

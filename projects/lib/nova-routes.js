@@ -4,11 +4,13 @@
  *   GET  /api/projects/:projectId/nova            what the pages draw
  *   POST /api/projects/:projectId/nova            { op, args, rev } — one change, see lib/nova.js OPS
  *   GET  /api/projects/:projectId/nova/comparar   the drawing beside the code (?pai=blockId)
+ *   POST /api/projects/:projectId/nova/trazer     — fill the pages with what yourlab/ already says
  *   POST /api/projects/:projectId/nova/diagrama   { ficheiro, pai } — bring the blocks of a diagram in
  *   POST /api/projects/:projectId/nova/criticar   { pai } — the AI asks about a drawing already made
  *   POST /api/projects/:projectId/nova/estado     { estado } — active · on_hold · arquivado · lixo
  */
 const nova = require('./nova');
+const { trazer } = require('./nova-trazer');
 const codeMap = require('./code-map');
 const workspaceSync = require('./workspace-sync');
 const workspaceIo = require('./workspace-io');
@@ -300,6 +302,14 @@ function registerNovaRoutes(app, deps) {
       return res.json(await mudar(req, 'nova_diagrama', (project) => nova.aplicar(project, { op: 'blocos_importar', args: vindo }, quem(req))));
     } catch (error) {
       return falhou(res, error instanceof SyntaxError ? new Error('O ficheiro não é um diagrama que se consiga ler.') : error);
+    }
+  });
+
+  app.post('/api/projects/:projectId/nova/trazer', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      return res.json(await mudar(req, 'nova_trazer', (project) => trazer(project, project.workspace?.snapshot, quem(req))));
+    } catch (error) {
+      return falhou(res, error);
     }
   });
 

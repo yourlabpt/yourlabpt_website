@@ -439,3 +439,51 @@ describe('o editor de diagramas da plataforma antiga, dentro da nova', () => {
     assert.ok(api.includes("app.get('/projects/antiga', serveProjectsApp)"));
   });
 });
+
+describe('trazer o que o repositório já tem', () => {
+  it('quem está à volta e o que está dentro não disputam lugar na mesa', () => {
+    const p = { id: 'p', name: 'P' };
+    nova.aplicar(p, { op: 'blocos_importar', args: { blocos: [{ id: 'a', nome: 'Dono', tipo: 'pessoa' }, { id: 'b', nome: 'App', tipo: 'aplicacao' }], ligacoes: [] } });
+    const [x, y] = nova.normalizar(p).blocos.map((b) => [b.x, b.y]);
+    assert.deepEqual(x, y);
+  });
+
+  const { trazer, passo } = require('../lib/nova-trazer');
+  const arq = (file, title, components, connections = [], meta = {}) => ({ file: `yourlab/diagrams/${file}.json`, title, kind: 'architecture', source: JSON.stringify({ schema_version: 1, diagram_type: 'architecture', meta: { title, ...meta }, components, connections }) });
+  const snapshot = {
+    files: [{ path: 'yourlab/project.md' }], project: { purpose: 'Dá tempo ao dono.', risks: ['Um só servidor'], assumptions: [] },
+    diagrams: [
+      arq('componentes', 'Componentes do servidor', [{ id: 'ag', type: 'backend', label: 'Agenda', sources: [{ path: 'server/agenda' }] }], [], { parentHref: 'contentores.html' }),
+      arq('contexto', 'Contexto', [{ id: 'dono', type: 'external', label: 'Dono' }, { id: 'loja', type: 'backend', label: 'Loja' }, { id: 'pag', type: 'external', label: 'Pagamentos' }], [{ from: 'dono', to: 'loja' }, { from: 'loja', to: 'pag' }]),
+      arq('contentores', 'Contentores', [{ id: 'dono', type: 'external', label: 'Dono' }, { id: 'srv', type: 'backend', label: 'Servidor', sources: [{ path: 'server' }] }, { id: 'app', type: 'frontend', label: 'App' }], [{ from: 'dono', to: 'app', label: 'usa' }, { from: 'app', to: 'srv' }]),
+      arq('modulos', 'Módulos do código', [{ id: 'x', type: 'backend', label: 'solto' }]),
+    ],
+    workflows: [{ title: 'Um cliente marca', steps: ['O cliente abre a página (`GET /marcar`) e escolhe; a hora fica guardada.', 'Confirma.'] }],
+    questions: [{ question: 'Quem avisa?', audience: 'team', state: 'open', answer: '' }],
+  };
+
+  it('enche o desenho por níveis, as jornadas, as perguntas e o canvas, e repetir não duplica', () => {
+    const p = projecto();
+    const r = trazer(p, snapshot, { nome: 'Ana' });
+    const de = (nome) => p.nova.blocos.find((b) => b.nome === nome);
+    assert.equal(de('Dono').tipo, 'pessoa');
+    assert.equal(de('Pagamentos').tipo, 'externo');
+    assert.equal(de('Loja'), undefined, 'o próprio sistema não é um bloco');
+    assert.equal(de('Agenda').pai, de('Servidor').id);
+    assert.equal(p.nova.blocos.filter((b) => b.nome === 'Dono').length, 1);
+    assert.deepEqual(r.deixados, ['yourlab/diagrams/modulos.json']);
+    assert.deepEqual([p.nova.jornadas[0].quem, p.nova.jornadas[0].passos[0]], ['Cliente', 'O cliente abre a página e escolhe']);
+    assert.equal(p.nova.jornadas[0].estado, 'rascunho');
+    assert.equal(p.nova.propostas[''].valor, 'Dá tempo ao dono.');
+    assert.equal(p.clarificationQuestions.length, 1);
+    assert.deepEqual(p.risks, ['Um só servidor']);
+    const antes = JSON.stringify([p.nova.blocos.length, p.nova.ligacoes.length, p.nova.jornadas.length, p.clarificationQuestions.length]);
+    assert.equal(trazer(p, snapshot, { nome: 'Ana' }).aviso, 'Já estava tudo nas páginas.');
+    assert.equal(JSON.stringify([p.nova.blocos.length, p.nova.ligacoes.length, p.nova.jornadas.length, p.clarificationQuestions.length]), antes);
+  });
+
+  it('sem leitura do repositório, diz o que falta', () => {
+    assert.throws(() => trazer(projecto(), null), /ainda não foi lido/);
+    assert.equal(passo('Marca (`POST /x`): entra na agenda.'), 'Marca');
+  });
+});

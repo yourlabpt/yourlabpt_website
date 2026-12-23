@@ -74,6 +74,8 @@ Da antiga vieram também:
 - **Ficheiros do repositório:** todos, com a versão aprovada, o rascunho guardado no aparelho, ver as diferenças antes de guardar, e «O que mais muda?» depois.
 - **Ecrãs do repositório,** com as ligações entre eles a funcionar.
 - **Repositórios:** escolher da lista da conta, e trazer os que já têm documentação.
+- **Trazer para as páginas:** um projecto que já tem `yourlab/` no repositório mostra um cartão em Hoje, Canvas, Requisitos e Desenho. Os diagramas de arquitectura passam a blocos e peças, os fluxos a jornadas, as perguntas a perguntas, e o propósito a uma proposta no Canvas. Entra tudo em rascunho, nada se duplica, e o repositório não muda. O mesmo está em Biblioteca › No repositório.
+- **Claude já ligado:** a ligação, as chaves e os endereços guardados na plataforma antiga são os mesmos aqui. Definições › IA mostra o que está guardado e quando se testou; os passos só aparecem abertos quando falta ligar. Se a conta do Claude já está no servidor, outro projecto usa-a com um toque.
 - **Tarefas:** datas, registar resultado, rever o resultado de um agente, de onde vem e de que depende.
 - **Decisões** tomadas dentro de tarefas, que se podem escrever no repositório; e as duas primeiras de um projecto.
 - **Aspecto** claro ou escuro; o cliente muda a sua conta; os endereços antigos abrem a página certa.
