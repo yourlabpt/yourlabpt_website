@@ -1,0 +1,164 @@
+/**
+ * Nova plataforma: o que cada página guarda além do desenho e do canvas. Jornadas, dados,
+ * versões dos requisitos, aprovações do cliente, sinais do servidor e o que cada pessoa quer ver.
+ *
+ * Recebe as ferramentas de lib/nova.js (`h`) e devolve a forma e as operações, para o modelo
+ * continuar a ser um só: uma revisão, um lixo, um sítio que escreve.
+ */
+const TIPOS_AVISO = ['rever', 'responder', 'paradas', 'decidir', 'revisoes', 'problemas', 'canvas'];
+const PARTES = ['title', 'condition', 'shall', 'measure', 'rationale', 'verification', 'priority'];
+const MAX_PONTOS = 300;
+
+module.exports = function registos(h) {
+  const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
+
+  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, 30), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
+  const ponto = (p) => (p && texto(p.em) ? Object.fromEntries(Object.entries({ em: texto(p.em, 40), ambiente: p.ambiente === 'teste' ? 'teste' : 'producao', demoraMs: p.demoraMs, codigo: p.codigo, erro: p.erro ? texto(p.erro, 200) : undefined, pedidos: p.pedidos, erros: p.erros, disco: p.disco, carga: p.carga }).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null);
+
+  function normalizar(n) {
+    return {
+      jornadas: lista(n.jornadas).map(jornada).filter(Boolean),
+      entidades: lista(n.entidades).map((e) => (e && texto(e.id) ? { id: texto(e.id, 60), sub: texto(e.sub, 60), nome: texto(e.nome, 80) || 'Sem nome', guarda: texto(e.guarda, 600), pessoal: e.pessoal === true, prazo: texto(e.prazo, 120), quemVe: texto(e.quemVe, 200), estado: e.estado === 'aprovada' ? 'aprovada' : 'rascunho' } : null)).filter(Boolean),
+      conjuntos: lista(n.conjuntos).map((c) => (c && c.v ? { v: Math.round(numero(c.v)), sub: texto(c.sub, 60), em: texto(c.em, 40), por: texto(c.por, 80), motivo: texto(c.motivo, 400), requisitos: lista(c.requisitos).filter((r) => r && texto(r.id)), jornadas: lista(c.jornadas).map(jornada).filter(Boolean) } : null)).filter(Boolean).slice(0, 20),
+      aprovacoes: lista(n.aprovacoes).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), texto: texto(a.texto), estado: ['aprovada', 'recusada'].includes(a.estado) ? a.estado : 'pedida', em: texto(a.em, 40), por: texto(a.por, 80), quem: texto(a.quem, 80), resposta: texto(a.resposta, 1000), respondidaEm: texto(a.respondidaEm, 40) } : null)).filter(Boolean),
+      // Questions a person chose to show the client. Nothing reaches a client without this.
+      mostrar: [...new Set(lista(n.mostrar).map((x) => texto(x, 80)).filter(Boolean))],
+      adiamentos: Object.fromEntries(Object.entries(n.adiamentos || {}).filter(([k, v]) => texto(k) && texto(v))),
+      avisos: Object.fromEntries(Object.entries(n.avisos || {}).map(([u, l]) => [u, lista(l).filter((x) => TIPOS_AVISO.includes(x))])),
+      sinais: {
+        limites: { demoraMs: Math.max(0, numero(n.sinais?.limites?.demoraMs, 1000)), erros: Math.max(0, numero(n.sinais?.limites?.erros, 1)), disco: Math.max(0, numero(n.sinais?.limites?.disco, 80)) },
+        pontos: lista(n.sinais?.pontos).map(ponto).filter(Boolean).slice(0, MAX_PONTOS),
+      },
+    };
+  }
+
+  const guardarOuCriar = (l, id, nome, novo) => { if (id) return achar(l, id, nome); l.unshift(novo); return novo; };
+
+  const OPS = {
+    jornada_guardar(n, a, ctx) {
+      if (!texto(a.titulo)) erro('O que quer essa pessoa conseguir?');
+      const passos = lista(typeof a.passos === 'string' ? a.passos.split('\n') : a.passos).map((p) => texto(String(p).replace(/^\s*\d+[.)]\s*/, ''), 300)).filter(Boolean);
+      if (!passos.length) erro('Escreva pelo menos um passo.');
+      const j = guardarOuCriar(n.jornadas, a.id, 'Jornada', { id: novoId('jor'), sub: subValido(n, a.sub) });
+      // What was approved and then changed is a draft again: someone has to look at it.
+      Object.assign(j, { titulo: a.titulo, quem: a.quem, passos, estado: 'rascunho', em: ctx.agora });
+      return { id: j.id, aviso: 'Jornada guardada, em rascunho.' };
+    },
+    jornada_aprovar(n, a, ctx) {
+      const j = achar(n.jornadas, a.id, 'Jornada');
+      j.estado = 'aprovada';
+      porRever(n, [['Desenho', 'O desenho responde a esta jornada?']], `Jornada aprovada: ${j.titulo}.`, ctx.agora, j.sub);
+      return { aviso: 'Aprovada.' };
+    },
+    jornada_apagar(n, a, ctx) {
+      const j = achar(n.jornadas, a.id, 'Jornada');
+      n.jornadas = n.jornadas.filter((x) => x !== j);
+      return { aviso: 'Jornada no lixo.', anular: paraLixo(n, 'jornada', j.titulo, j, ctx).id };
+    },
+
+    entidade_guardar(n, a) {
+      if (!texto(a.nome) || !texto(a.guarda)) erro('Diga o que é, e o que se guarda.');
+      const pessoal = a.pessoal === true || a.pessoal === 'sim';
+      if (pessoal && !texto(a.prazo)) erro('São dados de pessoas: diga por quanto tempo se guardam.');
+      const e = guardarOuCriar(n.entidades, a.id, 'Entidade', { id: novoId('ent'), sub: subValido(n, a.sub) });
+      Object.assign(e, { nome: a.nome, guarda: a.guarda, pessoal, prazo: a.prazo, quemVe: a.quemVe, estado: a.estado === 'aprovada' ? 'aprovada' : 'rascunho' });
+      return { id: e.id, aviso: 'Guardado.' };
+    },
+    entidade_apagar(n, a, ctx) {
+      const e = achar(n.entidades, a.id, 'Entidade');
+      n.entidades = n.entidades.filter((x) => x !== e);
+      return { aviso: 'No lixo.', anular: paraLixo(n, 'entidade', e.nome, e, ctx).id };
+    },
+
+    /** Takes a picture of the requirements and journeys of this level, to compare or go back to. */
+    requisitos_guardar(n, a, ctx) {
+      const sub = subValido(n, a.sub);
+      if (!texto(a.motivo)) erro('Diga porque mudou.');
+      const requisitos = lista(ctx.project.requirements).filter((r) => (n.etiquetas[r.id] || '') === sub || !sub).map((r) => ({ id: r.id, type: r.type, status: r.status, source: r.source === 'openspec' ? 'openspec' : '', ...Object.fromEntries(PARTES.map((k) => [k, texto(r[k], 800)])) }));
+      const jornadas = n.jornadas.filter((j) => j.sub === sub || !sub);
+      if (!requisitos.length && !jornadas.length) erro('Ainda não há requisitos para guardar.');
+      const v = Math.max(0, ...n.conjuntos.filter((c) => c.sub === sub).map((c) => c.v)) + 1;
+      n.conjuntos.unshift({ v, sub, em: ctx.agora, por: ctx.nome, motivo: a.motivo, requisitos, jornadas: JSON.parse(JSON.stringify(jornadas)) });
+      return { aviso: `Versão ${v} dos requisitos guardada.` };
+    },
+    /** Back to an earlier text. What lives in the repository is not touched: there, git keeps the versions. */
+    requisitos_repor(n, a, ctx) {
+      const sub = subValido(n, a.sub);
+      const c = n.conjuntos.find((x) => x.sub === sub && x.v === Math.round(numero(a.v))) || erro('Versão não encontrada.');
+      const agora = new Map(lista(ctx.project.requirements).map((r) => [r.id, r]));
+      let mudados = 0;
+      for (const r of c.requisitos.filter((x) => x.source !== 'openspec')) {
+        const actual = agora.get(r.id);
+        const campos = Object.fromEntries([...PARTES, 'type', 'status'].map((k) => [k, r[k]]));
+        if (actual) Object.assign(actual, campos, { updatedAt: ctx.agora });
+        else {
+          ctx.project.requirements = [...lista(ctx.project.requirements), { id: r.id, ...campos, createdAt: ctx.agora, updatedAt: ctx.agora }];
+          if (sub) n.etiquetas[r.id] = sub;
+        }
+        mudados += 1;
+      }
+      n.jornadas = [...n.jornadas.filter((j) => sub && j.sub !== sub), ...c.jornadas];
+      return { aviso: `${mudados} requisitos voltaram à versão ${c.v}. O que foi criado depois ficou.` };
+    },
+
+    adiar_item(n, a, ctx) {
+      const id = texto(a.id, 120) || erro('Falta o item.');
+      const amanha = new Date(Date.parse(ctx.agora) + 86400000).toISOString().slice(0, 10);
+      n.adiamentos[id] = amanha;
+      for (const [k, v] of Object.entries(n.adiamentos)) if (v < ctx.agora.slice(0, 10)) delete n.adiamentos[k];
+      return { aviso: 'Volta amanhã.' };
+    },
+    avisos_escolher(n, a, ctx) {
+      if (!ctx.quemId) erro('Só uma pessoa escolhe os seus avisos.');
+      n.avisos[ctx.quemId] = lista(a.escondidos).filter((x) => TIPOS_AVISO.includes(x));
+      return { aviso: 'Guardado. Só muda a sua página Hoje.' };
+    },
+
+    aprovacao_pedir(n, a, ctx) {
+      if (!texto(a.titulo) || !texto(a.texto)) erro('Diga o que o cliente aprova, em palavras simples.');
+      n.aprovacoes.unshift({ id: novoId('apr'), titulo: a.titulo, texto: a.texto, estado: 'pedida', em: ctx.agora, por: ctx.nome });
+      return { aviso: 'O cliente vê o pedido quando entrar.' };
+    },
+    aprovacao_retirar(n, a, ctx) {
+      const x = achar(n.aprovacoes, a.id, 'Pedido');
+      if (x.estado !== 'pedida') erro('Já foi respondido: fica no registo.');
+      n.aprovacoes = n.aprovacoes.filter((y) => y !== x);
+      return { aviso: 'Pedido retirado.', anular: paraLixo(n, 'aprovacao', x.titulo, x, ctx).id };
+    },
+    mostrar_cliente(n, a) {
+      const id = texto(a.id, 80);
+      n.mostrar = a.sim ? [...new Set([...n.mostrar, id])] : n.mostrar.filter((x) => x !== id);
+      return { aviso: a.sim ? 'O cliente passa a ver esta pergunta.' : 'O cliente deixou de a ver.' };
+    },
+
+    sinais_limites(n, a) {
+      n.sinais.limites = { demoraMs: numero(a.demoraMs, 1000), erros: numero(a.erros, 1), disco: numero(a.disco, 80) };
+      return { aviso: 'Limites guardados.' };
+    },
+  };
+
+  /** Written only by the routes: a client's answer, and what the server or the check measured. */
+  const DO_SERVIDOR = {
+    aprovacao_responder(n, a, ctx) {
+      const x = achar(n.aprovacoes, a.id, 'Pedido');
+      if (x.estado !== 'pedida') erro('Este pedido já foi respondido.');
+      if (!a.sim && !texto(a.resposta)) erro('Diga o que falta mudar.');
+      Object.assign(x, { estado: a.sim ? 'aprovada' : 'recusada', quem: ctx.nome, resposta: a.resposta, respondidaEm: ctx.agora });
+      return { aviso: a.sim ? 'Aprovado. Obrigado.' : 'Enviado à equipa.' };
+    },
+    pergunta_responder(n, a, ctx) {
+      if (!n.mostrar.includes(a.id)) erro('Pergunta não encontrada.');
+      const q = lista(ctx.project.clarificationQuestions).find((x) => x.id === a.id) || erro('Pergunta não encontrada.');
+      if (!texto(a.resposta)) erro('Escreva a resposta.');
+      Object.assign(q, { answer: texto(a.resposta), status: 'answered', updatedAt: ctx.agora });
+      return { aviso: 'Obrigado. A equipa já vê a resposta.' };
+    },
+    sinal_registar(n, a, ctx) {
+      const p = ponto({ ...a, em: ctx.agora });
+      n.sinais.pontos.unshift(p);
+      return { aviso: '', ponto: p };
+    },
+  };
+
+  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', entidade: 'entidades', aprovacao: 'aprovacoes' }, TIPOS_AVISO };
+};

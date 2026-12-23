@@ -221,6 +221,77 @@ const PACKS = {
   },
 };
 
+const umaLinha = (v, max = 400) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** One canvas answer: questions about its weak points, or a draft that says it is a guess. */
+PACKS.canvas_ajuda = {
+  label: 'Ajudar no canvas',
+  describe: { slice: 'As respostas do canvas deste nível.', change: 'A pergunta em que está, e se quer perguntas ou um rascunho.' },
+  skill: '_packs/canvas-ajuda',
+  sliceLabel: 'O canvas, até agora:',
+  slice: ({ input }) => input.canvas || '(ainda vazio)',
+  change: ({ input }) => `Modo: ${input.modo}. Pergunta do canvas: ${input.pergunta}${input.resposta ? `\nA resposta da pessoa: ${input.resposta}` : ''}`,
+  contract: ({ input }) => (input.modo === 'proposta'
+    ? 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"rascunho":"<a resposta, duas frases no máximo>","assumi":"<o que adivinhou>"}'
+    : 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"perguntas":[{"pergunta":"<uma pergunta>","porque":"<o que na resposta a levanta>"}]}\nNo máximo 4.'),
+  validate(answer, { input }) {
+    if (input.modo === 'proposta') return { result: { rascunho: umaLinha(answer?.rascunho, 600), assumi: umaLinha(answer?.assumi), summary: 'Rascunho para uma resposta do canvas.' }, dropped: umaLinha(answer?.rascunho) ? 0 : 1 };
+    const raw = Array.isArray(answer?.perguntas) ? answer.perguntas : [];
+    const perguntas = raw.map((p) => ({ pergunta: umaLinha(p?.pergunta), porque: umaLinha(p?.porque) })).filter((p) => p.pergunta.endsWith('?')).slice(0, 4);
+    return { result: { perguntas, summary: `${perguntas.length} perguntas.` }, dropped: raw.length - perguntas.length };
+  },
+  inputError: ({ input }) => (!input?.pergunta ? 'Escolha uma pergunta do canvas.' : input.modo === 'aprofundar' && !input.resposta ? 'Responda primeiro: a IA aprofunda a sua resposta, não a substitui.' : ''),
+};
+
+const ONDE = ['requisito', 'canvas', 'decisao', 'pergunta', 'tarefa', 'risco'];
+const semEspacos = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, ' ').trim();
+/** Minutes, a client's message or a document: what in it changes the project, each with its words. */
+PACKS.tirar_de_texto = {
+  label: 'Separar um texto',
+  describe: { slice: 'O texto inteiro, até ao limite.', change: 'O que o projecto já tem, para não repetir.' },
+  skill: '_packs/tirar-de-texto',
+  sliceLabel: 'O texto:',
+  sliceMax: 24000,
+  slice: ({ input }) => input.texto,
+  change: ({ input }) => `${input.so ? `Só interessa: ${input.so}.\n` : ''}O projecto já tem:\n${input.jaTem || '(nada)'}`,
+  contract: [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    `{"itens":[{"onde":"${ONDE.join('|')}","titulo":"<uma frase>","citacao":"<palavra por palavra, do texto>"}],"summary":"<uma frase>"}`,
+  ].join('\n'),
+  validate(answer, { input }) {
+    const raw = Array.isArray(answer?.itens) ? answer.itens : [];
+    const fonte = semEspacos(input.texto);
+    // The quote has to be in the text. Without it, the item is the model's idea, not the client's.
+    const itens = raw
+      .map((x) => ({ onde: String(x?.onde || ''), titulo: umaLinha(x?.titulo, 160), citacao: umaLinha(x?.citacao) }))
+      .filter((x) => ONDE.includes(x.onde) && (!input.so || x.onde === input.so) && x.titulo && semEspacos(x.citacao).length > 5 && fonte.includes(semEspacos(x.citacao)))
+      .slice(0, 15);
+    return { result: { itens, summary: umaLinha(answer?.summary, 300) }, dropped: raw.length - itens.length };
+  },
+  inputError: ({ input }) => (umaLinha(input?.texto).length < 20 ? 'Este texto é curto de mais para separar.' : ''),
+};
+
+/** The options for one decision. A person chooses, and writes why. */
+PACKS.opcoes_decisao = {
+  label: 'Preparar opções',
+  describe: { slice: 'O desenho, o canvas e as decisões aceites.', change: 'A pergunta a decidir.' },
+  skill: '_packs/opcoes-decisao',
+  sliceLabel: 'O projecto:',
+  slice: ({ input, snapshot }) => [input.projecto, fixedArtefacts(snapshot)].filter(Boolean).join('\n\n'),
+  change: ({ input }) => `A decidir: ${input.pergunta}`,
+  contract: [
+    'Responda APENAS com este JSON, sem texto antes ou depois:',
+    '{"opcoes":[{"nome":"<curto>","ganha":"<uma frase>","custa":"<uma frase>","quando":"<uma frase>"}],"inclina":"<uma frase>","sinal":"<o que faria reabrir isto>","confirmar":["<o que verificar na fonte>"]}',
+    'Duas ou três opções.',
+  ].join('\n'),
+  validate(answer) {
+    const raw = Array.isArray(answer?.opcoes) ? answer.opcoes : [];
+    const opcoes = raw.map((o) => ({ nome: umaLinha(o?.nome, 120), ganha: umaLinha(o?.ganha), custa: umaLinha(o?.custa), quando: umaLinha(o?.quando) })).filter((o) => o.nome && o.ganha && o.custa).slice(0, 3);
+    return { result: { opcoes, inclina: umaLinha(answer?.inclina), sinal: umaLinha(answer?.sinal), confirmar: (Array.isArray(answer?.confirmar) ? answer.confirmar : []).map((x) => umaLinha(x, 200)).filter(Boolean).slice(0, 5), summary: `${opcoes.length} opções.` }, dropped: raw.length - opcoes.length };
+  },
+  inputError: ({ input }) => (umaLinha(input?.pergunta).length < 8 ? 'Escreva a pergunta a decidir.' : ''),
+};
+
 /** The drawing of the new pages, after a person made it. It answers with questions, never with a drawing. */
 PACKS.criticar_desenho = {
   label: 'Criticar o desenho',

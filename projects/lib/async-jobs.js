@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const SLOW = [
   /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
   /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
-  /^\/api\/projects\/[^/]+\/nova\/criticar$/,
+  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia)$/,
   /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/resolve$/,
   // «Vista Archify»: drawn on demand, one at a time, so it can wait for its turn.
   /^\/api\/projects\/[^/]+\/archify\/render$/,

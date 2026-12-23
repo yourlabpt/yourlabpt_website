@@ -256,12 +256,12 @@ describe('a crítica da IA ao desenho', () => {
     const { p, a, b } = desenhado();
     fazer(p, 'ligacao_trocar', { de: a, para: b });
     const pergunta = { tipo: 'nome', blocos: [a], pergunta: 'O nome chega?', porque: 'Agenda.' };
-    fazer(p, 'criticas_guardar', { pai: '', perguntas: [pergunta, pergunta], forte: 'Simples.' });
+    nova.aplicar(p, { op: 'criticas_guardar', args: { pai: '', perguntas: [pergunta, pergunta], forte: 'Simples.' } }, { doServidor: true });
     const id = p.nova.criticas[0].id;
     assert.throws(() => fazer(p, 'critica_responder', { id, estado: 'certo' }), /porque está certo/);
     fazer(p, 'critica_responder', { id, estado: 'certo', resposta: 'é o nome que o cliente usa' });
     assert.match(nova.paraCriticar(p), /é o nome que o cliente usa/);
-    fazer(p, 'criticas_guardar', { pai: '', perguntas: [] });
+    nova.aplicar(p, { op: 'criticas_guardar', args: { pai: '', perguntas: [] } }, { doServidor: true });
     assert.equal(p.nova.criticas.length, 1);
     const antes = nova.paraQuemVe(p, { id: 'x', role: 'super_admin' });
     assert.equal(antes.impressoes.topo, antes.pareceres.topo.desenho);
@@ -281,5 +281,88 @@ describe('a crítica da IA ao desenho', () => {
     assert.match(d.pecas, /Leitor/);
     assert.match(d.regra, /perguntar_pessoa/);
     assert.equal(nova.desenhoDaTarefa(p, 't2').pecas, undefined);
+  });
+});
+
+describe('o resto das páginas', () => {
+  const packs = require('../lib/prompt-packs');
+
+  it('uma jornada mudada volta a rascunho, e apagada recupera-se', () => {
+    const p = projecto();
+    const { id } = fazer(p, 'jornada_guardar', { titulo: 'Marcar', quem: 'Cliente', passos: '1. Escreve\n2. Escolhe' });
+    assert.deepEqual(p.nova.jornadas[0].passos, ['Escreve', 'Escolhe']);
+    fazer(p, 'jornada_aprovar', { id });
+    fazer(p, 'jornada_guardar', { id, titulo: 'Marcar', passos: ['Escreve'] });
+    assert.equal(p.nova.jornadas[0].estado, 'rascunho');
+    const { anular } = fazer(p, 'jornada_apagar', { id });
+    fazer(p, 'recuperar', { id: anular });
+    assert.equal(p.nova.jornadas.length, 1);
+  });
+
+  it('dados de pessoas precisam de um prazo', () => {
+    const p = projecto();
+    assert.throws(() => fazer(p, 'entidade_guardar', { nome: 'Contacto', guarda: 'Telefone', pessoal: 'sim' }), /quanto tempo/);
+  });
+
+  it('repor os requisitos muda o texto e traz os apagados, sem tocar nos do repositório', () => {
+    const p = projecto();
+    p.requirements = [{ id: 'FR-1', title: 'Antes' }, { id: 'FR-2', title: 'Some' }, { id: 'S-1', title: 'Repo', source: 'openspec' }];
+    fazer(p, 'requisitos_guardar', { motivo: 'Primeira' });
+    p.requirements = [{ id: 'FR-1', title: 'Depois' }, { id: 'FR-3', title: 'Novo' }, { id: 'S-1', title: 'Repo mudado', source: 'openspec' }];
+    fazer(p, 'requisitos_repor', { v: 1 });
+    assert.deepEqual(p.requirements.map((r) => r.title), ['Antes', 'Novo', 'Repo mudado', 'Some']);
+  });
+
+  it('o cliente só vê e responde ao que lhe mostraram; as acções do servidor não passam pela rota comum', () => {
+    const p = projecto();
+    p.clarificationQuestions = [{ id: 'q1', question: 'Quem usa?' }, { id: 'q2', question: 'Interna' }];
+    p.members = [{ userId: 'c', role: 'client' }];
+    fazer(p, 'mostrar_cliente', { id: 'q1', sim: true });
+    fazer(p, 'aprovacao_pedir', { titulo: 'Ecrã', texto: 'O primeiro ecrã' });
+    const v = nova.paraQuemVe(p, { id: 'c', role: 'client' });
+    assert.deepEqual(v.perguntasCliente.map((q) => q.id), ['q1']);
+    assert.equal(v.jornadas, undefined);
+    assert.throws(() => fazer(p, 'aprovacao_responder', { id: v.aprovacoes[0].id, sim: true }), /desconhecida/);
+    const servidor = { nome: 'Rita', doServidor: true };
+    assert.throws(() => nova.aplicar(p, { op: 'pergunta_responder', args: { id: 'q2', resposta: 'x' } }, servidor), /não encontrada/);
+    nova.aplicar(p, { op: 'aprovacao_responder', args: { id: v.aprovacoes[0].id, sim: true } }, servidor);
+    assert.equal(p.nova.aprovacoes[0].quem, 'Rita');
+  });
+
+  it('um subprojecto passa a projecto com o que é dele', () => {
+    const p = projecto();
+    const a = fazer(p, 'sub_criar', { nome: 'Agenda' }).id;
+    const raiz = p.nova.blocos.find((b) => b.sub === a).id;
+    const outro = fazer(p, 'bloco_criar', { nome: 'Pessoas', frase: 'As fichas' }).id;
+    fazer(p, 'ligacao_trocar', { de: raiz, para: outro });
+    fazer(p, 'bloco_criar', { nome: 'Leitor', pai: raiz });
+    p.requirements = [{ id: 'FR-1', title: 'Dele' }, { id: 'FR-2', title: 'Fica' }];
+    fazer(p, 'etiquetar', { ids: ['FR-1'], sub: a });
+    const novo = { ...projecto(), id: 'p2', name: 'Agenda' };
+    const r = nova.separar(p, novo, a, {});
+    assert.match(r.aviso, /usa Pessoas/);
+    assert.deepEqual(novo.nova.blocos.map((b) => [b.nome, b.tipo]), [['Leitor', 'aplicacao'], ['Pessoas', 'externo']]);
+    assert.deepEqual([novo.requirements[0].id, p.requirements.length], ['FR-1', 1]);
+    assert.equal(p.nova.subs[0].arquivado, true);
+  });
+
+  it('de um texto só sai o que lá está escrito', () => {
+    const { result, dropped } = packs.PACKS.tirar_de_texto.validate({ itens: [
+      { onde: 'requisito', titulo: 'Avisar na véspera', citacao: 'avisem-me na VÉSPERA' },
+      { onde: 'requisito', titulo: 'Pagar online', citacao: 'querem pagar pela internet' },
+    ] }, { input: { texto: 'A dona disse: "Avisem-me na véspera, por favor."' } });
+    assert.equal(result.itens.length, 1);
+    assert.equal(dropped, 1);
+  });
+
+  it('as regras e as perguntas da casa valem em todos os projectos', () => {
+    nova.definirCasa({ regras: 'SQLite primeiro.', perguntas: { clientes: { pergunta: 'Quem paga mesmo?' } } });
+    const p = projecto();
+    p.projectType = 'interno';
+    fazer(p, 'bloco_criar', { nome: 'A' });
+    assert.equal(nova.perguntasDe(p, '')[0].pergunta, 'Quem paga mesmo?');
+    assert.match(nova.desenhoDaTarefa(p, 't').regrasDaCasa, /SQLite/);
+    nova.definirCasa({});
+    assert.notEqual(nova.perguntasDe(p, '')[0].pergunta, 'Quem paga mesmo?');
   });
 });

@@ -128,6 +128,7 @@ function normalizar(raw) {
       estado: ['mudei', 'certo'].includes(c.estado) ? c.estado : 'aberta', resposta: texto(c.resposta, 600), em: texto(c.em, 40),
     } : null)).filter(Boolean).slice(0, 60),
     pareceres: Object.fromEntries(Object.entries(n.pareceres || {}).filter(([k, v]) => (k === 'topo' || ids.has(k)) && v?.em).map(([k, v]) => [k, { em: texto(v.em, 40), forte: texto(v.forte, 400), desenho: texto(v.desenho, 40) }])),
+    ...registos.normalizar(n),
     lixo: lista(n.lixo).filter((l) => l && texto(l.id) && l.item).map((l) => ({ id: texto(l.id, 60), tipo: texto(l.tipo, 40), nome: texto(l.nome, 200), item: l.item, extra: l.extra || null, em: texto(l.em, 40), por: texto(l.por, 80) })),
   };
 }
@@ -136,8 +137,8 @@ const ler = (project) => normalizar(project?.nova);
 
 /** The questions of a scope: the three of a subproject, or those of the kind of project. */
 function perguntasDe(project, sub) {
-  if (sub) return CANVAS.sub;
-  return project?.projectType === 'interno' || (!project?.projectType && !project?.clientName) ? CANVAS.interno : CANVAS.cliente;
+  if (sub) return comCasa(CANVAS.sub);
+  return comCasa(project?.projectType === 'interno' || (!project?.projectType && !project?.clientName) ? CANVAS.interno : CANVAS.cliente);
 }
 
 /** Is there a way from `de` to `para` following the arrows? */
@@ -185,8 +186,11 @@ const DO_PROJECTO = {
 const achar = (l, id, nome) => l.find((x) => x.id === id) || erro(`${nome} não encontrado.`);
 const subValido = (n, sub) => { if (sub && !n.subs.some((s) => s.id === sub)) erro('Subprojecto não encontrado.'); return sub || ''; };
 
+const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
+
 /** Every change a person can make. Each gets (n, args, ctx) and answers with what to tell them. */
 const OPS = {
+  ...registos.OPS,
   // ---- subprojectos
   sub_criar(n, a) {
     const nome = texto(a.nome, 80) || erro('Dê um nome ao subprojecto.');
@@ -523,7 +527,7 @@ const OPS = {
       if (!c || c.rascunho) erro('Já há outro rascunho.');
       c.rascunho = l.item;
     } else {
-      const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas' }[l.tipo] || erro('Não sei repor este item.');
+      const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas', ...registos.LIXO }[l.tipo] || erro('Não sei repor este item.');
       n[onde].push(l.item);
     }
     n.lixo = n.lixo.filter((y) => y !== l);
@@ -598,8 +602,61 @@ function desenhoDaTarefa(project, taskId) {
     aplicacoes: nivelEmTexto(n, ''),
     ...(sub ? { subprojecto: { nome: sub.nome, faz: sub.frase, pasta: sub.pasta } } : {}),
     ...(dentro ? { pecas: nivelEmTexto(n, bloco.id) } : {}),
+    ...(casa.regras ? { regrasDaCasa: casa.regras } : {}),
     regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, pare e use perguntar_pessoa antes de escrever código. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
   };
+}
+
+/** The house: the rules every project starts from, and the canvas questions as this studio asks them. */
+const casa = { regras: '', perguntas: {} };
+function definirCasa(raw = {}) {
+  casa.regras = texto(raw.regras, 6000);
+  casa.perguntas = {};
+  for (const grupo of Object.values(CANVAS)) {
+    for (const q of grupo) {
+      const p = raw.perguntas?.[q.id];
+      if (p && (texto(p.pergunta) || texto(p.exemplo))) casa.perguntas[q.id] = { pergunta: texto(p.pergunta, 200) || q.pergunta, exemplo: texto(p.exemplo, 400) || q.exemplo };
+    }
+  }
+  return verCasa();
+}
+const comCasa = (l) => l.map((q) => ({ ...q, ...(casa.perguntas[q.id] || {}) }));
+const verCasa = () => ({ regras: casa.regras, perguntas: Object.fromEntries(Object.entries(CANVAS).map(([k, l]) => [k, comCasa(l).map((q) => ({ id: q.id, nome: q.nome, pergunta: q.pergunta, exemplo: q.exemplo, mudada: Boolean(casa.perguntas[q.id]) }))])) });
+
+/** A subproject leaves: its canvas, drawing, requirements and tasks go to a project of their own. */
+function separar(origem, destino, subId, { nome = '', agora = new Date().toISOString() } = {}) {
+  const de = ler(origem);
+  const para = ler(destino);
+  const s = achar(de.subs, subId, 'Subprojecto');
+  if (para.blocos.length || para.subs.length) erro('O projecto novo já tem trabalho. Escolha um vazio.');
+  const raiz = de.blocos.find((b) => b.sub === s.id);
+  const dentro = new Set(raiz ? [raiz.id] : []);
+  for (let mudou = true; mudou;) { mudou = false; for (const b of de.blocos) if (b.pai && dentro.has(b.pai) && !dentro.has(b.id)) { dentro.add(b.id); mudou = true; } }
+  para.blocos = de.blocos.filter((b) => dentro.has(b.id) && b !== raiz).map((b) => ({ ...b, pai: b.pai === raiz?.id ? '' : b.pai, tipo: b.pai === raiz?.id ? 'aplicacao' : b.tipo }));
+  const ids = new Set(para.blocos.map((b) => b.id));
+  para.ligacoes = de.ligacoes.filter((l) => ids.has(l.de) && ids.has(l.para));
+  const dele = (x) => de.etiquetas[x.id] === s.id;
+  for (const campo of ['requirements', 'documents', 'meetingMinutes', 'clarificationQuestions']) {
+    destino[campo] = [...lista(destino[campo]), ...lista(origem[campo]).filter((x) => x && dele(x) && x.source !== 'openspec')];
+    origem[campo] = lista(origem[campo]).filter((x) => !(x && dele(x) && x.source !== 'openspec'));
+  }
+  const tarefas = workItems.getWorkItems(origem);
+  const vao = tarefas.filter((t) => dele(t) && !t.forClaude && t.change?.status !== 'open');
+  workItems.setWorkItems(destino, [...workItems.getWorkItems(destino), ...vao]);
+  workItems.setWorkItems(origem, tarefas.filter((t) => !vao.includes(t)));
+  const semSub = (l) => l.filter((x) => x.sub === s.id).map((x) => ({ ...x, sub: '' }));
+  for (const k of ['jornadas', 'entidades', 'problemas', 'adiadas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
+  // What it still uses from where it came: said in the new project, so nobody forgets it.
+  const usa = raiz ? de.ligacoes.filter((l) => l.de === raiz.id).map((l) => de.blocos.find((b) => b.id === l.para)?.nome).filter(Boolean) : [];
+  usa.forEach((u, i) => para.blocos.push({ id: novoId('blc'), nome: u, frase: `Vem de ${origem.name}`, tipo: 'externo', pai: '', sub: '', ficheiros: [], x: 8 + i * 160, y: 8 }));
+  const velho = de.canvas[s.id]?.emUso || de.canvas[s.id]?.rascunho;
+  if (velho) porRever(para, [['Canvas', 'As respostas do subprojecto servem para o projecto novo?']], Object.values(velho.respostas).map((r) => r.texto).filter(Boolean).join(' ').slice(0, 300), agora);
+  s.arquivado = true;
+  de.rev += 1;
+  para.rev += 1;
+  origem.nova = normalizar(de);
+  destino.nova = normalizar(para);
+  return { aviso: `${s.nome} é agora um projecto. ${vao.length} tarefas foram com ele.${usa.length ? ` Ainda usa ${usa.join(', ')} de ${origem.name}.` : ''}` };
 }
 
 const CONFIRMACOES = ['A cópia de segurança foi reposta, não só feita', 'A versão anterior volta com um comando', 'Nenhuma chave está no código', 'Cada pessoa vê só o que é seu', 'Experimentei no telemóvel, em teste'];
@@ -615,15 +672,16 @@ function lugar(n, pai) {
  * Apply one change. `rev` is what the person was looking at: when somebody else wrote in
  * between, this refuses instead of writing over them.
  */
-function aplicar(project, { op, args = {}, rev }, { nome = '', agora = new Date().toISOString() } = {}) {
+function aplicar(project, { op, args = {}, rev }, { nome = '', quemId = '', agora = new Date().toISOString(), doServidor = false } = {}) {
   const n = ler(project);
-  if (!Object.prototype.hasOwnProperty.call(OPS, op)) erro('Acção desconhecida.');
+  const ops = doServidor ? { ...OPS, ...registos.DO_SERVIDOR } : OPS;
+  if (!Object.prototype.hasOwnProperty.call(ops, op) || (op === 'criticas_guardar' && !doServidor)) erro('Acção desconhecida.');
   if (rev !== undefined && rev !== null && numero(rev, -1) !== n.rev) {
     const e = new Error('Alguém mudou isto entretanto. A página foi actualizada: veja e repita.');
     e.status = 409;
     throw e;
   }
-  const r = OPS[op](n, args && typeof args === 'object' ? args : {}, { project, nome, agora }) || {};
+  const r = ops[op](n, args && typeof args === 'object' ? args : {}, { project, nome, quemId, agora }) || {};
   const limite = new Date(Date.parse(agora) - LIXO_DIAS * 86400000).toISOString();
   n.lixo = n.lixo.filter((l) => !l.em || l.em >= limite);
   n.rev += 1;
@@ -707,9 +765,11 @@ function paraQuemVe(project, user) {
     // Names only: the folder and the wording are the team's.
     base.subs = n.subs.filter((x) => !x.arquivado).map(({ id, nome }) => ({ id, nome }));
     const c = n.ciclos.find((x) => x.estado === 'em_curso');
-    return { ...base, ciclo: c ? { numero: c.numero, meta: c.meta, ate: c.ate } : null, publicacoes: n.publicacoes.filter((p) => p.ambiente === 'producao').map(({ versao, notas, em }) => ({ versao, notas, em })) };
+    return { ...base, ciclo: c ? { numero: c.numero, meta: c.meta, ate: c.ate } : null, publicacoes: n.publicacoes.filter((p) => p.ambiente === 'producao').map(({ versao, notas, em }) => ({ versao, notas, em })),
+      aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
+      perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: CANVAS.sub }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras }, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub) }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
-module.exports = { OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, TIPOS_CRITICA };
+module.exports = { OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
