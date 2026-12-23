@@ -58,6 +58,7 @@ function createLocalReader(root) {
         return '';
       }
     },
+    async removeFile(relative) { await fs.promises.rm(inside(relative), { force: true }); },
     async writeFile(relative, content) {
       const full = inside(relative);
       await fs.promises.mkdir(path.dirname(full), { recursive: true });

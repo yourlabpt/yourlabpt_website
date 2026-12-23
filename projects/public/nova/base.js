@@ -1,0 +1,220 @@
+/**
+ * Nova plataforma, base: o estado, o servidor, as janelas e as peças de ecrã.
+ * As páginas estão em paginas.js, o desenho em desenho.js, a moldura em app.js.
+ */
+/* eslint-disable no-unused-vars */
+const API = '/api/projects';
+const CHAVE = 'requirements_platform_token'; // a mesma sessão da plataforma antiga
+
+const S = {
+  token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
+  d: {}, // o que se leu deste projecto, por nome
+  pai: '', sel: '', ligar: '', lente: 'apps', pessoa: '', todas: false, comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
+  qn: null, melhora: false, edita: false, op: 0, jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
+};
+try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
+
+const h = (v) => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lista = (v) => (Array.isArray(v) ? v : []);
+const quando = (iso) => {
+  const t = Date.parse(iso || '');
+  if (!t) return '';
+  const dias = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000);
+  return dias <= 0 ? 'hoje' : dias === 1 ? 'ontem' : dias < 7 ? `há ${dias} dias` : new Date(t).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+const PRIORIDADE = [['high', 'Alta'], ['medium', 'Média'], ['low', 'Baixa']];
+const curto = (t, n = 140) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
+// ---- acções: cada botão guarda a sua função enquanto o ecrã existir -------------------
+let accoes = [];
+const faz = (fn) => { accoes.push(fn); return `data-a="${accoes.length - 1}"`; };
+const bt = (nome, fn, cls = 'k', extra = '') => (typeof fn === 'string'
+  ? `<a class="${cls}" href="${h(fn)}" ${extra}>${h(nome)}</a>`
+  : `<button type="button" class="${cls}" ${faz(fn)} ${extra}>${h(nome)}</button>`);
+const ac = (nome, fn, dica = '') => ({ nome, fn, dica });
+
+// ---- servidor --------------------------------------------------------------------------
+async function api(caminho, { method = 'GET', body } = {}) {
+  const form = typeof FormData !== 'undefined' && body instanceof FormData;
+  const headers = { ...(S.token ? { Authorization: `Bearer ${S.token}` } : {}), ...(form ? {} : { 'Content-Type': 'application/json' }), ...(method === 'POST' ? { 'X-Prefer-Async': '1' } : {}) };
+  const r = await fetch(API + caminho, { method, headers, body: body ? (form ? body : JSON.stringify(body)) : undefined });
+  const t = await r.text();
+  let j = null;
+  try { j = t ? JSON.parse(t) : null; } catch { j = { message: 'O servidor respondeu de uma forma que não se percebe.' }; }
+  if (r.status === 401 && S.user) { S.user = null; S.token = ''; desenhar(); throw new Error('A sessão terminou. Entre outra vez.'); }
+  if (!r.ok) { const e = new Error(j?.message || `Erro ${r.status}`); e.status = r.status; e.dados = j; throw e; }
+  if (r.status === 202 && j?.jobId) return esperar(j.jobId);
+  return j;
+}
+/** Um pedido que o servidor acaba mais tarde. */
+async function esperar(id) {
+  for (let i = 0; i < 300; i += 1) {
+    await new Promise((ok) => setTimeout(ok, i < 20 ? 1500 : 4000));
+    const j = await api(`/jobs/${encodeURIComponent(id)}`);
+    if (j?.status !== 'done') continue;
+    if (j.httpStatus >= 400) throw new Error(j.body?.message || `Erro ${j.httpStatus}`);
+    return j.body;
+  }
+  throw new Error('O pedido demorou demasiado. Tente de novo.');
+}
+
+const P = () => `/projects/${encodeURIComponent(S.pid)}`;
+const Q = () => `/${encodeURIComponent(S.pid)}`;
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
+
+const FONTES = {
+  projecto: () => api(P()).then((r) => r.project),
+  nova: () => api(`${Q()}/nova`).then((r) => r.nova),
+  tarefas: () => api(`${P()}/work-items`).then((r) => r.workItems),
+  requisitos: () => api(`${P()}/requirements?limit=500`).then((r) => r.requirements),
+  decisoes: () => api(`${Q()}/decisions-log`),
+  pasta: () => api(`${Q()}/workspace`),
+  medidas: () => api(`${Q()}/measures`),
+  historico: () => api(`${P()}/activity`),
+  intencao: () => api(`${Q()}/intake`),
+  temas: () => api(`${Q()}/epics`),
+  servidor: () => api(`${Q()}/nova/ordens`),
+  mockups: () => api(`${Q()}/mockups`).then((r) => r.sessions),
+  sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
+  deriva: () => api(`${Q()}/workspace/drift`),
+  claude: () => api(`${Q()}/claude-sessions`),
+  chaves: () => api('/auth/access-keys').then((r) => r.keys),
+  utilizadores: () => api('/users').then((r) => r.users),
+  git: () => api('/git-provider/settings').then((r) => r.settings),
+  modelos: () => api('/llm-provider/settings').then((r) => r.settings),
+  google: () => api('/auth/google/settings'),
+  pesquisa: () => api('/nova-pesquisa'),
+  personas: () => api('/agent-platform/personas'),
+  ferramentas: () => api('/mcp-tools').then((r) => r.tools),
+  instrucoes: () => api('/prompt-packs').then((r) => r.packs),
+};
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo', 'servidor'];
+
+/** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
+async function ler(...nomes) {
+  const pid = S.pid;
+  const falta = nomes.filter((n) => S.d[n] === undefined && !(S.d.falhas || {})[n]);
+  await Promise.all(falta.map(async (n) => {
+    try {
+      const v = await FONTES[n]();
+      if (!DO_PROJECTO.includes(n) || pid === S.pid) S.d[n] = v === undefined ? null : v;
+    } catch (e) {
+      if (!DO_PROJECTO.includes(n) || pid === S.pid) S.d.falhas = { ...(S.d.falhas || {}), [n]: e.message };
+    }
+  }));
+  return falta.length > 0;
+}
+const esquecer = (...nomes) => { for (const n of nomes) { delete S.d[n]; if (S.d.falhas) delete S.d.falhas[n]; } };
+
+/** Uma mudança no modelo novo. Se alguém escreveu entretanto, mostra o que lá está agora. */
+let filaMudar = Promise.resolve();
+/** Uma de cada vez: sair de um campo e carregar logo num botão são duas mudanças seguidas. */
+const mudar = (op, args, opcoes) => { const r = filaMudar.then(() => mudarJa(op, args, opcoes)); filaMudar = r.catch(() => null); return r; };
+async function mudarJa(op, args = {}, { calado = false } = {}) {
+  try {
+    const r = await api(`${Q()}/nova`, { method: 'POST', body: { op, args, rev: N().rev } });
+    S.d.nova = r.nova;
+    if (['apagar', 'recuperar'].includes(op)) esquecer('projecto', 'tarefas');
+    esquecer('historico');
+    if (r.aviso && !calado) avisar(r.aviso, r.anular ? ['Anular', () => mudar('recuperar', { id: r.anular })] : null);
+    await carregar();
+    return r;
+  } catch (e) {
+    if (e.status === 409) { esquecer('nova'); await carregar(); }
+    throw e;
+  }
+}
+/** Uma acção da plataforma que já existia: chama, diz o resultado e volta a ler. */
+async function pedir(caminho, opcoes, aviso, ...reler) {
+  const r = await api(caminho, opcoes);
+  esquecer('historico', ...reler);
+  if (aviso) avisar(aviso);
+  await carregar();
+  return r;
+}
+
+// ---- aviso e janelas -------------------------------------------------------------------
+let relogio = 0;
+function avisar(t, accao = null, mau = false) {
+  const el = document.getElementById('aviso');
+  el.innerHTML = `<div class="${mau ? 'mau' : ''}"><span>${h(t)}</span><button type="button" class="k">${h(accao ? accao[0] : 'Fechar')}</button></div>`;
+  el.querySelector('button').onclick = () => { el.innerHTML = ''; if (accao) correr(accao[1]); };
+  clearTimeout(relogio);
+  relogio = setTimeout(() => { el.innerHTML = ''; }, accao || mau ? 12000 : 6000);
+}
+async function correr(fn, ev) {
+  try { await fn(ev); } catch (e) { avisar(e.message, null, true); }
+}
+
+/**
+ * Uma pergunta numa janela. `campos`: { id, nome, ajuda, tipo, valor, opcoes, obrigatorio }.
+ * `fim` recebe os valores; se falhar, a janela fica aberta com o motivo.
+ */
+const linhaCaso = (c = {}) => `<div class="caso"><input class="i" aria-label="Nome do caso" placeholder="Nome" value="${h(c.title)}" /><input class="i" aria-label="Quando acontece" placeholder="Quando…" value="${h(c.when)}" /><input class="i" aria-label="O que se vê" placeholder="Então…" value="${h(c.then)}" /><button type="button" class="k" data-menos-caso aria-label="Retirar este caso">×</button></div>`;
+function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false } = {}) {
+  const d = document.getElementById('janela');
+  const campo = (c) => {
+    const at = `name="${h(c.id)}" ${c.obrigatorio ? 'required' : ''}`;
+    const dentro = c.tipo === 'texto' ? `<textarea ${at} rows="${c.linhas || 4}">${h(c.valor)}</textarea>`
+      : c.tipo === 'escolha' ? `<select ${at}>${c.opcoes.map(([v, n]) => `<option value="${h(v)}" ${String(v) === String(c.valor ?? '') ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>`
+        : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
+        : c.tipo === 'ficheiro' ? `<input class="i" type="file" ${at} />`
+          : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
+    if (c.tipo === 'casos') return `<div class="campo">${h(c.nome)}${dentro}</div>`;
+    return `<label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>`;
+  };
+  d.innerHTML = `<form><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}${campos.map(campo).join('')}<p class="erro" role="alert" hidden></p><div class="fila"><button class="p" type="submit">${h(botao)}</button><button class="s" type="button">Cancelar</button></div></form>`;
+  const f = d.querySelector('form');
+  f.querySelector('.s').onclick = () => d.close();
+  f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
+  if (perigo) f.querySelector('.p').style.color = 'var(--erro)';
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const b = f.querySelector('.p');
+    const er = f.querySelector('.erro');
+    b.disabled = true;
+    er.hidden = true;
+    try {
+      const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x.trim() : x]));
+      for (const casa of f.querySelectorAll('[data-casos]')) v[casa.dataset.casos] = [...casa.querySelectorAll('.caso')].map((x) => { const [title, when, then] = [...x.querySelectorAll('input')].map((y) => y.value.trim()); return { title, when, then }; }).filter((x) => x.title || x.when || x.then);
+      const r = await fim(v);
+      if (r !== false) d.close();
+    } catch (e) { er.textContent = e.message; er.hidden = false; }
+    b.disabled = false;
+  };
+  if (!d.open) d.showModal();
+}
+const confirmar = (titulo, texto, fim, botao = 'Apagar') => janela(titulo, [], fim, { botao, texto, perigo: true });
+
+// ---- peças de ecrã ---------------------------------------------------------------------
+const AMARELO = /falta|rever|espera|falh|aberto|parad|rascunho|proposta|c[ií]rculo|sem frase/i;
+const VERDE = /feit|aprovad|ligad|em uso|passa|aceite|cumprid|provado|conclu|juntad/i;
+const cor = (e) => (/por provar|n[aã]o ligad|por ligar/i.test(e || '') ? '' : AMARELO.test(e || '') ? 'av' : VERDE.test(e || '') ? 'ok' : '');
+const estado = (e) => (e ? `<span class="e ${cor(e)}">${h(e)}</span>` : '');
+const nomeSub = (id) => N().subs.find((s) => s.id === id)?.nome || '';
+const subDe = (id) => N().etiquetas[id] || '';
+/** Está neste nível? No projecto vê-se tudo; num subprojecto, o que é dele e o que vem de cima. */
+const aqui = (sub) => !S.sub || !sub || sub === S.sub;
+
+/** Uma linha que abre as suas acções. `x`: { id, nome, desc, estado, sub, accoes, corpo }. */
+function linha(x) {
+  const aberta = S.lin === x.id;
+  const de = S.sub ? (x.sub ? '' : x.sub === undefined ? '' : `vem de ${S.d.projecto?.name}`) : nomeSub(x.sub);
+  const dentro = `<span><b>${h(x.nome)}</b>${x.desc ? `<br><span class="m">${h(curto(x.desc))}</span>` : ''}</span><span class="fim">${estado(x.estado)}${de ? `${x.estado ? '<br>' : ''}<span class="m">${h(de)}</span>` : ''}</span>`;
+  // Sem nada para fazer nem para ler, uma linha não finge que abre.
+  if (!lista(x.accoes).some(Boolean) && !x.corpo) return `<div class="linha"><div class="r">${dentro}</div></div>`;
+  return `<div class="linha"><button type="button" class="r" aria-expanded="${aberta}" ${faz(() => { S.lin = aberta ? '' : x.id; if (!aberta && x.abrir) x.abrir(); desenhar(); })}>${dentro}</button>${aberta ? `${x.corpo ? `<div class="accoes">${x.corpo()}</div>` : ''}<div class="accoes">${lista(x.accoes).filter(Boolean).map((a) => bt(a.nome, a.fn, /^(Apagar|Retirar|Rejeitar|Revogar)/.test(a.nome) ? 'k perigo' : 'k', a.dica ? `title="${h(a.dica)}"` : '')).join('')}</div>` : ''}</div>`;
+}
+const linhas = (l, vazio = 'Ainda não há nada aqui.') => `<div class="w">${l.length ? l.sort((a, b) => (S.sub ? Number(b.sub === S.sub) - Number(a.sub === S.sub) : 0)).map(linha).join('') : `<p class="m">${h(vazio)}</p>`}</div>`;
+const cartao = (dentro, cls = '') => `<section class="b ${cls}">${dentro}</section>`;
+const falhou = (fonte) => (S.d.falhas || {})[fonte] || '';
+
+/** Pôr um item da plataforma antiga dentro de um subprojecto. */
+const porNumSub = (id, nome) => (N().subs.length ? ac('Pôr num subprojecto', () => janela(`A que subprojecto pertence «${curto(nome, 60)}»?`, [{ id: 'sub', nome: 'Subprojecto', tipo: 'escolha', valor: subDe(id), opcoes: [['', 'Ao projecto inteiro'], ...N().subs.map((s) => [s.id, s.nome])] }], (v) => mudar('etiquetar', { ids: [id], sub: v.sub }))) : null);
+/** Uma tarefa nova, já no subprojecto certo. */
+async function criarTarefa({ titulo, texto, tamanho = 'medium', sub = S.sub }) {
+  const r = await api(`${P()}/work-items`, { method: 'POST', body: { title: titulo, descriptionMarkdown: texto || titulo, complexity: tamanho, deliveryStageId: 'implementation', status: 'planned' } });
+  if (sub) await mudar('etiquetar', { ids: [r.workItem.id], sub }, { calado: true });
+  esquecer('tarefas');
+  return r.workItem;
+}

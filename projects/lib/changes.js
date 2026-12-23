@@ -114,6 +114,7 @@ async function write({ dataDir, repository, task, files, message, remoteClient, 
     for (const file of files) {
       await client.writeFile(repository.owner, repository.name, file.path, file.content, { branch, message: `${message}: ${file.path}` });
     }
+    headSha = (await client.branchSha?.(repository.owner, repository.name, branch).catch(() => '')) || '';
   }
 
   // A pull/merge request lets the client's CI run on it; without a provider, the branch is enough.
@@ -152,7 +153,8 @@ async function adopt({ repository, task, branch, remoteClient }) {
   const names = await client.compareFiles(repository.owner, repository.name, base, branch);
   if (!names.length) throw new Error(`O ramo ${branch} não muda nada em relação a ${base}.`);
   const pr = await client.createChangeRequest(repository.owner, repository.name, { title: task.title.slice(0, 120), body: '', head: branch, base }).catch(() => null);
-  return { branch, base, baseSha: '', headSha: '', source: 'remote', pr, paths: names, adopted: true };
+  const headSha = (await client.branchSha?.(repository.owner, repository.name, branch).catch(() => '')) || '';
+  return { branch, base, baseSha: '', headSha, source: 'remote', pr, paths: names, adopted: true };
 }
 
 /** Every file the Change touches, as it was on the base and as it is on the branch. */
@@ -174,6 +176,28 @@ async function files({ dataDir, repository, change, remoteClient }) {
     before: (await client.readFile(repository.owner, repository.name, file, change.base)) || '',
     after: (await client.readFile(repository.owner, repository.name, file, change.branch)) || '',
   })));
+}
+
+/** The rounds of a Change so far, with this one: { round, sha, at, asked }. */
+function withRound(previous, { round, sha, at }) {
+  return [...(previous?.rounds || []).filter((entry) => entry.round !== round), ...(sha ? [{ round, sha, at, asked: previous?.request || '' }] : [])];
+}
+
+/** What changed between two commits of the same Change: every file, before and after. */
+async function between({ repository, change, from, to, remoteClient }) {
+  const root = localRoot(repository);
+  if (root) {
+    const has = async (sha) => (await git(root, ['cat-file', '-e', `${sha}^{commit}`])).ok;
+    if (await hasRemote(root) && !(await has(from) && await has(to))) await git(root, ['fetch', '--quiet', 'origin', change.branch, from, to]);
+    if (!(await has(from)) || !(await has(to))) throw new Error('Uma destas rondas já não está no repositório: o ramo foi reescrito ou apagado.');
+    const names = (await git(root, ['diff', '--name-only', from, to])).out.split('\n').filter(Boolean);
+    const show = async (ref, file) => { const result = await git(root, ['show', `${ref}:${file}`]); return result.ok ? result.out : ''; };
+    return Promise.all(names.map(async (file) => ({ path: file, before: await show(from, file), after: await show(to, file) })));
+  }
+  const client = await clientOf(remoteClient);
+  if (!client) throw new Error('Sem cópia local nem fornecedor Git configurado.');
+  const names = await client.compareFiles(repository.owner, repository.name, from, to);
+  return Promise.all(names.map(async (file) => ({ path: file, before: (await client.readFile(repository.owner, repository.name, file, from)) || '', after: (await client.readFile(repository.owner, repository.name, file, to)) || '' })));
 }
 
 /** The client's CI on the Change: none (no provider or no checks), pending, success or failure. */
@@ -256,4 +280,4 @@ async function readerFor({ dataDir, repository, change, remoteClient, createLoca
   return createRemoteReader(client, repository, change.branch);
 }
 
-module.exports = { branchFor, worktreeFor, write, adopt, files, ci, merge, discard, readerFor };
+module.exports = { withRound, between, branchFor, worktreeFor, write, adopt, files, ci, merge, discard, readerFor };

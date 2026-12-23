@@ -169,9 +169,10 @@ function persistNavigationState(overrides = {}) {
   params.delete('stage');
   const query = params.toString();
   const currentTaskPath = readTaskPath();
-  const pathname = tab === 'tarefas' && projectId
+  // The old pages live at /projects/antiga; every other address opens the new ones.
+  const pathname = tab === 'tarefas' && projectId && !window.location.pathname.startsWith('/projects/antiga')
     ? (currentTaskPath?.projectId === projectId ? window.location.pathname : `/projects/${encodeURIComponent(projectId)}/tasks`)
-    : '/projects';
+    : '/projects/antiga';
   window.history.replaceState(window.history.state || {}, '', `${pathname}${query ? `?${query}` : ''}${window.location.hash}`);
 }
 

@@ -26,6 +26,7 @@ const workspaceSync = require('./workspace-sync');
 const workItems = require('./work-items');
 const promptPacks = require('./prompt-packs');
 const aiSteps = require('./ai-steps');
+const nova = require('./nova');
 const aiRuns = require('./ai-runs');
 const diagramKinds = require('./diagram-kinds');
 const workspaceIo = require('./workspace-io');
@@ -1094,6 +1095,8 @@ function registerWorkspaceRoutes(app, deps) {
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
+        // The engineer's drawing (new pages), and when to stop and ask about it.
+        drawing: nova.desenhoDaTarefa(project, task.id) || undefined,
         // How to work, as the admin wrote it on the platform's Claude page: follow it.
         instructions: await claudePrompts.instructionsFor(dataDir, task),
         masterRule: MASTER_RULE,
@@ -1220,6 +1223,8 @@ function registerWorkspaceRoutes(app, deps) {
         return;
       }
       const cost = outcome.costUsd ? `$${outcome.costUsd.toFixed(2)}` : '';
+      // A person stopped it: nothing failed, and what it had done stays for the next session.
+      if (outcome.stopped) { await addProgress(job.projectId, job.taskId, [{ step: 'em pausa', note: cost }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, paused: true }); return; }
       await addProgress(job.projectId, job.taskId, [{ step: outcome.error ? 'parou' : 'terminou', note: [outcome.error, cost].filter(Boolean).join(' · ') }], { sessionId: outcome.sessionId, costUsd: outcome.costUsd, ...(outcome.ramMb ? { ramMb: outcome.ramMb } : {}), ...(outcome.skillsAvailable?.length ? { skillsAvailable: outcome.skillsAvailable } : {}), ...(outcome.error ? { error: outcome.error } : {}) });
       // Claude ends in concluir_tarefa or perguntar_pessoa; anything else is a run that stopped halfway.
       const task = workItems.findWorkItem(await loadProject(job.projectId), job.taskId);
@@ -1294,13 +1299,13 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
       if (['completed', 'cancelled', 'waiting_review', 'waiting_input'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está por começar: veja o estado dela.' });
-      if (!(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, na página Claude.', needsSetup: true });
+      if (!(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, em Definições, IA.', needsSetup: true });
       const active = taskState.activeRun(task);
       if (active && task.status === 'in_progress' && req.body?.again !== true) return res.status(409).json({ message: 'O Claude já está a trabalhar nesta tarefa.' });
       if (active && task.status !== 'in_progress' && taskState.stateOf(task).label === 'Enviada ao Claude') return res.status(409).json({ message: 'A sessão desta tarefa ainda está a abrir.' });
       if (!(await passGate(project, task, req, res))) return undefined;
       await setForClaude(project.id, task.id, req.auth.user.id, true, { note: 'A enviar ao Claude.', patch: () => ({ status: 'ready' }) });
-      const run = await openSession(project, task.id, req.auth.user.id, openChange(task) ? 'revise' : 'start');
+      const run = await openSession(project, task.id, req.auth.user.id, (task.runs || []).slice(-1)[0]?.paused ? 'continue' : openChange(task) ? 'revise' : 'start');
       return res.status(run.error ? 502 : 200).json({ message: run.error || '', run, task: workItems.findWorkItem(await loadProject(project.id), task.id) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -1544,6 +1549,19 @@ function registerWorkspaceRoutes(app, deps) {
     return res.json({ queued: pile });
   });
 
+  /** «Pausar»: the session stops now and the task waits. «Continuar» (claude/run) goes on from there. */
+  app.post('/api/projects/:projectId/work-items/:workItemId/claude/pause', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Pausar é de uma pessoa.' });
+    const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+    if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+    const run = taskState.activeRun(task);
+    if (!run) return res.status(409).json({ message: 'O Claude não está a trabalhar nesta tarefa.' });
+    if (run.mode !== 'local') return res.status(409).json({ message: 'Esta sessão corre na nuvem: pare-a em claude.ai. Aqui só se pára a que corre no servidor.' });
+    await runner.stop(task.id);
+    await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, false, { note: 'Em pausa. O que estava feito ficou guardado no servidor.', patch: (item, now) => ({ status: 'ready', runs: item.runs.map((entry) => (entry.at === run.at ? { ...entry, paused: true, endedAt: now } : entry)) }) });
+    return res.json({ ok: true });
+  });
+
   /** Claude took the task: it reads as being worked on, not as waiting in the queue. */
   /**
    * «registar_progresso»: what Claude is doing now, on the run it is in, so the task shows it in both
@@ -1652,7 +1670,7 @@ function registerWorkspaceRoutes(app, deps) {
         if (await runner.hasClone(task.id)) await runner.push(task.id, branch);
         const adopted = await changes.adopt({ repository, task, branch, remoteClient });
         const now = new Date().toISOString();
-        await saveChange(req.loadedProject.id, task.id, { ...adopted, pr: adopted.pr || previous?.pr || null, origin: 'branch', round: previous ? previous.round + 1 : 1, status: 'open', reason: '', request: '', openedAt: previous?.openedAt || now, roundAt: now, record });
+        await saveChange(req.loadedProject.id, task.id, { ...adopted, pr: adopted.pr || previous?.pr || null, origin: 'branch', round: previous ? previous.round + 1 : 1, status: 'open', reason: '', request: '', openedAt: previous?.openedAt || now, roundAt: now, record, rounds: changes.withRound(previous, { round: previous ? previous.round + 1 : 1, sha: adopted.headSha, at: now }) });
         // The decisions taken along the way wait for a person, as on any other Change; the
         // ones that change the architecture become ADR proposals.
         const ai = await adrProposals(await workspaceSync.pickReader(repository, { remoteClient }), req.body?.decisions, { taskId: task.id, taskTitle: task.title, written: adopted.paths.slice(0, 6) });
@@ -1779,6 +1797,7 @@ function registerWorkspaceRoutes(app, deps) {
         request: '',
         openedAt: previous?.openedAt || now,
         roundAt: now,
+        rounds: changes.withRound(previous, { round, sha: opened.headSha, at: now }),
       });
       // The AI's own decisions wait for a person; the Change waits for review either way.
       const { decisions } = ai;
@@ -1991,6 +2010,23 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
       if (!task?.change) return res.status(404).json({ message: 'Esta tarefa não tem alteração.' });
       return res.json(await changeReview(req.loadedProject, task));
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** Two rounds of the same Change, side by side: what the last answer to «Pedir alteração» really changed. */
+  app.get('/api/projects/:projectId/work-items/:workItemId/change/rounds', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
+      const rounds = task?.change?.rounds || [];
+      const at = (n) => rounds.find((entry) => entry.round === Number(n));
+      const [from, to] = [at(req.query.de), at(req.query.ate)];
+      if (!from || !to) return res.status(404).json({ message: 'Não sei onde ficou essa ronda: só se guardam as rondas entregues depois desta versão da plataforma.' });
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      if (!repository) return noRepository(res);
+      const files = await changes.between({ repository, change: task.change, from: from.sha, to: to.sha, remoteClient });
+      return res.json({ from, to, files: files.map((file) => ({ path: file.path, status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after) })) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

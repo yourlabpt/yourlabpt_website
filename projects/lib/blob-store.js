@@ -256,8 +256,9 @@ function externalizeDocument(doc, projectId, dataDir, writeJson) {
   });
 }
 
-async function hydrateDocument(doc, projectId, dataDir, readJson) {
-  if (!doc?.blobStored) return doc;
+/** A document's text sits in a file beside the store. Without its text here, that file is asked, whatever the flag says. */
+async function hydrateDocument(doc, projectId, dataDir, readJson = async (file) => JSON.parse(await fs.readFile(file, 'utf8'))) {
+  if (!doc?.id || hasText(doc.contentMarkdown) || hasText(doc.extractedText)) return doc;
   const body = await loadBlob(dataDir, projectId, KIND.DOCUMENT, doc.id, readJson);
   if (!body) return doc;
   return {
@@ -405,6 +406,7 @@ module.exports = {
   hydratePromptRun,
   hydrateExecutionPlan,
   hydrateAgentJob,
+  externalizeDocument,
   hydrateDocument,
   hydrateHumanReview,
   resolveSnapshotData,

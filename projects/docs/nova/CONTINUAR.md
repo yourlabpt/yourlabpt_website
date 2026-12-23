@@ -1,0 +1,109 @@
+# Nova plataforma: continuar a partir daqui
+
+Ponto de entrada para quem retoma, pessoa ou IA. Leia este ficheiro, depois `ESPECIFICACAO.md`.
+
+Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A antiga fica em `/projects/antiga` até o dono a dispensar. A nova usa a mesma conta, os mesmos projectos e a mesma sessão.
+
+> **Este repositório é público.** Não escreva aqui nomes de clientes, dados de projectos nem código de repositórios privados.
+
+## Onde está cada coisa
+
+| Ficheiro | O que é |
+| --- | --- |
+| `projects/lib/nova.js` | O modelo (`project.nova`) e todas as mudanças possíveis (`OPS`). Puro, sem Express |
+| `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
+| `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
+| `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
+| `projects/public/nova/guiado.js` | O modo «Guiado» de cada página, e uma mudança do pedido à revisão |
+| `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas e os separadores do modo «Tudo» |
+| `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
+| `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
+| `projects/public/nova/oficina.js` | O que veio da antiga: o editor de diagramas, os ficheiros do repositório, os ecrãs, os requisitos por área, o resultado de uma tarefa |
+| `projects/public/nova/diagramas.css` | As cores do editor de diagramas nesta moldura |
+| `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
+| `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
+| `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
+| `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
+| `projects/public/nova/definicoes.js` | Definições |
+| `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
+| `projects/tests/nova.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro |
+| `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
+
+## Como acrescentar uma função
+
+1. Se guarda alguma coisa nova: uma operação em `OPS` (`lib/nova.js`) e um teste. Se a plataforma já o faz, use a rota que existe com `pedir(...)`.
+2. Na página, em `paginas.js`: uma linha com `ac('Nome', função)`. Perguntas à pessoa vão numa `janela(...)`.
+3. O que ocupa o ecrã todo abre com `abrirEcra(título, desenha)`, e «Voltar» fecha. Mude a tabela da `ESPECIFICACAO.md`.
+4. Ao mexer em `public/nova/`, suba o `?v=` em `public/nova/index.html`.
+
+## Correr e testar
+
+```
+cd projects && node --test tests/nova.test.js     # só o modelo
+node --test tests/*.test.js                       # tudo
+```
+
+Quatro testes já falhavam antes deste ramo e não têm a ver com ele: CityPass agent runtime, digitalizept boilerplates (13×2), digitalizept etapa/resultado (cores), digitalizept lead process (service worker).
+
+> **Nunca ensaie com um clone ligado ao repositório verdadeiro.** Guardar uma decisão, uma fase, ou aprovar um requisito faz commit e push no ramo principal. Aponte `origin` para um repositório local (`git clone --bare`) antes de arrancar, e arranque sem `GH_TOKEN`.
+
+Para experimentar sem tocar nos dados: copie a pasta do repositório para outro sítio, apague `projects/data`, e arranque lá:
+
+```
+cd server && npm install
+REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=uma-qualquer PORT=3911 node server.js
+```
+
+## Estado
+
+- [x] Modelo, rotas e testes
+- [x] As onze páginas, com Guiado e Tudo, em computador e telemóvel
+- [x] Subprojectos em todas as páginas
+- [x] Mesa de desenho, níveis, «Ver como», vistas e versões
+- [x] Comparar com o código, experimentado num repositório real
+- [x] Canvas com versões e o que rever; ciclos; decisões adiadas; lixo de 30 dias
+- [x] Rever e juntar mudanças da IA (as rotas são as que já existiam; falta experimentar com uma mudança verdadeira)
+- [x] Crítica da IA ao desenho, em perguntas, e o desenho enviado com cada tarefa (experimentada com um modelo simulado; falta com o verdadeiro)
+- [x] Nenhuma página abre a plataforma antiga
+- [x] Cada página posta ao lado do desenho aprovado e corrigida (o modo Guiado foi refeito)
+- [x] As funções que faltavam da antiga passaram para a nova, com o editor de diagramas reutilizado
+- [ ] O dono confere a nova
+- [x] O que estava em «Falta» na tabela da `ESPECIFICACAO.md`: publicar, pesquisar, pausar, comparar rondas, ordenar fases e perguntas
+- [ ] Publicar num servidor verdadeiro (ensaiado com comandos inventados)
+- [ ] Pesquisar com uma chave verdadeira da Tavily (ensaiado com respostas simuladas)
+
+## A seguir, por esta ordem
+
+1. O dono experimenta com um projecto real e confirma os desvios da `ESPECIFICACAO.md`.
+2. Experimentar «Rever e juntar» com uma mudança real do Claude.
+3. Pedir uma crítica com a chave verdadeira da DeepInfra e ler as perguntas: se derem a resposta ou forem vagas, afinar o método em `skills/_packs/criticar-desenho/SKILL.md`.
+4. Experimentar com a chave verdadeira: opções para decidir, separar uma ata, rascunho do canvas, protótipo. Foram experimentadas só com respostas simuladas.
+5. **Depois de o dono conferir:** apagam-se as páginas antigas (`public/index.html` e os seus scripts). **Não apague** os que estão em `data-oficina` no `public/nova/index.html`, nem `task-state.js`: a nova usa-os. As rotas do servidor também ficam.
+6. Ligar um servidor: Publicar › Ambientes › «Ligar o servidor» tem os três passos. Comece pelo teste e por «Ver registos», que não muda nada.
+7. Ligar a pesquisa: Definições › Plataforma › «Pesquisa na internet».
+
+## Pôr no servidor
+
+1. Reveja o ramo e junte-o a `master`.
+2. No servidor, **com os dados do servidor protegidos**:
+
+```
+KEEP_SERVER_DATA=1 ./scripts/deploy-pull.sh
+```
+
+Sem `KEEP_SERVER_DATA=1`, o script repõe os ficheiros de `projects/data` que estão no repositório por cima dos do servidor. A nova plataforma guarda o seu trabalho nesses ficheiros, por isso perdia-se (fica uma cópia ao lado, em `yourlab-deploy-backups`).
+
+3. Abra `/projects`. Não há migração: `project.nova` nasce vazio na primeira mudança.
+
+Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `project.nova`.
+
+## Defeitos da plataforma corrigidos pelo caminho
+
+- O texto de um documento colado ou carregado não se lia depois de guardado, e mudar o nome gravava-o vazio. O que ainda está no ficheiro do documento volta a aparecer.
+- As datas da cronologia não ficavam guardadas.
+- O limite de IA do projecto guardava-se, mas não se via.
+- Ao renumerar requisitos, perdia-se o subprojecto de cada um.
+
+## O que foi apagado neste ramo
+
+`projects/data/platform 2.db-shm` e `platform 2.db-wal`: sobras de uma cópia da base de dados que nenhum código lê. As páginas antigas **não** foram apagadas, porque falta o dono conferir a nova. Os `.pre-hybrid.bak` também ficam: o código de reparação usa-os.

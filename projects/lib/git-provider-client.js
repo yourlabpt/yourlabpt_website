@@ -402,6 +402,23 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
       return request(`/projects/${encodedProjectPath(owner, name)}/repository/branches/${encodeURIComponent(branch)}`, { method: 'DELETE' });
     },
 
+    /** The commit a branch is at. */
+    async branchSha(owner, name, branch) {
+      const raw = providerId === 'github'
+        ? await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits/${encodeURIComponent(branch)}`)
+        : await request(`/projects/${encodedProjectPath(owner, name)}/repository/commits/${encodeURIComponent(branch)}`);
+      return text(raw?.sha || raw?.id);
+    },
+
+    async deleteFile(owner, name, filePath, { branch = '', message = 'chore: remove' } = {}) {
+      if (providerId === 'github') {
+        const target = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`;
+        const sha = text((await request(`${target}${branch ? `?ref=${encodeURIComponent(branch)}` : ''}`))?.sha);
+        return request(target, { method: 'DELETE', body: { message, sha, ...(branch ? { branch } : {}) } });
+      }
+      return request(`/projects/${encodedProjectPath(owner, name)}/repository/files/${encodeURIComponent(filePath)}`, { method: 'DELETE', body: { branch: branch || (await this.getRepository(owner, name)).defaultBranch, commit_message: message } });
+    },
+
     /** The paths that differ between two refs. */
     async compareFiles(owner, name, base, head) {
       if (providerId === 'github') {

@@ -46,9 +46,9 @@ async function readFile(dataDir, repository, filePath) {
  * Writes files where the project lives: the working copy, or one commit per file on
  * the default branch. Returns where it went, so the caller can say so.
  */
-async function writeFiles(dataDir, repository, files, message) {
+async function writeFiles(dataDir, repository, files, message, { remove = [] } = {}) {
   if (!repository) throw new Error(NO_REPOSITORY);
-  if (!files.length) return { source: 'none', paths: [] };
+  if (!files.length && !remove.length) return { source: 'none', paths: [] };
   const reader = await readerFor(dataDir, repository);
   if (typeof reader.writeFile === 'function') {
     // A working copy is brought up to date first — never written over what someone
@@ -57,7 +57,8 @@ async function writeFiles(dataDir, repository, files, message) {
     const pulled = await gitLocal.pull(root);
     if (!pulled.ok) throw new Error(`O repositório local não está actualizado: ${pulled.message}. Resolva no git e tente de novo.`);
     for (const file of files) await reader.writeFile(file.path, file.content);
-    const git = await gitLocal.commitAndPush(root, files.map((file) => file.path), message || 'yourlab');
+    for (const old of remove) await reader.removeFile(old);
+    const git = await gitLocal.commitAndPush(root, [...files.map((file) => file.path), ...remove], message || 'yourlab');
     return { source: 'local', paths: files.map((file) => file.path), branch: (await gitLocal.status(root))?.branch || '', git };
   }
   const client = await factory.remoteClient(dataDir);
@@ -67,6 +68,7 @@ async function writeFiles(dataDir, repository, files, message) {
       message: `${message || 'yourlab'}: ${file.path}`,
     });
   }
+  for (const old of remove) await client.deleteFile(repository.owner, repository.name, old, { branch: repository.defaultBranch, message: `${message || 'yourlab'}: ${old}` });
   return { source: 'remote', paths: files.map((file) => file.path), branch: repository.defaultBranch };
 }
 

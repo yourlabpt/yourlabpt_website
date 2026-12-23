@@ -51,6 +51,7 @@ workspaceIo.factory.normalizeRequirement = (entry) => normalizeRequirementRecord
 const { registerIntakeRoutes } = require('./lib/intake-routes');
 const { registerMockupRoutes } = require('./lib/mockup-routes');
 const { registerEpicRoutes } = require('./lib/epic-routes');
+const { registerNovaRoutes } = require('./lib/nova-routes');
 const ears = require('./lib/ears');
 const { createMockupRunner } = require('./lib/mockup-runner');
 const { createPackRunner } = require('./lib/prompt-packs');
@@ -954,6 +955,7 @@ function registerRequirementsPlatform(app, options) {
       assumptions: ensureArray(project.assumptions),
       risks: ensureArray(project.risks),
       integrations: ensureArray(project.integrations),
+      ...(viewer?.role === 'client' ? {} : { aiMonthlyCapUsd: Number(project.aiMonthlyCapUsd) || 0 }),
       repository: gitRepositories.normalizeProjectRepository(project.repository),
       // What is being built decides which policy and which questions apply.
       productType: buildPolicies.normalizeProductType(project.productType),
@@ -1086,16 +1088,22 @@ function registerRequirementsPlatform(app, options) {
   app.use(asyncJobs);
 
   // The page is never cached; its scripts are, by address, so each address carries the file's change time.
-  const serveProjectsApp = async (req, res) => {
+  const servePage = (file) => async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     const publicDir = path.join(platformDir, 'public');
-    res.type('html').send(assetVersions.versioned(await fs.readFile(path.join(publicDir, 'index.html'), 'utf8'), publicDir));
+    res.type('html').send(assetVersions.versioned(await fs.readFile(path.join(publicDir, file), 'utf8'), publicDir));
   };
-  app.get('/projects', serveProjectsApp);
-  app.get('/projects/:projectId/tasks', serveProjectsApp);
-  app.get('/projects/:projectId/tasks/:taskId', serveProjectsApp);
-  app.get('/projects/:projectId/tasks/requests/:requestId/plan', serveProjectsApp);
+  const serveProjectsApp = servePage('index.html');
+  // The new pages answer at every address; the old ones stay at /projects/antiga until the owner
+  // lets them go (docs/nova/CONTINUAR.md).
+  const serveNova = servePage('nova/index.html');
+  app.get('/projects/antiga', serveProjectsApp);
+  app.get('/projects/nova', serveNova);
+  app.get('/projects', serveNova);
+  app.get('/projects/:projectId/tasks', serveNova);
+  app.get('/projects/:projectId/tasks/:taskId', serveNova);
+  app.get('/projects/:projectId/tasks/requests/:requestId/plan', serveNova);
 
   app.get('/api/projects/version', async (req, res) => {
     const versionPath = path.join(platformDir, 'public', 'build-version.txt');
@@ -1474,7 +1482,9 @@ function registerRequirementsPlatform(app, options) {
   app.get('/api/projects/projects', authMiddleware, async (req, res) => {
     await ensureStoreInitialized();
     const idx = await storeLayer.loadIndex();
-    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry));
+    // A project in the trash is out of every list; the new pages ask for it with ?lixo=1.
+    const lixo = req.query?.lixo === '1';
+    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && (lixo || entry.status !== 'lixo'));
     return res.json({ projects: visible.map((entry) => projectPayload.buildProjectListItem(entry)) });
   });
 
@@ -1487,7 +1497,7 @@ function registerRequirementsPlatform(app, options) {
     try {
       await ensureStoreInitialized();
       const idx = await storeLayer.loadIndex();
-      const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry));
+      const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && !['lixo', 'arquivado'].includes(entry.status));
       const loaded = [];
       for (const entry of visible) {
         // Sequential on purpose: the store is a file layer, and a burst of parallel
@@ -2571,8 +2581,10 @@ function registerRequirementsPlatform(app, options) {
         const document = project.documents.find((entry) => entry.id === documentId);
         if (!document) throw new Error('Documento nao encontrado.');
 
+        // The text lives in a file of its own: read it first, or a new title would save it empty.
+        const inteiro = await blobStore.hydrateDocument(document, projectId, dataDir, readJson);
         const normalized = phaseContent.normalizeProjectDocument({
-          ...document,
+          ...inteiro,
           ...patch,
           id: document.id,
           updatedAt: nowIso(),
@@ -3193,6 +3205,7 @@ function registerRequirementsPlatform(app, options) {
         const result = reqHierarchy.renumberRequirementInProject(project, requirementId, targetSlot);
         project.requirements = result.requirements.map((entry) => normalizeRequirementRecord(entry));
         changedId = result.changedId;
+        require('./lib/nova').trocarIds(project, result.idMap);
         project.updatedAt = nowIso();
 
         appendActivity(store, {
@@ -3576,9 +3589,9 @@ function registerRequirementsPlatform(app, options) {
       project.updatedAt = nowIso();
 
       await updateStore(async (store) => {
-        if (!store.projects.some((entry) => entry.id === project.id)) {
-          store.projects.push(project);
-        }
+        const guardado = store.projects.find((entry) => entry.id === project.id);
+        if (guardado) Object.assign(guardado, { roadmap: project.roadmap, updatedAt: project.updatedAt });
+        else store.projects.push(project);
         appendActivity(store, {
           actorUserId: req.auth.user.id,
           projectId: project.id,
@@ -3625,9 +3638,9 @@ function registerRequirementsPlatform(app, options) {
       project.updatedAt = nowIso();
 
       await updateStore(async (store) => {
-        if (!store.projects.some((entry) => entry.id === project.id)) {
-          store.projects.push(project);
-        }
+        const guardado = store.projects.find((entry) => entry.id === project.id);
+        if (guardado) Object.assign(guardado, { roadmap: project.roadmap, updatedAt: project.updatedAt });
+        else store.projects.push(project);
         appendActivity(store, {
           actorUserId: req.auth.user.id,
           projectId: project.id,
@@ -4053,6 +4066,20 @@ function registerRequirementsPlatform(app, options) {
     startMockupRun: options.mockupRunner || createMockupRunner({ dataDir }),
   });
 
+  const packRunner = options.packRunner || createPackRunner({ dataDir, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
+  registerNovaRoutes(app, {
+    runPack: packRunner,
+    authMiddleware,
+    requireRole,
+    loadProjectForUser,
+    requireProjectEditor,
+    requireProjectManager,
+    updateStore,
+    appendActivity,
+    dataDir,
+    textoDoDocumento: (doc, projectId) => blobStore.hydrateDocument(doc, projectId, dataDir, readJson),
+  });
+
   registerEpicRoutes(app, {
     // Names for the people who ruled on decisions; ids are not for reading.
     userNames: async () => new Map(((await readStore()).users || []).map((user) => [user.id, user.name || user.email || ''])),
@@ -4085,7 +4112,7 @@ function registerRequirementsPlatform(app, options) {
     appendActivity,
     dataDir,
     loadProject: ensureProjectLoaded,
-    runPack: options.packRunner || createPackRunner({ dataDir, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 }),
+    runPack: packRunner,
   });
 
   registerOpenspecRoutes(app, {

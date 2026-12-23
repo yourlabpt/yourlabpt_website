@@ -201,6 +201,7 @@ function normalizeProjectDocument(raw) {
       ? diagramFormat
       : (docType === 'diagram' ? 'mermaid' : ''),
     createdAt: textOr(raw?.createdAt, raw?.uploadedAt || new Date().toISOString()),
+    ...(raw?.blobStored ? { blobStored: true, hasContent: raw.hasContent === true, hasExtractedText: raw.hasExtractedText === true } : {}),
   };
 }
 
