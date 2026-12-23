@@ -130,5 +130,5 @@ details>.r:first-of-type{margin-top:2px}.dentro1 summary{font-weight:400}
 .bloco label{font-size:15px}.bloco .i{color:var(--texto)}h1{color:var(--forte)}
 
 .casos{display:flex;flex-direction:column;gap:8px}.caso{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px}@media(max-width:620px){.caso{grid-template-columns:1fr;padding-bottom:10px;border-bottom:1px solid var(--linha)}}
-.marca{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin:0 4px 14px;padding:4px 10px;border:0;border-radius:10px;background:none;color:var(--texto);text-align:left;cursor:pointer}.marca img{display:block;height:auto;filter:brightness(0)}[data-theme=dark] .marca img{filter:none}.marca span{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700}
-@media(max-width:820px){.marca{flex-direction:row;align-items:center;justify-content:space-between;margin:0 0 10px;padding:4px}.marca img{width:104px}}
+.marca{align-self:flex-start;margin:0 0 18px;padding:4px 14px;border:0;border-radius:10px;background:none;cursor:pointer}.marca img{display:block;width:150px;height:auto;filter:brightness(0)}[data-theme=dark] .marca img{filter:none}div.marca,.dentro>.marca{padding-left:0;cursor:default}.dentro>.marca{cursor:pointer}
+@media(max-width:820px){.marca{margin-bottom:12px;padding-left:4px}.marca img{width:128px}}
