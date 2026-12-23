@@ -13,7 +13,7 @@ const crypto = require('crypto');
 const { isClientViewer } = require('./project-access');
 
 const LIXO_DIAS = 30;
-const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca'];
+const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca', 'sistema'];
 const ESTADOS_CICLO = ['em_curso', 'fechado'];
 const PROVAS = ['por_provar', 'provado', 'caiu', 'perguntar'];
 
@@ -185,8 +185,10 @@ const OPS = {
     if (n.subs.some((s) => s.nome.toLowerCase() === nome.toLowerCase())) erro('Já existe um subprojecto com esse nome.');
     const s = { id: novoId('sub'), nome, frase: texto(a.frase, 300), pasta: caminho(a.pasta), arquivado: false };
     n.subs.push(s);
-    // The same thing, seen from the drawing: an application among the others.
-    if (!n.blocos.some((b) => b.sub === s.id)) n.blocos.push(normalizarBloco({ id: novoId('blc'), nome, frase: s.frase, tipo: 'aplicacao', sub: s.id, ficheiros: s.pasta ? [s.pasta] : [], ...lugar(n, '') }));
+    // The same thing, seen from the drawing: the block it grew from, or a new application.
+    const origem = n.blocos.find((b) => b.id === a.bloco && !b.pai && !b.sub);
+    if (origem) origem.sub = s.id;
+    else n.blocos.push(normalizarBloco({ id: novoId('blc'), nome, frase: s.frase, tipo: 'aplicacao', sub: s.id, ficheiros: s.pasta ? [s.pasta] : [], ...lugar(n, '') }));
     return { aviso: `${nome} criado.`, id: s.id };
   },
   sub_editar(n, a) {
@@ -577,7 +579,7 @@ function comparar(blocos, ligacoes, files, { importsOf, resolveImport }) {
     sobram: desenhadas.filter((l) => comFicheiros.has(l.de) && comFicheiros.has(l.para) && !provas.has(`${l.de}>${l.para}`)).map((l) => ({ de: l.de, para: l.para })),
     certas: desenhadas.filter((l) => provas.has(`${l.de}>${l.para}`)).length,
     circulos: circulos(doCodigo),
-    semFicheiros: blocos.filter((b) => !b.ficheiros.length && b.tipo !== 'pessoa' && b.tipo !== 'externo').map((b) => b.id),
+    semFicheiros: blocos.filter((b) => !b.ficheiros.length && !['pessoa', 'externo', 'sistema'].includes(b.tipo)).map((b) => b.id),
     ficheirosLidos,
   };
 }

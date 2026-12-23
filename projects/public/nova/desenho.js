@@ -1,0 +1,232 @@
+/**
+ * Nova plataforma, a mesa de desenho: blocos que se juntam, ligam e arrastam, em níveis.
+ * O engenheiro desenha primeiro; a comparação com o código vem depois e diz onde leu.
+ */
+/* eslint-disable no-unused-vars, no-undef */
+const LARGURA = 140;
+const ALTURA = 66;
+const DE_FORA = ['pessoa', 'externo', 'sistema'];
+const NOMES_TIPO = { aplicacao: 'Aplicação', gestao: 'Gestão do negócio', base: 'Base comum', pessoa: 'Pessoa', externo: 'Serviço externo', peca: 'Peça', sistema: 'O sistema inteiro' };
+
+const bloco = (id) => N().blocos.find((b) => b.id === id);
+/** O bloco em que se está: o do subprojecto, ou aquele em que se entrou. */
+const paiAgora = () => S.pai || (S.sub ? N().blocos.find((b) => b.sub === S.sub)?.id || '' : '');
+function blocosAgora() {
+  const pai = paiAgora();
+  if (S.sub && !pai) return [];
+  const l = N().blocos.filter((b) => b.pai === pai);
+  return pai ? l : l.filter((b) => (S.lente === 'volta' ? DE_FORA.includes(b.tipo) : !DE_FORA.includes(b.tipo)));
+}
+
+/** De borda a borda. Na mesma linha e com blocos pelo meio, dá a volta por baixo. */
+function traco(a, b) {
+  const ax = a.x + LARGURA / 2; const ay = a.y + ALTURA / 2; const bx = b.x + LARGURA / 2; const by = b.y + ALTURA / 2;
+  const dx = bx - ax; const dy = by - ay;
+  if (!dx && !dy) return '';
+  if (Math.abs(dy) < 40 && Math.abs(dx) > 200) {
+    const s = dx > 0 ? 1 : -1;
+    const x2 = bx - s * 30;
+    return `<path d="M${ax + s * 30} ${a.y + ALTURA + 1}Q${(ax + bx) / 2} ${Math.max(a.y, b.y) + ALTURA + 58} ${x2 - s * 4} ${b.y + ALTURA + 9}" fill="none"/><path d="M${x2} ${b.y + ALTURA + 2}l${-s * 11} 5l${s * 7} 7z" stroke="none"/>`;
+  }
+  const k = Math.min(dx ? (LARGURA / 2 + 2) / Math.abs(dx) : 9, dy ? (ALTURA / 2 + 2) / Math.abs(dy) : 9);
+  const t = Math.hypot(dx, dy); const ux = dx / t; const uy = dy / t;
+  const x2 = bx - dx * k; const y2 = by - dy * k;
+  const n = (v) => v.toFixed(1);
+  return `<path d="M${n(ax + dx * k)} ${n(ay + dy * k)}L${n(x2 - ux * 8)} ${n(y2 - uy * 8)}" fill="none"/><path d="M${n(x2)} ${n(y2)}L${n(x2 - ux * 10 - uy * 5)} ${n(y2 - uy * 10 + ux * 5)}L${n(x2 - ux * 10 + uy * 5)} ${n(y2 - uy * 10 - ux * 5)}z" stroke="none"/>`;
+}
+
+function setas(blocos) {
+  const ids = new Map(blocos.map((b) => [b.id, b]));
+  const l = N().ligacoes.filter((x) => ids.has(x.de) && ids.has(x.para));
+  const dele = (x) => x.de === S.sel || x.para === S.sel;
+  const g = (ls, c, w) => `<g stroke="${c}" fill="${c}" stroke-width="${w}">${ls.map((x) => traco(ids.get(x.de), ids.get(x.para))).join('')}</g>`;
+  if (S.pessoa) return '';
+  return (S.todas ? g(l.filter((x) => !dele(x)), '#b4b4bb', 1.5) : '') + g(l.filter(dele), '#7a5b0c', 2.5);
+}
+
+/** O que fazer agora, pela ordem em que se pensa. */
+function dica(blocos) {
+  const ids = new Set(blocos.map((b) => b.id));
+  const l = N().ligacoes.filter((x) => ids.has(x.de) && ids.has(x.para));
+  if (S.ligar) return `Escolha o bloco de que «${bloco(S.ligar)?.nome}» precisa para trabalhar.`;
+  if (S.pessoa) return N().pessoas.find((p) => p.id === S.pessoa)?.frase || 'Diga onde esta pessoa entra, em «Mudar acessos».';
+  if (!blocos.length) return S.lente === 'volta' && !paiAgora() ? 'Quem usa isto, e de que serviços depende? Junte uma pessoa e um serviço.' : 'Que partes existem? Junte dois ou três blocos. Pode ficar torto.';
+  const sem = blocos.find((b) => !b.frase);
+  if (sem) return `Diga numa frase o que faz «${sem.nome}». Se precisar de um «e», talvez sejam dois blocos.`;
+  if (blocos.length > 1 && !l.length) return 'Ligue os blocos: quem precisa de quem?';
+  const so = blocos.length > 1 && blocos.find((b) => !l.some((x) => x.de === b.id || x.para === b.id));
+  if (so) return `«${so.nome}» está sozinho. Falta uma ligação, ou não faz parte?`;
+  const c = l.map((x) => [x.de, x.para]).find(([a, b]) => l.some((y) => y.de === b && y.para === a));
+  if (c) return `«${bloco(c[0]).nome}» e «${bloco(c[1]).nome}» precisam um do outro. Mudar um pode partir o outro: o que é que os dois partilham?`;
+  if (blocos.every((b) => !b.ficheiros.length) && S.lente !== 'volta') return 'O desenho está de pé. Se já há código, diga em que pasta está cada bloco, para o comparar.';
+  return S.lente === 'volta' && !paiAgora() ? 'O desenho está de pé. Passe às aplicações.' : 'O desenho está de pé. Compare-o com o código, ou desça a um bloco.';
+}
+
+let arrasto = null;
+/** Mover sem voltar a desenhar a página toda: só o bloco e as setas. */
+function ligarMesa() {
+  const mesa = document.querySelector('.mesa>div');
+  if (!mesa) return;
+  mesa.addEventListener('pointerdown', (ev) => {
+    const el = ev.target.closest('.no');
+    if (!el || S.d.nova?.cliente) return;
+    const b = bloco(el.dataset.id);
+    arrasto = { b, el, cx: ev.clientX, cy: ev.clientY, x: b.x, y: b.y, mexeu: false };
+    el.setPointerCapture(ev.pointerId);
+  });
+  mesa.addEventListener('pointermove', (ev) => {
+    if (!arrasto) return;
+    const dx = ev.clientX - arrasto.cx; const dy = ev.clientY - arrasto.cy;
+    if (!arrasto.mexeu && Math.hypot(dx, dy) < 5) return;
+    arrasto.mexeu = true;
+    arrasto.b.x = Math.max(0, Math.round(arrasto.x + dx));
+    arrasto.b.y = Math.max(0, Math.round(arrasto.y + dy));
+    arrasto.el.style.left = `${arrasto.b.x}px`;
+    arrasto.el.style.top = `${arrasto.b.y}px`;
+    mesa.querySelector('svg').innerHTML = setas(blocosAgora());
+  });
+  const largar = () => {
+    const a = arrasto;
+    arrasto = null;
+    if (a?.mexeu) correr(() => mudar('bloco_editar', { id: a.b.id, x: a.b.x, y: a.b.y }));
+    else if (a) correr(() => escolher(a.b.id));
+  };
+  mesa.addEventListener('pointerup', largar);
+  mesa.addEventListener('pointercancel', () => { arrasto = null; desenhar(); });
+  // Com o teclado não há pointerup: Enter e espaço escolhem o bloco.
+  mesa.addEventListener('keydown', (ev) => { const el = ev.target.closest('.no'); if (el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); correr(() => escolher(el.dataset.id)); } });
+}
+async function escolher(id) {
+  if (S.ligar && S.ligar !== id) {
+    const de = S.ligar;
+    S.ligar = '';
+    S.sel = de;
+    return mudar('ligacao_trocar', { de, para: id });
+  }
+  S.ligar = '';
+  S.sel = id;
+  return desenhar();
+}
+
+const irNivel = (lente) => () => ir({ pag: 'Desenho', sub: '', lente, pai: '', sel: '', ligar: '', comp: null, vista: 'guiado' });
+function entrar(b) {
+  if (!b.frase) throw new Error('Diga primeiro, numa frase, o que faz este bloco. Só depois se desce.');
+  const s = N().subs.find((x) => x.id === b.sub);
+  if (s && !b.pai) ir({ sub: s.id, pai: '', sel: '', ligar: '', comp: null });
+  else ir({ pai: b.id, sel: '', ligar: '', comp: null });
+}
+
+const editarBloco = (b) => janela(b.nome, [
+  { id: 'nome', nome: 'Nome', valor: b.nome, obrigatorio: true },
+  { id: 'frase', nome: 'O que faz, numa frase', valor: b.frase },
+  ...(b.pai ? [] : [{ id: 'tipo', nome: 'O que é', tipo: 'escolha', valor: b.tipo, opcoes: Object.entries(NOMES_TIPO).filter(([k]) => k !== 'peca') }]),
+  ...(DE_FORA.includes(b.tipo) ? [] : [{ id: 'ficheiros', nome: 'Onde está o código', tipo: 'texto', linhas: 3, valor: b.ficheiros.join('\n'), ajuda: 'Uma pasta ou um ficheiro por linha. Exemplo: src/agenda' }]),
+], (v) => mudar('bloco_editar', { id: b.id, ...v, ...(v.ficheiros !== undefined ? { ficheiros: v.ficheiros.split('\n') } : {}) }));
+
+const novoBloco = () => {
+  const pai = paiAgora();
+  if (S.sub && !pai) throw new Error('Este subprojecto ainda não tem bloco no desenho.');
+  const fora = !pai && S.lente === 'volta';
+  janela('Novo bloco', [
+    { id: 'nome', nome: 'Nome', obrigatorio: true },
+    { id: 'frase', nome: 'O que faz, numa frase', ajuda: 'Pode deixar para depois.' },
+    ...(pai ? [] : [{ id: 'tipo', nome: 'O que é', tipo: 'escolha', opcoes: (fora ? ['pessoa', 'externo', 'sistema'] : ['aplicacao', 'gestao', 'base']).map((k) => [k, NOMES_TIPO[k]]) }]),
+  ], async (v) => { const r = await mudar('bloco_criar', { ...v, pai }); S.sel = r.id; desenhar(); }, { botao: 'Juntar' });
+};
+
+async function comparar() {
+  avisar('A ler o código…');
+  S.comp = { pai: paiAgora(), ...(await api(`${Q()}/nova/comparar?pai=${encodeURIComponent(paiAgora())}`)) };
+  avisar(`Li ${S.comp.ficheirosLidos} ficheiros.`);
+  desenhar();
+}
+
+const onde = (o) => lista(o).map((x) => `${x.ficheiro}${x.linha ? `, linha ${x.linha}` : ''}`).join('\n');
+function diferencas() {
+  const c = S.comp;
+  if (!c || c.pai !== paiAgora()) return '';
+  const nome = (id) => bloco(id)?.nome || '?';
+  const resolvida = (l) => N().ligacoes.some((x) => x.de === l.de && x.para === l.para);
+  const faltam = c.faltam.filter((l) => !resolvida(l) && !l.fechada);
+  const sobram = c.sobram.filter((l) => resolvida(l) && !l.fechada);
+  const tarefa = (l, titulo, texto) => async () => {
+    await criarTarefa({ titulo, texto });
+    l.fechada = true;
+    avisar('Tarefa criada em Trabalho.');
+    desenhar();
+  };
+  const nota = [
+    `${c.certas} ${c.certas === 1 ? 'ligação do desenho está' : 'ligações do desenho estão'} no código.`,
+    c.incompleta ? `Só li ${c.ficheirosLidos} de ${c.total} ficheiros.` : '',
+    c.semFicheiros.length ? `Não comparei ${c.semFicheiros.map(nome).join(', ')}: falta dizer onde está o código.` : '',
+    c.semCodigo.length ? `Não encontrei ${c.semCodigo.join(', ')}.` : '',
+    'Só vejo o que um ficheiro importa de outro. Serviços passados por um objecto comum não aparecem aqui.',
+  ].filter(Boolean).join(' ');
+  return cartao(`<h3>${faltam.length + sobram.length ? `${faltam.length + sobram.length} diferenças. Quem tem razão?` : 'O desenho e o código dizem o mesmo'}</h3><p class="m">${h(nota)}</p>`)
+    + faltam.map((l) => cartao(`<h3>${h(nome(l.de))} usa ${h(nome(l.para))}, e o desenho não o diz</h3>${l.circulo ? `<p>É um círculo: ${h(nome(l.para))} também precisa de ${h(nome(l.de))}, directamente ou por outros blocos. Mudar um pode partir o outro.</p>` : ''}<details><summary>Onde está, ${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}</summary><pre>${h(onde(l.onde))}</pre></details><div class="fila">${bt('Juntar ao meu desenho', () => mudar('ligacao_trocar', { de: l.de, para: l.para }), 's')}${bt('Mudar o código', tarefa(l, `Tirar a dependência de ${nome(l.de)} para ${nome(l.para)}`, `O desenho diz que «${nome(l.de)}» não precisa de «${nome(l.para)}», mas o código usa-o:\n\n${onde(l.onde)}\n\nPronto quando: a comparação já não mostra esta ligação, e os testes passam.`), 's')}</div>`)).join('')
+    + sobram.map((l) => cartao(`<h3>O desenho diz que ${h(nome(l.de))} precisa de ${h(nome(l.para))}, e não o encontrei no código</h3><div class="fila">${bt('Tirar do desenho', () => mudar('ligacao_trocar', { de: l.de, para: l.para }), 's')}${bt('Falta no código', tarefa(l, `Ligar ${nome(l.de)} a ${nome(l.para)}`, `O desenho prevê que «${nome(l.de)}» use «${nome(l.para)}», e isso ainda não existe no código.`), 's')}${bt('Está certo assim', () => { l.fechada = true; desenhar(); }, 's')}</div>`)).join('');
+}
+
+/** As mesmas aplicações, pelas pastas onde está o seu código. */
+function ondeCorre() {
+  const apps = N().blocos.filter((b) => !b.pai && b.ficheiros.length && !DE_FORA.includes(b.tipo));
+  if (!apps.length) return cartao(`<h2>Onde corre</h2><p>Quando cada aplicação disser em que pastas está o seu código, vê aqui o que há dela em cada parte do repositório.</p>${bt('Ir às aplicações', irNivel('apps'), 'p')}`);
+  const pastas = [...new Set(apps.flatMap((b) => b.ficheiros.map((f) => f.split('/')[0])))].sort();
+  return cartao(`<h2>Onde corre</h2><p>Uma aplicação costuma estar em mais do que um sítio. Esta vista diz onde; a outra diz o que faz.</p><div class="tabela"><table><thead><tr><th scope="col">Aplicação</th>${pastas.map((p) => `<th scope="col">${h(p)}</th>`).join('')}</tr></thead><tbody>${apps.map((b) => `<tr><th scope="row">${h(b.nome)}</th>${pastas.map((p) => `<td>${b.ficheiros.filter((f) => f.split('/')[0] === p).map((f) => h(f.split('/').slice(1).join('/') || 'tudo')).join('<br>')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+}
+
+function mesa() {
+  const pai = paiAgora();
+  const blocos = blocosAgora();
+  if (!blocos.some((b) => b.id === S.sel)) S.sel = '';
+  const topo = !pai && !S.sub;
+  const quem = topo && S.lente === 'apps' ? N().pessoas.find((p) => p.id === S.pessoa) : null;
+  const passos = [];
+  for (let b = bloco(pai); b; b = bloco(b.pai)) passos.unshift(b);
+  const nivel = `<nav class="abas" aria-label="Nível">${[['volta', 'À volta'], ['apps', 'Aplicações'], ['corre', 'Onde corre']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${topo && S.lente === k}" ${faz(irNivel(k))}>${t}</button>`).join('')}${passos.map((b, i) => `<button type="button" class="t" aria-pressed="${i === passos.length - 1}" ${faz(() => (b.sub && !b.pai ? ir({ sub: b.sub, pai: '', sel: '', comp: null }) : ir({ pai: b.id, sel: '', comp: null })))}>› ${h(b.nome)}</button>`).join('')}</nav>`;
+  if (topo && S.lente === 'corre') return nivel + ondeCorre();
+  const titulo = pai ? `As peças de ${bloco(pai).nome}` : S.lente === 'volta' ? `À volta de ${S.d.projecto?.name || 'tudo'}` : `As aplicações de ${S.d.projecto?.name || 'este projecto'}`;
+  const pergunta = pai ? 'Que responsabilidades tem? Uma por bloco.' : S.lente === 'volta' ? 'Quem usa, e de quem depende?' : 'Que aplicações há, e o que partilham?';
+  const alto = Math.max(370, ...blocos.map((b) => b.y + ALTURA + 60));
+  const largo = Math.max(800, ...blocos.map((b) => b.x + LARGURA + 10));
+  const sel = bloco(S.sel);
+  const nomes = (l) => l.map((id) => bloco(id)?.nome).filter(Boolean).map(h).join(', ') || 'nada';
+  const verComo = topo && S.lente === 'apps' ? `<div class="fila w"><label class="fila" style="font-weight:600">Ver como <select data-m="pessoa" style="width:auto;font-weight:400"><option value="">quem constrói (tudo)</option>${N().pessoas.map((p) => `<option value="${h(p.id)}" ${p.id === S.pessoa ? 'selected' : ''}>${h(p.nome)}</option>`).join('')}</select></label>${quem ? bt('Mudar acessos', () => editarAcessos(quem)) : bt('Novo tipo de pessoa', novaPessoa)}${bt('Guardar esta vista', () => janela('Guardar esta vista', [{ id: 'nome', nome: 'Nome', obrigatorio: true, valor: quem ? `O que ${quem.nome} alcança` : '' }], (v) => mudar('vista_criar', { nome: v.nome, pai, pessoa: S.pessoa })))}</div>` : '';
+  const no = (b) => {
+    const acesso = quem ? quem.acessos[b.id] || '' : null;
+    return `<button type="button" class="no ${b.tipo} ${b.frase ? '' : 'sem'} ${acesso === '' ? 'fora' : ''}" data-id="${h(b.id)}" aria-pressed="${b.id === S.sel || b.id === S.ligar}" style="left:${b.x}px;top:${b.y}px">${h(b.nome)}${acesso === null ? '' : `<small>${h(acesso || 'não entra')}</small>`}</button>`;
+  };
+  const detalhe = sel ? `<div class="w" style="display:flex;flex-direction:column;gap:12px"><p><b>${h(sel.nome)}.</b> ${h(sel.frase || 'Ainda sem uma frase a dizer o que faz.')}</p><p class="m">Precisa de ${nomes(N().ligacoes.filter((l) => l.de === sel.id).map((l) => l.para))}. É preciso para ${nomes(N().ligacoes.filter((l) => l.para === sel.id).map((l) => l.de))}.${sel.ficheiros.length ? ` Código: ${h(sel.ficheiros.join(', '))}.` : ''}</p><div class="fila">${DE_FORA.includes(sel.tipo) ? (sel.tipo === 'sistema' ? bt('Ver as aplicações', irNivel('apps'), 'p') : '') : bt(`Entrar em ${sel.nome}`, () => entrar(sel), 'p')}${bt('Editar', () => editarBloco(sel), 's')}${!sel.pai && !sel.sub && sel.tipo === 'aplicacao' ? bt('Tornar subprojecto', () => tornarSub(sel), 's') : ''}${sel.sub ? '' : bt('Apagar', () => mudar('bloco_apagar', { id: sel.id }), 's')}</div></div>` : '';
+  const semBloco = S.sub && !pai;
+  return `${nivel}${cartao(`<h2>${h(titulo)}</h2><p>${pergunta}</p>${verComo}
+<div class="fila">${bt('Novo bloco', novoBloco)}${bt(S.ligar ? 'Cancelar a ligação' : 'Ligar a outro bloco', () => { if (!S.ligar && !S.sel) throw new Error('Escolha primeiro um bloco.'); S.ligar = S.ligar ? '' : S.sel; desenhar(); }, 'k', `aria-pressed="${Boolean(S.ligar)}"`)}${bt(S.todas ? 'Só as deste bloco' : 'Ver todas as ligações', () => { S.todas = !S.todas; desenhar(); })}${bt('Trazer de um diagrama', trazerDiagrama)}</div>
+<div class="mesa"><div style="height:${alto}px;width:${largo}px"><svg width="${largo}" height="${alto}" aria-hidden="true">${setas(blocos)}</svg>${blocos.map(no).join('')}</div></div>
+<p class="dica"><b>Agora:</b> ${h(semBloco ? 'Este subprojecto ainda não aparece no desenho do projecto.' : dica(blocos))}</p>${detalhe}
+<div class="fila">${topo && S.lente === 'volta' ? bt('Passar às aplicações', irNivel('apps'), 'p') : bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Guardar como versão', () => janela('Guardar esta versão do desenho', [{ id: 'motivo', nome: 'Porque mudou?', obrigatorio: true }], (v) => mudar('desenho_guardar', { pai, motivo: v.motivo })), 's')}</div>`)}${diferencas()}`;
+}
+
+const tornarSub = (b) => confirmar(`Tornar «${b.nome}» um subprojecto?`, 'Passa a ter canvas, desenho e tarefas próprios. Usa o que é decidido no projecto.', async () => {
+  await mudar('sub_criar', { nome: b.nome, frase: b.frase, pasta: b.ficheiros[0] || '', bloco: b.id });
+}, 'Tornar subprojecto');
+
+async function trazerDiagrama() {
+  await ler('pasta');
+  const f = lista(S.d.pasta?.workspace?.snapshot?.files).map((x) => x.path || x).filter((x) => /^yourlab\/diagrams\/[\w.-]+\.json$/.test(x));
+  if (!f.length) throw new Error(falhou('pasta') || 'Não há diagramas na pasta yourlab/diagrams. Ligue o repositório em Definições e leia-o de novo.');
+  janela('Trazer os blocos de um diagrama', [{ id: 'ficheiro', nome: 'Diagrama', tipo: 'escolha', opcoes: f.map((x) => [x, x.split('/').pop().replace('.json', '')]) }], async (v) => {
+    const r = await api(`${Q()}/nova/diagrama`, { method: 'POST', body: { ficheiro: v.ficheiro, pai: paiAgora() } });
+    S.d.nova = r.nova;
+    avisar(r.aviso);
+    desenhar();
+  }, { botao: 'Trazer', texto: 'Os blocos com o mesmo nome não se repetem: juntam os ficheiros que faltarem.' });
+}
+
+// ---- pessoas e acessos -----------------------------------------------------------------
+const novaPessoa = () => janela('Novo tipo de pessoa', [
+  { id: 'nome', nome: 'Quem é', obrigatorio: true, ajuda: 'Um tipo, não um nome. Exemplo: cliente do salão' },
+  { id: 'frase', nome: 'Como entra, e para quê' },
+], async (v) => { const r = await mudar('pessoa_criar', v); setTimeout(() => editarAcessos(N().pessoas.find((p) => p.id === r.id)), 0); }, { botao: 'Criar' });
+const editarAcessos = (p) => janela(`O que pode fazer ${p.nome}?`, [
+  { id: 'nome', nome: 'Nome', valor: p.nome, obrigatorio: true }, { id: 'frase', nome: 'Como entra, e para quê', valor: p.frase },
+  ...N().blocos.filter((b) => !b.pai && !DE_FORA.includes(b.tipo)).map((b) => ({ id: `a:${b.id}`, nome: b.nome, valor: p.acessos[b.id] || '', ajuda: 'Uma ou duas palavras: gere, vê, só o seu. Vazio: não entra.' })),
+], (v) => mudar('pessoa_editar', { id: p.id, nome: v.nome, frase: v.frase, acessos: Object.fromEntries(Object.entries(v).filter(([k]) => k.startsWith('a:')).map(([k, t]) => [k.slice(2), t])) }));
