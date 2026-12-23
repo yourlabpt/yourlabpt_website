@@ -216,7 +216,7 @@
       case 'addPart': {
         const label = String(op.label || '').trim() || 'Nova parte';
         const made = newPart(diagram, spec, label);
-        if (op.type && spec.kinds?.some(([id]) => id === op.type)) made.type = op.type;
+        if (op.type && (op.free || spec.kinds?.some(([id]) => id === op.type))) made.type = op.type;
         if (op.parent && spec.parent && part(op.parent)) made.parent = op.parent;
         if (op.lane && spec.lane && list(diagram, 'lanes').some((lane) => lane.id === op.lane)) made.lane = op.lane;
         if (Number.isInteger(op.col) && spec.col) made.col = Math.min(5, Math.max(0, op.col));

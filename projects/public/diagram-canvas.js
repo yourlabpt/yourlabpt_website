@@ -8,6 +8,10 @@
  * selection or what is being typed. opts: text, editable, onChange(text), onPart(part),
  * onDrill({ kind, file }), marks, tall, diagrams ([{ href, label }]), name, onArchify().
  *
+ * An architecture can be drawn at a C4 level: `level` (1 to 3) names each box as C4 does,
+ * and `kinds` ([[id, label]]) replaces the types a part can have there, `noun` what it is called.
+ * Past 24 lines, only the words of the selected part's lines show: all at once, none is read.
+ *
  * What the code says about the drawing comes from outside (public/block-explorer.js):
  * `look(text)` returns the marks of each part and line (CodeBlocks.compare) or null,
  * `opens(id)` whether a part has an inside, `onInside(id)` opens it, and `panel(pick, board)`
@@ -117,7 +121,7 @@
       this.diagram = got.type ? got.diagram : null;
       this.type = got.type?.id || '';
       this.spec = E().SPEC[this.type] || {};
-      this.scene = this.diagram ? L().scene(this.diagram) : null;
+      this.scene = this.diagram ? L().scene(this.diagram, { level: this.opts.level, kinds: this.opts.kinds }) : null;
       this.problem = got.type ? '' : got.error;
       if (this.pick && !this.picked()) this.pick = null;
     }
@@ -137,9 +141,11 @@
         return;
       }
       this.svg.classList.toggle('is-review', L().hasReview(this.scene));
+      this.dense = this.type === 'architecture' && this.scene.edges.length > 24;
+      this.svg.classList.toggle('is-dense', this.dense);
       this.world.innerHTML = L().inner(this.scene, { marks: this.opts.marks, interactive: true, uid: this.uid });
       const noun = this.host.querySelector('[data-dgc-noun]');
-      if (noun) noun.textContent = NOUN[this.type] || 'Parte';
+      if (noun) noun.textContent = this.opts.noun || NOUN[this.type] || 'Parte';
       this.place();
       this.paintMarks();
       this.paintOver();
@@ -199,6 +205,7 @@
     /** What is selected, and the four dots a line is pulled from. */
     paintOver() {
       const target = this.picked();
+      if (this.dense) for (const el of this.world.querySelectorAll('[data-dg-edge]')) { const line = this.scene.edges.find((edge) => edge.index === Number(el.dataset.dgEdge))?.item; el.classList.toggle('is-near', Boolean(target && line && (this.pick.kind === 'node' ? [line.from, line.to].includes(target.id) : line === target.item))); }
       let html = '';
       if (target && this.pick.kind === 'node') {
         const { x, y, w, h } = target;
@@ -238,19 +245,24 @@
     say(message = '') {
       const empty = this.scene && !this.scene.nodes.length;
       this.hint.textContent = message || (this.tool === 'connect' ? (this.from ? 'Agora toque na parte de destino.' : 'Toque na parte de onde sai a ligação.')
-        : empty ? (this.opts.editable ? 'Quadro vazio: toque duas vezes nele para criar a primeira parte.' : 'Este diagrama ainda está vazio.') : '');
+        : empty ? (this.opts.editable ? 'Quadro vazio: toque duas vezes nele para criar a primeira parte.' : 'Este diagrama ainda está vazio.')
+          : this.dense && !this.pick ? 'Toque numa parte para ler as suas ligações.' : '');
     }
 
     canLink() { return Boolean(this.spec.links || this.spec.parent); }
 
+    kinds() { return this.opts.kinds || this.spec.kinds; }
+
     /* -------------------------------------------------------- zoom */
 
-    fit() {
+    fit(whole = false) {
       const box = this.stage.getBoundingClientRect();
       if (!this.scene || !box.width || !box.height) return;
       const pad = 28; const { x, y, w, h } = this.scene.bounds;
       const k = clamp(Math.min((box.width - pad * 2) / Math.max(1, w), (box.height - pad * 2) / Math.max(1, h)), 0.08, 1.15);
-      this.view = { k, x: (box.width - w * k) / 2 - x * k, y: (box.height - h * k) / 2 - y * k };
+      // A big drawing opens readable, from the top; «Ajustar» shows it whole.
+      const near = whole || !this.opts.kinds ? k : Math.max(k, 0.7);
+      this.view = { k: near, x: (box.width - w * near) / 2 - x * near, y: near > k ? Math.max(pad, (box.height - h * near) / 2) - y * near : (box.height - h * k) / 2 - y * k };
       this.fitted = true;
       this.place();
       this.paintOver();
@@ -316,6 +328,7 @@
       this.pick = pick;
       this.paintOver();
       this.paintSide();
+      this.say();
       const target = this.picked();
       if (!tell || !target) return;
       if (pick.kind === 'node') this.opts.onPart?.({ kind: 'node', id: target.id, label: String(target.item.label || target.item.title || target.item.name || target.id), path: this.opts.path || '' });
@@ -342,7 +355,7 @@
       const source = from || (!at && this.pick?.kind === 'node' ? this.pick.id : '');
       const before = new Set(this.scene.nodes.map((node) => node.id));
       const label = `${NOUN[this.type] === 'Tabela' || NOUN[this.type] === 'Classe' ? 'Nova' : NOUN[this.type] && this.type !== 'class' ? 'Novo' : 'Nova'} ${(NOUN[this.type] || 'parte').toLowerCase()}`;
-      const op = { op: 'addPart', label, type };
+      const op = { op: 'addPart', label, type, free: Boolean(this.opts.kinds) };
       const ops = [];
       if (this.scene.shape === 'grid') {
         const beside = this.scene.nodes.find((node) => node.id === source);
@@ -668,7 +681,7 @@
       if (!act) { if (event.target.closest('[data-dgc-info]')) this.opts.onPanel?.(event, this); return; }
       const index = Number(event.target.closest('[data-dgc]').dataset.index);
       if (act === 'in' || act === 'out') this.zoom(act === 'in' ? 1.25 : 0.8);
-      else if (act === 'fit') this.fit();
+      else if (act === 'fit') this.fit(true);
       else if (act === 'report') { this.pick = null; this.paintOver(); this.paintSide(); this.side?.querySelector('[data-dgc-info]')?.scrollIntoView({ block: 'nearest' }); }
       else if (act === 'svg' || act === 'png') this.save(act);
       else if (act === 'archify') this.opts.onArchify?.();
@@ -677,8 +690,8 @@
       else if (act === 'tidy') { this.fitted = true; this.apply({ op: 'positions', value: null }); this.fit(); }
       else if (act === 'connect') { this.tool = this.tool === 'connect' ? '' : 'connect'; this.from = this.tool && this.pick?.kind === 'node' ? this.pick.id : ''; this.buttons(); this.paintOver(); this.say(); }
       else if (act === 'add') {
-        if (!this.spec.kinds) { this.add(); return; }
-        this.palette.innerHTML = this.spec.kinds.map(([id, label]) => `<button type="button" class="btn tiny dgc-kind dg-node k-${id}" data-dgc-kind="${id}"><i></i>${esc(label)}</button>`).join('');
+        if (!this.kinds()) { this.add(); return; }
+        this.palette.innerHTML = this.kinds().map(([id, label]) => `<button type="button" class="btn tiny dgc-kind dg-node k-${id}" data-dgc-kind="${id}"><i></i>${esc(label)}</button>`).join('');
         this.palette.hidden = !this.palette.hidden;
         event.target.closest('[data-dgc]').setAttribute('aria-expanded', String(!this.palette.hidden));
       } else if (act === 'remove') this.remove();
@@ -701,6 +714,14 @@
       const opts = live ? { key: `${this.pick?.id ?? this.pick?.index ?? ''}:${el.name || Object.keys(el.dataset).join()}`, side: false } : {};
       if (el.dataset.dgcP) this.apply({ op: 'part', id: this.pick.id, field: el.dataset.dgcP, value, label: el.selectedOptions?.[0]?.textContent || '' }, opts);
       else if (el.dataset.dgcL) this.apply({ op: 'link', index: this.pick.index, field: el.dataset.dgcL, value }, opts);
+      else if (el.dataset.dgcR) {
+        const item = this.picked().item;
+        const label = A().writeRelation({ ...A().readRelation(item.label), [el.dataset.dgcR]: value });
+        const drawn = A().RELATIONS.find(([id]) => id === value);
+        this.apply([{ op: 'link', index: this.pick.index, field: 'label', value: label }, ...(el.dataset.dgcR === 'kind' && drawn ? [{ op: 'link', index: this.pick.index, field: 'variant', value: drawn[2] }] : [])], opts);
+        // The way the line is drawn follows its type: the panel says so.
+        if (!live) this.paintSide();
+      }
       else if (el.hasAttribute('data-dgc-title')) this.apply({ op: 'title', value }, opts);
       else if (el.hasAttribute('data-dgc-up')) this.apply({ op: 'parentHref', value }, opts);
       else if (el.hasAttribute('data-dgc-group')) this.apply({ op: 'group', id: this.pick.id, label: value });
@@ -738,12 +759,12 @@
       const lanes = this.scene.grid ? (this.scene.grid.flow ? d.stages : d.lanes) || [] : null;
       const stages = this.scene.grid?.flow;
       return `
-        ${field('Título', `<input class="ios-input" data-dgc-title value="${esc(d.meta?.title || '')}" />`)}
+        ${this.opts.kinds ? '' : field('Título', `<input class="ios-input" data-dgc-title value="${esc(d.meta?.title || '')}" />`)}
         ${this.spec.layers && this.opts.diagrams?.length ? field('Camada acima', choice('data-dgc-up', [['', '— nenhuma —'], ...this.opts.diagrams.map((entry) => [entry.href, entry.label])], d.meta?.parentHref)) : ''}
         ${lanes ? `<div class="dgc-field"><span>${stages ? 'Etapas' : 'Quem faz (raias)'}</span>${lanes.map((lane, index) => `
           <div class="dgc-row"><input class="ios-input" data-dgc-lane="${index}" value="${esc(lane.label || '')}" aria-label="${stages ? 'Etapa' : 'Raia'} ${index + 1}" />${lanes.length > 1 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'removeStage' : 'removeLane'}" data-index="${index}" aria-label="Remover ${esc(lane.label || '')}">×</button>` : ''}</div>`).join('')}
           ${!stages || lanes.length < 5 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'addStage' : 'addLane'}">+ ${stages ? 'Etapa' : 'Raia'}</button>` : ''}</div>` : ''}
-        <details class="dgc-helpfold" ${this.scene.nodes.length < 2 ? 'open' : ''}><summary>Como se desenha</summary><ul class="dgc-help">
+        <details class="dgc-helpfold" ${this.scene.nodes.length < 2 || this.opts.kinds ? 'open' : ''}><summary>Como se desenha</summary><ul class="dgc-help">
           <li>Toque duas vezes no quadro para criar.</li>
           <li>Toque numa parte para a mudar aqui.</li>
           ${this.scene.movable ? `<li>${this.scene.shape === 'graph' ? 'Arraste-a para a mudar de sítio.' : this.scene.shape === 'grid' ? `Arraste-a para outra ${stages ? 'etapa' : 'raia ou coluna'}.` : 'Arraste um participante para trocar a ordem.'}</li>` : ''}
@@ -764,9 +785,10 @@
       const others = (this.diagram[this.spec.parts] || []).filter((entry) => entry.id !== item.id).map((entry) => [entry.id, entry[name] || entry.id]);
       return `
         ${field('Nome', input('label', item[name]))}
-        ${this.spec.kinds ? field('Tipo', choice('data-dgc-p="type"', this.spec.kinds, item.type)) : ''}
+        ${this.kinds() ? field('Tipo', choice('data-dgc-p="type"', this.kinds(), item.type)) : ''}
+        ${this.opts.kinds ? field('Tecnologia', input('tech', item.tech, 'placeholder="ex.: Node e Express"')) : ''}
         ${type === 'class' ? field('Tipo', choice('data-dgc-p="kind"', CLASS_KIND, item.kind)) : ''}
-        ${this.spec.sub || ['erd', 'class', 'lifecycle', 'sequence', 'tree'].includes(type) ? field('Detalhe', input('sublabel', item.sublabel, 'placeholder="o que faz, com que tecnologia"')) : ''}
+        ${this.spec.sub || ['erd', 'class', 'lifecycle', 'sequence', 'tree'].includes(type) ? field('Detalhe', input('sublabel', item.sublabel, `placeholder="${this.opts.kinds ? 'o que faz, numa frase' : 'o que faz, com que tecnologia'}"`)) : ''}
         ${this.spec.parent ? field('Dentro de', choice('data-dgc-p="parent"', [['', '— é a raiz —'], ...others], item.parent)) : ''}
         ${type === 'erd' ? field('Campos, um por linha', area('fieldLines', E().fieldsText(item.attributes, '\n'), Math.min(14, (item.attributes?.length || 0) + 2), 'id inteiro pk\ncliente_id inteiro fk clientes.id')) : ''}
         ${type === 'class' ? `${field('Atributos, um por linha', area('fieldLines', E().fieldsText(item.attributes, '\n'), 4, 'total number'))}${field('Métodos, um por linha', area('methodLines', E().methodsText(item.methods), 4, 'pagar(valor: number) void'))}` : ''}
@@ -782,6 +804,16 @@
         </div>`;
     }
 
+    /** What the line means: what for, which type of relation, and how it is done (C4). */
+    relationFields(item) {
+      const { field, choice } = Board;
+      const now = A().readRelation(item.label);
+      return `
+        ${field('Para quê', `<input class="ios-input" data-dgc-r="text" value="${esc(now.text)}" placeholder="ex.: guarda as marcações" />`)}
+        ${field('Tipo de relação', choice('data-dgc-r="kind"', [['', '— por dizer —'], ...A().RELATIONS.map(([id, words]) => [id, words])], now.kind))}
+        ${field('Como', `<input class="ios-input" data-dgc-r="how" value="${esc(now.how)}" placeholder="ex.: HTTPS, SQL" />`)}`;
+    }
+
     linkPanel(item) {
       const { field, choice } = Board;
       if (this.pick.child) return '<p class="ios-footnote">Esta linha diz que uma parte está dentro da outra.</p><div class="dgc-row"><button type="button" class="btn tiny dgc-danger" data-dgc="remove">Separar</button></div>';
@@ -789,7 +821,7 @@
       const parts = (this.diagram[this.spec.parts] || []).map((entry) => [entry.id, entry[name] || entry.id]);
       const many = [['one', 'um'], ['many', 'vários']];
       return `
-        ${field('Texto', `<input class="ios-input" data-dgc-l="label" value="${esc(item.label || '')}" placeholder="o que pede, envia ou faz" />`)}
+        ${this.type === 'architecture' ? this.relationFields(item) : field('Texto', `<input class="ios-input" data-dgc-l="label" value="${esc(item.label || '')}" placeholder="o que pede, envia ou faz" />`)}
         ${field('De', choice('data-dgc-l="from"', parts, item.from))}
         ${this.type === 'erd' ? field('De cada lado: origem', choice('data-dgc-l="fromCardinality"', many, item.fromCardinality)) : ''}
         ${field('Para', choice('data-dgc-l="to"', parts, item.to))}

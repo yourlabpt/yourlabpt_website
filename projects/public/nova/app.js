@@ -27,23 +27,25 @@ function doEndereco() {
   const q = enderecoDeAntes(new URLSearchParams(window.location.search));
   const pid = q.get('projecto') || '';
   if (pid !== S.pid) limparProjecto();
-  Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : 'guiado', lente: ['volta', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', ligar: '', comp: null });
+  Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : 'guiado', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null });
   if (q.get('tab')) S.tab[S.pag] = q.get('tab');
 }
 function limparProjecto() {
   esquecer(...DO_PROJECTO);
   Object.assign(S.d, { aberta: null, mudanca: null });
-  Object.assign(S, { sub: '', pai: '', sel: '', ligar: '', comp: null, pessoa: '', tarefa: '', lin: '', q: '', saltar: 0, comoCliente: false });
+  Object.assign(S, { sub: '', pai: '', sel: '', comp: null, pessoa: '', tarefa: '', lin: '', q: '', saltar: 0, comoCliente: false });
 }
 
 /** Ir a outro sítio. O que não se diz fica, menos o que só fazia sentido na página de onde se sai. */
 function ir(p) {
+  // O que falta guardar no quadro vai já, antes de se mudar de sítio.
+  if (typeof mesaAberta !== 'undefined' && mesaAberta?.relogio) guardarQuadro(mesaAberta).catch((e) => avisar(e.message, null, true));
   S.ecra = null;
   if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = p.pag || 'Hoje'; S.vista = 'guiado'; }
   S.busca = '';
   if ((p.pag && p.pag !== S.pag) || (p.sub !== undefined && p.sub !== S.sub) || p.tarefa !== undefined) Object.assign(S, { qn: null, melhora: false, edita: false, op: 0, jn: '', explica: null, outraVersao: false });
-  if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: 'guiado', ligar: '', sel: '', comp: null });
-  if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', ligar: '', comp: null, lin: '', saltar: 0, tarefa: '' });
+  if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: 'guiado', sel: '', comp: null });
+  if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', comp: null, lin: '', saltar: 0, tarefa: '' });
   const { tab, ...resto } = p;
   Object.assign(S, resto);
   if (tab) { S.tab[S.pag] = tab; S.vista = 'tudo'; }
@@ -211,7 +213,7 @@ function encontrados() {
   }
   for (const x of tarefas()) if (tem(x.title)) l.push({ id: `b:${x.id}`, nome: x.title, estado: 'Tarefa', accoes: [abrir({ pag: 'Trabalho', tarefa: x.id })] });
   for (const b of N().blocos) if (tem(b.nome, b.frase)) l.push({ id: `b:${b.id}`, nome: b.nome, desc: b.frase, estado: 'Bloco', accoes: [ac('Abrir', async () => { S.busca = ''; await ir({ pag: 'Desenho', sub: '', lente: DE_FORA.includes(b.tipo) ? 'volta' : 'apps' }); await ir({ pai: b.pai, sel: b.id }); })] });
-  for (const r of requisitos()) if (tem(r.id, r.title)) l.push({ id: `b:${r.id}`, nome: r.title, estado: 'Requisito', accoes: [ac('Abrir', async () => { S.busca = ''; await ir({ pag: 'Requisitos' }); S.q = r.id; await ir({ tab: 'Requisitos' }); })] });
+  for (const r of S.d.pasta ? todosRequisitos() : requisitos()) if (tem(r.id, r.title)) l.push({ id: `b:${r.id}`, nome: r.title, estado: 'Requisito', accoes: [ac('Abrir', async () => { S.busca = ''; await ir({ pag: 'Requisitos' }); R1.chave = r.chave || r.id; await ir({ tab: 'Requisitos' }); })] });
   return cartao(`<h2>${conta(l.length, 'resultado', 'resultados')}</h2>${linhas(l.slice(0, 40), 'Nada com essa palavra.')}`);
 }
 
@@ -241,15 +243,14 @@ ${p.vem && !mudanca ? `<div class="relacoes">${relacao('Muda por causa de', p.ve
 }
 
 function desenhar() {
-  const velha = document.querySelector('.mesa');
-  const rolar = velha ? { de: velha.dataset.de, x: velha.scrollLeft, y: velha.scrollTop } : null;
+  // O quadro sai e volta a entrar: quem estava a escrever nele continua no mesmo sítio.
+  const noQuadro = document.activeElement?.closest?.('.casa-quadro') ? document.activeElement : null;
   // O que se está a escrever não se perde quando a página se volta a desenhar.
   const escrito = [...document.querySelectorAll('#app textarea[id]')].map((x) => [x.id, x.value, x.defaultValue]).filter(([, a, b]) => a !== b);
   accoes = [];
   const el = document.getElementById('app');
   const campo = ['q', 'busca'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
   const foco = campo ? document.activeElement.selectionStart : null;
-  const focado = document.activeElement?.dataset?.id;
   let html;
   if (!S.user) html = ecraEntrar();
   else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${marca()}${paginaTodos()}<div class="fila">${S.pag === 'Definições' ? bt('Voltar aos projectos', () => ir({ pag: 'Hoje' })) : bt('A minha conta', () => ir({ pag: 'Definições' }))}${bt('Sair', sair)}</div></div></main>` : `<div class="quadro">${menu()}<main><div class="dentro">${paginaTodos()}</div></main></div>`;
@@ -257,15 +258,11 @@ function desenhar() {
   else html = `<div class="quadro">${menu()}<main><div class="dentro">${pagina()}</div></main></div>`;
   el.innerHTML = html;
   for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }
-  const mesaDe = `${S.pid}/${paiAgora()}/${S.lente}`;
-  const m = el.querySelector('.mesa');
-  if (m && rolar?.de === mesaDe) { m.scrollLeft = rolar.x; m.scrollTop = rolar.y; }
   const aqui1 = el.querySelector('nav.menu .n[aria-current]');
   if (aqui1) aqui1.parentElement.scrollLeft = Math.max(0, aqui1.offsetLeft - aqui1.parentElement.offsetLeft - 60);
   document.title = S.pid && S.d.projecto ? `${S.pag}, ${S.d.projecto.name}` : 'Projectos, YourLab';
   if (foco !== null) { const i = el.querySelector(`[data-m=${campo}]`); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }
-  if (focado) el.querySelector(`.no[data-id="${CSS.escape(focado)}"]`)?.focus();
-  ligarMesa();
+  ligarMesa(noQuadro);
   S.ecra?.depois?.();
 }
 
@@ -283,7 +280,6 @@ document.addEventListener('change', (ev) => {
   const { m } = ev.target.dataset;
   const { value } = ev.target;
   if (m === 'nivel') correr(() => (value === '*' ? ir({ pid: '', pag: 'Hoje' }) : value.startsWith('p:') ? (value.slice(2) === S.pid ? ir({ sub: '' }) : ir({ pid: value.slice(2) })) : ir({ sub: value })));
-  if (m === 'bnome' || m === 'bfrase') { const id = S.sel; correr(() => mudar('bloco_editar', { id, [m === 'bnome' ? 'nome' : 'frase']: value })); }
   if (m === 'pessoa') { S.pessoa = ev.target.value; desenhar(); }
 });
 

@@ -462,6 +462,29 @@
 
   // The C4 zoom levels, which is how a person moves between our diagrams: the whole system
   // and who uses it, the pieces that run, the modules inside one, then the code itself.
+  /**
+   * What one part does to another. Written in the line's own text, as C4 does — «Guarda
+   * marcações [lê e escreve · SQL]» — so any file keeps it and any reader sees it.
+   * [id, words, how the line is drawn]
+   */
+  const RELATIONS = [
+    ['usa', 'usa', 'default'], ['chama', 'chama e espera resposta', 'default'], ['envia', 'envia sem esperar', 'dashed'], ['avisa', 'avisa quando acontece', 'dashed'],
+    ['le', 'lê', 'default'], ['escreve', 'lê e escreve', 'emphasis'], ['autentica', 'dá ou confirma acesso', 'security'], ['importa', 'usa o código de', 'default'], ['publica', 'mostra ou publica', 'default'],
+  ];
+  const plainWords = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  /** «texto [tipo · como]» → { text, kind, how }. What is not a known type is how it is done. */
+  function readRelation(label) {
+    const found = String(label || '').match(/^([\s\S]*?)\s*\[([^\[\]]+)\]\s*$/);
+    if (!found) return { text: String(label || '').trim(), kind: '', how: '' };
+    const bits = found[2].split('·').map((bit) => bit.trim()).filter(Boolean);
+    const kind = RELATIONS.find(([, words]) => plainWords(words) === plainWords(bits[0]));
+    return { text: found[1].trim(), kind: kind?.[0] || '', how: (kind ? bits.slice(1) : bits).join(' · ') };
+  }
+  function writeRelation({ text = '', kind = '', how = '' }) {
+    const inside = [RELATIONS.find(([id]) => id === kind)?.[1], String(how).replace(/[\[\]]/g, '').trim()].filter(Boolean).join(' · ');
+    return [String(text).trim(), inside && `[${inside}]`].filter(Boolean).join(' ');
+  }
+
   const LAYERS = [
     { level: 1, label: 'Contexto', question: 'Quem usa o sistema e com quem ele fala.' },
     { level: 2, label: 'Contentores', question: 'As peças que correm: app, API, base de dados.' },
@@ -580,6 +603,6 @@
   return {
     connections, insideOf, wholeOf, isFrozen, unfreeze,
     PATH, TYPES, TYPE, LAYERS, isPath, suggestType, parse, stringify, parts, findPart, partText, asFlow, setLink, canAddPart, addPart, changedIds, template, fromModules,
-    review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf, fromWorkflow, fromDatabase,
+    RELATIONS, readRelation, writeRelation, review, withoutMarks, layerOf, hrefOf, fileOfHref, childrenOf, fromWorkflow, fromDatabase,
   };
 }));

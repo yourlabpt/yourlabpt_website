@@ -195,20 +195,18 @@ async function abrirMockup(id) {
 }
 
 // ---- desenho ---------------------------------------------------------------------------
-/** O que está na mesa, como imagem: blocos e todas as ligações. */
-function desenhoSVG() {
-  const blocos = blocosAgora();
-  if (!blocos.length) throw new Error('Ainda não há nada desenhado neste nível.');
-  const ids = new Map(blocos.map((b) => [b.id, b]));
-  const w = Math.max(...blocos.map((b) => b.x + LARGURA)) + 30;
-  const alt = Math.max(...blocos.map((b) => b.y + ALTURA)) + 90;
-  const linhasDe = (t) => { const r = ['']; for (const p of t.split(/\s+/)) { if (`${r[r.length - 1]} ${p}`.trim().length > 17 && r[r.length - 1]) r.push(p); else r[r.length - 1] = `${r[r.length - 1]} ${p}`.trim(); } return r.slice(0, 3); };
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -20 ${w + 20} ${alt}" width="${w + 20}" height="${alt}" font-family="Helvetica, Arial, sans-serif"><rect x="-20" y="-20" width="100%" height="100%" fill="#fff"/><g stroke="#7a5b0c" fill="#7a5b0c" stroke-width="1.5">${N().ligacoes.filter((l) => ids.has(l.de) && ids.has(l.para)).map((l) => traco(ids.get(l.de), ids.get(l.para))).join('')}</g>${blocos.map((b) => { const t = linhasDe(b.nome); return `<g><rect x="${b.x}" y="${b.y}" width="${LARGURA}" height="${ALTURA}" rx="10" fill="${{ gestao: '#fbf6e6', base: '#ececf0' }[b.tipo] || '#fff'}" stroke="#8d8d95"/>${t.map((x, i) => `<text x="${b.x + LARGURA / 2}" y="${b.y + ALTURA / 2 + 5 + (i - (t.length - 1) / 2) * 18}" text-anchor="middle" font-size="15" font-weight="600" fill="#1d1d1f">${h(x)}</text>`).join('')}</g>`; }).join('')}</svg>`;
+/** O que está no quadro, como imagem. */
+async function desenhoSVG() {
+  if (!blocosAgora().length) throw new Error('Ainda não há nada desenhado neste nível.');
+  await comQuadro();
+  const pai = paiAgora();
+  const lente = S.lente === 'volta' ? 'volta' : 'apps';
+  return window.DiagramLayout.svg(window.DiagramLayout.scene(C4.paraQuadro(N(), { pai, lente, nome: contornoDe(pai) }), { level: C4.nivelDe({ pai, lente }), kinds: C4.TIPOS[C4.nivelDe({ pai, lente })] }));
 }
 const nomeNivel = () => (paiAgora() ? `Peças de ${bloco(paiAgora()).nome}` : `${S.lente === 'volta' ? 'À volta de' : 'Aplicações de'} ${S.d.projecto.name}`);
 const exportarDesenho = () => janela('Exportar este desenho', [{ id: 'f', nome: 'Formato', tipo: 'escolha', opcoes: [['png', 'Imagem, para um documento ou uma mensagem'], ['svg', 'Imagem que se amplia sem perder qualidade'], ['md', 'Texto: blocos, frases e ligações']] }], async (v) => {
-  if (v.f === 'md') return guardarNoAparelho(`${nomeNivel()}.md`, `# ${nomeNivel()}\n\n${blocosAgora().map((b) => `## ${b.nome}\n\n${b.frase || 'Sem frase.'}\n\nPrecisa de: ${N().ligacoes.filter((l) => l.de === b.id).map((l) => bloco(l.para)?.nome).filter(Boolean).join(', ') || 'nada'}.`).join('\n\n')}\n`);
-  const svg = desenhoSVG();
+  if (v.f === 'md') return guardarNoAparelho(`${nomeNivel()}.md`, `# ${nomeNivel()}\n\n${blocosAgora().map((b) => `## ${b.nome}\n\n${b.frase || 'Sem frase.'}\n\nPrecisa de: ${N().ligacoes.filter((l) => l.de === b.id && bloco(l.para)).map((l) => `${bloco(l.para).nome} (${[l.frase, dizerRelacao(l)].filter(Boolean).join('; ')})`).join(', ') || 'nada'}.`).join('\n\n')}\n`);
+  const svg = await desenhoSVG();
   if (v.f === 'svg') return guardarNoAparelho(`${nomeNivel()}.svg`, svg, 'image/svg+xml');
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -221,7 +219,7 @@ const exportarDesenho = () => janela('Exportar este desenho', [{ id: 'f', nome: 
 const apresentar = async () => {
   const d = document.createElement('div');
   d.className = 'apresentar';
-  d.innerHTML = `<h1>${h(nomeNivel())}</h1>${desenhoSVG()}<button type="button" class="s">Fechar</button>`;
+  d.innerHTML = `<h1>${h(nomeNivel())}</h1>${await desenhoSVG()}<button type="button" class="s">Fechar</button>`;
   const fim = () => { d.remove(); if (document.fullscreenElement) document.exitFullscreen(); };
   d.querySelector('button').onclick = fim;
   document.body.append(d);
@@ -255,7 +253,7 @@ const desenhoDoCodigo = async () => {
 };
 const partesDesenho = (d) => [...d.blocos.map((b) => [b.id, b.nome, `${b.nome}. ${b.frase || 'Sem frase.'}`]), ...d.ligacoes.map((l) => { const n = (id) => d.blocos.find((b) => b.id === id)?.nome || '?'; return [`${l.de}>${l.para}`, 'Ligação', `${n(l.de)} precisa de ${n(l.para)}`]; })];
 const compararDesenhos = (pai) => () => { const b = N().blocos.filter((x) => x.pai === pai); const ids = new Set(b.map((x) => x.id)); compararVersoes('Comparar versões do desenho', [{ nome: 'Como está agora', partes: partesDesenho({ blocos: b, ligacoes: N().ligacoes.filter((l) => ids.has(l.de) && ids.has(l.para)) }) }, ...N().desenhos.filter((d) => d.pai === pai).map((d) => ({ nome: `Versão ${d.v}`, partes: partesDesenho(d) }))]); };
-const editarLigacao = (l) => janela(`${bloco(l.de)?.nome} precisa de ${bloco(l.para)?.nome}`, [{ id: 'frase', nome: 'Para quê?', valor: l.frase, obrigatorio: true, ajuda: 'Exemplo: ver que horas estão livres' }], async (v) => { await mudar('ligacao_trocar', { de: l.de, para: l.para }, { calado: true }); await mudar('ligacao_trocar', { de: l.de, para: l.para, frase: v.frase }); });
+const editarLigacao = (l) => janela(`${bloco(l.de)?.nome} e ${bloco(l.para)?.nome}`, camposRelacao({ ...l, tipo: C4.tipoDe(l, bloco(l.de), bloco(l.para)) }), (v) => mudar('ligacao_editar', { de: l.de, para: l.para, ...v, linha: { escreve: 'emphasis', envia: 'dashed', avisa: 'dashed', autentica: 'security' }[v.tipo] || '' }));
 
 const editarEntidade = (e) => janela(e ? e.nome : 'Nova entidade', [{ id: 'nome', nome: 'O que é', valor: e?.nome, obrigatorio: true, ajuda: 'Exemplo: Marcação' }, { id: 'guarda', nome: 'O que se guarda', tipo: 'texto', valor: e?.guarda, obrigatorio: true, ajuda: 'Exemplo: hora, contacto e consultor' }, { id: 'pessoal', nome: 'São dados de pessoas?', tipo: 'escolha', valor: e?.pessoal ? 'sim' : '', opcoes: [['', 'Não'], ['sim', 'Sim']] }, { id: 'prazo', nome: 'Por quanto tempo se guarda', valor: e?.prazo, ajuda: 'Obrigatório se forem dados de pessoas.' }, { id: 'quemVe', nome: 'Quem vê', valor: e?.quemVe }], (v) => mudar('entidade_guardar', { id: e?.id, sub: e ? e.sub : S.sub, ...v }));
 const verDoCodigo = async () => { const c = await lerCodigo(); abrirEcra('O que o código já guarda', () => comTexto(`${conta(lista(c.tables).length, 'tabela', 'tabelas')} no código. Junte só as que alguém precisa de perceber.`, [], linhas(lista(c.tables).slice(0, 150).map((t) => ({ id: `tb${t.name}`, nome: t.name, desc: lista(t.columns).join(', '), estado: N().entidades.some((e) => e.nome === t.name) ? 'Já está nos dados, feito' : '', accoes: [ac('Juntar aos dados', () => editarEntidade({ nome: t.name, guarda: lista(t.columns).join(', '), sub: S.sub }))] })), 'Não encontrei tabelas.'))); };

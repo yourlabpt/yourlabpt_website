@@ -9,7 +9,7 @@ const CHAVE = 'requirements_platform_token'; // a mesma sessão da plataforma an
 const S = {
   token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
   d: {}, // o que se leu deste projecto, por nome
-  pai: '', sel: '', ligar: '', lente: 'apps', pessoa: '', todas: false, comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
+  pai: '', sel: '', lente: 'apps', pessoa: '', comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
   qn: null, melhora: false, edita: false, op: 0, jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
 };
 try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
@@ -109,13 +109,16 @@ const esquecer = (...nomes) => { for (const n of nomes) { delete S.d[n]; if (S.d
 /** Uma mudança no modelo novo. Se alguém escreveu entretanto, mostra o que lá está agora. */
 let filaMudar = Promise.resolve();
 /** Uma de cada vez: sair de um campo e carregar logo num botão são duas mudanças seguidas. */
-const mudar = (op, args, opcoes) => { const r = filaMudar.then(() => mudarJa(op, args, opcoes)); filaMudar = r.catch(() => null); return r; };
-async function mudarJa(op, args = {}, { calado = false } = {}) {
+const mudar = (op, args, opcoes) => { const pid = S.pid; const { rev } = N(); const r = filaMudar.then(() => (pid === S.pid ? mudarJa(op, args, opcoes)
+  // Saiu-se do projecto com uma mudança na fila: vai para o projecto onde foi feita.
+  : api(`/${encodeURIComponent(pid)}/nova`, { method: 'POST', body: { op, args, rev } }))); filaMudar = r.catch(() => null); return r; };
+async function mudarJa(op, args = {}, { calado = false, quieto = false } = {}) {
   try {
     const r = await api(`${Q()}/nova`, { method: 'POST', body: { op, args, rev: N().rev } });
     S.d.nova = r.nova;
     if (['apagar', 'recuperar'].includes(op)) esquecer('projecto', 'tarefas');
     esquecer('historico');
+    if (quieto) return r; // quem chamou desenha o que precisar
     if (r.aviso && !calado) avisar(r.aviso, r.anular ? ['Anular', () => mudar('recuperar', { id: r.anular })] : null);
     await carregar();
     return r;
