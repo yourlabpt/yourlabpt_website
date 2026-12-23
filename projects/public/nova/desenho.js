@@ -162,17 +162,27 @@ function diferencas() {
     c.semCodigo.length ? `Não encontrei ${c.semCodigo.join(', ')}.` : '',
     'Só vejo o que um ficheiro importa de outro. Serviços passados por um objecto comum não aparecem aqui.',
   ].filter(Boolean).join(' ');
+  const aMais = (l) => cartao(`<h3>${h(nome(l.de))} usa ${h(nome(l.para))}, e o desenho não o diz</h3>${l.circulo ? `<p>É um círculo: ${h(nome(l.para))} também precisa de ${h(nome(l.de))}${directo(l) ? '' : ', por outros blocos'}. Mudar um pode partir o outro.</p>` : ''}<details><summary>Onde está, ${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}</summary><pre>${h(onde(l.onde))}</pre></details><div class="fila">${bt('Juntar ao meu desenho', () => mudar('ligacao_trocar', { de: l.de, para: l.para }), 's')}${bt('Mudar o código', tarefa(l, `Tirar a dependência de ${nome(l.de)} para ${nome(l.para)}`, `O desenho diz que «${nome(l.de)}» não precisa de «${nome(l.para)}», mas o código usa-o:\n\n${onde(l.onde)}\n\nPronto quando: a comparação já não mostra esta ligação, e os testes passam.`), 's')}</div>`);
+  const aMenos = (l) => cartao(`<h3>O desenho diz que ${h(nome(l.de))} precisa de ${h(nome(l.para))}, e não o encontrei no código</h3><div class="fila">${bt('Tirar do desenho', () => mudar('ligacao_trocar', { de: l.de, para: l.para }), 's')}${bt('Falta no código', tarefa(l, `Ligar ${nome(l.de)} a ${nome(l.para)}`, `O desenho prevê que «${nome(l.de)}» use «${nome(l.para)}», e isso ainda não existe no código.`), 's')}${bt('Está certo assim', () => { l.fechada = true; desenhar(); }, 's')}</div>`);
+  // Um círculo pesa mais do que uma ligação que só falta escrever. Ninguém revê cem de uma vez.
+  const directo = (l) => [...c.faltam, ...N().ligacoes].some((x) => x.de === l.para && x.para === l.de);
+  const peso = (l) => (directo(l) ? 0 : l.circulo ? 1 : 2);
+  const todas = [...faltam.sort((a, b) => peso(a) - peso(b)), ...sobram];
+  const mostra = c.mostra || 3;
   return cartao(`<h3>${faltam.length + sobram.length ? `${faltam.length + sobram.length} diferenças. Quem tem razão?` : 'O desenho e o código dizem o mesmo'}</h3><p class="m">${h(nota)}</p>`)
-    + faltam.map((l) => cartao(`<h3>${h(nome(l.de))} usa ${h(nome(l.para))}, e o desenho não o diz</h3>${l.circulo ? `<p>É um círculo: ${h(nome(l.para))} também precisa de ${h(nome(l.de))}, directamente ou por outros blocos. Mudar um pode partir o outro.</p>` : ''}<details><summary>Onde está, ${l.vezes} ${l.vezes === 1 ? 'vez' : 'vezes'}</summary><pre>${h(onde(l.onde))}</pre></details><div class="fila">${bt('Juntar ao meu desenho', () => mudar('ligacao_trocar', { de: l.de, para: l.para }), 's')}${bt('Mudar o código', tarefa(l, `Tirar a dependência de ${nome(l.de)} para ${nome(l.para)}`, `O desenho diz que «${nome(l.de)}» não precisa de «${nome(l.para)}», mas o código usa-o:\n\n${onde(l.onde)}\n\nPronto quando: a comparação já não mostra esta ligação, e os testes passam.`), 's')}</div>`)).join('')
-    + sobram.map((l) => cartao(`<h3>O desenho diz que ${h(nome(l.de))} precisa de ${h(nome(l.para))}, e não o encontrei no código</h3><div class="fila">${bt('Tirar do desenho', () => mudar('ligacao_trocar', { de: l.de, para: l.para }), 's')}${bt('Falta no código', tarefa(l, `Ligar ${nome(l.de)} a ${nome(l.para)}`, `O desenho prevê que «${nome(l.de)}» use «${nome(l.para)}», e isso ainda não existe no código.`), 's')}${bt('Está certo assim', () => { l.fechada = true; desenhar(); }, 's')}</div>`)).join('');
+    + todas.slice(0, mostra).map((l) => (l.onde ? aMais(l) : aMenos(l))).join('')
+    + (todas.length > mostra ? cartao(`<p>Mostrei as ${mostra} que mais pesam. Resolva estas primeiro.</p>${bt(`Ver mais ${Math.min(10, todas.length - mostra)}`, () => { c.mostra = mostra + 10; desenhar(); }, 's')}`) : '');
 }
 
 /** As mesmas aplicações, pelas pastas onde está o seu código. */
 function ondeCorre() {
   const apps = N().blocos.filter((b) => !b.pai && b.ficheiros.length && !DE_FORA.includes(b.tipo));
   if (!apps.length) return cartao(`<h2>Onde corre</h2><p>Quando cada aplicação disser em que pastas está o seu código, vê aqui o que há dela em cada parte do repositório.</p>${bt('Ir às aplicações', irNivel('apps'), 'p')}`);
-  const pastas = [...new Set(apps.flatMap((b) => b.ficheiros.map((f) => f.split('/')[0])))].sort();
-  return cartao(`<h2>Onde corre</h2><p>Uma aplicação costuma estar em mais do que um sítio. Esta vista diz onde; a outra diz o que faz.</p><div class="tabela"><table><thead><tr><th scope="col">Aplicação</th>${pastas.map((p) => `<th scope="col">${h(p)}</th>`).join('')}</tr></thead><tbody>${apps.map((b) => `<tr><th scope="row">${h(b.nome)}</th>${pastas.map((p) => `<td>${b.ficheiros.filter((f) => f.split('/')[0] === p).map((f) => h(f.split('/').slice(1).join('/') || 'tudo')).join('<br>')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+  // Quando está tudo na mesma pasta, a coluna útil é a de baixo.
+  const n = new Set(apps.flatMap((b) => b.ficheiros.map((f) => f.split('/')[0]))).size > 1 ? 1 : 2;
+  const chave = (f) => f.split('/').slice(0, n).join('/');
+  const pastas = [...new Set(apps.flatMap((b) => b.ficheiros.map(chave)))].sort();
+  return cartao(`<h2>Onde corre</h2><p>Uma aplicação costuma estar em mais do que um sítio. Esta vista diz onde; a outra diz o que faz.</p><div class="tabela"><table><thead><tr><th scope="col">Aplicação</th>${pastas.map((p) => `<th scope="col">${h(p)}</th>`).join('')}</tr></thead><tbody>${apps.map((b) => `<tr><th scope="row">${h(b.nome)}</th>${pastas.map((p) => `<td>${b.ficheiros.filter((f) => chave(f) === p).map((f) => h(f.split('/').slice(n).join('/') || 'tudo')).join('<br>')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
 }
 
 function mesa() {

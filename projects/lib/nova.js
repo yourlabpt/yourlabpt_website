@@ -268,7 +268,7 @@ const OPS = {
     const v = Math.max(0, ...n.desenhos.filter((d) => d.pai === pai).map((d) => d.v)) + 1;
     const ids = new Set(blocos.map((b) => b.id));
     n.desenhos.unshift({ v, pai, em: ctx.agora, por: ctx.nome, motivo: texto(a.motivo, 400) || erro('Diga porque mudou.'), blocos: JSON.parse(JSON.stringify(blocos)), ligacoes: n.ligacoes.filter((l) => ids.has(l.de) && ids.has(l.para)) });
-    porRever(n, [['Decisões', 'As decisões ainda servem este desenho?'], ['Trabalho', 'As tarefas por começar ainda fazem sentido?']], `O desenho passou à versão ${v}.`, ctx.agora, n.blocos.find((b) => b.id === pai)?.sub || '');
+    if (v > 1) porRever(n, [['Decisões', 'As decisões ainda servem este desenho?'], ['Trabalho', 'As tarefas por começar ainda fazem sentido?']], `O desenho passou à versão ${v}.`, ctx.agora, n.blocos.find((b) => b.id === pai)?.sub || '');
     return { aviso: `Versão ${v} do desenho em uso. As tarefas já começadas acabam na versão antiga.` };
   },
   desenho_repor(n, a, ctx) {
