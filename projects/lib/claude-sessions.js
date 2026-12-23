@@ -300,9 +300,9 @@ async function open(dataDir, projectId, text, { fetchImpl = fetch } = {}) {
   if (!response.ok) {
     const minutes = Math.ceil((Number(response.headers.get('retry-after')) || 0) / 60);
     throw new Error({
-      401: 'O Claude recusou o token: gere outro no trigger e cole-o na página Claude.',
+      401: 'O Claude recusou o token: gere outro no trigger e cole-o em Definições, IA.',
       403: 'A conta do trigger não tem acesso às sessões na nuvem.',
-      404: 'O trigger já não existe em claude.ai: crie outro e ligue-o na página Claude.',
+      404: 'O trigger já não existe em claude.ai: crie outro e ligue-o em Definições, IA.',
       429: `Limite de sessões atingido${minutes ? `: tente daqui a ${minutes} min` : ': tente mais tarde'}.`,
     }[response.status] || `O Claude não abriu a sessão: ${String(body?.error?.message || `erro ${response.status}`).slice(0, 200)}`);
   }

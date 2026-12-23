@@ -99,6 +99,16 @@ const novoFicheiro = (kind, titulo, ajuda, extra = []) => janela(titulo, [{ id: 
 const TIPO_DECISAO = [['estrutura', 'Como se divide'], ['características', 'Uma qualidade a garantir'], ['dependências', 'De que biblioteca ou serviço depende'], ['interfaces', 'Como as partes falam'], ['construção', 'Como se constrói e publica']];
 /** Escreve o texto de uma secção, no sítio onde o modelo a deixou. */
 const naSeccao = (doc, nome, texto) => (texto ? doc.replace(new RegExp(`(## ${nome}\\n)[\\s\\S]*?(?=\\n## |$)`), (_, t) => `${t}${texto}\n`) : doc);
+/** O ficheiro da decisão, no repositório. Devolve onde ficou. */
+async function escreverDecisao(v, antes = null) {
+  if (!S.d.projecto?.repository?.name) throw new Error('As decisões ficam no repositório. Ligue um em Definições.');
+  const t = await api(`${Q()}/workspace/template?kind=decision&name=${encodeURIComponent(v.titulo)}`);
+  let c = t.content.replace(/^(status: .*)$/m, `$1\nkind: ${v.kind}${antes ? `\nsupersedes: ${String(antes.number).padStart(4, '0')}` : ''}`);
+  c = naSeccao(naSeccao(naSeccao(c, 'Contexto', v.contexto), 'Decisão', v.decisao), 'Consequências', v.custa);
+  if (v.verificar) c = naSeccao(c, 'Conformidade', `- Verificação: ${/^(boundary|exists|manual)\b/.test(v.verificar) ? v.verificar : `manual — ${v.verificar}`}`);
+  await gravarFicheiro(t.path, c);
+  return t.path;
+}
 /** Uma decisão escrita, com motivo. `antes`: a que esta substitui. */
 function novaDecisao({ titulo = '', contexto = '', decisao = '', custa = '', verificar = '' } = {}, antes = null) {
   if (!S.d.projecto?.repository?.name) throw new Error('As decisões ficam no repositório. Ligue um em Definições.');
@@ -110,26 +120,24 @@ function novaDecisao({ titulo = '', contexto = '', decisao = '', custa = '', ver
     { id: 'custa', nome: 'O que ganha, e o que fica mais difícil?', tipo: 'texto', valor: custa, obrigatorio: true },
     { id: 'verificar', nome: 'Como se confirma que o código a respeita?', valor: verificar, ajuda: 'Uma pessoa a rever, ou uma regra: boundary src/regras !-> src/dados' },
   ], async (v) => {
-    const t = await api(`${Q()}/workspace/template?kind=decision&name=${encodeURIComponent(v.titulo)}`);
-    let c = t.content.replace(/^(status: .*)$/m, `$1\nkind: ${v.kind}${antes ? `\nsupersedes: ${String(antes.number).padStart(4, '0')}` : ''}`);
-    c = naSeccao(naSeccao(naSeccao(c, 'Contexto', v.contexto), 'Decisão', v.decisao), 'Consequências', v.custa);
-    if (v.verificar) c = naSeccao(c, 'Conformidade', `- Verificação: ${/^(boundary|exists|manual)\b/.test(v.verificar) ? v.verificar : `manual — ${v.verificar}`}`);
-    await gravarFicheiro(t.path, c);
+    await escreverDecisao(v, antes);
     S.ecra = null;
     await ir({ pag: 'Decisões', vista: 'guiado' });
     avisar('Escrita. Falta aceitá-la.');
   }, { botao: 'Guardar como proposta', texto: 'Fica proposta. Só vale depois de a aceitar.' });
 }
 /** A IA prepara as opções; a pessoa escolhe e escreve o motivo. */
-const prepararOpcoes = (pergunta = '') => janela('O que tem de decidir?', [{ id: 'pergunta', nome: 'Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' }], async (v) => {
+const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [{ id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' }], async (v) => {
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta: v.pergunta } });
   if (!r.opcoes.length) throw new Error('A IA não encontrou opções claras. Escreva a pergunta com mais contexto.');
-  abrirEcra(v.pergunta, () => cartao(`<p>Escolha uma. A decisão e o motivo são seus.</p>${r.inclina ? `<p class="m">Pelo que o projecto diz hoje: ${h(r.inclina)}</p>` : ''}`)
-    + r.opcoes.map((o) => cartao(`<h3>${h(o.nome)}</h3><p><b>Ganha.</b> ${h(o.ganha)}</p><p><b>Custa.</b> ${h(o.custa)}</p>${o.quando ? `<p><b>Serve quando.</b> ${h(o.quando)}</p>` : ''}${bt('Escolher esta', () => novaDecisao({ titulo: o.nome, contexto: `${v.pergunta} Opções vistas: ${r.opcoes.map((x) => x.nome).join('; ')}.`, custa: `${o.ganha} ${o.custa}` }), 's')}`)).join('')
-    + cartao(`${r.confirmar.length ? `<h3>Confirme na fonte antes de decidir</h3><p class="m">A IA não consultou a internet. Pode estar desactualizada em: ${r.confirmar.map(h).join('; ')}.</p>` : ''}<div class="fila">${bt('Adiar com um sinal', () => janela('Adiar com um sinal', [{ id: 'titulo', nome: 'Que decisão?', valor: v.pergunta, obrigatorio: true }, { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', valor: r.sinal, obrigatorio: true }], async (x) => { await mudar('adiar', { ...x, sub: S.sub }); await ir({ pag: 'Decisões', tab: 'Adiadas' }); }, { botao: 'Adiar' }), 's')}${bt('Escrever outra opção', () => novaDecisao({ contexto: v.pergunta }), 's')}</div>`));
+  await mudar('decisao_abrir', { sub: S.sub, titulo: v.pergunta, opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar }, { calado: true });
+  S.op = 0;
+  document.getElementById('janela').close();
+  await ir({ pag: 'Decisões', vista: 'guiado' });
+  avisar(r.inclina || 'Compare as opções. A decisão e o motivo são seus.');
 }, { botao: 'Preparar opções', texto: 'A IA mostra duas ou três opções e o que cada uma custa. Não decide por si.' });
 /** O mesmo, com o que a internet diz hoje: cada opção traz as páginas de onde veio. */
-const pesquisarOpcoes = (pergunta = '') => janela('Procurar opções actuais', [{ id: 'pergunta', nome: 'O que quer saber?', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: quanto custa um servidor pequeno na Europa' }], async (v) => {
+const pesquisarOpcoes = (pergunta = '') => janela('Pesquisar opções actuais', [{ id: 'pergunta', nome: 'O que quer saber?', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: quanto custa um servidor pequeno na Europa' }], async (v) => {
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'pesquisar', pergunta: v.pergunta } });
   const de = (l) => l.map((n) => r.fontes.find((f) => f.n === n)).filter(Boolean);
   const pagina = (f) => `<a href="${h(f.url)}" target="_blank" rel="noopener noreferrer">${h(f.titulo)}</a>${f.data ? `<span class="m">, ${h(quando(f.data) || f.data)}</span>` : ''}`;

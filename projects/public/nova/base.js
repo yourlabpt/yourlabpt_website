@@ -10,6 +10,7 @@ const S = {
   token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
   d: {}, // o que se leu deste projecto, por nome
   pai: '', sel: '', ligar: '', lente: 'apps', pessoa: '', todas: false, comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
+  qn: null, melhora: false, edita: false, op: 0, jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
 };
 try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
 
@@ -59,7 +60,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
@@ -106,7 +107,10 @@ async function ler(...nomes) {
 const esquecer = (...nomes) => { for (const n of nomes) { delete S.d[n]; if (S.d.falhas) delete S.d.falhas[n]; } };
 
 /** Uma mudança no modelo novo. Se alguém escreveu entretanto, mostra o que lá está agora. */
-async function mudar(op, args = {}, { calado = false } = {}) {
+let filaMudar = Promise.resolve();
+/** Uma de cada vez: sair de um campo e carregar logo num botão são duas mudanças seguidas. */
+const mudar = (op, args, opcoes) => { const r = filaMudar.then(() => mudarJa(op, args, opcoes)); filaMudar = r.catch(() => null); return r; };
+async function mudarJa(op, args = {}, { calado = false } = {}) {
   try {
     const r = await api(`${Q()}/nova`, { method: 'POST', body: { op, args, rev: N().rev } });
     S.d.nova = r.nova;
@@ -190,7 +194,7 @@ const aqui = (sub) => !S.sub || !sub || sub === S.sub;
 /** Uma linha que abre as suas acções. `x`: { id, nome, desc, estado, sub, accoes, corpo }. */
 function linha(x) {
   const aberta = S.lin === x.id;
-  const de = S.sub ? (x.sub ? '' : x.sub === undefined ? '' : 'vem do projecto') : nomeSub(x.sub);
+  const de = S.sub ? (x.sub ? '' : x.sub === undefined ? '' : `vem de ${S.d.projecto?.name}`) : nomeSub(x.sub);
   const dentro = `<span><b>${h(x.nome)}</b>${x.desc ? `<br><span class="m">${h(curto(x.desc))}</span>` : ''}</span><span class="fim">${estado(x.estado)}${de ? `${x.estado ? '<br>' : ''}<span class="m">${h(de)}</span>` : ''}</span>`;
   // Sem nada para fazer nem para ler, uma linha não finge que abre.
   if (!lista(x.accoes).some(Boolean) && !x.corpo) return `<div class="linha"><div class="r">${dentro}</div></div>`;

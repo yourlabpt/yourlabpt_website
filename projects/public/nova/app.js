@@ -7,6 +7,7 @@ const GRUPOS = Object.keys(PAGINAS);
 function endereco() {
   const q = new URLSearchParams();
   if (S.pid) q.set('projecto', S.pid);
+  else if (S.pag === 'Definições') { q.set('pag', S.pag); if (S.tab[S.pag]) q.set('tab', S.tab[S.pag]); }
   if (S.pid) for (const k of ['pag', 'sub', 'tarefa', 'pai']) if (S[k] && !(k === 'pag' && S[k] === 'Hoje')) q.set(k, S[k]);
   if (S.pid && S.vista === 'tudo') { q.set('vista', 'tudo'); if (S.tab[S.pag]) q.set('tab', S.tab[S.pag]); }
   if (S.pid && S.pag === 'Desenho' && S.lente !== 'apps') q.set('lente', S.lente);
@@ -28,8 +29,9 @@ function limparProjecto() {
 /** Ir a outro sítio. O que não se diz fica, menos o que só fazia sentido na página de onde se sai. */
 function ir(p) {
   S.ecra = null;
-  if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = 'Hoje'; S.vista = 'guiado'; }
+  if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = p.pag || 'Hoje'; S.vista = 'guiado'; }
   S.busca = '';
+  if ((p.pag && p.pag !== S.pag) || (p.sub !== undefined && p.sub !== S.sub) || p.tarefa !== undefined) Object.assign(S, { qn: null, melhora: false, edita: false, op: 0, jn: '', explica: null, outraVersao: false });
   if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: 'guiado', ligar: '', sel: '', comp: null });
   if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', ligar: '', comp: null, lin: '', saltar: 0, tarefa: '' });
   const { tab, ...resto } = p;
@@ -48,7 +50,8 @@ const lerProjectos = async () => { S.projectos = (await api('/projects')).projec
 /** Desenha com o que já se sabe, lê o que falta, volta a desenhar. */
 async function carregar() {
   desenhar();
-  if (!S.user || !S.pid) return;
+  if (!S.user) return;
+  if (!S.pid) { if (S.pag === 'Definições' && await ler(...(FONTES_TAB[`Definições/${separador()}`] || []))) desenhar(); return; }
   const p = PAGINAS[S.pag];
   const t = S.vista === 'tudo' || !p.guiado ? FONTES_TAB[`${S.pag}/${separador()}`] || [] : [];
   const precisa = [...p.fontes, ...t].filter((n) => S.user.role !== 'client' || ['projecto', 'nova'].includes(n));
@@ -56,7 +59,9 @@ async function carregar() {
   if (S.tarefa && S.pag === 'Trabalho') await abrirTarefa();
 }
 
-const separador = () => { const l = Object.keys(PAGINAS[S.pag].tabs); return l.includes(S.tab[S.pag]) ? S.tab[S.pag] : l[0]; };
+/** Os separadores que fazem sentido aqui: sem projecto, só os que valem para todos; num subprojecto, sem a lista deles. */
+const separadores = () => Object.keys(PAGINAS[S.pag].tabs).filter((t) => (S.pid ? !(S.sub && t === 'Subprojectos') : t === 'A minha conta' || (t === 'Plataforma' && S.user?.role === 'super_admin')));
+const separador = () => { const l = separadores(); return l.includes(S.tab[S.pag]) ? S.tab[S.pag] : l[0]; };
 
 // ---- ecrãs -----------------------------------------------------------------------------
 function ecraEntrar() {
@@ -116,18 +121,28 @@ const novoProjecto = () => janela('Novo projecto', [
   avisar(erro ? `Projecto criado, mas o repositório não ficou ligado: ${erro}` : 'Projecto criado. Comece pela primeira pergunta.', null, Boolean(erro));
 }, { botao: 'Criar e responder à primeira pergunta' });
 
+/** «Todos os projectos» é o nível de cima, com a mesma página Hoje. */
 function ecraProjectos() {
-  const l = S.projectos.filter((p) => passa(p.name, p.clientName));
+  const cliente = S.user.role === 'client';
   const res = new Map(lista(S.d.resumo?.projects).map((r) => [r.projectId, r]));
-  const nota = (p) => { const r = res.get(p.id); const n = (r?.awaitingReview || 0) + (r?.failed || 0); return n ? `${n} à sua espera` : ''; };
-  const vivos = l.filter((p) => p.status !== 'arquivado').sort((a, b) => Number(Boolean(nota(b))) - Number(Boolean(nota(a))));
-  const arq = l.filter((p) => p.status === 'arquivado');
-  const it = (p) => ({ id: p.id, nome: p.name, desc: `${p.clientName ? `Projecto para ${p.clientName}` : 'Projecto interno'}. ${quando(p.updatedAt)}`, estado: nota(p) || (p.status === 'on_hold' ? 'Em pausa' : ''), accoes: [ac('Abrir', () => ir({ pid: p.id })), S.user.role === 'client' ? null : p.status === 'arquivado' ? ac('Voltar a usar', async () => { await api(`/${encodeURIComponent(p.id)}/nova/estado`, { method: 'POST', body: { estado: 'active' } }); await lerProjectos(); desenhar(); }) : ac('Arquivar', async () => { await api(`/${encodeURIComponent(p.id)}/nova/estado`, { method: 'POST', body: { estado: 'arquivado' } }); await lerProjectos(); desenhar(); })] });
-  return `<header class="topo"><div><p class="onde">YourLab</p><h1>Os seus projectos</h1><p class="lead">Escolha um para continuar onde ficou.</p></div>${S.user.role === 'client' ? '' : bt('Novo projecto', novoProjecto, 'p')}</header>
-${cartao(`${S.projectos.length > 8 ? filtro('nome ou cliente') : ''}<div class="w">${vivos.map((p) => `<div class="linha"><button type="button" class="r" ${faz(() => ir({ pid: p.id }))}><span><b>${h(p.name)}</b><br><span class="m">${h(it(p).desc)}</span></span><span class="fim">${estado(it(p).estado ? `${it(p).estado}` : '')}</span></button></div>`).join('') || '<p class="m">Ainda não há projectos.</p>'}</div>`)}
-${arq.length ? cartao(`<details><summary>${conta(arq.length, 'arquivado', 'arquivados')}</summary>${linhas(arq.map(it))}</details>`) : ''}
-${S.user.role === 'client' ? '' : `<p>${bt('Projectos no lixo', async () => { S.lixoP = (await api('/projects?lixo=1')).projects.filter((p) => p.status === 'lixo'); desenhar(); })}</p>${S.lixoP ? cartao(linhas(S.lixoP.map((p) => ({ id: p.id, nome: p.name, accoes: [ac('Recuperar', async () => { await api(`/${encodeURIComponent(p.id)}/nova/estado`, { method: 'POST', body: { estado: 'active' } }); S.lixoP = null; await lerProjectos(); desenhar(); })] })), 'O lixo está vazio.')) : ''}`}`;
+  const espera = (p) => { const r = res.get(p.id); return (r?.awaitingReview || 0) + (r?.failed || 0); };
+  const vivos = S.projectos.filter((p) => p.status !== 'arquivado').sort((a, b) => espera(b) - espera(a));
+  const arq = S.projectos.filter((p) => p.status === 'arquivado');
+  const mudarEstado = (p, e) => async () => { await api(`/${encodeURIComponent(p.id)}/nova/estado`, { method: 'POST', body: { estado: e } }); S.lixoP = null; await lerProjectos(); desenhar(); };
+  const pedem = vivos.filter(espera).map((p) => ({ nome: `Rever ${p.name}`, desc: [res.get(p.id).awaitingReview && conta(res.get(p.id).awaitingReview, 'mudança espera por si', 'mudanças esperam por si'), res.get(p.id).failed && conta(res.get(p.id).failed, 'tarefa parou', 'tarefas pararam')].filter(Boolean).join(', e ').concat('.'), botao: 'Rever', fazer: () => ir({ pid: p.id }) }));
+  const nada = vivos.length ? { nome: 'Nada à espera de si', desc: 'Continue onde ficou, ou comece um projecto novo.', botao: `Abrir ${vivos[0].name}`, fazer: () => ir({ pid: vivos[0].id }) } : { nome: 'Comece o primeiro projecto', desc: 'Três perguntas, e entra logo no canvas.', botao: 'Novo projecto', fazer: novoProjecto };
+  const desc = (p) => `${p.clientName ? 'Para um cliente' : 'Interno'}${espera(p) ? `, ${espera(p)} à sua espera` : p.status === 'on_hold' ? ', em pausa' : `, ${quando(p.updatedAt)}`}`;
+  return `${cliente ? '' : cartaoAgora(pedem, nada)}${cartao(`<h3>Projectos</h3><div class="w">${vivos.map((p) => linhaSimples(`<b>${h(p.name)}</b>`, desc(p), () => ir({ pid: p.id }))).join('') || '<p class="m">Ainda não há projectos.</p>'}</div>${cliente ? '' : `<div class="elos">${elo('Novo projecto', novoProjecto)}${elo('Trazer de um repositório', trazerRepo)}</div>`}`, 'junto')}
+${cliente ? '' : cartao(`<details><summary>Arquivados e no lixo</summary>${linhas([...arq.map((p) => ({ id: p.id, nome: p.name, estado: 'Arquivado', accoes: [ac('Abrir', () => ir({ pid: p.id })), ac('Voltar a usar', mudarEstado(p, 'active'))] })), ...lista(S.lixoP).map((p) => ({ id: p.id, nome: p.name, estado: 'No lixo', accoes: [ac('Recuperar', mudarEstado(p, 'active'))] }))], 'Nenhum arquivado.')}${S.lixoP ? '' : bt('Ver o lixo', async () => { S.lixoP = (await api('/projects?lixo=1')).projects.filter((p) => p.status === 'lixo'); if (!S.lixoP.length) avisar('O lixo está vazio.'); desenhar(); })}</details>`)}`;
 }
+/** Um projecto que já existe no GitHub, com o nome e o que lá estiver escrito. */
+const trazerRepo = () => janela('Trazer de um repositório', [{ id: 'repository', nome: 'Dono e nome', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], async (v) => {
+  const r = await api('/projects/from-repository', { method: 'POST', body: v });
+  await lerProjectos();
+  document.getElementById('janela').close();
+  await ir({ pid: r.project.id });
+  avisar('Trazido. Veja no Desenho o que o código já tem, em «Criar desenho a partir do código».');
+}, { botao: 'Trazer', texto: 'Cria o projecto e liga-o ao repositório. O código não muda.' });
 
 /** O que o cliente vê: a meta, o que já saiu, e onde responder. */
 function ecraCliente() {
@@ -149,12 +164,21 @@ ${dadas.length ? cartao(`<h3>O que já respondeu</h3>${linhas(dadas.map((a) => (
 }
 
 function menu() {
-  const porRever = (p) => revisoes(p).length;
-  const n = (p) => { const k = porRever(p) + (p === 'Trabalho' ? tarefasDe('waiting_review', 'waiting_input').length : 0) + (p === 'Decisões' && !S.sub ? pendentes().length + propostas().length : 0); return k ? `<small class="agora">${k} a rever</small>` : ''; };
-  let g = null;
-  const itens = GRUPOS.map((p) => { const sep = g !== null && PAGINAS[p].g !== g ? '<hr />' : ''; g = PAGINAS[p].g; return `${sep}<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}>${p}${n(p)}</button>`; }).join('');
+  const quantas = (p) => {
+    if (!S.pid || !S.d.nova) return 0;
+    if (p === 'Hoje') return aEspera().length;
+    return revisoes(p).length + (p === 'Trabalho' ? tarefasDe('waiting_review', 'waiting_input', 'failed', 'blocked').length : p === 'Decisões' ? porEscolher().length : p === 'Observar' ? N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub)).length : p === 'Canvas' ? porResponder().length : 0);
+  };
+  const item = (p) => { const n = quantas(p); return `<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${n ? `aria-label="${p}, ${n} a rever"` : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}><span>${p}</span>${n ? `<small ${p === 'Hoje' ? 'class="agora"' : ''}>${p === 'Hoje' ? `${n} a rever` : n}</small>` : ''}</button>`; };
+  const apoio = GRUPOS.filter((p) => PAGINAS[p].g === 'Apoio' && (S.pid || p === 'Definições'));
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
-  return `<nav class="menu" aria-label="Páginas"><button type="button" class="n" ${faz(() => ir({ pid: '' }))}>‹ Todos os projectos</button><label>Está em<select data-m="nivel"><option value="">${h(S.d.projecto?.name || '…')}${subs.length ? ' (tudo)' : ''}</option>${subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('')}<option value="+">+ Novo subprojecto</option></select></label><label>Procurar<input class="i" type="search" data-m="busca" value="${h(S.busca)}" placeholder="função, tarefa, bloco" /></label><div class="lista">${itens}</div></nav>`;
+  return `<nav class="menu" aria-label="Plataforma"><label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
+}
+/** A versão em uso das três páginas que têm versões. */
+function versaoEmUso() {
+  if (!S.pid || !['Canvas', 'Requisitos', 'Desenho'].includes(S.pag)) return '';
+  const v = S.pag === 'Canvas' ? canvasDe(S.sub).emUso?.v : S.pag === 'Requisitos' ? conjuntos()[0]?.v : N().desenhos.find((d) => d.pai === paiAgora())?.v;
+  return v ? `, versão ${v} em uso` : ', ainda sem versão em uso';
 }
 
 /** O que se procura: uma função da plataforma, ou uma coisa deste projecto. */
@@ -173,21 +197,36 @@ function encontrados() {
   return cartao(`<h2>${conta(l.length, 'resultado', 'resultados')}</h2>${linhas(l.slice(0, 40), 'Nada com essa palavra.')}`);
 }
 
+const cabeca = (onde, titulo, lead, lado = '') => `<header class="topo"><div><p class="onde">${h(onde)}</p><h1>${h(titulo)}</h1><p class="lead">${h(lead)}</p></div>${lado}</header>`;
+const abas = () => `<nav class="abas" aria-label="Separadores">${separadores().map((t) => `<button type="button" class="t" aria-pressed="${t === separador()}" ${faz(() => { S.lin = ''; S.q = ''; return ir({ tab: t, tarefa: '' }); })}>${t}</button>`).join('')}</nav>`;
+/** Sem projecto escolhido: Hoje de todos, e o que vale para todos. */
+function paginaTodos() {
+  if (S.ecra) return `<header class="topo"><div>${bt(`‹ Voltar a ${S.pag}`, fecharEcra)}<h1 class="menor">${h(S.ecra.titulo)}</h1></div></header>${S.ecra.desenha()}`;
+  if (S.pag === 'Definições') return cabeca('YourLab', 'Definições', 'O que vale para todos os projectos.') + abas() + PAGINAS.Definições.tabs[separador()]();
+  return cabeca('YourLab', 'Hoje', S.user.role === 'client' ? 'Escolha um projecto para ver em que ponto está.' : 'Tudo o que espera por si, em todos os projectos.') + ecraProjectos();
+}
 function pagina() {
   const p = PAGINAS[S.pag];
   if (!S.d.nova || !S.d.projecto) return falta('nova', 'este projecto') || falta('projecto', 'este projecto') || '<p class="espera">A abrir…</p>';
   if (S.busca) return encontrados();
   if (S.ecra) return `<header class="topo"><div>${bt(`‹ Voltar a ${S.pag}`, fecharEcra)}<h1 class="menor">${h(S.ecra.titulo)}</h1></div></header>${S.ecra.desenha()}`;
-  const tudo = S.vista === 'tudo' || !p.guiado;
+  const mudanca = S.pag === 'Trabalho' && Boolean(S.tarefa);
+  const tudo = !mudanca && (S.vista === 'tudo' || !p.guiado);
   const rev = revisoes(S.pag);
-  const relacao = (t, l) => (l ? `<span class="fila"><span class="m">${t}</span>${l.map((x) => bt(x, () => ir({ pag: x }), 'k')).join('')}</span>` : '');
-  return `<header class="topo"><div><p class="onde">${h(S.d.projecto.name)}${S.sub ? ` › ${h(nomeSub(S.sub))}` : ''}</p><h1>${S.pag}</h1><p class="lead">${h(p.porque)}</p></div>${p.guiado ? `<div class="vistas" role="group" aria-label="Como quer ver">${[['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${tudo === (k === 'tudo')}" ${faz(() => ir({ vista: k }))}>${t}</button>`).join('')}</div>` : ''}</header>
-${rev.length && S.pag !== 'Hoje' ? cartao(`<h3>A rever aqui</h3>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}`, 'laranja') : ''}
-${tudo ? `<nav class="abas" aria-label="Separadores">${Object.keys(p.tabs).map((t) => `<button type="button" class="t" aria-pressed="${t === separador()}" ${faz(() => { S.lin = ''; S.q = ''; return ir({ tab: t, tarefa: '' }); })}>${t}</button>`).join('')}</nav>${p.tabs[separador()]()}` : p.guiado()}
-${p.vem ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao('Ao mudar, reveja', p.vai)}</div>` : ''}`;
+  const relacao = (t, l) => (l ? `<span class="fila junta"><span class="m">${t}</span>${l.map((x) => bt(x, () => ir({ pag: x }), 'k')).join('')}</span>` : '');
+  const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
+  const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Em ${S.sub || subDe(S.tarefa) ? nomeSub(S.sub || subDe(S.tarefa)) : S.d.projecto.name}${ronda ? `, ronda ${ronda}` : ''}. Pode pedir outra as vezes que precisar.`;
+  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${versaoEmUso()}`, mudanca ? 'Uma mudança' : S.pag, lead, p.guiado && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${tudo === (k === 'tudo')}" ${faz(() => { S.lin = ''; return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '')}
+${tudo ? abas() + p.tabs[separador()]() : p.guiado()}
+${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}
+${p.vem && !mudanca ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao('Ao mudar, reveja', p.vai)}</div>` : ''}`;
 }
 
 function desenhar() {
+  const velha = document.querySelector('.mesa');
+  const rolar = velha ? { de: velha.dataset.de, x: velha.scrollLeft, y: velha.scrollTop } : null;
+  // O que se está a escrever não se perde quando a página se volta a desenhar.
+  const escrito = [...document.querySelectorAll('#app textarea[id]')].map((x) => [x.id, x.value, x.defaultValue]).filter(([, a, b]) => a !== b);
   accoes = [];
   const el = document.getElementById('app');
   const campo = ['q', 'busca'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
@@ -195,10 +234,16 @@ function desenhar() {
   const focado = document.activeElement?.dataset?.id;
   let html;
   if (!S.user) html = ecraEntrar();
-  else if (!S.pid) html = `<main><div class="dentro">${ecraProjectos()}<div class="fila">${bt('Plataforma antiga', '/projects')}${bt('Sair', sair)}</div></div></main>`;
+  else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${paginaTodos()}<div class="fila">${bt('Sair', sair)}</div></div></main>` : `<div class="quadro">${menu()}<main><div class="dentro">${paginaTodos()}</div></main></div>`;
   else if (ehCliente()) html = `<main><div class="dentro">${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
   else html = `<div class="quadro">${menu()}<main><div class="dentro">${pagina()}</div></main></div>`;
   el.innerHTML = html;
+  for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }
+  const mesaDe = `${S.pid}/${paiAgora()}/${S.lente}`;
+  const m = el.querySelector('.mesa');
+  if (m && rolar?.de === mesaDe) { m.scrollLeft = rolar.x; m.scrollTop = rolar.y; }
+  const aqui1 = el.querySelector('nav.menu .n[aria-current]');
+  if (aqui1) aqui1.parentElement.scrollLeft = Math.max(0, aqui1.offsetLeft - aqui1.parentElement.offsetLeft - 60);
   document.title = S.pid && S.d.projecto ? `${S.pag}, ${S.d.projecto.name}` : 'Projectos, YourLab';
   if (foco !== null) { const i = el.querySelector(`[data-m=${campo}]`); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }
   if (focado) el.querySelector(`.no[data-id="${CSS.escape(focado)}"]`)?.focus();
@@ -217,7 +262,9 @@ document.addEventListener('submit', (ev) => { if (ev.target.dataset.f === 'entra
 document.addEventListener('input', (ev) => { const { m } = ev.target.dataset; if (m === 'q' || m === 'busca') { S[m] = ev.target.value; desenhar(); } });
 document.addEventListener('change', (ev) => {
   const { m } = ev.target.dataset;
-  if (m === 'nivel') { if (ev.target.value === '+') { desenhar(); novoSub(); } else correr(() => ir({ sub: ev.target.value })); }
+  const { value } = ev.target;
+  if (m === 'nivel') correr(() => (value === '*' ? ir({ pid: '', pag: 'Hoje' }) : value.startsWith('p:') ? (value.slice(2) === S.pid ? ir({ sub: '' }) : ir({ pid: value.slice(2) })) : ir({ sub: value })));
+  if (m === 'bnome' || m === 'bfrase') { const id = S.sel; correr(() => mudar('bloco_editar', { id, [m === 'bnome' ? 'nome' : 'frase']: value })); }
   if (m === 'pessoa') { S.pessoa = ev.target.value; desenhar(); }
 });
 

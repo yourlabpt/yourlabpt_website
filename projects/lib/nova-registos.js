@@ -12,7 +12,7 @@ const MAX_PONTOS = 300;
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
 
-  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, 30), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
+  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, 30), falha: texto(j.falha, 300), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
   const ponto = (p) => (p && texto(p.em) ? Object.fromEntries(Object.entries({ em: texto(p.em, 40), ambiente: p.ambiente === 'teste' ? 'teste' : 'producao', demoraMs: p.demoraMs, codigo: p.codigo, erro: p.erro ? texto(p.erro, 200) : undefined, pedidos: p.pedidos, erros: p.erros, disco: p.disco, carga: p.carga }).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null);
 
   function normalizar(n) {
@@ -25,6 +25,12 @@ module.exports = function registos(h) {
       mostrar: [...new Set(lista(n.mostrar).map((x) => texto(x, 80)).filter(Boolean))],
       adiamentos: Object.fromEntries(Object.entries(n.adiamentos || {}).filter(([k, v]) => texto(k) && texto(v))),
       avisos: Object.fromEntries(Object.entries(n.avisos || {}).map(([u, l]) => [u, lista(l).filter((x) => TIPOS_AVISO.includes(x))])),
+      // When each person last said «já vi» to what happened without them.
+      vistos: Object.fromEntries(Object.entries(n.vistos || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [k, texto(v, 40)])),
+      // What the AI proposes for a canvas question, until a person says it is right, changes it or does not know.
+      propostas: Object.fromEntries(Object.entries(n.propostas || {}).map(([sub, l]) => [texto(sub, 60), Object.fromEntries(Object.entries(l || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [texto(k, 40), texto(v)]))])),
+      // Decisions with their options prepared, waiting for a person to choose one.
+      abertas: lista(n.abertas).map((d) => (d && texto(d.id) ? { id: texto(d.id, 60), sub: texto(d.sub, 60), titulo: texto(d.titulo, 200) || 'Sem nome', sinal: texto(d.sinal, 300), confirmar: lista(d.confirmar).map((x) => texto(x, 200)).filter(Boolean).slice(0, 6), opcoes: lista(d.opcoes).map((o) => (o && texto(o.nome) ? { nome: texto(o.nome, 160), ganha: texto(o.ganha, 600), custa: texto(o.custa, 600), quando: texto(o.quando, 400), recomendada: o.recomendada === true } : null)).filter(Boolean).slice(0, 4), em: texto(d.em, 40) } : null)).filter(Boolean),
       sinais: {
         limites: { demoraMs: Math.max(0, numero(n.sinais?.limites?.demoraMs, 1000)), erros: Math.max(0, numero(n.sinais?.limites?.erros, 1)), disco: Math.max(0, numero(n.sinais?.limites?.disco, 80)) },
         pontos: lista(n.sinais?.pontos).map(ponto).filter(Boolean).slice(0, MAX_PONTOS),
@@ -41,7 +47,7 @@ module.exports = function registos(h) {
       if (!passos.length) erro('Escreva pelo menos um passo.');
       const j = guardarOuCriar(n.jornadas, a.id, 'Jornada', { id: novoId('jor'), sub: subValido(n, a.sub) });
       // What was approved and then changed is a draft again: someone has to look at it.
-      Object.assign(j, { titulo: a.titulo, quem: a.quem, passos, estado: 'rascunho', em: ctx.agora });
+      Object.assign(j, { titulo: a.titulo, quem: a.quem, passos, falha: a.falha !== undefined ? a.falha : j.falha, estado: 'rascunho', em: ctx.agora });
       return { id: j.id, aviso: 'Jornada guardada, em rascunho.' };
     },
     jornada_aprovar(n, a, ctx) {
@@ -102,11 +108,37 @@ module.exports = function registos(h) {
     },
 
     adiar_item(n, a, ctx) {
-      const id = texto(a.id, 120) || erro('Falta o item.');
+      const ids = (Array.isArray(a.ids) ? a.ids : [a.id]).map((x) => texto(x, 120)).filter(Boolean);
+      if (!ids.length) erro('Falta o item.');
       const amanha = new Date(Date.parse(ctx.agora) + 86400000).toISOString().slice(0, 10);
-      n.adiamentos[id] = amanha;
+      for (const id of ids) n.adiamentos[id] = amanha;
       for (const [k, v] of Object.entries(n.adiamentos)) if (v < ctx.agora.slice(0, 10)) delete n.adiamentos[k];
       return { aviso: 'Volta amanhã.' };
+    },
+    avisos_vistos(n, a, ctx) {
+      if (!ctx.quemId) erro('Só uma pessoa marca os seus avisos.');
+      n.vistos[ctx.quemId] = ctx.agora;
+      return { aviso: 'Visto. Nada foi apagado.' };
+    },
+    canvas_propor(n, a, ctx) {
+      const sub = subValido(n, a.sub);
+      n.propostas[sub] = { ...(n.propostas[sub] || {}), ...Object.fromEntries(Object.entries(a.itens || {}).filter(([, v]) => texto(v))) };
+      return { aviso: '' };
+    },
+    decisao_abrir(n, a, ctx) {
+      const d = { id: novoId('dec'), sub: subValido(n, a.sub), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: a.sinal, confirmar: a.confirmar, opcoes: lista(a.opcoes), em: ctx.agora };
+      if (d.opcoes.length < 2) erro('Uma decisão precisa de duas opções.');
+      n.abertas = [d, ...n.abertas.filter((x) => x.id !== a.id)];
+      return { aviso: '', id: d.id };
+    },
+    decisao_fechar(n, a) {
+      n.abertas = n.abertas.filter((x) => x.id !== a.id);
+      return { aviso: '' };
+    },
+    decisao_apagar(n, a, ctx) {
+      const d = achar(n.abertas, a.id, 'Decisão');
+      n.abertas = n.abertas.filter((x) => x !== d);
+      return { aviso: 'No lixo.', anular: paraLixo(n, 'aberta', d.titulo, d, ctx).id };
     },
     avisos_escolher(n, a, ctx) {
       if (!ctx.quemId) erro('Só uma pessoa escolhe os seus avisos.');
@@ -160,5 +192,5 @@ module.exports = function registos(h) {
     },
   };
 
-  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', entidade: 'entidades', aprovacao: 'aprovacoes' }, TIPOS_AVISO };
+  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', entidade: 'entidades', aprovacao: 'aprovacoes', aberta: 'abertas' }, TIPOS_AVISO };
 };

@@ -376,3 +376,44 @@ describe('o resto das páginas', () => {
     assert.equal(p.nova.conjuntos[0].requisitos[0].id, 'FR-01');
   });
 });
+
+describe('o modo Guiado', () => {
+  const packs = require('../lib/prompt-packs').PACKS;
+
+  it('guarda a proposta da IA até a pessoa responder, e «não sei» não conta como resposta', () => {
+    const p = projecto();
+    fazer(p, 'canvas_propor', { itens: { clientes: 'Donas de salão.', valor: '' } });
+    assert.deepEqual(p.nova.propostas[''], { clientes: 'Donas de salão.' });
+    fazer(p, 'canvas_responder', { bloco: 'clientes', texto: 'Donas de salão.', prova: 'perguntar' });
+    assert.equal(p.nova.propostas[''].clientes, undefined);
+    assert.equal(p.nova.canvas[''].rascunho.respostas.clientes.prova, 'perguntar');
+  });
+
+  it('uma decisão espera com as suas opções, e apagada volta inteira', () => {
+    const p = projecto();
+    assert.throws(() => fazer(p, 'decisao_abrir', { titulo: 'Onde guardar?', opcoes: [{ nome: 'SQLite' }] }), /duas opções/);
+    const { id } = fazer(p, 'decisao_abrir', { titulo: 'Onde guardar?', opcoes: [{ nome: 'SQLite', recomendada: true }, { nome: 'Postgres' }] });
+    const { anular } = fazer(p, 'decisao_apagar', { id });
+    assert.equal(p.nova.abertas.length, 0);
+    fazer(p, 'recuperar', { id: anular });
+    assert.equal(p.nova.abertas[0].opcoes[0].recomendada, true);
+    fazer(p, 'decisao_fechar', { id });
+    assert.equal(p.nova.abertas.length, 0);
+  });
+
+  it('adia várias de uma vez, e os avisos vistos são de cada pessoa', () => {
+    const p = projecto();
+    fazer(p, 'adiar_item', { ids: ['a', 'b'] });
+    assert.deepEqual(p.nova.adiamentos, { a: '2026-12-24', b: '2026-12-24' });
+    nova.aplicar(p, { op: 'avisos_vistos' }, { nome: 'Ana', quemId: 'u1', agora: '2026-12-23T10:00:00.000Z' });
+    assert.equal(nova.paraQuemVe(p, { id: 'u1', role: 'super_admin' }).vistos, '2026-12-23T10:00:00.000Z');
+    assert.equal(nova.paraQuemVe(p, { id: 'u2', role: 'super_admin' }).vistos, '');
+  });
+
+  it('um pedido só aponta para blocos que existem, e uma opção é a recomendada', () => {
+    const { result } = packs.preparar_pedido.validate({ titulo: 'Avisar', tamanho: 'enorme', porque: 'Muda uma regra.', onde: ['blc_1', 'inventado'], quando: ['Avisa', ''] }, { input: { blocos: ['blc_1'] } });
+    assert.deepEqual([result.tamanho, result.onde, result.quando], ['normal', ['blc_1'], ['Avisa']]);
+    const o = packs.opcoes_decisao.validate({ opcoes: [{ nome: 'A', ganha: 'x', custa: 'y' }, { nome: 'B', ganha: 'x', custa: 'y' }], recomendada: 2 }).result.opcoes;
+    assert.deepEqual(o.map((x) => Boolean(x.recomendada)), [false, true]);
+  });
+});

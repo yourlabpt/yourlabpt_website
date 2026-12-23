@@ -1299,7 +1299,7 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
       if (['completed', 'cancelled', 'waiting_review', 'waiting_input'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está por começar: veja o estado dela.' });
-      if (!(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, na página Claude.', needsSetup: true });
+      if (!(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, em Definições, IA.', needsSetup: true });
       const active = taskState.activeRun(task);
       if (active && task.status === 'in_progress' && req.body?.again !== true) return res.status(409).json({ message: 'O Claude já está a trabalhar nesta tarefa.' });
       if (active && task.status !== 'in_progress' && taskState.stateOf(task).label === 'Enviada ao Claude') return res.status(409).json({ message: 'A sessão desta tarefa ainda está a abrir.' });

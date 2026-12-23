@@ -14,7 +14,8 @@ Ramo: `nova-plataforma`. A plataforma antiga continua em `/projects`, sem mudan�
 | `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
-| `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas, com `guiado` e `tabs` |
+| `projects/public/nova/guiado.js` | O modo «Guiado» de cada página, e uma mudança do pedido à revisão |
+| `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
 | `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
 | `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
@@ -62,6 +63,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Rever e juntar mudanças da IA (as rotas são as que já existiam; falta experimentar com uma mudança verdadeira)
 - [x] Crítica da IA ao desenho, em perguntas, e o desenho enviado com cada tarefa (experimentada com um modelo simulado; falta com o verdadeiro)
 - [x] Nenhuma página abre a plataforma antiga
+- [x] Cada página posta ao lado do desenho aprovado e corrigida (o modo Guiado foi refeito)
 - [ ] O dono confere a nova
 - [x] O que estava em «Falta» na tabela da `ESPECIFICACAO.md`: publicar, pesquisar, pausar, comparar rondas, ordenar fases e perguntas
 - [ ] Publicar num servidor verdadeiro (ensaiado com comandos inventados)
@@ -69,7 +71,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 
 ## A seguir, por esta ordem
 
-1. O dono experimenta com um projecto real e confirma os quatro desvios da `ESPECIFICACAO.md`.
+1. O dono experimenta com um projecto real e confirma os desvios da `ESPECIFICACAO.md`.
 2. Experimentar «Rever e juntar» com uma mudança real do Claude.
 3. Pedir uma crítica com a chave verdadeira da DeepInfra e ler as perguntas: se derem a resposta ou forem vagas, afinar o método em `skills/_packs/criticar-desenho/SKILL.md`.
 4. Experimentar com a chave verdadeira: opções para decidir, separar uma ata, rascunho do canvas, protótipo. Foram experimentadas só com respostas simuladas.

@@ -87,7 +87,9 @@ function registerNovaRoutes(app, deps) {
       if (pedido === 'aprofundar' || pedido === 'proposta') {
         const q = perguntas.find((x) => x.id === req.body?.pergunta);
         pack = 'canvas_ajuda';
-        input = { modo: pedido, pergunta: q?.pergunta || '', resposta: respostas[q?.id]?.texto || '', canvas };
+        const s = n.subs.find((x) => x.id === sub);
+        const de = [`Projecto: ${project.name}.`, project.description, s && `Subprojecto: ${s.nome}. ${s.frase}`].filter(Boolean).join(' ');
+        input = { modo: pedido, pergunta: q?.pergunta || '', resposta: respostas[q?.id]?.texto || '', canvas: [pedido === 'proposta' ? de : '', canvas].filter(Boolean).join('\n') };
       } else if (pedido === 'texto') {
         pack = 'tirar_de_texto';
         const guardado = (project.documents || []).find((d) => d.id === req.body?.documento);
@@ -111,12 +113,16 @@ function registerNovaRoutes(app, deps) {
         const tipo = String(req.body?.tipo || '');
         const jaTem = { jornadas: n.jornadas.filter(aqui).map((j) => `- ${j.titulo}`), dados: n.entidades.filter(aqui).map((e) => `- ${e.nome}`), ciclo: n.ciclos.slice(0, 8).map((c) => `- ${c.meta}`), requisitos: [req1] }[tipo] || [];
         input = { tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map((j) => `${j.quem}: ${j.titulo}. ${j.passos.join(' ')}`).join('\n')}`, tipo !== 'requisitos' && req1 && `Requisitos:\n${req1}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') };
+      } else if (pedido === 'preparar') {
+        pack = 'preparar_pedido';
+        const raiz = n.blocos.find((b) => sub && b.sub === sub);
+        input = { texto: String(req.body?.texto || '').slice(0, 1200), blocos: n.blocos.map((b) => b.id), projecto: [nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') };
       } else if (pedido === 'explicar') {
         pack = 'explicar';
         input = { nome: String(req.body?.nome || '').slice(0, 200), texto: String(req.body?.texto || '').slice(0, 14000) };
       } else throw new Error('Pedido desconhecido.');
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
-      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', explicar: 'Explicar' }[pack], request: input.pergunta || input.nome || '', outcome, error: outcome.error || '' }).catch(() => null);
+      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido' }[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
       return res.json({ ...outcome.result, ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
     } catch (error) { return falhou(res, error); }

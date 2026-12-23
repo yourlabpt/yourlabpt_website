@@ -34,6 +34,23 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | Definições | O que se escolhe uma vez | projecto, repositório, pessoas, limite de IA, onde corre o Claude, fornecedores, papéis, instruções com versões, ferramentas, casos de teste, GitHub, Google, utilizadores, regras da casa, perguntas do canvas e a sua ordem, pesquisa na internet, preparar a documentação de um repositório que já tem código, conta | |
 | O que o cliente vê | Responder sem aprender a plataforma | meta, versões, aprovar ou pedir mudanças, responder às perguntas que lhe mostram, documentos | |
 
+### O modo Guiado, página a página
+
+Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos cartões, frases e botões do desenho aprovado.
+
+| Página | O que mostra |
+| --- | --- |
+| Hoje | o que pede uma pessoa, uma de cada vez, com «Agora não»; por baixo, os subprojectos e em que ponto estão |
+| Todos os projectos | é o nível de cima da mesma página, com o mesmo menu. Escolhe-se em «Onde está» |
+| Canvas | uma pergunta, a proposta da IA e «Está certo», «Mudar», «Não sei»; no fim, o que pensamos agora |
+| Requisitos | a jornada em faixa, quem faz o quê, e o que acontece se correr mal |
+| Desenho | a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo |
+| Decisões | uma pergunta e as opções, com a recomendada; ao decidir pede-se o motivo |
+| Plano | a meta da semana |
+| Trabalho | a lista desta semana; uma mudança tem três passos: Pedir, Construir, Rever |
+| Publicar | o que a plataforma confirmou, e o que só a pessoa pode confirmar |
+| Observar | o que está a subir, e a que página voltar em cada caso |
+
 ### Rascunhos da IA
 
 Jornadas, requisitos, dados e ciclos têm «Pedir um rascunho à IA». Cada item só entra se a pessoa o juntar, e diz de que parte do projecto vem.
@@ -83,11 +100,17 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 ## Desvios do plano, a confirmar com o dono
 
 1. **Onde se guarda.** O plano propunha `yourlab/blocos.json` e `acessos.json` no repositório de cada projecto. Está em `project.nova`, nos dados da plataforma, para funcionar também sem repositório. Passar para ficheiros depois é um exportador.
-2. **A dica «Agora»** está por cima da mesa, e não por baixo: com muitos blocos ficava fora do ecrã.
+2. **A mesa tem altura máxima** e desliza por dentro: um projecto real tem mais blocos do que o exemplo, e a dica «Agora» ficava fora do ecrã.
 3. **A comparação mostra três diferenças de cada vez,** primeiro os círculos directos. Um repositório real deu mais de cem.
 4. **Publicar é um pedido.** O servidor vem buscá-lo de minuto a minuto, em vez de a plataforma entrar nele. Demora até um minuto a começar.
 5. **A visita guiada** é uma lista do que cada página faz, e não um passeio passo a passo.
 6. **O pedido de aprovação não envia email.** O cliente vê-o quando entra.
+
+7. **As propostas do canvas pedem-se,** num botão que escreve todas de uma vez. No desenho já lá estão. A IA não gasta sem alguém pedir.
+8. **Os três tamanhos de um pedido** são uma escolha (Pequena, Normal, Grande), que a IA preenche depois de ler a frase. No desenho eram exemplos já escritos.
+9. **Decidir pede o motivo** e escreve a decisão no repositório. Sem repositório ligado não se decide: escolhe-se e adia-se.
+10. **«Juntar imagem» em Protótipo** e **«Registar resultado» de uma tarefa** não existem: carrega-se a imagem em Documentos, e o resultado escreve-se num comentário.
+11. **Botões a mais do que no desenho,** onde o trabalho real os pede: «Pôr esta versão em uso», «Fechar o ciclo», «Pausar», «Tirar da fila», «Mais sobre este bloco» e o separador «Feitas».
 
 ## Por decidir
 

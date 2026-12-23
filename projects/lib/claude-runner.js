@@ -123,7 +123,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
   async function execute(job) {
     if (stopped.has(job.taskId)) return finish(job, { sessionId: job.resume || '', costUsd: 0, result: '', error: '', stopped: true });
     const saved = await settings();
-    if (!saved.token) return finish(job, { sessionId: '', costUsd: 0, result: '', error: 'O servidor ainda não tem o login do Claude: cole o token na página Claude.' });
+    if (!saved.token) return finish(job, { sessionId: '', costUsd: 0, result: '', error: 'O servidor ainda não tem o login do Claude: cole o token em Definições, IA.' });
     const home = path.join(taskDir(job.taskId), 'home');
     let work;
     let key = null;

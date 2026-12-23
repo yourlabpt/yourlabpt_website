@@ -281,12 +281,14 @@ PACKS.opcoes_decisao = {
   change: ({ input }) => `A decidir: ${input.pergunta}`,
   contract: [
     'Responda APENAS com este JSON, sem texto antes ou depois:',
-    '{"opcoes":[{"nome":"<curto>","ganha":"<uma frase>","custa":"<uma frase>","quando":"<uma frase>"}],"inclina":"<uma frase>","sinal":"<o que faria reabrir isto>","confirmar":["<o que verificar na fonte>"]}',
+    '{"opcoes":[{"nome":"<curto>","ganha":"<uma frase>","custa":"<uma frase>","quando":"<uma frase>"}],"inclina":"<uma frase>","recomendada":<número da opção que mais serve, 1, 2 ou 3; 0 se o projecto não chega para dizer>,"sinal":"<o que faria reabrir isto>","confirmar":["<o que verificar na fonte>"]}',
     'Duas ou três opções.',
   ].join('\n'),
   validate(answer) {
     const raw = Array.isArray(answer?.opcoes) ? answer.opcoes : [];
     const opcoes = raw.map((o) => ({ nome: umaLinha(o?.nome, 120), ganha: umaLinha(o?.ganha), custa: umaLinha(o?.custa), quando: umaLinha(o?.quando) })).filter((o) => o.nome && o.ganha && o.custa).slice(0, 3);
+    const boa = raw[Number(answer?.recomendada) - 1];
+    if (boa) for (const o of opcoes) if (o.nome === umaLinha(boa.nome, 120)) o.recomendada = true;
     return { result: { opcoes, inclina: umaLinha(answer?.inclina), sinal: umaLinha(answer?.sinal), confirmar: (Array.isArray(answer?.confirmar) ? answer.confirmar : []).map((x) => umaLinha(x, 200)).filter(Boolean).slice(0, 5), summary: `${opcoes.length} opções.` }, dropped: raw.length - opcoes.length };
   },
   inputError: ({ input }) => (umaLinha(input?.pergunta).length < 8 ? 'Escreva a pergunta a decidir.' : ''),
@@ -316,7 +318,7 @@ PACKS.comparar_fontes = {
 };
 
 const RASCUNHOS = {
-  jornadas: { nome: 'jornadas', forma: '{"quem":"<tipo de pessoa>","titulo":"<o que quer conseguir>","passos":["<um passo, com quem o faz>"],"porque":"<de onde vem>"}', le: (x) => ({ quem: umaLinha(x?.quem, 120), titulo: umaLinha(x?.titulo, 160), passos: (Array.isArray(x?.passos) ? x.passos : []).map((p) => umaLinha(p, 300)).filter(Boolean).slice(0, 12) }), ok: (x) => x.quem && x.titulo && x.passos.length > 1 },
+  jornadas: { nome: 'jornadas', forma: '{"quem":"<tipo de pessoa>","titulo":"<o que quer conseguir>","passos":["<quem>: <o que faz, em poucas palavras>"],"falha":"<o que acontece se correr mal, numa frase>","porque":"<de onde vem>"}', le: (x) => ({ quem: umaLinha(x?.quem, 120), titulo: umaLinha(x?.titulo, 160), passos: (Array.isArray(x?.passos) ? x.passos : []).map((p) => umaLinha(p, 300)).filter(Boolean).slice(0, 12), falha: umaLinha(x?.falha, 300) }), ok: (x) => x.quem && x.titulo && x.passos.length > 1 },
   requisitos: { nome: 'requisitos', forma: '{"titulo":"<começa por um verbo>","quando":"<quando acontece>","faz":"<o que faz o sistema>","medida":"<quanto, ou em quanto tempo; vazio se o material não o diz>","porque":"<de onde vem>"}', le: (x) => ({ titulo: umaLinha(x?.titulo, 160), quando: umaLinha(x?.quando, 300), faz: umaLinha(x?.faz, 300), medida: umaLinha(x?.medida, 200) }), ok: (x) => x.titulo && x.faz },
   dados: { nome: 'dados a guardar', forma: '{"nome":"<o que é>","guarda":"<o que se guarda>","pessoal":<true se for sobre pessoas>,"porque":"<de onde vem>"}', le: (x) => ({ nome: umaLinha(x?.nome, 80), guarda: umaLinha(x?.guarda, 400), pessoal: x?.pessoal === true }), ok: (x) => x.nome && x.guarda },
   ciclo: { nome: 'metas para uma semana', forma: '{"meta":"<o que alguém poderá fazer no fim>","porque":"<de onde vem>"}', le: (x) => ({ meta: umaLinha(x?.meta, 200) }), ok: (x) => x.meta },
@@ -337,6 +339,26 @@ PACKS.rascunho_pagina = {
     return { result: { itens, summary: `${itens.length} ${t.nome}, em rascunho.` }, dropped: raw.length - itens.length };
   },
   inputError: ({ input }) => (!RASCUNHOS[input?.tipo] ? 'Página desconhecida.' : umaLinha(input.projecto).length < 60 ? 'O projecto ainda diz pouco. Responda primeiro às perguntas do canvas.' : ''),
+};
+
+const TAMANHOS_PEDIDO = ['pequena', 'normal', 'grande'];
+/** A change asked for in a sentence: how big it is, where it may write and what makes it done. */
+PACKS.preparar_pedido = {
+  label: 'Preparar um pedido',
+  describe: { slice: 'O desenho deste nível, o canvas e os requisitos.', change: 'A frase que a pessoa escreveu.' },
+  skill: '_packs/preparar-pedido',
+  sliceLabel: 'O projecto:',
+  slice: ({ input }) => input.projecto,
+  change: ({ input }) => `O pedido: ${input.texto}`,
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"titulo":"<até dez palavras>","tamanho":"<pequena|normal|grande>","porque":"<uma ou duas frases>","onde":["<id do bloco>"],"quando":["<um caso que se experimenta>"]}',
+  validate(answer, { input }) {
+    const r = {
+      titulo: umaLinha(answer?.titulo, 160), tamanho: TAMANHOS_PEDIDO.includes(answer?.tamanho) ? answer.tamanho : 'normal', porque: umaLinha(answer?.porque),
+      onde: (Array.isArray(answer?.onde) ? answer.onde : []).filter((id) => input.blocos.includes(id)), quando: (Array.isArray(answer?.quando) ? answer.quando : []).map((x) => umaLinha(x)).filter(Boolean).slice(0, 4),
+    };
+    return { result: { ...r, summary: `Mudança ${r.tamanho}.` }, dropped: r.porque ? 0 : 1 };
+  },
+  inputError: ({ input }) => (umaLinha(input?.texto).length < 8 ? 'Escreva o que quer mudar, numa frase.' : ''),
 };
 
 /** One decision or one piece of code, in other words. */

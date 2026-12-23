@@ -379,6 +379,7 @@ const OPS = {
     if (prova === 'provado' && !quem) erro('Quem o disse, e o que disse? Sem uma pessoa e uma frase, continua por provar.');
     c.rascunho.respostas[q.id] = { texto: a.texto !== undefined ? texto(a.texto) : antes.texto || '', prova, quem };
     c.rascunho.em = ctx.agora;
+    if (n.propostas[sub]) delete n.propostas[sub][q.id];
     return { aviso: '' };
   },
   canvas_usar(n, a, ctx) {
@@ -656,7 +657,7 @@ function separar(origem, destino, subId, { nome = '', agora = new Date().toISOSt
   workItems.setWorkItems(destino, [...workItems.getWorkItems(destino), ...vao]);
   workItems.setWorkItems(origem, tarefas.filter((t) => !vao.includes(t)));
   const semSub = (l) => l.filter((x) => x.sub === s.id).map((x) => ({ ...x, sub: '' }));
-  for (const k of ['jornadas', 'entidades', 'problemas', 'adiadas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
+  for (const k of ['jornadas', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
   // What it still uses from where it came: said in the new project, so nobody forgets it.
   const usa = raiz ? de.ligacoes.filter((l) => l.de === raiz.id).map((l) => de.blocos.find((b) => b.id === l.para)?.nome).filter(Boolean) : [];
   usa.forEach((u, i) => para.blocos.push({ id: novoId('blc'), nome: u, frase: `Vem de ${origem.name}`, tipo: 'externo', pai: '', sub: '', ficheiros: [], x: 8 + i * 160, y: 8 }));
@@ -780,7 +781,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras }, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub) }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras }, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub) }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */
