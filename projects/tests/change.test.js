@@ -751,3 +751,55 @@ test('Servidor: the project\'s run settings (model, effort, turns, minutes) reac
   assert.deepEqual([flag('--model'), flag('--effort'), flag('--max-turns')], ['opus', 'high', '120']);
   assert.deepEqual(task(id).runs.at(-1).settings, { model: 'opus', effort: 'high', turns: 120, minutes: 45 });
 });
+
+test('a canvas change: which AI can do it, the server used without setting up the project, and rounds that follow each other', async (t) => {
+  const { call, asKey, as, task, origin, fired, store } = await server(t);
+  const id = 'witem_aaa111';
+  task(id).sourceRefs.push({ type: 'canvas', id: 'case' });
+  assert.equal(workItems.toSlimCards(store.projects[0].workItems)[0].canvasBox, 'case');
+
+  let res = await call('GET', '/ai-engines');
+  assert.deepEqual([res.body.deepinfra.ready, res.body.servidor.ready, res.body.servidor.setup], [false, false, true]);
+  assert.match(res.body.deepinfra.missing, /chave da DeepInfra/);
+  assert.equal((await call('POST', `/work-items/${id}/claude/run`, { onde: 'local' })).status, 409, 'no Claude login on the server yet');
+
+  // The first round, from the small model: the review carries both versions, to show the box as it was and as it would be.
+  const file = 'yourlab/canvas.md';
+  const first = '# Canvas\n\n## Caso de negócio\nVender cupões.\n';
+  res = await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: file, content: first }], decisions: [] });
+  assert.equal(res.status, 200, res.body.message);
+  res = await call('GET', `/work-items/${id}/change`);
+  assert.deepEqual([res.body.files[0].before, res.body.files[0].after], ['', first]);
+
+  await call('PUT', '/../claude-runner', { token: `sk-ant-oat01-${'y'.repeat(40)}` });
+  assert.equal((await call('GET', '/ai-engines')).body.servidor.ready, true);
+  as('partner');
+  assert.match((await call('GET', '/ai-engines')).body.servidor.missing, /administrador/);
+  as('super_admin');
+
+  // The next one from Claude on the server: the project was never set to it, and round 1 is where it starts.
+  fakeDocker.runs = [];
+  let seen = '';
+  fakeDocker.script = ({ work }) => {
+    seen = fs.readFileSync(path.join(work, file), 'utf8');
+    fs.writeFileSync(path.join(work, file), first.replace('Vender', 'Oferecer'));
+    return [{ type: 'result', total_cost_usd: 0.1, is_error: false, result: 'ok', session_id: 's' }];
+  };
+  res = await call('POST', `/work-items/${id}/change/revise`, { note: 'Oferecer, e não vender.', onde: 'local' });
+  assert.equal(res.body.run?.mode, 'local', res.body.message || res.body.run?.error);
+  for (let i = 0; i < 500 && !task(id).runs.at(-1)?.costUsd; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(seen, first, 'Claude starts from round 1, not from main');
+  assert.equal(fired.length, 0, 'nothing went to the cloud');
+  asKey(true);
+  res = await call('POST', `/work-items/${id}/done`, { summary: 'Mudei a frase.', branch: task(id).change.branch, tests: 'não se aplica' });
+  asKey(false);
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(git(origin, ['rev-list', '--count', `main..${task(id).change.branch}`]), '2', 'round 1 is kept under round 2');
+  // The list says which round it is: a page that shows round 1 knows it is no longer the one to approve.
+  assert.equal(workItems.toSlimCards(store.projects[0].workItems).find((card) => card.id === id).change.round, 2);
+  res = await call('GET', `/work-items/${id}/change`);
+  assert.match(res.body.files[0].after, /Oferecer cupões/);
+  res = await call('POST', `/work-items/${id}/change/merge`);
+  assert.equal(res.status, 200, res.body.message);
+  assert.match(git(origin, ['show', `main:${file}`]), /Oferecer cupões/);
+});

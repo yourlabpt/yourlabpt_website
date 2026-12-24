@@ -151,15 +151,16 @@ function novaDecisao({ titulo = '', contexto = '', decisao = '', custa = '', ver
   }, { botao: 'Guardar como proposta', texto: 'Fica proposta. Só vale depois de a aceitar.' });
 }
 /** A IA prepara as opções; a pessoa escolhe e escreve o motivo. */
-const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [{ id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' }], async (v) => {
-  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta: v.pergunta } });
+const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [{ id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' }], (v) => abrirOpcoes(v.pergunta), { botao: 'Preparar opções', texto: 'A IA mostra duas ou três opções e o que cada uma custa. Não decide por si.' });
+async function abrirOpcoes(pergunta) {
+  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta } });
   if (!r.opcoes.length) throw new Error('A IA não encontrou opções claras. Escreva a pergunta com mais contexto.');
-  await mudar('decisao_abrir', { sub: S.sub, titulo: v.pergunta, opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar }, { calado: true });
-  S.op = 0;
+  await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar }, { calado: true });
+  Object.assign(S, { op: 0, dec: lista(N().abertas).find((d) => d.titulo === pergunta)?.id || '' });
   document.getElementById('janela').close();
   await ir({ pag: 'Decisões', vista: 'guiado' });
   avisar(r.inclina || 'Compare as opções. A decisão e o motivo são seus.');
-}, { botao: 'Preparar opções', texto: 'A IA mostra duas ou três opções e o que cada uma custa. Não decide por si.' });
+}
 /** O mesmo, com o que a internet diz hoje: cada opção traz as páginas de onde veio. */
 const pesquisarOpcoes = (pergunta = '') => janela('Pesquisar opções actuais', [{ id: 'pergunta', nome: 'O que quer saber?', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: quanto custa um servidor pequeno na Europa' }], async (v) => {
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'pesquisar', pergunta: v.pergunta } });

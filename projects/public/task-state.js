@@ -55,6 +55,14 @@
       : { label: 'Por começar', who: YOU, next: 'Diga o que é preciso e comece com o Claude.', tone: 'planned' };
   }
 
+  /** Where a task stands on the board: you (a person has to act) · ai (being done) · todo · done. */
+  function laneOf(item, now = Date.now()) {
+    const { tone } = stateOf(item, now);
+    if (tone === 'done') return 'done';
+    if (['review', 'failed', 'paused'].includes(tone)) return 'you';
+    return tone === 'running' && item.forClaude ? 'ai' : 'todo';
+  }
+
   const SESSION = /^yourlab\/sessions\//;
   const isDoc = (file) => /^(yourlab|openspec)\//.test(file);
 
@@ -103,5 +111,5 @@
     };
   }
 
-  return { stateOf, stepsOf, producedBy, activeRun, openQuestion, lastProgress };
+  return { stateOf, laneOf, stepsOf, producedBy, activeRun, openQuestion, lastProgress };
 }));

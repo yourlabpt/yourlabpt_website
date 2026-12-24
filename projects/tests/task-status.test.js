@@ -41,3 +41,19 @@ test('a failed AI call marks its task Falhou with the reason; the next one that 
   const id = await recordAiRun(deps, 'p1', 'u1', { title: 'Converter diagrama', target: 'yourlab/diagrams/a.mmd', error: 'cortada' });
   assert.equal(workItems.findWorkItem(project, id).status, 'failed');
 });
+
+test('the board has one lane per task: you, the AI, to do, done', () => {
+  const { laneOf } = require('../public/task-state');
+  const at = Date.parse('2026-01-01T12:00:00Z');
+  const run = (minutes) => [{ at: new Date(at - minutes * 60000).toISOString(), startedAt: new Date(at - minutes * 60000).toISOString() }];
+  assert.equal(laneOf({ status: 'waiting_review' }, at), 'you');
+  assert.equal(laneOf({ status: 'waiting_input' }, at), 'you');
+  assert.equal(laneOf({ status: 'failed' }, at), 'you');
+  assert.equal(laneOf({ status: 'in_progress', forClaude: true, runs: run(5) }, at), 'ai');
+  // A session that went quiet is no longer «being done»: a person has to look.
+  assert.equal(laneOf({ status: 'in_progress', forClaude: true, runs: run(90) }, at), 'you');
+  assert.equal(laneOf({ status: 'in_progress' }, at), 'todo', 'a person is doing it');
+  assert.equal(laneOf({ status: 'ready', forClaude: true }, at), 'todo', 'queued, but no session was opened');
+  assert.equal(laneOf({ status: 'planned' }, at), 'todo');
+  assert.equal(laneOf({ status: 'cancelled' }, at), 'done');
+});

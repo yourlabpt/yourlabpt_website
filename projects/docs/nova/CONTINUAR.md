@@ -26,7 +26,9 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
 | `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
-| `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela em camadas, o que uma mudança afecta (`lib/canvas-impact.js`) |
+| `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela de cada uma, o que uma mudança afecta (`lib/canvas-impact.js`) |
+| `projects/public/nova/caixa-pedido.js` | Pedir uma mudança numa caixa ou no canvas inteiro: quem faz (DeepInfra ou Claude no servidor), o antes e o depois, aprovar |
+| `projects/public/nova/pedir.js` | O «Pedir» do menu, que leva cada pedido ao seu lugar, e o que a IA está a fazer agora |
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |

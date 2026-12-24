@@ -92,9 +92,13 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     const exists = await fs.stat(path.join(work, '.git')).then(() => true, () => false);
     if (!exists) {
       await git(root, ['clone', '--quiet', '--branch', repository.defaultBranch || 'main', cloneUrl(repository), work], { auth: true });
-      await git(work, ['checkout', '--quiet', '-B', branch]);
+      // A round that began elsewhere (the small model, another clone) is on the remote: go on from it.
+      const begun = await git(work, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`]).then(() => true, () => false);
+      await git(work, ['checkout', '--quiet', '--no-track', '-B', branch, ...(begun ? [`refs/remotes/origin/${branch}`] : [])]);
     } else {
       await git(work, ['fetch', '--quiet', 'origin'], { auth: true });
+      // Only forward: what Claude left here and has not been pushed is never undone.
+      await git(work, ['merge', '--quiet', '--ff-only', `refs/remotes/origin/${branch}`]).catch(() => {});
     }
     await git(work, ['config', 'user.name', 'Claude (YourLab)']);
     await git(work, ['config', 'user.email', 'claude@yourlabpt.com']);

@@ -18,6 +18,8 @@
   else root.CanvasModel = build(root.ArtefactLine);
 }(typeof self !== 'undefined' ? self : this, (ArtefactLine) => {
   const FILE = 'yourlab/canvas.md';
+  /** Not a box: a change asked for the whole canvas. */
+  const ALL = 'tudo';
 
   /**
    * The blocks. `box`: one of the eight on the board; the others live inside `inside`.
@@ -348,6 +350,38 @@
     return `No repositório de ${projectName}, escreve ${only ? `a caixa «${only.name}»` : 'as caixas que faltam'} em ${FILE}, no formato do GUIDE.md (secção canvas.md).\n\n${only ? `Responde a estas perguntas:\n${list(only.ask, '')}\n\nFica de fora: ${only.elsewhere}` : `As caixas: ${BLOCKS.map((entry) => entry.name).join(', ')}.`}\n\nComo se escreve:\n- Primeiro uma frase simples, com menos de 160 caracteres: é a que se lê no quadro.\n- Depois, porque importa, em uma ou duas frases.\n- Depois, duas ou três escolhas (###), com os factos, a decisão e o que está em aberto.\n- Palavras do dia-a-dia. Nada que só faça sentido com o código aberto.\n\nRegras:\n${RULES}`;
   }
 
+  const FORMAT = `Formato de ${FILE}:\n# Canvas\n\n## <nome da caixa>\n<a ideia: uma frase simples, com menos de 160 caracteres>\n\n<porque importa, em uma ou duas frases>\n\n### <uma escolha, ou uma coisa que vale a pena saber>\n<porque importa>\n- Facto: <um por linha, os que forem precisos>\n- Decisão: <no máximo uma>\n- Em aberto: <no máximo uma>`;
+  const ASKED = 'O que a pessoa pediu:';
+
+  /**
+   * What goes with a change asked from a box (or from the whole canvas, id «tudo»). It stands alone:
+   * the small model has no GUIDE.md and no code, only this and the files the task points to.
+   */
+  function changePrompt(snap, id, projectName, pedido, own) {
+    const only = id === ALL ? null : by(id);
+    const shown = (entry, extra) => {
+      const data = block(snap, entry.id, extra);
+      const cards = data.cards.map((item) => `- ${[item.title, item.decision, item.why, ...(item.facts || []), item.open && `Em aberto: ${item.open}`].filter(Boolean).join('. ')}`);
+      return [`${entry.name} (${entry.question})`, data.say || '(por escrever)', data.mean, ...cards, ...data.gaps.map((gap) => `- Em falta: ${gap.text}`)].filter(Boolean).join('\n');
+    };
+    const now = only ? shown(only, own) : BLOCKS.map((entry) => shown(entry)).join('\n\n');
+    return `${ASKED}\n${String(pedido).trim()}\n\n---\nReescreve ${only ? `só a caixa «${only.name}»` : 'as caixas que o pedido toca'} em ${FILE}, no projecto ${projectName}. As outras secções do ficheiro ficam iguais, letra por letra. Se o ficheiro ainda não existe, cria-o.\n\nO que ${only ? 'a caixa mostra' : 'o canvas mostra'} hoje:\n${now}\n${only ? `\nCabe aqui: ${only.belongs}\nVai para outro lado: ${only.elsewhere}\n` : `\nAs caixas: ${BLOCKS.map((entry) => entry.name).join(', ')}.\n`}\n${FORMAT}\n\nRegras:\n- Palavras do dia-a-dia, em português de Portugal.\n- Só o que está escrito aqui, nos ficheiros do projecto ou no pedido. O que ninguém sabe fica como «Em aberto», nunca inventado.\n- Não digas que alguma coisa está aprovada, nem mudes o estado de uma decisão.\n- Não mudes código.`;
+  }
+  /** The person's own words, back from a task's description. */
+  const askedOf = (text) => (String(text || '').startsWith(ASKED) ? String(text).slice(ASKED.length).split('\n\n---\n')[0].trim() : '');
+
+  /**
+   * What the small model may change: asked for one box, only that box is taken from its answer.
+   * '' when the answer has nothing for it.
+   */
+  function onlyBox(before, after, id) {
+    if (id === ALL) return Object.keys(parse(after).blocks).length ? after : '';
+    const body = bodyOf(after, id);
+    return body ? withBody(before, id, body) : '';
+  }
+  /** The boxes whose text differs between two versions of the file, in the canvas's order. */
+  const changedBoxes = (before, after) => BLOCKS.map((entry) => entry.id).filter((id) => bodyOf(before, id) !== bodyOf(after, id));
+
   /** `effect` is what effectOf returns. */
   function impactPrompt(effect, projectName) {
     const docs = Object.entries(effect.boxes).flatMap(([id, entry]) => entry.check.map((what) => `${what} (${by(id).name})`));
@@ -384,5 +418,5 @@
     return change ? { kind: 'change', name: change.title, title: change.title, id: change.id, at: change.at, paths: [], reaches: change.reaches, boxes: change.boxes, gates: change.gates, level: change.level, why: change.why } : null;
   }
 
-  return { FILE, BLOCKS, RINGS, TONES, LEVELS, LEVEL_ORDER, by, boxes, inside, reading, parse, bodyOf, withBody, placeOf, docsOf, flowOf, derived, gate, gapsOf, block, hints, fixPrompt, writePrompt, impactPrompt, effectOf };
+  return { FILE, ALL, BLOCKS, RINGS, TONES, LEVELS, LEVEL_ORDER, by, boxes, inside, reading, parse, bodyOf, withBody, placeOf, docsOf, flowOf, derived, gate, gapsOf, block, hints, fixPrompt, writePrompt, impactPrompt, changePrompt, askedOf, onlyBox, changedBoxes, effectOf };
 }));
