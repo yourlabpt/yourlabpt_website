@@ -54,6 +54,7 @@ The platform blocks the merge when:
 
 Each artefact has its own skill — read it before writing that file:
 `yourlab-diagram` · `yourlab-spec` · `yourlab-adr` · `yourlab-phase` · `yourlab-project` · `yourlab-mockup`.
+Before you conclude a code task, read `yourlab-canvas`: it finds the documents and boxes the change reaches.
 Before a design choice, use `yourlab-engineering` if it is installed.
 
 ## What goes where

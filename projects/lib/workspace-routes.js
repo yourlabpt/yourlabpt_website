@@ -44,6 +44,7 @@ const mcpRoutes = require('./mcp-routes');
 const taskState = require('../public/task-state');
 const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
+const canvasImpact = require('./canvas-impact');
 const skills = require('./skills');
 const artefactEdit = require('../public/artefact-edit');
 const archifyDiagram = require('../public/archify-diagram');
@@ -2166,6 +2167,32 @@ function registerWorkspaceRoutes(app, deps) {
         // The rules of the accepted ADRs, over the whole repository.
         fitness: await fitness.checkRepository({ snapshot, reader }),
       });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /**
+   * What each part of the code and each recent change reaches: other parts, documents, the
+   * boxes of the canvas. Read from the links, the imports and git — no AI. Recent changes
+   * need the working copy; without one the parts still come back, with `local: false`.
+   */
+  app.get('/api/projects/:projectId/workspace/canvas-impact', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const repository = workspaceIo.repositoryOf(project);
+      if (!repository) return noRepository(res);
+      const local = workspaceSync.localPathUsable(repository);
+      const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      const map = await canvasImpact.readImpact({
+        snapshot: project.workspace?.snapshot || null,
+        index: await codeIndexFor(project, repository, req.query?.refresh === '1'),
+        root: local ? repository.localPath : '',
+        // The pieces of the Desenho page, not the people and services around it.
+        blocks: nova.ler(project).blocos.filter((b) => b.ficheiros.length && !['pessoa', 'externo', 'sistema'].includes(b.tipo)).map((b) => ({ name: b.nome, folders: b.ficheiros })),
+        broken: (await fitness.checkRepository({ snapshot: project.workspace?.snapshot, reader })).results,
+      });
+      return res.json({ map });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

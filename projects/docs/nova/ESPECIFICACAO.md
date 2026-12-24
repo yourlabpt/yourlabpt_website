@@ -22,7 +22,7 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | --- | --- | --- | --- |
 | Todos os projectos | Continuar onde ficou | criar, arquivar, lixo, o que espera por si, procurar | |
 | Hoje | O que precisa de si | lista ordenada, adiar para amanhã, escolher avisos, subprojectos (criar, editar, arquivar, apagar, passar a projecto) | |
-| Canvas | Quem precisa, e o que é palpite | nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
+| Canvas | Quem precisa, e o que é palpite | o quadro do projecto em oito caixas, cada uma aberta em camadas, com o que uma mudança afecta e os pedidos para o Claude Code; nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
 | Requisitos | O que se consegue fazer | jornadas, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
 | Desenho | De que peças é feito | mesa, níveis, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
 | Decisões | O que é caro desfazer | escrever, preparar opções com a IA, aceitar, rejeitar, substituir, adiar com sinal, verificações, exportar, o que falta para construir, procurar opções actuais com as páginas de onde vêm, explicar por outras palavras | |
@@ -50,6 +50,15 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 | Trabalho | a lista desta semana; uma mudança tem três passos: Pedir, Construir, Rever |
 | Publicar | o que a plataforma confirmou, e o que só a pessoa pode confirmar |
 | Observar | o que está a subir, e a que página voltar em cada caso |
+
+### O Quadro do Canvas
+
+Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guiado e Tudo, e a que abre quando o projecto já tem alguma coisa escrita. São as oito caixas do Architecture Inception Canvas (arc42).
+
+- **Uma caixa abre numa janela, em camadas:** a ideia, as escolhas, as caixas de dentro, o que corrigir, escrever. Uma aberta de cada vez, com andar para trás e para a frente. O que corrigir e os comandos ficam no fim.
+- **Não guarda nada de seu.** Uma caixa mostra o texto de `yourlab/canvas.md`, se houver; senão, o que as páginas dizem (respostas do canvas, Desenho, jornadas, decisões); senão, o que os ficheiros do repositório dizem. Cada coisa muda-se onde vive.
+- **O que uma mudança afecta:** escolhe-se uma parte do código, ou uma alteração já feita, e acendem as caixas com alguma coisa a ver, com os ficheiros a ler. As partes são os blocos do Desenho que dizem onde está o seu código, ou as do desenho do repositório que mais cobre. Conta o uso directo.
+- **Num subprojecto,** mostra o que é dele; o resto diz de que projecto vem.
 
 ### Rascunhos da IA
 
@@ -131,6 +140,7 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 9. **Decidir pede o motivo** e escreve a decisão no repositório. Sem repositório ligado não se decide: escolhe-se e adia-se.
 10. **«Juntar imagem» em Protótipo** não existe: carrega-se a imagem em Documentos.
 11. **Botões a mais do que no desenho,** onde o trabalho real os pede: «Pôr esta versão em uso», «Fechar o ciclo», «Pausar», «Tirar da fila», «Mais sobre este bloco» e o separador «Feitas».
+12. **O Canvas tem três vistas,** e não duas: o Quadro mostra o projecto inteiro, a pedido do Tulio (24-12-2026). As perguntas, a prova e as versões ficam como estavam. O texto das caixas está em `yourlab/canvas.md`, e não em `project.nova`, para o Claude Code o ler e corrigir na mesma alteração que o código.
 
 ## Por decidir
 

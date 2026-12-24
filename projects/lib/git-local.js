@@ -150,4 +150,25 @@ async function show(root, sha, relative) {
   return result.ok ? result.out : '';
 }
 
-module.exports = { isRepo, status, pull, commitAndPush, lastChange, originAndHead, log, show };
+/**
+ * The last commits with the files each touched, newest first; what is not committed yet comes
+ * first of all, as `now`. A deleted or renamed file is named by where it was too.
+ */
+async function recentChanges(root, limit = 12) {
+  if (!isRepo(root)) return [];
+  const out = [];
+  const pending = await run(root, ['-c', 'core.quotePath=false', 'status', '--porcelain', '--untracked-files=all']);
+  // `run` trims the first line's leading space, so the two status letters may be one.
+  const files = pending.out.split('\n').map((line) => line.replace(/^\s*\S{1,2}\s+/, '')).filter(Boolean).flatMap((entry) => entry.split(' -> '));
+  if (files.length) out.push({ id: 'now', at: '', title: 'Ainda por gravar no Git', files });
+  const result = await run(root, ['-c', 'core.quotePath=false', 'log', `-n${Math.min(50, Math.max(1, limit))}`, '--no-merges', '--name-status', '--format=%x1e%h%x1f%cI%x1f%s']);
+  if (!result.ok) return out;
+  for (const entry of result.out.split('\x1e').filter((part) => part.trim())) {
+    const [head, ...lines] = entry.split('\n');
+    const [id, at, title] = head.split('\x1f');
+    out.push({ id, at, title, files: [...new Set(lines.filter(Boolean).flatMap((line) => line.split('\t').slice(1)))] });
+  }
+  return out;
+}
+
+module.exports = { isRepo, recentChanges, status, pull, commitAndPush, lastChange, originAndHead, log, show };

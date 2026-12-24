@@ -16,6 +16,7 @@ yourlab/
 ├── project.md               what the app is: purpose, client, context, risks
 ├── ideas.md                 ideas not decided yet
 ├── questions.md             open questions, and their answers once known
+├── canvas.md                the project on one page, in plain words (optional)
 ├── phases/NN-name.md        one file per fase, NN = delivery order (01, 02, …)
 ├── diagrams/name.json       one diagram per file, in Archify's format (older ones: name.mmd, Mermaid)
 ├── decisions/NNNN-name.md   one architecture decision (ADR) per file, numbered in order
@@ -169,4 +170,3 @@ approval); *por rever* when an earlier step was approved again or changed after 
 your work fit. When one must change, leave it and say so as a decision — what, why,
 which files — and a person rules on it. Every choice the request did not fix is a
 decision too: list them all with your change.
-

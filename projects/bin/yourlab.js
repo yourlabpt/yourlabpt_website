@@ -12,6 +12,10 @@
  *                                     folders that do not exist, artefacts older than the
  *                                     code they describe, folders nobody drew.
  *                                     Exit 1 when something must be fixed (pre-commit).
+ *   node bin/yourlab.js impact [dir]  what the changes not committed yet, and the last commits,
+ *                                     reach: other parts, documents, boxes of the canvas
+ *     --path src/folder               what if this part of the code changed. Reads, never writes;
+ *                                     exit 1 when an accepted decision is broken
  *   --json                            the same report, for a local AI to read
  */
 const fs = require('fs');
@@ -21,6 +25,9 @@ const workspaceSync = require('../lib/workspace-sync');
 const codeMap = require('../lib/code-map');
 const { driftReport } = require('../lib/artefact-drift');
 const fitness = require('../lib/fitness');
+const { buildCodeIndex } = require('../lib/code-outline');
+const { readImpact } = require('../lib/canvas-impact');
+const canvas = require('../public/nova/canvas-model');
 
 // Appended to an AGENTS.md or CLAUDE.md someone already wrote — never a replacement.
 const POINTER_SECTION = [
@@ -115,8 +122,41 @@ function printCheck(report) {
   return out.join('\n');
 }
 
+/** What a change reaches (lib/canvas-impact.js), or what one part would. */
+async function impact(dir) {
+  const root = path.resolve(dir);
+  const reader = workspaceSync.createLocalReader(root);
+  const snapshot = format.readWorkspace(await workspaceSync.collectFiles(reader));
+  return readImpact({ snapshot, index: await buildCodeIndex(reader), root, broken: (await fitness.checkRepository({ snapshot, reader })).results });
+}
+
+/** The effects to print: the part a path belongs to, or what is not committed (else the last commit). */
+function effectsOf(map, target = '') {
+  const clean = target.replace(/^\.?\/+|\/+$/g, '');
+  // The parts inside the folder asked for; when it is smaller than any part, the closest one around it.
+  const inside = map.parts.filter((part) => part.paths.some((folder) => folder === clean || folder.startsWith(`${clean}/`)));
+  const around = map.parts.flatMap((part) => part.paths.filter((folder) => clean.startsWith(`${folder}/`)).map((folder) => ({ part, folder }))).sort((a, b) => b.folder.length - a.folder.length).slice(0, 1).map((entry) => entry.part);
+  const picked = clean ? (inside.length ? inside : around).map((part) => `part:${part.name}`) : map.changes.slice(0, 1).map((change) => `edit:${change.id}`);
+  return picked.map((entry) => canvas.effectOf(map, entry));
+}
+
+function printImpact(map, effects) {
+  if (!map.linked) return 'Nenhum desenho aponta para o código: junte "sources" às partes de um diagrama, e o impacto passa a ver-se.';
+  if (!effects.length) return 'Nada para medir aqui.';
+  const out = [];
+  for (const effect of effects) {
+    out.push('', `${effect.title}${effect.id && effect.id !== 'now' ? ` (${effect.id})` : ''}`, `Impacto: ${canvas.LEVELS[effect.level][0].toUpperCase()}`, ...effect.why.map((line) => `  - ${line}`));
+    const boxes = canvas.boxes().filter((box) => effect.boxes[box.id]?.check.length);
+    if (boxes.length) out.push('A ver (uma ligação quer dizer «veja aqui», não «está errado»):', ...boxes.map((box) => `  ${box.name}: ${effect.boxes[box.id].check.join(', ')}`));
+    if (effect.reaches.length) out.push(`Partes que a usam: ${effect.reaches.join(', ')}`);
+  }
+  return out.join('\n').trim();
+}
+
 async function main() {
-  const [command = 'check', dirArg = '.'] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+  const at = process.argv.indexOf('--path');
+  const target = at > 0 ? process.argv[at + 1] || '' : '';
+  const [command = 'check', dirArg = '.'] = process.argv.slice(2).filter((arg, index) => !arg.startsWith('--') && index + 2 !== (at > 0 ? at + 1 : -1));
   const json = process.argv.includes('--json');
   const dir = path.resolve(dirArg);
   if (!fs.existsSync(dir)) throw new Error(`No such folder: ${dir}`);
@@ -134,7 +174,13 @@ async function main() {
     console.log(json ? JSON.stringify(report, null, 2) : printCheck(report));
     return report.clean ? 0 : 1;
   }
-  console.error('Usage: yourlab.js init|check [dir] [--json]');
+  if (command === 'impact') {
+    const map = await impact(dir);
+    const effects = effectsOf(map, target);
+    console.log(json ? JSON.stringify({ effects, map }, null, 2) : printImpact(map, effects));
+    return effects.some((effect) => effect.level === 'stop') ? 1 : 0;
+  }
+  console.error('Usage: yourlab.js init|check|impact [dir] [--path folder] [--json]');
   return 2;
 }
 
@@ -142,4 +188,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code)).catch((error) => { console.error(error.message); process.exit(2); });
 }
 
-module.exports = { init, check, printCheck };
+module.exports = { init, check, printCheck, impact, effectsOf, printImpact };

@@ -191,7 +191,7 @@ const PAGINAS = {
   },
   Canvas: {
     g: 'Porquê', porque: 'Quem precisa disto, e o que ainda é palpite.', fontes: ['projecto', 'nova'], vem: ['Observar'], vai: ['Requisitos', 'Plano'],
-    guiado: guiadoCanvas,
+    quadro: quadroCanvas, fontesQuadro: ['pasta', 'decisoes', 'tarefas'], guiado: guiadoCanvas,
     tabs: {
       Blocos: () => comTexto('O negócio numa página. Cada bloco diz se é facto ou palpite.', [ac('Pedir à IA uma proposta', proporTodas), ac('Ver em grande', canvasGrande), ac('Exportar', () => guardarNoAparelho(`Canvas ${S.d.projecto.name}.md`, canvasTexto()))], linhas(perguntas().map((q) => { const r = respostas()[q.id] || {}; return { id: q.id, nome: q.nome, desc: r.texto || q.pergunta, estado: r.texto || r.prova === 'perguntar' ? PROVA[r.prova] : q.depois ? 'Mais tarde' : 'Falta responder', corpo: () => `<p class="m">${h(r.quem ? `Quem o disse: ${r.quem}` : `Exemplo: ${q.exemplo}`)}</p>`, accoes: [ac(r.texto ? 'Editar' : 'Responder', () => responder(q)), r.texto ? ac('Aprofundar com a IA', aprofundar(q)) : ac('Pedir à IA uma proposta', propor(q)), r.texto && r.prova !== 'provado' ? ac('Marcar como provado', () => responder(q, { ...r, prova: 'provado', nota: 'Escreva quem o disse, e a frase exacta.' })) : null, ac('Versões', () => ir({ tab: 'Versões' }))] }; })))
         + (herdadas().length ? cartao(`<h3>Vem de ${h(S.d.projecto?.name)}</h3>${linhas(herdadas().map((q) => { const r = (canvasDe('').emUso || canvasDe('').rascunho).respostas[q.id]; return { id: `h:${q.id}`, nome: q.nome, desc: r.texto, estado: PROVA[r.prova], accoes: [ac('Mudar no projecto', () => ir({ sub: '', tab: 'Blocos' }))] }; }))}`) : ''),

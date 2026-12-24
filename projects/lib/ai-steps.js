@@ -21,6 +21,7 @@ const GUIDE_HEADING = {
   workflow: 'workflows/name.md',
   ideas: 'ideas.md',
   questions: 'questions.md',
+  canvas: 'canvas.md',
   mockup: 'mockup/*.html',
   spec: 'openspec/specs/<capability>/spec.md',
 };

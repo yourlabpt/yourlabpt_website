@@ -26,6 +26,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
 | `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
+| `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela em camadas, o que uma mudança afecta (`lib/canvas-impact.js`) |
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |

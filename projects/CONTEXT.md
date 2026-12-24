@@ -364,3 +364,19 @@ itself gets edited by hand and then silently overwritten.
 
 `design.md` (the Camada-3 plan) is named in `openspec-format.js` and still not written:
 nothing reads it yet, and a document with no reader is a file to keep in step for no one.
+
+## Canvas
+The whole project on one page: eight boxes (business case, what it does, who it talks to, limits,
+quality, architecture, risks), each with smaller ones inside, opened in layers. The page is
+`public/nova/quadro.js`; what a box holds is `public/nova/canvas-model.js`.
+
+**A view, never a second record.** A box says what its section of `yourlab/canvas.md` says, in plain
+words; with no section, what the platform's pages hold (the canvas answers, the drawing, the journeys,
+the decisions), and after that what the artefacts themselves say. What is missing or waits for a yes is
+always read from the artefacts and the readiness gate, so a text can never claim an approval.
+
+## Impacto de uma mudança
+The way back of `impactOfEdit`: from a file of code to the parts that import it, the documents that
+link to it and the canvas boxes those speak for (`lib/canvas-impact.js`; the Canvas page and
+`yourlab.js impact`). It is facts from links, imports and git. A link means «look here», not «this is
+wrong»: whether a text still holds is judged by a person or by Claude (skill `yourlab-canvas`).

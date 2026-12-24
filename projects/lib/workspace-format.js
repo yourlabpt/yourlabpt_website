@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const openspecFormat = require('./openspec-format');
 const diagramKinds = require('./diagram-kinds');
 const archifyDiagram = require('../public/archify-diagram');
+const canvasModel = require('../public/nova/canvas-model');
 const { promptDiff } = require('./work-snapshot');
 
 const ROOT = 'yourlab';
@@ -59,6 +60,8 @@ const PATHS = {
   project: /^yourlab\/project\.md$/,
   ideas: /^yourlab\/ideas\.md$/,
   questions: /^yourlab\/questions\.md$/,
+  // The project on one page, in plain words (public/nova/canvas-model.js). Optional: a box without text shows its artefacts.
+  canvas: /^yourlab\/canvas\.md$/,
   database: /^yourlab\/database\.md$/,
   phase: /^yourlab\/phases\/(\d{2})-[a-z0-9-]+\.md$/,
   // A diagram is Archify JSON (.json, drawn by Archify) or, for the older ones, Mermaid (.mmd).
@@ -434,6 +437,11 @@ function appendVersion(content, entry) {
   return `${base}| ${cell(entry.file)} | v${entry.version} | ${cell(entry.sha)} | ${cell(entry.commit)} | ${cell(entry.at)} | ${cell(entry.by)} | ${cell(entry.note)} |\n`;
 }
 
+/** yourlab/canvas.md: one section per box, checked against the box names. */
+function readCanvas(file, content, note) {
+  return canvasModel.parse(content, (line, message) => note(file, line, 'warning', message));
+}
+
 function readDatabase(file, content, note) {
   const { sections } = sectionsOf(linesOf(content), 0, 2);
   const entities = sections.map((section) => {
@@ -635,6 +643,7 @@ function readWorkspace(files = []) {
     requirements: [],
     decisions: [],
     sessions: [],
+    canvas: null,
     files: [],
     approvals: [],
     findings,
@@ -664,6 +673,7 @@ function readWorkspace(files = []) {
     if (kind === 'project') snapshot.project = readProject(filePath, content, note);
     else if (kind === 'ideas') snapshot.ideas = readIdeas(filePath, content, note);
     else if (kind === 'questions') snapshot.questions = readQuestions(filePath, content, note);
+    else if (kind === 'canvas') snapshot.canvas = readCanvas(filePath, content, note);
     else if (kind === 'database') snapshot.database = readDatabase(filePath, content, note);
     else if (kind === 'phase') snapshot.phases.push(readPhase(filePath, content, note));
     else if (kind === 'diagram') snapshot.diagrams.push(readDiagram(filePath, content, note));
@@ -1055,6 +1065,7 @@ function pieceOf(filePath, content, { capabilities = [] } = {}) {
     project: snap.project,
     ideas: snap.ideas,
     questions: snap.questions,
+    canvas: snap.canvas,
     database: snap.database,
     phase: snap.phases[0],
     diagram: snap.diagrams[0],

@@ -69,6 +69,7 @@ const FONTES = {
   requisitos: () => api(`${P()}/requirements?limit=500`).then((r) => r.requirements),
   decisoes: () => api(`${Q()}/decisions-log`),
   pasta: () => api(`${Q()}/workspace`),
+  impacto: () => api(`${Q()}/workspace/canvas-impact`).then((r) => r.map),
   medidas: () => api(`${Q()}/measures`),
   historico: () => api(`${P()}/activity`),
   intencao: () => api(`${Q()}/intake`),
@@ -88,7 +89,7 @@ const FONTES = {
   ferramentas: () => api('/mcp-tools').then((r) => r.tools),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo', 'servidor'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo', 'servidor'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {

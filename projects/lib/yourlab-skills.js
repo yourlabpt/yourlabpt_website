@@ -11,7 +11,7 @@ const path = require('path');
 const DIR = path.join(__dirname, '..', 'vendor', 'yourlab-skills');
 const SKILLS = path.join(DIR, 'skills');
 // GUIDE.md's order: the general part, then the formats in the order artefacts are approved.
-const FORMATS = ['yourlab-project', 'yourlab-phase', 'yourlab-diagram', 'yourlab-adr', 'yourlab-mockup', 'yourlab-spec'];
+const FORMATS = ['yourlab-project', 'yourlab-phase', 'yourlab-diagram', 'yourlab-adr', 'yourlab-mockup', 'yourlab-spec', 'yourlab-canvas'];
 
 let cached = null;
 const read = (file) => fs.readFileSync(path.join(SKILLS, file), 'utf8');
@@ -42,7 +42,7 @@ async function installInto(claudeHome) {
   }
 }
 
-const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup'];
+const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup', 'yourlab-canvas'];
 // Which artefact skill a path needs (the same map as lib/eval-cases.js).
 const BY_PATH = [
   [/^yourlab\/diagrams\/|^yourlab\/database\.md$|^yourlab\/workflows\//, 'yourlab-diagram'],
@@ -51,6 +51,7 @@ const BY_PATH = [
   [/^yourlab\/phases\//, 'yourlab-phase'],
   [/^yourlab\/(project|ideas|questions)\.md$/, 'yourlab-project'],
   [/^yourlab\/mockup\//, 'yourlab-mockup'],
+  [/^yourlab\/canvas\.md$/, 'yourlab-canvas'],
 ];
 // And what a task's words ask for, when it points at no file yet.
 const BY_WORDS = [
@@ -60,6 +61,7 @@ const BY_WORDS = [
   [/\bfase\b|roadmap|entreg[aá]ve/i, 'yourlab-phase'],
   [/project\.md|caracter[ií]stica|objetivo|ideia|quest[aã]o/i, 'yourlab-project'],
   [/mockup|ecr[aã]|prot[oó]tipo/i, 'yourlab-mockup'],
+  [/\bcanvas\b|\bimpacto\b/i, 'yourlab-canvas'],
 ];
 
 const skillOfPath = (filePath) => BY_PATH.find(([pattern]) => pattern.test(String(filePath)))?.[1] || '';
