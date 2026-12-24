@@ -55,8 +55,8 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 
 Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guiado e Tudo, e a que abre quando o projecto já tem alguma coisa escrita. São as oito caixas do Architecture Inception Canvas (arc42).
 
-- **No quadro, cada caixa diz pouco:** o nome, uma frase, e uma linha só quando há alguma coisa a dizer (um pedido, ou quantas coisas faltam). O resto está na janela.
-- **Uma caixa abre numa janela com um separador de cada vez:** Resumo, Em falta, Mais fundo, Escrever. Quando há um texto novo para aprovar, vê-se só o antes e o depois. Anda-se para a caixa anterior e a seguinte.
+- **O desenho do quadro é o do canvas arc42,** com as caixas às cores e a janela em camadas, uma aberta de cada vez (a ideia, as escolhas, ir mais fundo, o que corrigir, escrever). **Não se muda sem o dono pedir:** a versão em cartões iguais foi experimentada e recusada (24-12-2026).
+- **Ao lado das camadas está sempre o pedido à IA:** lê-se a caixa de um lado e trabalha-se com a IA do outro, sem perder o que se está a escrever ao mudar de camada. Uma caixa com um pedido aberto diz no quadro em que ponto está.
 - **Pedir uma mudança:** em cada caixa, ou no canvas inteiro («Reconstruir o canvas com a IA»), a pessoa escreve o que quer mudar. O pedido é uma tarefa, e o texto novo fica num ramo à parte.
 - **Quem faz, escolhe a pessoa, de cada vez:** a DeepInfra para reescrever com o que já está escrito (até um minuto, não lê o código), ou o Claude no servidor quando é preciso ir ao código (alguns minutos). Com os dois prontos, nenhum vem escolhido. O que faltar para usar um deles diz-se ali. O servidor não precisa de ser ligado projecto a projecto.
 - **Nada muda sem o sim:** vê-se o antes e o depois, e depois aprova-se, pede-se outra versão ou recusa-se. Da DeepInfra só se aproveita a caixa pedida.
