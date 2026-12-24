@@ -212,3 +212,24 @@ test('the pieces of the Desenho are the parts, when they say where their code is
   assert.deepEqual(map.parts.map((p) => p.name).sort(), ['API', 'Agenda']);
   assert.deepEqual(map.parts.find((p) => p.name === 'Agenda').reaches, ['API']);
 });
+
+test('a change asked from a box: the words come back, and only that box changes', () => {
+  const snap = snapshot([{ path: model.FILE, content: CANVAS }]);
+  const text = model.changePrompt(snap, 'case', 'Loja', 'Mais simples.\n\nSem termos técnicos.');
+  assert.equal(model.askedOf(text), 'Mais simples.\n\nSem termos técnicos.');
+  assert.equal(model.askedOf('Outra tarefa'), '');
+  // It stands alone: what the box says today, and the format, with no GUIDE.md to read.
+  assert.match(text, /O tempo do dono fica para o negócio\./);
+  assert.match(text, /- Em aberto: <no máximo uma>/);
+  assert.match(model.changePrompt(snap, model.ALL, 'Loja', 'Tudo'), /Um só servidor\./);
+
+  // The model also rewrote a box nobody asked about: that part is not taken.
+  const answer = CANVAS.replace('O tempo do dono fica para o negócio.', 'O dono ganha tempo.').replace('Um só servidor.', 'Nenhum risco.');
+  const kept = model.onlyBox(CANVAS, answer, 'case');
+  assert.match(kept, /O dono ganha tempo\./);
+  assert.match(kept, /Um só servidor\./);
+  assert.deepEqual(model.changedBoxes(CANVAS, kept), ['case']);
+  assert.deepEqual(model.changedBoxes(CANVAS, model.onlyBox(CANVAS, answer, model.ALL)), ['case', 'risk']);
+  assert.equal(model.onlyBox(CANVAS, '# Canvas\n', 'case'), '');
+  assert.match(model.onlyBox('', answer, 'case'), /^# Canvas\n\n## Caso de negócio\n/);
+});

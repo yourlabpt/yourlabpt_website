@@ -96,11 +96,11 @@ function guiadoRequisitos() {
 function porEscolher() {
   const abertas = lista(N().abertas).filter((d) => aqui(d.sub)).map((d) => {
     const ops = [...d.opcoes].sort((a, b) => Number(b.recomendada) - Number(a.recomendada));
-    return { id: d.id, titulo: d.titulo, opcoes: ops.map((o) => ({ nome: o.nome, texto: `${o.ganha} ${o.custa}`, boa: o.recomendada })), nota: d.confirmar.length ? `Confirme na fonte antes de decidir: ${d.confirmar.join('; ')}.` : '', decidir: (k) => janela('Porque escolhe esta?', [{ id: 'motivo', nome: 'O motivo, numa ou duas frases', tipo: 'texto', obrigatorio: true, ajuda: 'É o que vai ler quem um dia a quiser mudar.' }], (v) => gravarDecisao(d, ops[k], ops, v.motivo), { botao: 'Decidir', texto: ops[k].nome }) };
+    return { id: d.id, titulo: d.titulo, mais: [ac('Adiar', () => adiar(d.titulo, d.sinal, d.id)), ac('Explicar', () => explicar(d.titulo, d.opcoes.map((o) => `${o.nome}. Ganha: ${o.ganha} Custa: ${o.custa}`).join('\n\n')))], opcoes: ops.map((o) => ({ nome: o.nome, texto: `${o.ganha} ${o.custa}`, boa: o.recomendada })), nota: d.confirmar.length ? `Confirme na fonte antes de decidir: ${d.confirmar.join('; ')}.` : '', decidir: (k) => janela('Porque escolhe esta?', [{ id: 'motivo', nome: 'O motivo, numa ou duas frases', tipo: 'texto', obrigatorio: true, ajuda: 'É o que vai ler quem um dia a quiser mudar.' }], (v) => gravarDecisao(d, ops[k], ops, v.motivo), { botao: 'Decidir', texto: ops[k].nome }) };
   });
   if (S.sub) return abertas;
   return [...abertas,
-    ...pendentes().map((a) => ({ id: a.file, titulo: a.title, opcoes: [{ nome: curto(a.decision || a.title, 200), texto: a.consequences || '', boa: true }, { nome: 'Não seguir por aqui', texto: 'Fica rejeitada, com o seu nome. A decisão continua por tomar.' }], decidir: (k) => decidirAdr(a, k === 0) })),
+    ...pendentes().map((a) => ({ id: a.file, titulo: a.title, mais: [ac('Ver outras opções', () => prepararOpcoes(a.title)), ac('Explicar', () => explicar(a.title, [a.context, a.decision, a.consequences].filter(Boolean).join('\n\n')))], opcoes: [{ nome: curto(a.decision || a.title, 200), texto: a.consequences || '', boa: true }, { nome: 'Não seguir por aqui', texto: 'Fica rejeitada, com o seu nome. A decisão continua por tomar.' }], decidir: (k) => decidirAdr(a, k === 0) })),
     ...propostas().map((e) => ({ id: e.updateId, titulo: `A IA quer: ${curto(e.proposal, 150)}`, opcoes: [{ nome: 'Aceitar', texto: e.rationale || 'Segue como a IA propõe.', boa: true }, { nome: 'Rejeitar', texto: 'A IA tem de encontrar outra maneira.' }], decidir: (k) => decidirProposta(e, k === 0) }))];
 }
 /** A escolha de uma pessoa: escreve-se no repositório e fica aceite, com o motivo. */
@@ -114,15 +114,20 @@ async function gravarDecisao(d, o, ops, motivo) {
   await carregar();
 }
 const tratadas = () => [...lista(S.d.decisoes?.entries).filter((e) => e.status === 'accepted' && e.source !== 'phase').map((e) => [e.proposal, 'fácil de mudar']), ...linhasTexto(N().casa?.regras).map((t) => [t.replace(/^[-*#]+\s*/, ''), 'regra da casa'])];
+/** As propostas pequenas da IA, todas de uma vez: lêem-se na mesma janela onde se aceitam. */
+const aceitarPropostas = () => { const l = propostas(); janela(`Aceitar ${l.length} propostas da IA?`, [], async () => { try { for (const e of l) await api(`${P()}/work-items/${encodeURIComponent(e.workItemId)}/decisions/${encodeURIComponent(e.updateId)}`, { method: 'POST', body: { accepted: true } }); } finally { esquecer('decisoes', 'tarefas', 'historico'); await carregar(); } avisar('Aceites.'); }, { botao: 'Aceitar todas' }); document.querySelector('#janela h2').insertAdjacentHTML('afterend', filas(l.map((e) => h(e.proposal)))); };
+/** Uma lista, e a que se abre decide-se ali mesmo. O que já se decidiu fica em baixo, numa linha. */
 function guiadoDecisoes() {
   const l = porEscolher();
-  const d = l[0];
+  const d = l.find((x) => x.id === S.dec) || (S.dec === null ? null : l[0]);
   const op = S.op || 0;
   const t = tratadas();
-  return falta('decisoes', 'as decisões') + (d
-    ? cartao(`<h2>${h(d.titulo)}</h2><div class="opcoes">${d.opcoes.map((o, k) => `<button type="button" class="o" aria-pressed="${op === k}" ${faz(() => { S.op = k; desenhar(); })}><b>${h(o.nome)}</b>${o.boa ? ' (recomendado)' : ''}${o.texto ? `<br>${h(o.texto)}` : ''}</button>`).join('')}</div>${d.nota ? `<p class="m">${h(d.nota)}</p>` : ''}${bt('Decidir', () => d.decidir(op), 'p')}`)
-    : cartao(`<h2>Nada à espera de si</h2><p>Pode reabrir qualquer decisão quando houver uma razão nova.</p><div class="fila">${bt('Ver o plano', () => ir({ pag: 'Plano' }), 'p')}${bt('Ver as decisões tomadas', () => verTudo('Tomadas'), 's')}</div>`, 'verde'))
-    + (t.length ? cartao(`<details><summary>A IA já tratou de ${conta(t.length, 'decisão', 'decisões')}</summary>${t.slice(0, 40).map(([a, b]) => `<div class="r"><span>${h(curto(a, 200))}</span><span class="lado m">${b}</span></div>`).join('')}</details>`) : '');
+  const tomadas = lista(S.d.decisoes?.adrs).filter((a) => a.status !== 'proposed').length;
+  const adiadas = N().adiadas.filter((x) => aqui(x.sub)).length;
+  const aberta = () => `<div class="dec-corpo"><div class="opcoes">${d.opcoes.map((o, k) => `<button type="button" class="o" aria-pressed="${op === k}" ${faz(() => { S.op = k; desenhar(); })}><b>${h(o.nome)}</b>${o.boa ? ' <span class="m">Recomendado</span>' : ''}${o.texto ? `<br>${h(curto(o.texto, 220))}` : ''}</button>`).join('')}</div>${d.nota ? `<p class="m">${h(d.nota)}</p>` : ''}<div class="fila">${bt('Decidir', () => d.decidir(op), 'p')}${lista(d.mais).map((a) => bt(a.nome, a.fn, 's')).join('')}</div></div>`;
+  return falta('decisoes', 'as decisões')
+    + cartao(`<div class="fila entre"><h2>${l.length ? `${l.length} por decidir` : 'Nada por decidir'}</h2>${bt('Nova decisão', () => pedirAlgo({ para: 'decisao' }), 's')}</div>${l.length ? `<div class="w">${l.map((x) => `<div class="linha"><button type="button" class="r" aria-expanded="${x === d}" ${faz(() => { Object.assign(S, { dec: x === d ? null : x.id, op: 0 }); desenhar(); })}><span><b>${h(curto(x.titulo, 120))}</b>${x === d ? '' : `<br><span class="m">${h(x.mais ? `${conta(x.opcoes.length, 'opção', 'opções')}, uma recomendada` : 'Aceitar ou rejeitar')}</span>`}</span><span class="lado m">${x === d ? 'Fechar' : 'Abrir'}</span></button>${x === d ? aberta() : ''}</div>`).join('')}</div>` : ''}${propostas().length > 1 && !S.sub ? elo(`Aceitar as ${propostas().length} propostas da IA de uma vez`, aceitarPropostas) : ''}`)
+    + (tomadas || adiadas || t.length ? cartao(`${tomadas ? linhaSimples('<b>Tomadas</b>', tomadas, () => verTudo('Tomadas')) : ''}${adiadas ? linhaSimples('<b>Adiadas</b>', adiadas, () => verTudo('Adiadas')) : ''}${t.length ? `<details><summary>A IA já tratou de ${conta(t.length, 'decisão', 'decisões')}</summary>${t.slice(0, 40).map(([a, b]) => `<div class="r"><span>${h(curto(a, 200))}</span><span class="lado m">${b}</span></div>`).join('')}</details>` : ''}`, 'junto') : '');
 }
 
 // ---- plano e trabalho ------------------------------------------------------------------
@@ -137,17 +142,37 @@ function guiadoPlano() {
   const acabou = l.length > 0 && feitas === l.length;
   return cartao(`<p class="m">${h(`${faseAgora()} Ciclo ${c.numero}${c.ate ? `, até ${new Date(`${c.ate}T12:00`).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' })}` : ''}.`.trim())}</p><h2>${h(c.meta)}</h2><p>${l.length ? `${feitas} de ${conta(l.length, 'tarefa feita', 'tarefas feitas')}.` : 'Ainda não tem tarefas. Peça a primeira mudança.'}</p><div class="fila">${acabou ? '' : bt(l.length ? 'Ver o trabalho' : 'Pedir uma mudança', () => (l.length ? ir({ pag: 'Trabalho' }) : pedirMudanca()), 'p')}${bt('Fechar o ciclo', () => fecharCiclo(c), acabou ? 'p' : 's')}</div>`);
 }
-const corTarefa = (t) => (['waiting_review', 'waiting_input', 'failed', 'blocked'].includes(t.status) ? 'av' : t.status === 'completed' ? 'ok' : '');
+/** O trabalho em três faixas: o que espera por uma pessoa, o que a IA está a fazer, e o que falta começar. */
+const FAIXAS = [['you', 'À sua espera', 'Nada à sua espera.'], ['ai', 'A IA está a fazer', 'A IA está parada.'], ['todo', 'Por fazer', 'Nada por fazer.']];
+const PESO = { critical: 0, high: 1, medium: 2, low: 3 };
+const BOTAO = { waiting_review: 'Rever', waiting_input: 'Responder' };
+function cartaoTarefa(t, onde) {
+  const e = estadoTarefa(t);
+  const fim = async () => { esquecer('tarefas'); await carregar(); };
+  const tags = [t.canvasBox && 'Canvas', cicloAgora()?.tarefas.includes(t.id) && 'Esta semana', { critical: 'Urgente', high: 'Prioridade alta' }[t.priority], !S.sub && nomeSub(subDe(t.id))].filter(Boolean);
+  // Uma sessão parada na fila começa-se com o mesmo botão.
+  const botao = onde === 'you' ? bt(BOTAO[t.status] || 'Ver porquê', () => abrirTrabalho(t), 'p') : onde === 'todo' && !t.canvasBox && t.status !== 'in_progress' ? bt('Começar com a IA', t.forClaude ? comecarIA(t, fim) : enviarIA(t, fim), 's') : '';
+  return `<article class="tf"><button type="button" class="tf-abrir" ${faz(() => abrirTrabalho(t))}><b>${h(curto(t.title, 90))}</b>${onde === 'todo' && t.status !== 'in_progress' && !t.forClaude ? '' : `<span class="${onde === 'ai' ? 'anda' : 'm'}">${h(onde === 'ai' ? curto(e.next.replace(' — ', ', '), 90) : e.label)}</span>`}</button>${tags.length || botao ? `<div class="fila entre"><span class="m">${tags.map(h).join(' · ')}</span>${botao}</div>` : ''}</article>`;
+}
 function guiadoTrabalho() {
   if (S.tarefa === 'nova') return ecraPedir();
   if (S.tarefa) return paginaTarefa();
-  const c = cicloAgora();
-  const peso = (t) => ['waiting_review', 'waiting_input', 'failed', 'blocked', 'in_progress', 'ready', 'planned', 'completed'].indexOf(t.status);
-  const deste = c ? doCiclo(c) : [];
-  const abertas = tarefas().filter((t) => !['completed', 'cancelled'].includes(t.status));
-  // O que espera por uma pessoa aparece sempre, mesmo fora do ciclo.
-  const l = [...new Set([...deste, ...abertas.filter((t) => corTarefa(t)), ...(deste.length ? [] : abertas)])].sort((a, b) => peso(a) - peso(b)).slice(0, 8);
-  return falta('tarefas', 'as tarefas') + cartao(`<h3>${deste.length ? 'Esta semana' : 'Por fazer'}</h3>${l.length ? `<div class="w">${l.map((t) => linhaSimples(`<b>${h(t.title)}</b>`, estadoTarefa(t).label, () => ir({ tarefa: t.id }), nomeSub(subDe(t.id)) || (S.sub ? '' : S.d.projecto?.name), `e ${corTarefa(t)}`)).join('')}</div>` : `<p>Nada esta semana${S.sub ? ' neste subprojecto' : ''}.</p>`}${abertas.length > l.length ? elo(`Ver as ${abertas.length} por fazer`, () => verTudo('Tarefas')) : ''}`, 'junto') + `<div>${bt('Pedir uma mudança', pedirMudanca, 'p')}</div>`;
+  const semana = cicloAgora()?.tarefas || [];
+  const ordem = (t) => (semana.includes(t.id) ? 0 : 10) + (PESO[t.priority] ?? 4);
+  const feitas = tarefasDe('completed').length;
+  const cabem = 6;
+  return falta('tarefas', 'as tarefas') + `<div class="faixas">${FAIXAS.map(([k, nome, vazio]) => {
+    const l = tarefas().filter((t) => TaskState.laneOf(t) === k).sort((a, b) => ordem(a) - ordem(b));
+    return `<section aria-label="${nome}"><h3>${nome}${l.length ? ` <small>${l.length}</small>` : ''}</h3>${k === 'todo' ? '<form data-f="tarefa" class="tf-nova"><input class="i" name="titulo" autocomplete="off" aria-label="Nova tarefa" placeholder="Juntar uma tarefa" required /><button class="k" type="submit">Juntar</button></form>' : ''}${l.slice(0, cabem).map((t) => cartaoTarefa(t, k)).join('') || `<p class="m">${S.d.tarefas ? vazio : 'A ler…'}</p>`}${l.length > cabem ? elo(`Ver todas, ${l.length}`, () => verTudo(k === 'ai' ? 'IA a trabalhar' : 'Tarefas')) : ''}</section>`;
+  }).join('')}</div>${feitas ? cartao(linhaSimples('<b>Feitas</b>', feitas, () => verTudo('Feitas')), 'junto') : ''}`;
+}
+async function juntarTarefa(f) {
+  const titulo = f.elements.titulo.value.trim();
+  if (!titulo) return;
+  await criarTarefa({ titulo });
+  f.reset();
+  await carregar();
+  document.querySelector('.tf-nova input')?.focus();
 }
 
 // ---- uma mudança: pedir, construir, rever ----------------------------------------------
@@ -159,23 +184,26 @@ const PEDIDOS = {
 };
 const pedidoVazio = () => ({ texto: '', tam: 'pequena', porque: '', titulo: '', onde: [], quando: [], lido: '' });
 /** Põe na fila e começa logo. Se a IA ainda não está ligada, fica na fila e diz o que falta. */
-const enviarIA = (t, fim) => mandarClaude(t, '/claude', {}, 'Enviado.', async () => { await fim(); if (S.user.role === 'super_admin') await mandarClaude(t, '/claude/run', {}, 'Enviado. A IA está a começar.', fim)(); });
-const pedirMudanca = () => { S.ped = pedidoVazio(); return ir({ pag: 'Trabalho', tarefa: 'nova' }); };
+const enviarIA = (t, fim) => mandarClaude(t, '/claude', {}, 'Enviado.', async () => { await fim(); if (S.user.role === 'super_admin') await comecarIA(t, fim, 'Enviado. A IA está a começar.')(); });
+/** Começa onde o projecto diz. Se ele ainda não diz, no servidor, quando está pronto. */
+const comecarIA = (t, fim, aviso = 'A IA está a começar.') => async () => { await ler('claude', 'motores'); return mandarClaude(t, '/claude/run', S.d.claude?.ready === false && S.d.motores?.servidor.ready ? { onde: 'local' } : {}, aviso, fim)(); };
+const pedirMudanca = () => pedirAlgo({ para: 'produto' });
+/** A IA lê o pedido e junta o tamanho, onde pode mexer e como se sabe que está pronto. */
+async function prepararPedido() {
+  const p = S.ped;
+  avisar('A IA está a ler o pedido e o desenho…');
+  try { const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'preparar', texto: p.texto, sub: S.sub } }); Object.assign(p, { tam: r.tamanho, porque: r.porque, titulo: r.titulo, onde: r.onde, quando: r.quando }); avisar('Leia o que a IA juntou, e corrija o que não servir.'); } catch (e) { avisar(`${e.message} Diga o tamanho, e como se sabe que está pronto.`, null, true); }
+  p.lido = p.texto;
+  desenhar();
+}
 function ecraPedir() {
   const p = S.ped || (S.ped = pedidoVazio());
   const t = PEDIDOS[p.tam];
   const pronto = p.lido && p.lido === p.texto;
   const texto = () => { p.texto = campoDe('pedido'); if (p.texto.length < 8) throw new Error('Escreva o que quer mudar, numa frase.'); };
-  const preparar = async () => {
-    texto();
-    avisar('A IA está a ler o pedido e o desenho…');
-    try { const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'preparar', texto: p.texto, sub: S.sub } }); Object.assign(p, { tam: r.tamanho, porque: r.porque, titulo: r.titulo, onde: r.onde, quando: r.quando }); avisar('Leia o que a IA juntou, e corrija o que não servir.'); } catch (e) { avisar(`${e.message} Diga o tamanho, e como se sabe que está pronto.`, null, true); }
-    p.lido = p.texto;
-    desenhar();
-  };
   const enviar = async () => {
     texto();
-    if (p.texto !== p.lido) return preparar();
+    if (p.texto !== p.lido) return prepararPedido();
     if (p.tam === 'grande') { const q = p.texto; await ir({ pag: 'Decisões', tarefa: '' }); return prepararOpcoes(q); }
     if (!p.quando.length) return corrigir();
     const nomes = p.onde.map((id) => bloco(id)).filter(Boolean);
@@ -213,10 +241,10 @@ function paginaTarefa() {
     corpo = !rv ? cartao(`<h2>${h(t.title)}</h2><p>${S.d.mudancaErro ? h(S.d.mudancaErro) : 'A ler os ficheiros e as verificações…'}</p>`) : reverMudanca(t, rv, relerT, post);
   } else if (aConstruir) {
     const parada = e.tone === 'failed';
-    corpo = cartao(`<h2>${run ? (parada ? h(e.label) : 'Pode sair. A IA está a construir.') : parada ? h(e.label) : 'Está na fila da IA'}</h2><p>${run && !parada ? 'Trabalha à parte: nada muda para quem já usa. Se tiver uma dúvida, aparece em Hoje.' : h(e.next)}</p>${run && e.next && !parada ? `<p class="m">${h(e.next)}</p>` : ''}<div class="fila">${run && !parada ? bt('Mostrar quando terminar', () => { avisar('Aparece em Hoje quando estiver pronta.'); return ir({ pag: 'Hoje', tarefa: '' }); }, 'p') : bt('Começar', mandarClaude(t, '/claude/run', {}, 'A sessão está a abrir.', relerT), 'p')}${run?.mode === 'local' ? bt('Pausar', post('/claude/pause', {}, 'Em pausa. O que estava feito fica guardado.'), 's') : ''}${bt('Tirar da fila', async () => { await api(`${W(t)}/claude`, { method: 'DELETE' }); await relerT(); }, 's')}</div><p><b>${h(t.title)}</b></p>${pedido}`);
+    corpo = cartao(`<h2>${run ? (parada ? h(e.label) : 'Pode sair. A IA está a construir.') : parada ? h(e.label) : 'Está na fila da IA'}</h2><p>${run && !parada ? 'Trabalha à parte: nada muda para quem já usa. Se tiver uma dúvida, aparece em Hoje.' : h(e.next)}</p>${run && !parada ? filas((lista(run.progress).length ? run.progress.slice(-6).map((x) => [maiuscula(x.step), x.note].filter(Boolean).join(': ')) : [e.next]).map(h)) : ''}<div class="fila">${run && !parada ? bt('Mostrar quando terminar', () => { avisar('Aparece em Hoje quando estiver pronta.'); return ir({ pag: 'Hoje', tarefa: '' }); }, 'p') : bt('Começar', comecarIA(t, relerT), 'p')}${run?.mode === 'local' ? bt('Pausar', post('/claude/pause', {}, 'Em pausa. O que estava feito fica guardado.'), 's') : ''}${bt('Tirar da fila', async () => { await api(`${W(t)}/claude`, { method: 'DELETE' }); await relerT(); }, 's')}</div><p><b>${h(t.title)}</b></p>${pedido}`);
   } else {
     const pausa = lista(t.runs).at(-1)?.paused;
-    corpo = cartao(`<h2>${h(t.title)}</h2><p>${estado(e.label)}${e.next ? ` ${h(e.next)}` : ''}</p>${pedido}<div class="fila">${t.status === 'completed' ? bt('Reabrir', passar('ready'), 's') : `${pausa ? bt('Continuar', mandarClaude(t, '/claude/run', {}, 'A continuar de onde parou.', relerT), 'p') : bt('Pedir à IA', enviarIA(t, relerT), 'p')}${t.change ? '' : bt('Marcar como feita', passar('completed'), 's')}`}${bt('Editar', editar, 's')}</div>`, t.status === 'completed' ? 'verde' : '');
+    corpo = cartao(`<h2>${h(t.title)}</h2><p>${estado(e.label)}${e.next ? ` ${h(e.next)}` : ''}</p>${pedido}<div class="fila">${t.status === 'completed' ? bt('Reabrir', passar('ready'), 's') : `${pausa ? bt('Continuar', comecarIA(t, relerT, 'A continuar de onde parou.'), 'p') : bt('Pedir à IA', enviarIA(t, relerT), 'p')}${t.change ? '' : bt('Marcar como feita', passar('completed'), 's')}`}${bt('Editar', editar, 's')}</div>`, t.status === 'completed' ? 'verde' : '');
   }
   const hist = lista(t.updates).filter((u) => u.note || u.message || u.text || u.bodyMarkdown).slice(-12).reverse();
   return passosMudanca(aRever ? 'Rever' : aConstruir || pergunta ? 'Construir' : t.status === 'completed' ? '' : 'Pedir') + cartaoResultado(t, relerT) + corpo

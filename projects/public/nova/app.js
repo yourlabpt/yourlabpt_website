@@ -46,7 +46,7 @@ function ir(p) {
   S.ecra = null;
   if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = p.pag || 'Hoje'; S.vista = 'guiado'; }
   S.busca = '';
-  if ((p.pag && p.pag !== S.pag) || (p.sub !== undefined && p.sub !== S.sub) || p.tarefa !== undefined) Object.assign(S, { qn: null, melhora: false, edita: false, op: 0, jn: '', explica: null, outraVersao: false });
+  if ((p.pag && p.pag !== S.pag) || (p.sub !== undefined && p.sub !== S.sub) || p.tarefa !== undefined) Object.assign(S, { qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', explica: null, outraVersao: false });
   if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: comeca(p.pag), sel: '', comp: null });
   if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', comp: null, lin: '', saltar: 0, tarefa: '' });
   const { tab, ...resto } = p;
@@ -73,6 +73,8 @@ async function carregar() {
   if (await ler(...precisa)) desenhar();
   if (S.user.role !== 'client' && porTrazer() && await ler('pasta')) desenhar();
   if (S.tarefa && S.pag === 'Trabalho') await abrirTarefa();
+  // O menu diz em todas as páginas o que a IA está a fazer.
+  if (S.user.role !== 'client' && !ehCliente() && await ler('tarefas')) { refazerMenu(); vigiarPedidos(); }
 }
 
 /** Os separadores que fazem sentido aqui: sem projecto, só os que valem para todos; num subprojecto, sem a lista deles. */
@@ -195,7 +197,7 @@ function menu() {
   const item = (p) => { const n = quantas(p); return `<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${n ? `aria-label="${p}, ${n} a rever"` : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}><span>${p}</span>${n ? `<small ${p === 'Hoje' ? 'class="agora"' : ''}>${p === 'Hoje' ? `${n} a rever` : n}</small>` : ''}</button>`; };
   const apoio = GRUPOS.filter((p) => PAGINAS[p].g === 'Apoio' && (S.pid || p === 'Definições'));
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
-  return `<nav class="menu" aria-label="Plataforma">${marca()}<label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
+  return `<nav class="menu" aria-label="Plataforma">${marca()}<label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${S.projectos.filter((p) => p.status !== 'arquivado' || p.id === S.pid).map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>${menuPedir()}` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
 }
 /** A versão em uso das três páginas que têm versões. */
 function versaoEmUso() {
@@ -241,7 +243,7 @@ function pagina() {
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
   const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Em ${S.sub || subDe(S.tarefa) ? nomeSub(S.sub || subDe(S.tarefa)) : S.d.projecto.name}${ronda ? `, ronda ${ronda}` : ''}. Pode pedir outra as vezes que precisar.`;
   return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${versaoEmUso()}`, mudanca ? 'Uma mudança' : S.pag, lead, p.guiado && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[...(p.quadro ? [['quadro', 'Quadro']] : []), ['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : tudo ? 'tudo' : 'guiado')}" ${faz(() => { S.lin = ''; return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '')}
-${mudanca ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
+${mudanca || noQuadro ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() + cartaoDoRepo() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
 ${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}
 ${p.vem && !mudanca ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao('Ao mudar, reveja', p.vai)}</div>` : ''}`;
 }
@@ -279,7 +281,7 @@ document.addEventListener('click', (ev) => {
   if (el.disabled) return;
   correr(async () => { el.disabled = true; try { await fn(ev); } finally { el.disabled = false; } });
 });
-document.addEventListener('submit', (ev) => { if (ev.target.dataset.f === 'entrar') { ev.preventDefault(); entrar1(ev.target); } });
+document.addEventListener('submit', (ev) => { if (ev.target.dataset.f === 'entrar') { ev.preventDefault(); entrar1(ev.target); } if (ev.target.dataset.f === 'tarefa') { ev.preventDefault(); correr(() => juntarTarefa(ev.target)); } });
 document.addEventListener('input', (ev) => { const { m } = ev.target.dataset; if (m === 'q' || m === 'busca') { S[m] = ev.target.value; desenhar(); } });
 document.addEventListener('change', (ev) => {
   const { m } = ev.target.dataset;

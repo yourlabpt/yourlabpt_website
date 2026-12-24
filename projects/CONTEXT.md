@@ -367,13 +367,22 @@ nothing reads it yet, and a document with no reader is a file to keep in step fo
 
 ## Canvas
 The whole project on one page: eight boxes (business case, what it does, who it talks to, limits,
-quality, architecture, risks), each with smaller ones inside, opened in layers. The page is
+quality, architecture, risks), each with smaller ones inside, opened in a window. The page is
 `public/nova/quadro.js`; what a box holds is `public/nova/canvas-model.js`.
 
 **A view, never a second record.** A box says what its section of `yourlab/canvas.md` says, in plain
 words; with no section, what the platform's pages hold (the canvas answers, the drawing, the journeys,
 the decisions), and after that what the artefacts themselves say. What is missing or waits for a yes is
 always read from the artefacts and the readiness gate, so a text can never claim an approval.
+
+**A change asked from a box** is a task with the source ref `{type:'canvas', id:<box or 'tudo'>}`
+(`public/nova/caixa-pedido.js`). The person picks who does it each time: DeepInfra (`resolve`) or
+Claude on the server (`claude/run` with `onde: 'local'`, whatever the project's mode). Approving is
+the task's normal merge.
+
+**Asking and following** live in `public/nova/pedir.js`: one «Pedir» in the menu that sends each request
+to its own place, and what the AI is doing now. Which lane a task is in (`you`, `ai`, `todo`, `done`)
+is `TaskState.laneOf`, never decided by a page.
 
 ## Impacto de uma mudança
 The way back of `impactOfEdit`: from a file of code to the parts that import it, the documents that

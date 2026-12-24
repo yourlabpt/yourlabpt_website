@@ -772,8 +772,10 @@ function toSlimCard(item) {
   const keys = ['id', 'origin', 'executorMode', 'title', 'status', 'complexity', 'priority', 'assigneeUserId', 'approverUserId', 'agentId', 'deliveryStageId', 'planPhaseId', 'parentTaskId', 'taskRole', 'stableTaskKey', 'clientVisible', 'scheduledStart', 'scheduledEnd', 'agentStatus', 'agentType', 'agentRequestId', 'reviewRequired', 'forClaude', 'currentAction', 'lastMilestone', 'nextTaskId', 'progressCurrent', 'progressTotal', 'updatedAt', 'childTaskCount', 'completedChildTaskCount'];
   const card = Object.fromEntries(keys.map((key) => [key, item[key] ?? '']));
   // Enough of the Change and the questions for the card's state (public/task-state.js).
-  card.change = item.change ? { status: item.change.status, request: item.change.request } : null;
+  card.change = item.change ? { status: item.change.status, request: item.change.request, round: item.change.round } : null;
   card.runs = normalizeRuns(item.runs).slice(-1);
+  // The canvas box this task was asked from (public/nova/caixa-pedido.js).
+  card.canvasBox = ensureArray(item.sourceRefs).find((ref) => ref.type === 'canvas')?.id || '';
   card.askedByClaude = Boolean(taskState.openQuestion(item));
   card.linkedRequirementCount = ensureArray(item.linkedRequirementIds).length;
   card.dependencyTaskIds = normalizeDependencyIds(item.dependencyTaskIds);

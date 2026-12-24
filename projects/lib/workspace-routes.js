@@ -45,6 +45,8 @@ const taskState = require('../public/task-state');
 const promptRegistry = require('./prompt-registry');
 const { driftReport } = require('./artefact-drift');
 const canvasImpact = require('./canvas-impact');
+const llmProviderSettings = require('./llm-provider-settings');
+const { FILE: CANVAS_FILE } = require('../public/nova/canvas-model');
 const skills = require('./skills');
 const artefactEdit = require('../public/artefact-edit');
 const archifyDiagram = require('../public/archify-diagram');
@@ -1206,10 +1208,11 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   /** Servidor mode (lib/claude-runner.js): Claude Code in a container here, one task at a time. */
+  const runnerToken = deps.runnerGitToken || (async () => gitSettings.resolveGitToken(dataDir));
   const runner = deps.claudeRunner || claudeRunner.createRunner({
     dataDir,
     accessKeys,
-    gitToken: deps.runnerGitToken || (() => gitSettings.resolveGitToken(dataDir)),
+    gitToken: runnerToken,
     // Tests put a fake Docker and a local origin here.
     spawnImpl: deps.runnerSpawn, exec: deps.runnerExec, cloneUrl: deps.runnerCloneUrl,
     onEvent: async (job, line, meta = {}) => {
@@ -1235,23 +1238,26 @@ function registerWorkspaceRoutes(app, deps) {
     },
   });
   const localReady = () => runner.configured();
+  /** Why the server cannot copy a repository ('' when it can): it needs the GitHub account to clone and push. */
+  const noGitAccount = () => runnerToken().then(() => '', (error) => error.message);
   const sessionStatus = async (projectId) => claudeSessions.status(dataDir, projectId, { localReady: await localReady() });
   const platformPort = () => Number(deps.port || process.env.PORT) || 3000;
 
-  async function openSession(project, taskId, actorUserId, reason) {
+  /** `onde: 'local'`: this run is on the server, whatever the project's own setting says. */
+  async function openSession(project, taskId, actorUserId, reason, onde = '') {
     if (opening.has(taskId)) return { error: 'Já está a abrir uma sessão para esta tarefa.' };
     opening.add(taskId);
-    try { return await fireSession(project, taskId, actorUserId, reason); } finally { opening.delete(taskId); }
+    try { return await fireSession(project, taskId, actorUserId, reason, onde); } finally { opening.delete(taskId); }
   }
 
-  async function fireSession(project, taskId, actorUserId, reason) {
+  async function fireSession(project, taskId, actorUserId, reason, onde) {
     // The skills version it ran with: step 5 of the skills plan compares before and after.
     const run = { at: new Date().toISOString(), reason, skills: yourlabSkills.version().version };
     try {
       const task = workItems.findWorkItem(project, taskId);
       const title = task?.title || '';
       const { mode, run: settings } = await sessionStatus(project.id);
-      if (mode === 'local') {
+      if ((onde || mode) === 'local') {
         const repository = gitRepositories.normalizeProjectRepository(project.repository);
         if (!repository) throw new Error('Este projecto não tem repositório ligado.');
         const branch = openChange(task)?.branch || changes.branchFor(taskId);
@@ -1288,8 +1294,13 @@ function registerWorkspaceRoutes(app, deps) {
 
   /** After a change or an answer: a session at once when the project has them, else the queue. */
   async function resumeWith(req, project, taskId, reason) {
-    if (!mayOpenSession(req) || !(await sessionStatus(project.id)).ready) return null;
-    return openSession(project, taskId, req.auth.user.id, reason);
+    if (!mayOpenSession(req)) return null;
+    // The next round runs where the last one did: its clone and its conversation are there.
+    const last = (workItems.findWorkItem(project, taskId)?.runs || []).slice(-1)[0];
+    const wanted = req.body?.onde === 'local' || last?.mode === 'local';
+    const onde = wanted && await localReady() ? 'local' : '';
+    if (!onde && !(await sessionStatus(project.id)).ready) return null;
+    return openSession(project, taskId, req.auth.user.id, reason, onde);
   }
 
   /** «Começar»: the task goes to Claude now, in a session of its own. */
@@ -1300,13 +1311,15 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
       if (['completed', 'cancelled', 'waiting_review', 'waiting_input'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está por começar: veja o estado dela.' });
-      if (!(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, em Definições, IA.', needsSetup: true });
+      const onde = req.body?.onde === 'local' ? 'local' : '';
+      if (onde && !(await localReady())) return res.status(409).json({ message: 'O servidor ainda não tem a conta do Claude: cole a chave em Definições, IA.', needsSetup: true });
+      if (!onde && !(await sessionStatus(project.id)).ready) return res.status(409).json({ message: 'Ligue primeiro este projecto ao Claude, em Definições, IA.', needsSetup: true });
       const active = taskState.activeRun(task);
       if (active && task.status === 'in_progress' && req.body?.again !== true) return res.status(409).json({ message: 'O Claude já está a trabalhar nesta tarefa.' });
       if (active && task.status !== 'in_progress' && taskState.stateOf(task).label === 'Enviada ao Claude') return res.status(409).json({ message: 'A sessão desta tarefa ainda está a abrir.' });
       if (!(await passGate(project, task, req, res))) return undefined;
       await setForClaude(project.id, task.id, req.auth.user.id, true, { note: 'A enviar ao Claude.', patch: () => ({ status: 'ready' }) });
-      const run = await openSession(project, task.id, req.auth.user.id, (task.runs || []).slice(-1)[0]?.paused ? 'continue' : openChange(task) ? 'revise' : 'start');
+      const run = await openSession(project, task.id, req.auth.user.id, (task.runs || []).slice(-1)[0]?.paused ? 'continue' : openChange(task) ? 'revise' : 'start', onde);
       return res.status(run.error ? 502 : 200).json({ message: run.error || '', run, task: workItems.findWorkItem(await loadProject(project.id), task.id) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
@@ -1335,6 +1348,26 @@ function registerWorkspaceRoutes(app, deps) {
       return skillsCurrent(repository, reader);
     } catch { return false; }
   }
+
+  /**
+   * The two AIs a person chooses between before asking: the small model (DeepInfra) and Claude Code on
+   * this server. Whether each can be used now, by whom is asking, and what is missing. No keys.
+   */
+  app.get('/api/projects/:projectId/ai-engines', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+      const credential = await llmProviderSettings.resolveProviderCredential(dataDir, 'deepinfra');
+      const server = await runner.status();
+      const missing = !repository ? 'Este projecto ainda não tem um repositório ligado.' : '';
+      const notLocal = missing || (!server.configured ? 'Falta guardar a conta do Claude no servidor.' : !mayOpenSession(req) ? 'Só um administrador pode usar o Claude no servidor.' : await noGitAccount());
+      return res.json({
+        deepinfra: { ready: !missing && Boolean(credential), missing: missing || (credential ? '' : 'Falta a chave da DeepInfra.'), model: credential?.model || '' },
+        servidor: { ready: !notLocal, missing: notLocal, setup: !missing && !server.configured && mayOpenSession(req), ahead: server.running.length + server.waiting },
+      });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
 
   app.get('/api/projects/:projectId/claude-sessions', authMiddleware, requireRole('super_admin'), loadProjectForUser, async (req, res) => {
     try {
@@ -1996,7 +2029,7 @@ function registerWorkspaceRoutes(app, deps) {
     for (const entry of rejected) reasons.push(`A decisão «${entry.proposal}» foi rejeitada: peça uma alteração sem ela.`);
     return {
       change,
-      files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after) })),
+      files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after), ...(file.path === CANVAS_FILE ? { before: file.before, after: file.after } : {}) })),
       checks,
       ci,
       // What Claude says of the tests (concluir_tarefa; an older branch's session file): its word, shown as such.

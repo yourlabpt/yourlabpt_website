@@ -10,7 +10,7 @@ const S = {
   token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
   d: {}, // o que se leu deste projecto, por nome
   pai: '', sel: '', lente: 'apps', pessoa: '', comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
-  qn: null, melhora: false, edita: false, op: 0, jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
+  qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
 };
 try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
 
@@ -79,6 +79,7 @@ const FONTES = {
   sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
   deriva: () => api(`${Q()}/workspace/drift`),
   claude: () => api(`${Q()}/claude-sessions`),
+  motores: () => api(`${Q()}/ai-engines`),
   chaves: () => api('/auth/access-keys').then((r) => r.keys),
   utilizadores: () => api('/users').then((r) => r.users),
   git: () => api('/git-provider/settings').then((r) => r.settings),
@@ -89,7 +90,7 @@ const FONTES = {
   ferramentas: () => api('/mcp-tools').then((r) => r.tools),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'intencao', 'temas', 'codigo', 'servidor'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {
@@ -161,15 +162,21 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
     const at = `name="${h(c.id)}" ${c.obrigatorio ? 'required' : ''}`;
     const dentro = c.tipo === 'texto' ? `<textarea ${at} rows="${c.linhas || 4}">${h(c.valor)}</textarea>`
       : c.tipo === 'escolha' ? `<select ${at}>${c.opcoes.map(([v, n]) => `<option value="${h(v)}" ${String(v) === String(c.valor ?? '') ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>`
+        : c.tipo === 'cartoes' ? `<div class="cx-motores">${c.opcoes.map(([v, n, x, parado]) => `<label class="${parado ? 'cx-parado' : ''}"><input type="radio" name="${h(c.id)}" value="${h(v)}" ${v === c.valor && !parado ? 'checked' : ''} ${parado ? 'disabled' : ''} /><span><b>${h(n)}</b><span>${h(x)}</span></span></label>`).join('')}</div>`
         : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
         : c.tipo === 'ficheiro' ? `<input class="i" type="file" ${at} />`
           : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
-    if (c.tipo === 'casos') return `<div class="campo">${h(c.nome)}${dentro}</div>`;
-    return `<label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>`;
+    const so = c.quando ? `data-quando="${h(c.quando.join('='))}"` : '';
+    if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="campo" role="group" aria-label="${h(c.nome)}" ${so}>${h(c.nome)}${dentro}</div>`;
+    return `<label class="campo" ${so}>${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>`;
   };
   d.innerHTML = `<form><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}${campos.map(campo).join('')}<p class="erro" role="alert" hidden></p><div class="fila"><button class="p" type="submit">${h(botao)}</button><button class="s" type="button">Cancelar</button></div></form>`;
   const f = d.querySelector('form');
   f.querySelector('.s').onclick = () => d.close();
+  // Um campo que só faz sentido com certa escolha aparece com ela.
+  const acertar = () => { for (const x of f.querySelectorAll('[data-quando]')) { const [k, v] = x.dataset.quando.split('='); x.hidden = new FormData(f).get(k) !== v; } };
+  f.addEventListener('change', acertar);
+  acertar();
   f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
   if (perigo) f.querySelector('.p').style.color = 'var(--erro)';
   f.onsubmit = async (ev) => {
@@ -216,8 +223,8 @@ const falhou = (fonte) => (S.d.falhas || {})[fonte] || '';
 /** Pôr um item da plataforma antiga dentro de um subprojecto. */
 const porNumSub = (id, nome) => (N().subs.length ? ac('Pôr num subprojecto', () => janela(`A que subprojecto pertence «${curto(nome, 60)}»?`, [{ id: 'sub', nome: 'Subprojecto', tipo: 'escolha', valor: subDe(id), opcoes: [['', 'Ao projecto inteiro'], ...N().subs.map((s) => [s.id, s.nome])] }], (v) => mudar('etiquetar', { ids: [id], sub: v.sub }))) : null);
 /** Uma tarefa nova, já no subprojecto certo. */
-async function criarTarefa({ titulo, texto, tamanho = 'medium', sub = S.sub }) {
-  const r = await api(`${P()}/work-items`, { method: 'POST', body: { title: titulo, descriptionMarkdown: texto || titulo, complexity: tamanho, deliveryStageId: 'implementation', status: 'planned' } });
+async function criarTarefa({ titulo, texto, tamanho = 'medium', sub = S.sub, refs = [] }) {
+  const r = await api(`${P()}/work-items`, { method: 'POST', body: { title: titulo, descriptionMarkdown: texto || titulo, complexity: tamanho, deliveryStageId: 'implementation', status: 'planned', sourceRefs: refs } });
   if (sub) await mudar('etiquetar', { ids: [r.workItem.id], sub }, { calado: true });
   esquecer('tarefas');
   return r.workItem;
