@@ -47,7 +47,17 @@ async function lerPedido(id) {
     e.t = r.workItem || r.task || r;
     if (e.t.change?.status === 'open') e.rv = await api(`${W(t)}/change`);
   } catch (x) { e.erro = x.message; }
-  if (PX.lidas[t.id] === e) pintarCaixa();
+  if (PX.lidas[t.id] === e) { pintarCaixa(); esperarCI(t, e); }
+}
+/** O CI acaba sem mudar a tarefa: enquanto corre, e com a janela aberta, volta-se a perguntar. */
+function esperarCI(t, e) {
+  if (e.rv?.ci.state !== 'pending' || e.rv.gate.canMerge) return;
+  setTimeout(async () => {
+    if (PX.lidas[t.id] !== e) return;
+    if (CX.id !== t.canvasBox) { delete PX.lidas[t.id]; return; } // fechou-se: ao abrir outra vez lê-se de novo
+    try { e.rv = await api(`${W(t)}/change`); } catch { /* tenta-se outra vez a seguir */ }
+    if (PX.lidas[t.id] === e) { pintarCaixa(); esperarCI(t, e); }
+  }, 10000);
 }
 
 // ---- quem faz --------------------------------------------------------------------------

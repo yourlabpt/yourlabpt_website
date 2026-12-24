@@ -182,6 +182,25 @@ test('a rule accepted after the Change opened blocks the merge; rejecting closes
   assert.equal(fs.existsSync(path.join(root, 'src/coupons/expire.js')), false);
 });
 
+test('a running CI holds code back, never a change that is only text; a failed one holds both', async (t) => {
+  const changes = require('../lib/changes');
+  const real = changes.ci;
+  t.after(() => { changes.ci = real; });
+  const { call } = await server(t);
+  await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'yourlab/canvas.md', content: '# Canvas\n\n## Caso de negócio\nVender mais.\n' }] });
+  await call('POST', '/work-items/witem_bbb222/resolve/apply', { files: [{ path: 'src/coupons/expire.js', content: 'module.exports = 1;\n' }] });
+  const why = async (id) => (await call('GET', `/work-items/${id}/change`)).body.gate.reasons.join(' ');
+  changes.ci = async () => ({ state: 'pending', url: '' });
+  assert.equal(await why('witem_aaa111'), '');
+  assert.match(await why('witem_bbb222'), /O CI ainda está a correr/);
+  changes.ci = async () => ({ state: 'failure', url: '' });
+  assert.match(await why('witem_aaa111'), /O CI falhou/);
+  assert.equal((await call('POST', '/work-items/witem_bbb222/change/merge')).status, 409);
+  changes.ci = async () => ({ state: 'pending', url: '' });
+  const merged = await call('POST', '/work-items/witem_aaa111/change/merge');
+  assert.equal(merged.status, 200, merged.body.message);
+});
+
 test('work pushed on a branch by Claude Code becomes the Change; the main branch itself is refused', async (t) => {
   const { origin, call, originHas, task } = await server(t);
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-code-'));

@@ -2024,7 +2024,8 @@ function registerWorkspaceRoutes(app, deps) {
     if (refusals) reasons.push(`${refusals === 1 ? 'Uma verificação falha' : `${refusals} verificações falham`}.`);
     if (checks.errors > refusals) reasons.push('Falta o que a regra-mestra pede: o trabalho tem de trazer os seus artefactos (veja as verificações).');
     if (ci.state === 'failure') reasons.push('O CI falhou.');
-    if (ci.state === 'pending') reasons.push('O CI ainda está a correr.');
+    // Text alone cannot break the code: it does not wait for the code's tests. A CI that failed still says so.
+    if (ci.state === 'pending' && changed.some((file) => !workspaceFormat.isWritablePath(file.path))) reasons.push('O CI ainda está a correr.');
     if (pending.length) reasons.push(`${pending.length === 1 ? 'Uma decisão espera' : `${pending.length} decisões esperam`} que alguém a${pending.length > 1 ? 's' : ''} aceite ou rejeite.`);
     for (const entry of rejected) reasons.push(`A decisão «${entry.proposal}» foi rejeitada: peça uma alteração sem ela.`);
     return {

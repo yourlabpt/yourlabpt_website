@@ -69,9 +69,11 @@ const AO_VIVO = ['Hoje', 'Trabalho', 'Decisões'];
 const aEscrever = () => /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?.tagName || '') && document.getElementById('app').contains(document.activeElement);
 
 /** Enquanto a IA trabalha, pergunta como vai. Diz quando acaba, e nunca tira o cursor a quem escreve. */
+/** Uma alteração aberta que só espera pelo CI: ele acaba sem mudar a tarefa. */
+const esperaCI = () => S.pag === 'Trabalho' && S.tarefa && S.d.mudanca?.ci?.state === 'pending' && !S.d.mudanca.gate.canMerge;
 function vigiarPedidos() {
   clearTimeout(PD.relogio);
-  if (!S.pid || !S.user || ehCliente() || (!aCorrer().length && !PD.porDesenhar)) return;
+  if (!S.pid || !S.user || ehCliente() || (!aCorrer().length && !PD.porDesenhar && !esperaCI())) return;
   const { pid } = S;
   PD.relogio = setTimeout(async () => {
     const antes = lista(S.d.tarefas);
@@ -79,6 +81,7 @@ function vigiarPedidos() {
     if (pid !== S.pid) return;
     const mudou = novas && JSON.stringify(novas) !== JSON.stringify(antes);
     if (mudou) { S.d.tarefas = novas; PD.porDesenhar = true; avisarAcabadas(antes, novas); }
+    if (esperaCI() && !document.hidden) PD.porDesenhar = true;
     if (!PD.porDesenhar || aEscrever()) { vigiarPedidos(); return; }
     PD.porDesenhar = false;
     const aberta = S.pag === 'Trabalho' && S.tarefa && S.tarefa !== 'nova';
