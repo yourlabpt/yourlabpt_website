@@ -13,12 +13,15 @@
  * by discipline.
  */
 const llmCall = require('./llm-call');
+const { contextText } = require('./project-context');
 
 const MOCKUP_CAMADA = 0;
 
-function instructionsFor({ session, requestText, previousHtml }) {
+function instructionsFor({ project = null, session, requestText, previousHtml }) {
   const lines = [
     'Produza UM ecrã estático em HTML para o cliente ver e decidir.',
+    '',
+    contextText(project, { input: { request: requestText || session.promptText } }),
     '',
     'Intenção:',
     session.promptText,
@@ -68,13 +71,14 @@ function extractHtml(raw) {
 
 /** Builds the runner the routes call. `complete` is injectable for tests. */
 function createMockupRunner(deps) {
-  const { dataDir, complete = llmCall.complete } = deps;
+  const { dataDir, complete = llmCall.complete, projectOf = null } = deps;
 
-  return async function startMockupRun({ session, requestText, previousHtml }) {
+  return async function startMockupRun({ projectId, session, requestText, previousHtml }) {
     try {
+      const project = projectId && projectOf ? await projectOf(projectId) : null;
       const reply = await complete({
         dataDir,
-        prompt: instructionsFor({ session, requestText, previousHtml }),
+        prompt: instructionsFor({ project, session, requestText, previousHtml }),
         maxTokens: 8000,
       });
       if (reply.error) return reply;

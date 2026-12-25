@@ -40,6 +40,7 @@ const evalCases = require('./eval-cases');
 const accessKeys = require('./access-keys');
 const gitSettings = require('./git-provider-settings');
 const claudePrompts = require('./claude-prompts');
+const { contextText, MAX_CONTEXT_CHARS } = require('./project-context');
 const mcpRoutes = require('./mcp-routes');
 const taskState = require('../public/task-state');
 const promptRegistry = require('./prompt-registry');
@@ -1097,6 +1098,8 @@ function registerWorkspaceRoutes(app, deps) {
         task: { id: task.id, title: task.title, status: task.status, description: task.descriptionMarkdown || '', acceptanceCriteria: task.acceptanceCriteriaMarkdown || '' },
         artefacts,
         code: { mayWriteIn: scope?.prefixes || [], files: codeFiles },
+        // The same few lines every AI request starts from (lib/project-context.js).
+        context: contextText(project, { task }),
         outline: promptPacks.projectOutline(project.workspace?.snapshot),
         // The engineer's drawing (new pages), and when to stop and ask about it.
         drawing: nova.desenhoDaTarefa(project, task.id) || undefined,
@@ -1405,6 +1408,7 @@ function registerWorkspaceRoutes(app, deps) {
         { title: task ? `O pedido · ${task.title}` : 'O pedido · (exemplo: ainda não há tarefa na fila)', text: claudeSessions.taskText(project.id, task?.id || 'witem_…', task?.title || 'Título da tarefa', 'start', { skills: task ? skillsFor(task) : ['yourlab-build'] }) },
         { title: 'Ao ligar-se ao MCP', text: await mcpRoutes.instructionsFor(dataDir) },
         { title: 'Com a tarefa (ler_tarefa → instructions)', text: await claudePrompts.instructionsFor(dataDir, task || {}) },
+        { title: 'O projecto (ler_tarefa → context)', text: contextText(project, { task }) },
         { title: 'Regra-mestra (ler_tarefa → masterRule)', text: MASTER_RULE },
       ];
       return res.json({ mode, task: task?.id || '', sections });
@@ -2257,7 +2261,7 @@ function registerWorkspaceRoutes(app, deps) {
 
   /* ------------------------------------------------------------ the prompts, as an interface */
 
-  /** One pack, as a person reads it: its four blocks, its versions and how each did. */
+  /** One pack, as a person reads it: its blocks, its versions and how each did. */
   async function packView(packId, registry) {
     const pack = promptPacks.PACKS[packId];
     const entry = registry.packs[packId] || { active: 'base', versions: [] };
@@ -2269,6 +2273,7 @@ function registerWorkspaceRoutes(app, deps) {
       skill: `skills/${pack.skill}/SKILL.md`,
       active: entry.active || 'base',
       blocks: {
+        context: { describe: 'Para que serve o projecto, as metas de qualidade, os limites e as decisões aceites. O que falta também vai, para a IA não o inventar.', maxChars: MAX_CONTEXT_CHARS },
         slice: { label: pack.sliceLabel || 'O projecto (só nomes e títulos):', describe: pack.describe?.slice || '', maxChars: pack.sliceMax || promptPacks.MAX_SLICE_CHARS },
         change: { describe: pack.describe?.change || '' },
         contract: pack.contract,

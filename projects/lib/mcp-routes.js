@@ -148,7 +148,7 @@ const TOOLS = [
   },
   {
     name: 'ler_tarefa',
-    description: 'Uma tarefa com tudo o que é preciso para a fazer: como trabalhar (`instructions`: siga-as), descrição, artefactos a que aponta (conteúdo completo), respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
+    description: 'Uma tarefa com tudo o que é preciso para a fazer: como trabalhar (`instructions`: siga-as), o projecto em poucas linhas (`context`: para que serve, metas, limites, decisões e o que ainda falta; leia-o primeiro), descrição, artefactos a que aponta (conteúdo completo), respostas a perguntas suas, o que a pessoa pediu para mudar (`previousRound`), código ligado, onde se pode escrever, o resumo do projecto (com as características a garantir), os artefactos aprovados e as decisões de arquitectura aceites (`decisions`): siga-as; para ir contra uma, proponha outra em `decisoes`.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg }, required: ['projeto', 'tarefa'] },
     annotations: { readOnlyHint: true },
   },
