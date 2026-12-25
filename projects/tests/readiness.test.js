@@ -112,6 +112,8 @@ test('code waits for the gate, and only Claude Code writes it: a person authoris
   assert.equal(res.status, 409);
   assert.match(res.body.message, /^Antes de construir código, o projecto ainda não decidiu: B1 Propósito e sucesso; B2/);
   const context = await call('GET', '/work-items/witem_1/context');
+  // Claude starts from the same few lines as every other AI request.
+  assert.match(context.body.context, /^O projecto \(para pensar com ele/);
   assert.ok(context.body.notReadyToBuild.some((line) => /^B10 Segurança/.test(line)));
 
   // «Enviar ao Claude Code» asks first; an access key cannot authorise itself.

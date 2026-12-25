@@ -1,12 +1,13 @@
 /**
  * Prompt packs: small AI calls that each do one job.
  *
- * Every call is built from the same four blocks, in this order:
+ * Every call is built from the same five blocks, in this order:
  *
  *   1. skill     — the stable method, from skills/_packs/<pack>/SKILL.md
- *   2. slice     — only what this job needs from the project, capped
- *   3. change    — what the person just did
- *   4. contract  — the exact JSON to answer with
+ *   2. context   — the project in a few lines, the same for every job (lib/project-context.js)
+ *   3. slice     — only what this job needs from the project, capped
+ *   4. change    — what the person just did
+ *   5. contract  — the exact JSON to answer with
  *
  * One job per call, never a chain. The answer is checked against the project before it
  * is shown (a named file must exist), and nothing is ever applied: a person reads it and
@@ -19,6 +20,7 @@ const llmCall = require('./llm-call');
 const { TIPOS_CRITICA } = require('./nova');
 const promptRegistry = require('./prompt-registry');
 const skills = require('./skills');
+const { contextText } = require('./project-context');
 const openspecFormat = require('./openspec-format');
 const aiSteps = require('./ai-steps');
 const { REQUIREMENT_TYPES, kindOf, isWritablePath } = require('./workspace-format');
@@ -714,7 +716,7 @@ function splitDrafts(parent, tasks, { now, actorUserId, newId }) {
   return drafts;
 }
 
-/** The four blocks, joined. Pure, so what is sent can be read and tested. */
+/** The five blocks, joined. Pure, so what is sent can be read and tested. */
 function buildInstructions(packId, context, methodOverride = '') {
   const pack = PACKS[packId];
   if (!pack) throw new Error(`Pacote desconhecido: ${packId}`);
@@ -722,6 +724,8 @@ function buildInstructions(packId, context, methodOverride = '') {
   if (!method) throw new Error(`Falta skills/${pack.skill}/SKILL.md.`);
   return [
     method,
+    '---',
+    contextText(context.project, context),
     '---',
     pack.sliceLabel || 'O projecto (só nomes e títulos):',
     cap(pack.slice(context), pack.sliceMax || MAX_SLICE_CHARS),
@@ -765,7 +769,8 @@ function repairPrompt(prompt, previous, refused) {
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */
 function createPackRunner(deps) {
   // `capOf(projectId)`: the project's monthly AI budget in dollars (0 = none), plan I9.
-  const { dataDir, complete = llmCall.complete, capOf = null } = deps;
+  // `projectOf(projectId)`: the project itself, for the context every call carries.
+  const { dataDir, complete = llmCall.complete, capOf = null, projectOf = null } = deps;
 
   return async function runPack(packId, context) {
     const pack = PACKS[packId];
@@ -786,13 +791,14 @@ function createPackRunner(deps) {
     const started = Date.now();
     const tokensOf = (reply) => Number(reply?.usage?.total_tokens) || (Number(reply?.usage?.prompt_tokens) || 0) + (Number(reply?.usage?.completion_tokens) || 0);
 
-    // The method is the registry's active version; the other three blocks are code.
+    // The method is the registry's active version; the other blocks are code.
     let prompt;
     let version = 'base';
     try {
       const active = await promptRegistry.activeMethod(dataDir, packId, skills.readBody(pack.skill));
       version = active.version;
-      prompt = buildInstructions(packId, context, active.body);
+      const project = context.project || (context.projectId && projectOf ? await projectOf(context.projectId) : null);
+      prompt = buildInstructions(packId, { ...context, project }, active.body);
     } catch (error) {
       return { error: error.message, status: 500 };
     }

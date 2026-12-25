@@ -63,7 +63,9 @@
               </div>
             </li>
             <li>
-              <h4>2. Recorte do projecto</h4>
+              <h4>2. O projecto</h4>
+              <p>${esc(pack.blocks.context.describe)}</p>
+              <p class="ios-footnote">Vai em todos os pedidos, até ${pack.blocks.context.maxChars.toLocaleString('pt-PT')} caracteres. Depois vai o recorte deste pedido:</p>
               <p>${esc(pack.blocks.slice.describe)}</p>
               <p class="ios-footnote">Enviado sob «${esc(pack.blocks.slice.label)}», até ${pack.blocks.slice.maxChars.toLocaleString('pt-PT')} caracteres.</p>
             </li>

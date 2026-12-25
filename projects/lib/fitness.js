@@ -246,4 +246,4 @@ function refusal(report) {
   return `As verificações recusam esta escrita:\n${errors.map((entry) => `- ${entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ''} — ` : ''}${entry.message}`).join('\n')}`;
 }
 
-module.exports = { checkChange, checkRepository, rulesOf, packageOf, existsWith, packagesWith, refusal, summarise, LIMITS };
+module.exports = { checkChange, checkRepository, rulesOf, packageOf, existsWith, packagesWith, refusal, summarise, LIMITS, SECRET_PATTERNS };

@@ -4063,10 +4063,10 @@ function registerRequirementsPlatform(app, options) {
     readJson,
     writeJson,
     // The generator is a seam: the default calls DeepInfra directly, a host can supply its own.
-    startMockupRun: options.mockupRunner || createMockupRunner({ dataDir }),
+    startMockupRun: options.mockupRunner || createMockupRunner({ dataDir, projectOf: ensureProjectLoaded }),
   });
 
-  const packRunner = options.packRunner || createPackRunner({ dataDir, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
+  const packRunner = options.packRunner || createPackRunner({ dataDir, projectOf: ensureProjectLoaded, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
   registerNovaRoutes(app, {
     runPack: packRunner,
     authMiddleware,
