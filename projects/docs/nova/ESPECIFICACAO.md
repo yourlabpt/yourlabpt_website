@@ -114,8 +114,10 @@ Estas janelas são largas (até 1080 px; no telemóvel, o ecrã todo), o texto c
 
 Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guiado e Tudo, e a que abre quando o projecto já tem alguma coisa escrita. São as oito caixas do Architecture Inception Canvas (arc42).
 
-- **O desenho do quadro é o do canvas arc42,** com as caixas às cores e a janela em camadas, uma aberta de cada vez (a ideia, as escolhas, ir mais fundo, o que corrigir, escrever). **Não se muda sem o dono pedir:** a versão em cartões iguais foi experimentada e recusada (24-12-2026).
-- **Ao lado das camadas está sempre o pedido à IA:** lê-se a caixa de um lado e trabalha-se com a IA do outro, sem perder o que se está a escrever ao mudar de camada. Uma caixa com um pedido aberto diz no quadro em que ponto está.
+- **O desenho do quadro é o do canvas arc42,** com as caixas às cores. **Não se muda sem o dono pedir:** a versão em cartões iguais foi experimentada e recusada (24-12-2026).
+- **A janela de uma caixa lê-se de cima para baixo,** a pedido do Tulio (28-12-2026; antes eram camadas, uma dentro da outra). Fundo claro, com a cor da caixa só no topo, e três separadores: O que diz, O que falta, Escrever à mão. As setas, no topo e no teclado, passam à caixa ao lado. O tamanho é o mesmo em todos.
+- **Ao lado do que se lê está o pedido à IA,** sem perder o que se está a escrever ao mudar de separador. Uma caixa com um pedido aberto diz no quadro em que ponto está.
+- **Uma proposta à espera do seu sim ocupa a janela inteira:** o antes e o depois lado a lado, com as palavras que mudaram marcadas, só as escolhas que mudaram, o que a prende, e os botões sempre à vista em baixo. Um só botão principal.
 - **Pedir uma mudança:** em cada caixa, ou no canvas inteiro («Reconstruir o canvas com a IA»), a pessoa escreve o que quer mudar. O pedido é uma tarefa, e o texto novo fica num ramo à parte.
 - **Quem faz, escolhe a pessoa, de cada vez:** a DeepInfra para reescrever com o que já está escrito (até um minuto, não lê o código), ou o Claude no servidor quando é preciso ir ao código (alguns minutos). Com os dois prontos, nenhum vem escolhido. O que faltar para usar um deles diz-se ali. O servidor não precisa de ser ligado projecto a projecto.
 - **Só texto não espera pelo CI:** uma alteração que não toca em código aprova-se logo, mesmo com os testes a correr. Se o CI já falhou, diz-se e não se junta.
