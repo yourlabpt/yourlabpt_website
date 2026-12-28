@@ -152,6 +152,10 @@ function knownPaths(snapshot) {
 }
 
 const Padroes = require('../public/nova/padroes');
+const Ideias = require('../public/nova/ideias');
+const { desenhar, melhorarMetodo } = require('./packs-desenho');
+const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
+const Guia = require('../public/nova/guia');
 
 const PACKS = {
   impact: {
@@ -234,12 +238,12 @@ PACKS.canvas_ajuda = {
   skill: '_packs/canvas-ajuda',
   sliceLabel: 'O canvas, até agora:',
   slice: ({ input }) => input.canvas || '(ainda vazio)',
-  change: ({ input }) => `Modo: ${input.modo}. Pergunta do canvas: ${input.pergunta}${input.resposta ? `\nA resposta da pessoa: ${input.resposta}` : ''}`,
+  change: ({ input }) => `Modo: ${input.modo}. Pergunta do canvas: ${input.pergunta}${input.exemplo ? `\nExemplo da forma (de outro negócio; não copie o que diz): ${input.exemplo}` : ''}${input.resposta ? `\nA resposta da pessoa: ${input.resposta}` : ''}`,
   contract: ({ input }) => (input.modo === 'proposta'
-    ? 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"rascunho":"<a resposta, duas frases no máximo>","assumi":"<o que adivinhou>"}'
+    ? 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"rascunho":"<a resposta, duas frases no máximo>","assumi":"<o que adivinhou>","confirmar":"<uma pergunta para fazer a uma pessoa real, sobre o que já aconteceu>"}'
     : 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"perguntas":[{"pergunta":"<uma pergunta>","porque":"<o que na resposta a levanta>"}]}\nNo máximo 4.'),
   validate(answer, { input }) {
-    if (input.modo === 'proposta') return { result: { rascunho: umaLinha(answer?.rascunho, 600), assumi: umaLinha(answer?.assumi), summary: 'Rascunho para uma resposta do canvas.' }, dropped: umaLinha(answer?.rascunho) ? 0 : 1 };
+    if (input.modo === 'proposta') return { result: { rascunho: umaLinha(answer?.rascunho, 600), assumi: umaLinha(answer?.assumi), confirmar: umaLinha(answer?.confirmar, 300), summary: 'Rascunho para uma resposta do canvas.' }, dropped: umaLinha(answer?.rascunho) ? 0 : 1 };
     const raw = Array.isArray(answer?.perguntas) ? answer.perguntas : [];
     const perguntas = raw.map((p) => ({ pergunta: umaLinha(p?.pergunta), porque: umaLinha(p?.porque) })).filter((p) => p.pergunta.endsWith('?')).slice(0, 4);
     return { result: { perguntas, summary: `${perguntas.length} perguntas.` }, dropped: raw.length - perguntas.length };
@@ -247,7 +251,7 @@ PACKS.canvas_ajuda = {
   inputError: ({ input }) => (!input?.pergunta ? 'Escolha uma pergunta do canvas.' : input.modo === 'aprofundar' && !input.resposta ? 'Responda primeiro: a IA aprofunda a sua resposta, não a substitui.' : ''),
 };
 
-const ONDE = ['requisito', 'canvas', 'decisao', 'pergunta', 'tarefa', 'risco'];
+const ONDE = ['regra', 'requisito', 'canvas', 'decisao', 'pergunta', 'tarefa', 'risco'];
 const semEspacos = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, ' ').trim();
 /** Minutes, a client's message or a document: what in it changes the project, each with its words. */
 PACKS.tirar_de_texto = {
@@ -332,8 +336,19 @@ PACKS.comparar_fontes = {
 
 const RASCUNHOS = {
   jornadas: { nome: 'jornadas', forma: '{"quem":"<tipo de pessoa>","titulo":"<o que quer conseguir>","passos":["<quem>: <uma só acção, frase completa, até 8 palavras>"],"falha":"<o que acontece se correr mal, numa frase>","porque":"<de onde vem>"}', le: (x) => ({ quem: umaLinha(x?.quem, 120), titulo: umaLinha(x?.titulo, 160), passos: (Array.isArray(x?.passos) ? x.passos : []).map((p) => umaLinha(p, 2000)).filter(Boolean).slice(0, 40), falha: umaLinha(x?.falha, 300) }), ok: (x) => x.quem && x.titulo && x.passos.length > 1 },
-  requisitos: { nome: 'requisitos', forma: '{"titulo":"<começa por um verbo>","quando":"<quando acontece>","faz":"<o que faz o sistema>","medida":"<quanto, ou em quanto tempo; vazio se o material não o diz>","porque":"<de onde vem>"}', le: (x) => ({ titulo: umaLinha(x?.titulo, 160), quando: umaLinha(x?.quando, 300), faz: umaLinha(x?.faz, 300), medida: umaLinha(x?.medida, 200) }), ok: (x) => x.titulo && x.faz },
-  dados: { nome: 'dados a guardar', forma: '{"nome":"<o que é>","guarda":"<o que se guarda>","pessoal":<true se for sobre pessoas>,"porque":"<de onde vem>"}', le: (x) => ({ nome: umaLinha(x?.nome, 80), guarda: umaLinha(x?.guarda, 400), pessoal: x?.pessoal === true }), ok: (x) => x.nome && x.guarda },
+  requisitos: {
+    nome: 'requisitos',
+    forma: `{"titulo":"<começa por um verbo>","quando":"<quando acontece>","faz":"<o que faz o sistema>","medida":"<quanto, ou em quanto tempo; vazio se o material não o diz>","etiqueta":"<${Ideias.ETIQUETAS.map((e) => e.id).join('|')}>","quem":"<quem pode pedir para mudar isto: uma pessoa ou um papel; vazio se o material não o diz>","teste":"<como se experimenta sem abrir o ecrã: o que se dá, e o que tem de sair>","porque":"<de onde vem>"}`,
+    le: (x) => ({ titulo: umaLinha(x?.titulo, 160), quando: umaLinha(x?.quando, 300), faz: umaLinha(x?.faz, 300), medida: umaLinha(x?.medida, 200), etiqueta: Ideias.ETIQUETAS.some((e) => e.id === x?.etiqueta) ? x.etiqueta : 'caso', quem: umaLinha(x?.quem, 160), teste: umaLinha(x?.teste, 300) }),
+    ok: (x) => x.titulo && x.faz,
+  },
+  // A rule holds without a computer: one that names a tool, or what «o sistema» does, is something else.
+  regras: { nome: 'regras do negócio', forma: '{"texto":"<uma frase que é sempre verdade, mesmo sem computador>","quem":"<quem pode pedir para a mudar: uma pessoa ou um papel; vazio se o material não o diz>","porque":"<de onde vem>"}', le: (x) => ({ texto: umaLinha(x?.texto, 300).replace(/\.$/, ''), quem: umaLinha(x?.quem, 160) }), ok: (x) => x.texto && !/^o (sistema|programa|site)\b|\bSHALL\b/i.test(x.texto) && !Ideias.ferramentasEm(x.texto).length },
+  dados: { nome: 'dados a guardar', forma: '{"nome":"<o que é>","guarda":"<o que se guarda>","pessoal":<true se for sobre pessoas>,"prazo":"<por quanto tempo; vazio se ninguém o disse>","quemVe":"<quem vê; vazio se ninguém o disse>","porque":"<de onde vem>"}', le: (x) => ({ nome: umaLinha(x?.nome, 80), guarda: umaLinha(x?.guarda, 400), pessoal: x?.pessoal === true, prazo: umaLinha(x?.prazo, 120), quemVe: umaLinha(x?.quemVe, 160) }), ok: (x) => x.nome && x.guarda },
+  // The answers every project owes at some moment (nova.js, PONTOS), and where it runs.
+  pontos: { nome: 'respostas curtas', max: 5, forma: '{"id":"<comprar|seguranca|dados|limites|alojamento>","texto":"<uma ou duas frases, com o motivo; ou «Falta saber…»>","porque":"<de onde vem>"}\nUma por cada id: comprar é porque não uma ferramenta que já existe; seguranca é quem entra e quem vê o quê; dados é que dados de pessoas se guardam e até quando; limites é o que não pode falhar, quanto se pode gastar e até quando; alojamento é onde corre', le: (x) => ({ id: umaLinha(x?.id, 20), texto: umaLinha(x?.texto, 900) }), ok: (x) => ['comprar', 'seguranca', 'dados', 'limites', 'alojamento'].includes(x.id) && x.texto },
+  decisoes: { nome: 'decisões que o projecto vai ter de tomar', forma: '{"titulo":"<a pergunta a decidir>","sinal":"<o que se vai ver quando chegar a hora>","porque":"<de onde vem>"}', le: (x) => ({ titulo: umaLinha(x?.titulo, 200), sinal: umaLinha(x?.sinal, 300) }), ok: (x) => x.titulo.endsWith('?') && x.sinal },
+  tarefas: { nome: 'tarefas para a primeira semana', max: 6, forma: '{"titulo":"<até dez palavras, começa por um verbo>","faz":"<o que fica diferente, em uma ou duas frases>","pronto":["<um caso que se experimenta>"],"serve":"<a regra ou o requisito, com as palavras dele>","porque":"<de onde vem>"}', le: (x) => ({ titulo: umaLinha(x?.titulo, 120), faz: umaLinha(x?.faz, 600), pronto: (Array.isArray(x?.pronto) ? x.pronto : []).map((p) => umaLinha(p, 240)).filter(Boolean).slice(0, 4), serve: umaLinha(x?.serve, 300) }), ok: (x) => x.titulo && x.faz && x.pronto.length },
   ciclo: { nome: 'metas para uma semana', forma: '{"meta":"<o que alguém poderá fazer no fim>","porque":"<de onde vem>"}', le: (x) => ({ meta: umaLinha(x?.meta, 200) }), ok: (x) => x.meta },
 };
 /** A first draft of a page, from what the project already says. Each item waits for a person. */
@@ -344,11 +359,11 @@ PACKS.rascunho_pagina = {
   sliceLabel: 'O projecto:',
   slice: ({ input }) => input.projecto,
   change: ({ input }) => `Escreva: ${RASCUNHOS[input.tipo]?.nome}. Já existe:\n${input.jaTem || '(nada)'}`,
-  contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[${RASCUNHOS[input.tipo]?.forma || '{}'}]}\nNo máximo 5.`,
+  contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[${RASCUNHOS[input.tipo]?.forma || '{}'}]}\nNo máximo ${RASCUNHOS[input.tipo]?.max || 5}.`,
   validate(answer, { input }) {
     const t = RASCUNHOS[input.tipo];
     const raw = Array.isArray(answer?.itens) ? answer.itens : [];
-    const itens = raw.map((x) => ({ ...t.le(x), porque: umaLinha(x?.porque) })).filter((x) => t.ok(x) && x.porque).slice(0, 5);
+    const itens = raw.map((x) => ({ ...t.le(x), porque: umaLinha(x?.porque) })).filter((x) => t.ok(x) && x.porque).slice(0, t.max || 5);
     return { result: { itens, summary: `${itens.length} ${t.nome}, em rascunho.` }, dropped: raw.length - itens.length };
   },
   inputError: ({ input }) => (!RASCUNHOS[input?.tipo] ? 'Página desconhecida.' : umaLinha(input.projecto).length < 60 ? 'O projecto ainda diz pouco. Responda primeiro às perguntas do canvas.' : ''),
@@ -757,8 +772,8 @@ function buildInstructions(packId, context, methodOverride = '') {
   return [
     method,
     '---',
-    contextText(context.project, context),
-    '---',
+    ...(pack.semProjecto ? [] : [contextText(context.project, context), '---']),
+    ...[guiaDe(packId, context)].filter(Boolean).flatMap((guia) => [guia, '---']),
     pack.sliceLabel || 'O projecto (só nomes e títulos):',
     cap(pack.slice(context), pack.sliceMax || MAX_SLICE_CHARS),
     '---',
@@ -785,24 +800,38 @@ function parseAnswer(raw) {
 }
 
 /** The second round: the same prompt, the refused answer and what Archify said about it. */
-function repairPrompt(prompt, previous, refused) {
+function repairPrompt(prompt, previous, refused, label = 'O diagrama não se consegue desenhar:') {
   return [
     prompt,
     '---',
     'A sua resposta anterior:',
     cap(previous, 60000),
     '---',
-    'O diagrama não se consegue desenhar:',
+    label,
     refused,
     'Corrija só o que está apontado, mantenha o resto, e responda de novo no mesmo formato JSON.',
   ].join('\n\n');
 }
 
+// Which parts of the guide go with each request: what it writes, or what it judges (public/nova/guia.js).
+const GUIA = {
+  canvas_ajuda: () => ['canvas', 'modelo'], canvas_inteiro: () => ['canvas', 'modelo'], opcoes_decisao: () => ['decisoes'], comparar_fontes: () => ['decisoes'],
+  rascunho_pagina: ({ input }) => [input?.tipo], desenhar: () => ['desenho', 'regras'], criticar_desenho: () => ['desenho'], preparar_pedido: () => ['tarefas'], split_task: () => ['tarefas'],
+};
+const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cada parte do projecto, para saber onde pertence cada coisa:\n${Guia.indice()}` : Guia.paraIA(GUIA[packId]?.(context)));
+
+PACKS.canvas_inteiro = canvasInteiro;
+PACKS.perguntas_pesquisa = perguntasPesquisa;
+PACKS.resumir_pesquisa = resumirPesquisa;
+PACKS.desenhar = desenhar;
+PACKS.melhorar_metodo = melhorarMetodo;
+
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */
 function createPackRunner(deps) {
   // `capOf(projectId)`: the project's monthly AI budget in dollars (0 = none), plan I9.
   // `projectOf(projectId)`: the project itself, for the context every call carries.
-  const { dataDir, complete = llmCall.complete, capOf = null, projectOf = null } = deps;
+  // `remember(runId, ask)`: keeps what was asked for a while, so an answer a person corrects can become a case (lib/ai-cases.js).
+  const { dataDir, complete = llmCall.complete, capOf = null, projectOf = null, remember = null } = deps;
 
   return async function runPack(packId, context) {
     const pack = PACKS[packId];
@@ -825,10 +854,12 @@ function createPackRunner(deps) {
 
     // The method is the registry's active version; the other blocks are code.
     let prompt;
+    let method = '';
     let version = 'base';
     try {
       const active = await promptRegistry.activeMethod(dataDir, packId, skills.readBody(pack.skill));
       version = active.version;
+      method = active.body;
       const project = context.project || (context.projectId && projectOf ? await projectOf(context.projectId) : null);
       prompt = buildInstructions(packId, { ...context, project }, active.body);
     } catch (error) {
@@ -854,7 +885,7 @@ function createPackRunner(deps) {
       // A diagram that cannot be drawn goes back once, with what is wrong.
       const refused = pack.recheck ? await pack.recheck(result, context) : '';
       if (refused) {
-        const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused), ...limits });
+        const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused, pack.refusedLabel), ...limits });
         const again = retry.error ? null : parseAnswer(retry.text);
         costUsd += Math.max(0, Number(retry.costUsd) || 0);
         tokens += tokensOf(retry);
@@ -865,6 +896,7 @@ function createPackRunner(deps) {
       }
       const seconds = Math.round((Date.now() - started) / 100) / 10;
       const runId = await record({ costUsd, model: reply.model, dropped, seconds, tokens });
+      if (runId && remember) remember(runId, { packId, version, projectId: context.projectId || '', input: context.input || {}, rest: prompt.slice(method.length), result });
       return { result, dropped, costUsd, seconds, tokens, model: reply.model, runId, promptVersion: version, prompt };
     } catch (error) {
       await record({ ok: false });

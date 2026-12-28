@@ -31,6 +31,13 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/ideias.js` | As perguntas do livro: o texto, o porquê, a página; as ferramentas conhecidas e as etiquetas dos requisitos. Puro, também no servidor e nos testes |
 | `projects/public/nova/perguntas.js` | «Porquê?», «Pronto para construir», as decisões que voltam, as regras do projecto, as vistas do Canvas ao lado do quadro, o custo por ciclo |
 | `projects/public/nova/padroes.js`, `escrever.js` | «Melhorar com a IA»: a forma que cada texto livre deve ter, e a proposta que a pessoa confirma |
+| `projects/public/nova/guia.js` | O guia: cada artefacto, o porquê, como se lê e como se faz. Vai para a página Guia, para cada pedido à IA e para `ler_guia` (MCP). Puro |
+| `projects/public/nova/preencher.js`, `pacote-campos.js` | A página Guia, «Preencher o projecto» e a revisão, frase a frase |
+| `projects/lib/nova-pacote.js`, `packs-pacote.js` | Os passos que preenchem um projecto, e a pesquisa que vem antes |
+| `projects/lib/nova-ia.js` | O que cada botão das páginas manda à IA. Puro: os exames passam pela mesma porta |
+| `projects/lib/pack-evals.js`, `ai-cases.js`, `projects/evals/` | Os exames dos métodos da IA, o que as pessoas corrigiram, e a volta que escreve uma versão melhor |
+| `projects/lib/packs-desenho.js` | O primeiro desenho da IA, com as regras que tem de cumprir, e o método que melhora métodos |
+| `projects/public/nova/pergunta-ia.js` | A pergunta da IA a meio de uma tarefa: o texto de um lado, as opções do outro |
 | `projects/lib/nova-pronto.js` | O que falta para construir, para as páginas e para a porta do Claude. Puro |
 | `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela de cada uma, o que uma mudança afecta (`lib/canvas-impact.js`) |
 | `projects/public/nova/caixa-pedido.js` | Pedir uma mudança numa caixa ou no canvas inteiro: quem faz (DeepInfra ou Claude no servidor), o antes e o depois, aprovar |
@@ -46,7 +53,8 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 1. Se guarda alguma coisa nova: uma operação em `OPS` (`lib/nova.js`) e um teste. Se a plataforma já o faz, use a rota que existe com `pedir(...)`.
 2. Na página, em `paginas.js`: uma linha com `ac('Nome', função)`. Perguntas à pessoa vão numa `janela(...)`.
 3. O que ocupa o ecrã todo abre com `abrirEcra(título, desenha)`, e «Voltar» fecha. Mude a tabela da `ESPECIFICACAO.md`.
-4. Ao mexer em `public/nova/`, suba o `?v=` em `public/nova/index.html`.
+4. Se é um artefacto novo, explique-o em `guia.js`. Se é um pedido novo à IA, junte-o a `lib/nova-ia.js`, dê-lhe um método em `skills/_packs/` e pelo menos três casos em `evals/`, um deles `guardado`.
+5. Ao mexer em `public/nova/`, suba o `?v=` em `public/nova/index.html`.
 
 ## Correr e testar
 
@@ -85,6 +93,8 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [ ] Pesquisar com uma chave verdadeira da Tavily (ensaiado com respostas simuladas)
 
 - [x] As perguntas do livro em todas as páginas (28-12-2026), experimentadas numa cópia com respostas da IA simuladas
+- [x] Perguntas da IA com opções para escolher, guia, «Preencher o projecto», primeiro desenho, exames dos métodos (28-12-2026), experimentados numa cópia com um modelo a fingir
+- [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 
 ## A seguir, por esta ordem

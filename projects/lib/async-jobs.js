@@ -15,6 +15,8 @@ const SLOW = [
   /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
   /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
   /^\/api\/projects\/[^/]+\/nova\/(criticar|ia)$/,
+  // A whole exam, or a method rewritten and tried twice (lib/pack-evals.js).
+  /^\/api\/projects\/prompt-packs\/[^/]+\/(avaliar|melhorar)$/,
   /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/resolve$/,
   /^\/api\/projects\/[^/]+\/mockups(\/[^/]+\/iterate)?$/,
   // «Vista Archify»: drawn on demand, one at a time, so it can wait for its turn.

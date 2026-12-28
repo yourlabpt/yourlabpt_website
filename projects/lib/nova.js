@@ -176,6 +176,9 @@ function perguntasDe(project, sub) {
   return comCasa(project?.projectType === 'interno' || (!project?.projectType && !project?.clientName) ? CANVAS.interno : CANVAS.cliente);
 }
 
+/** The nine questions of the business model, asked in every project. */
+const perguntasDoModelo = () => comCasa(CANVAS.interno).filter((q) => q.id !== 'sucesso');
+
 /** Is there a way from `de` to `para` following the arrows? */
 function chega(ligacoes, de, para) {
   const visto = new Set();
@@ -458,6 +461,7 @@ const OPS = {
     n.trazido = ctx.agora;
     return { aviso: '' };
   },
+  /** Several blocks and arrows at once: from a diagram, or the AI's draft a person said yes to. An arrow may end in a block already here, by its id. */
   blocos_importar(n, a) {
     const vindos = lista(a.blocos).map(normalizarBloco).filter(Boolean);
     let novos = 0;
@@ -476,7 +480,11 @@ const OPS = {
         novos += 1;
       }
     }
-    for (const l of lista(a.ligacoes)) if (mapa[l.de] && mapa[l.para] && mapa[l.de] !== mapa[l.para] && !n.ligacoes.some((x) => x.de === mapa[l.de] && x.para === mapa[l.para])) n.ligacoes.push(normalizarLigacao({ ...l, de: mapa[l.de], para: mapa[l.para] }));
+    const alvo = (id) => mapa[id] || (n.blocos.some((b) => b.id === id) ? id : '');
+    for (const l of lista(a.ligacoes)) {
+      const [de, para] = [alvo(l.de), alvo(l.para)];
+      if (de && para && de !== para && !n.ligacoes.some((x) => x.de === de && x.para === para)) n.ligacoes.push(normalizarLigacao({ ...l, de, para }));
+    }
     return { aviso: `${novos} blocos novos, ${vindos.length - novos} já existiam.` };
   },
 
@@ -993,7 +1001,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: comCasa(CANVAS.interno).filter((q) => q.id !== 'sucesso') }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */
@@ -1012,4 +1020,4 @@ const pronto = (project) => PRONTO.pronto(project, ler(project));
 
 const regrasDe = (project) => PRONTO.regrasDe(project, ler(project));
 
-module.exports = { pronto, regrasDe, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
+module.exports = { pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };

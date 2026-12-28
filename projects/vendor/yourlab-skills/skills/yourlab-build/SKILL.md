@@ -1,6 +1,6 @@
 ---
 name: yourlab-build
-description: How to do a task from the YourLab platform, start to review - the MCP flow (ler_tarefa, concluir_tarefa), the master rule (code changes together with its artefacts), what goes on the task versus in the repository, and when to stop and ask. Use whenever you work on a YourLab project task, write code or artefacts in a repository that has a yourlab/ folder, or are asked to "do the task", "start", "conclude" a platform task.
+description: How to do a task from the YourLab platform, start to review - the MCP flow (ler_tarefa, concluir_tarefa), the master rule (code changes together with its artefacts), what goes on the task versus in the repository, and how to decide and go on when the task does not say something. Use whenever you work on a YourLab project task, write code or artefacts in a repository that has a yourlab/ folder, or are asked to "do the task", "start", "conclude" a platform task.
 ---
 
 # Building a YourLab task
@@ -13,13 +13,17 @@ reviews and merges it. Do that task, leave it reviewable, and nothing else.
 
 1. `ler_tarefa` (projeto, tarefa) — the task, its criteria, the artefacts it points at, the code
    you may change (`code.mayWriteIn`), approved artefacts, accepted decisions, answers to earlier
-   questions, and on a later round what the person asked (`previousRound`).
+   questions, and on a later round what the person asked (`previousRound`). Read `drawing` first:
+   `regrasDoNegocio` (true always; nothing you do may break one), `serve` (what the task is for),
+   `aplicacoes` (who may need whom). `decidedLater` is postponed on purpose: do not settle it.
 2. `comecar_tarefa`.
 3. `registar_progresso` at each step you start (ler, planear, escrever, testar, artefactos), one short note.
 4. Do the work on the task's branch (`yourlab/t-…` or `claude/…`), never on the main branch.
 5. End in exactly one of:
    - `concluir_tarefa` — `resumo`, `ramo` (if you pushed one), `testes`, `sem_artefactos` (only if code changed and no artefact did), `decisoes`.
-   - `perguntar_pessoa` — one question, with the options and the one you recommend. Then stop.
+   - `perguntar_pessoa` — only for the three cases below: one short question (`pergunta`), the answers
+     to choose from (`opcoes`, two to four, apart from the question), the one you recommend
+     (`recomendada`) and why it stops you (`motivo`). Then stop.
 
 If `concluir_tarefa` answers with `missing`, fix it on the same branch and conclude again.
 
@@ -67,12 +71,37 @@ Before a design choice, use `yourlab-engineering` if it is installed.
 
 A task with nothing to change is done by saying so: `concluir_tarefa` with no branch, no files written.
 
-## Stop and ask (`perguntar_pessoa`) when
+## When the task does not say something: decide, and go on
 
-- the task gives no way to tell what changes for the person who uses the system, or has no checkable criteria;
-- doing it would contradict an accepted decision or change an approved artefact;
-- you would have to state a fact about the client or the business that nobody gave you (a price,
-  an opening hour, a rule). Never invent one, not even as an example.
+A question stops the work until a person has time. Almost everything can be settled without one:
+
+1. **Look for it.** `CLAUDE.md` and `README`, `yourlab/` (`project.md`, `canvas.md`, `questions.md`,
+   `decisions/`, `diagrams/`), `openspec/specs/`, the code and its tests. It is usually there.
+2. **Not there? Decide.** Take the simplest reading that already helps and can be undone. Put it in
+   `decisoes`: what you chose, why, and what would change if the person prefers another. They accept or
+   reject it in the review. A vague task gets two to four criteria you write yourself, that can be checked,
+   at the top of `resumo`.
+3. **A fact only the client knows** (a price, an opening hour, a rule) is never invented, not even as an
+   example. Send it with `abrir_questao`, leave it «por definir» in the work, and do everything else.
+4. **Something new between applications, or an outside service nobody drew:** do first what does not need
+   it. For the rest use a stand-in, behind one border that is changed in one place, and say it in `decisoes`.
+
+Stop with `perguntar_pessoa` only when:
+
+| `motivo` | When |
+|---|---|
+| `contraria_decisao` | doing the task goes against an accepted decision or an approved artefact |
+| `irreversivel` | it deletes data, spends money, reaches people outside, or cannot be undone |
+| `sem_acesso` | a key or an account only a person can give is missing, and nothing else can be done without it |
+
+The platform refuses a question without one of these. If a person answers «decide tu», do not ask again.
+
+## The business rules stay inside
+
+- A business rule lives in code that knows no screen, no database and no outside service, with a test
+  that runs without them.
+- Code that keeps a rule never imports the tool. The code that talks to the tool (the translator) knows both.
+- Before you conclude, name in `resumo` the rules the change touches, and the test that shows each still holds.
 
 ## Doing the work
 

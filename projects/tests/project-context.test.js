@@ -17,7 +17,7 @@ const snapshotWith = (extra = []) => format.readWorkspace([
   adr(1, 'Um só servidor', 'aceite', 'Vamos usar um servidor.'), adr(2, 'Filas', 'proposta', 'Vamos usar filas.'), adr(3, 'Pagamentos por referência', 'aceite', 'Vamos cobrar por referência.'),
   ...extra,
 ]);
-const project = (over = {}) => ({ id: 'p', name: 'Loja', clientName: 'X', workspace: { snapshot: snapshotWith() }, nova: { canvas: { '': { emUso: { v: 1, respostas: { problema: { texto: 'As flores murcham.', prova: 'provado' }, essencial: { texto: 'Encomendar.' }, falhar: { texto: 'Perder uma encomenda.' } } } } } }, ...over });
+const project = (over = {}) => ({ id: 'p', name: 'Loja', clientName: 'X', workspace: { snapshot: snapshotWith() }, nova: { regras: [{ id: 'reg_1', texto: 'Cada encomenda é só de uma pessoa', quem: 'a dona' }], blocos: [{ id: 'b1', nome: 'Encomendas', papel: 'regra', tipo: 'aplicacao' }], adiadas: [{ id: 'a1', titulo: 'Avisar por mensagem?', sinal: 'dez encomendas por dia' }], pontos: { comprar: { texto: 'As feitas não deixam escolher a hora.', em: 'x' } }, canvas: { '': { emUso: { v: 1, respostas: { problema: { texto: 'As flores murcham.', prova: 'provado' }, essencial: { texto: 'Encomendar.' }, falhar: { texto: 'Perder uma encomenda.' } } } } } }, ...over });
 
 // What each pack's own slice and change read, enough to build it.
 const CONTEXT = {
@@ -27,7 +27,8 @@ const CONTEXT = {
 
 test('every pack is sent with the project, before its own slice', () => {
   const p = project();
-  for (const id of Object.keys(packs.PACKS)) {
+  // «semProjecto»: it rewrites a method, not a project, and no client's words may go with it.
+  for (const id of Object.keys(packs.PACKS).filter((x) => !packs.PACKS[x].semProjecto)) {
     const text = packs.buildInstructions(id, { ...CONTEXT, project: p, snapshot: p.workspace.snapshot });
     assert.ok(text.includes(TITLE), `${id} goes out without the project`);
     assert.match(text, /Vender flores a quem passa/, id);
@@ -46,13 +47,21 @@ test('it says what is proved, what limits, what is decided, and never a proposal
   assert.doesNotMatch(text, /Filas|ainda não diz/);
 });
 
+test('the business rules come first, and what was postponed is not decided', () => {
+  const text = contextText(project());
+  assert.ok(text.indexOf('Cada encomenda é só de uma pessoa (só a muda: a dona)') < text.indexOf('Para que serve'));
+  assert.match(text, /não decida: Avisar por mensagem\? Volta-se a isto quando: dez encomendas por dia/);
+  assert.match(text, /Porque não uma ferramenta feita: As feitas não deixam/);
+  assert.match(text, /Encomendas \(regra do negócio\)/);
+});
+
 test('the decisions that touch the request come first', () => {
   const text = contextText(project(), { input: { request: 'mudar os pagamentos' } });
   assert.ok(text.indexOf('ADR 0003') < text.indexOf('ADR 0001'));
 });
 
 test('a project that says nothing says so, instead of sending nothing', () => {
-  for (const empty of [null, {}, { name: 'Nova' }]) assert.match(contextText(empty), /ainda não diz: para que serve; metas de qualidade; limites .*; decisões aceites\. Não invente/);
+  for (const empty of [null, {}, { name: 'Nova' }]) assert.match(contextText(empty), /ainda não diz: regras do negócio; para que serve; metas de qualidade; limites .*; decisões aceites\. Não invente/);
 });
 
 test('it stays short, counts what did not fit, and leaves secrets out', () => {

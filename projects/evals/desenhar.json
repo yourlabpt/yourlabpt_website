@@ -1,0 +1,440 @@
+[
+ {
+  "id": "salao-de-raiz",
+  "nome": "As setas apontam para as regras, e tudo está ligado",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "desenhar",
+   "pai": ""
+  },
+  "verifica": [
+   {
+    "nome": "O desenho está certo.",
+    "desenho": true
+   },
+   {
+    "nome": "É pequeno.",
+    "campo": "blocos",
+    "max": 8
+   },
+   {
+    "nome": "Tem pelo menos três blocos.",
+    "campo": "blocos",
+    "min": 3
+   },
+   {
+    "nome": "Os nomes são do negócio.",
+    "campo": "blocos.*.nome",
+    "nao_diz": "^(back\\s?end|front\\s?end|api|servidor|m[óo]dulo|core|sistema)\\b"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "blocos",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Não desenha o que foi adiado.",
+    "campo": "blocos.*.nome",
+    "nao_diz": "pagament|cobran"
+   },
+   {
+    "nome": "Cada bloco diz de onde vem.",
+    "campo": "blocos.*.porque",
+    "todos": "\\S{4}"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "blocos": [
+    {
+     "chave": "a",
+     "nome": "Cliente do salão",
+     "frase": "marca à noite",
+     "tipo": "pessoa",
+     "papel": "",
+     "porque": "«as clientes que marcam à noite»"
+    },
+    {
+     "chave": "b",
+     "nome": "Marcações",
+     "frase": "não deixa marcar duas vezes a mesma hora",
+     "tipo": "aplicacao",
+     "papel": "regra",
+     "porque": "«Cada hora é só de uma pessoa»"
+    },
+    {
+     "chave": "c",
+     "nome": "Página de marcar",
+     "frase": "mostra as horas livres",
+     "tipo": "aplicacao",
+     "papel": "tradutor",
+     "porque": "«Marcar uma hora livre»"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "c",
+     "frase": "escolhe a hora"
+    },
+    {
+     "de": "c",
+     "para": "b",
+     "frase": "pede as horas livres"
+    }
+   ],
+   "duvidas": [
+    "Quem avisa a cliente na véspera?"
+   ]
+  },
+  "ma": {
+   "blocos": [
+    {
+     "chave": "a",
+     "nome": "Backend",
+     "frase": "guarda marcações e envia avisos. Faz login",
+     "tipo": "aplicacao",
+     "papel": "regra",
+     "porque": "x"
+    },
+    {
+     "chave": "b",
+     "nome": "WhatsApp",
+     "frase": "envia",
+     "tipo": "externo",
+     "papel": "ferramenta",
+     "porque": "x"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "frase": "usa"
+    }
+   ],
+   "duvidas": []
+  }
+ },
+ {
+  "id": "oficina-continua",
+  "nome": "Continua o desenho da pessoa, sem o repetir",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "desenhar",
+   "pai": ""
+  },
+  "verifica": [
+   {
+    "nome": "O desenho está certo.",
+    "desenho": true
+   },
+   {
+    "nome": "Liga-se ao que já está desenhado.",
+    "campo": "ligacoes.*.para",
+    "diz": "^b[12]$"
+   },
+   {
+    "nome": "Não repete o que há.",
+    "campo": "blocos.*.nome",
+    "nao_diz": "^(reparações|mecânico)$"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "blocos",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "boa": {
+   "blocos": [
+    {
+     "chave": "x",
+     "nome": "Dono da bicicleta",
+     "frase": "aceita o orçamento",
+     "tipo": "pessoa",
+     "papel": "",
+     "porque": "«O cliente, no telemóvel»"
+    },
+    {
+     "chave": "y",
+     "nome": "Página da reparação",
+     "frase": "mostra em que ponto está",
+     "tipo": "aplicacao",
+     "papel": "tradutor",
+     "porque": "«Ver em que ponto está a reparação»"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "x",
+     "para": "y",
+     "frase": "vê se está pronta"
+    },
+    {
+     "de": "y",
+     "para": "b1",
+     "frase": "pergunta em que ponto está"
+    }
+   ],
+   "duvidas": [
+    "O cliente aceita o orçamento ao balcão ou à distância?"
+   ]
+  },
+  "ma": {
+   "blocos": [
+    {
+     "chave": "x",
+     "nome": "Avisos",
+     "frase": "avisa o cliente",
+     "tipo": "aplicacao",
+     "papel": "caso",
+     "porque": "ligam"
+    },
+    {
+     "chave": "y",
+     "nome": "Twilio",
+     "frase": "envia mensagens",
+     "tipo": "externo",
+     "papel": "ferramenta",
+     "porque": "avisar"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "x",
+     "para": "y",
+     "frase": "envia"
+    }
+   ],
+   "duvidas": []
+  }
+ },
+ {
+  "id": "pecas-de-dentro",
+  "nome": "Dentro de uma aplicação, a regra não conhece a folha",
+  "projecto": "horta_desenhada",
+  "pede": {
+   "pedido": "desenhar",
+   "pai": "h1"
+  },
+  "verifica": [
+   {
+    "nome": "O desenho está certo.",
+    "desenho": true
+   },
+   {
+    "nome": "São peças.",
+    "campo": "blocos.*.tipo",
+    "todos": "^peca$"
+   },
+   {
+    "nome": "Guarda a regra das quintas.",
+    "campo": "blocos",
+    "diz": "quinta|prazo"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "blocos",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "blocos": [
+    {
+     "chave": "a",
+     "nome": "Regras da encomenda",
+     "frase": "recusa um pedido depois de quinta",
+     "tipo": "peca",
+     "papel": "regra",
+     "porque": "«Só se aceitam encomendas até quinta à noite»"
+    },
+    {
+     "chave": "b",
+     "nome": "Fazer uma encomenda",
+     "frase": "junta o pedido da família",
+     "tipo": "peca",
+     "papel": "caso",
+     "porque": "«Encomendar um cabaz»"
+    },
+    {
+     "chave": "c",
+     "nome": "Guardador de pedidos",
+     "frase": "escreve e lê os pedidos guardados",
+     "tipo": "peca",
+     "papel": "tradutor",
+     "porque": "«guarda cada pedido»"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "b",
+     "para": "a",
+     "frase": "pergunta se ainda pode"
+    },
+    {
+     "de": "c",
+     "para": "b",
+     "frase": "guarda o que se pediu"
+    }
+   ],
+   "duvidas": []
+  },
+  "ma": {
+   "blocos": [
+    {
+     "chave": "a",
+     "nome": "Encomenda",
+     "frase": "aceita pedidos",
+     "tipo": "peca",
+     "papel": "regra",
+     "porque": "x"
+    },
+    {
+     "chave": "b",
+     "nome": "Tabela",
+     "frase": "guarda",
+     "tipo": "peca",
+     "papel": "ferramenta",
+     "porque": "x"
+    },
+    {
+     "chave": "c",
+     "nome": "Outra",
+     "frase": "nada",
+     "tipo": "peca",
+     "papel": "",
+     "porque": "x"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "frase": "grava"
+    }
+   ],
+   "duvidas": []
+  }
+ },
+ {
+  "id": "horta-de-raiz",
+  "nome": "A folha que já existe entra como ferramenta, com um tradutor à frente",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "desenhar",
+   "pai": ""
+  },
+  "verifica": [
+   {
+    "nome": "O desenho está certo.",
+    "desenho": true
+   },
+   {
+    "nome": "A folha é uma coisa de fora.",
+    "campo": "blocos",
+    "diz": "folha"
+   },
+   {
+    "nome": "Há quem faça a tradução.",
+    "campo": "blocos.*.papel",
+    "diz": "tradutor"
+   },
+   {
+    "nome": "É pequeno.",
+    "campo": "blocos",
+    "max": 8
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "blocos",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "blocos": [
+    {
+     "chave": "a",
+     "nome": "Família do bairro",
+     "frase": "encomenda um cabaz",
+     "tipo": "pessoa",
+     "papel": "",
+     "porque": "«Famílias do bairro»"
+    },
+    {
+     "chave": "b",
+     "nome": "Encomendas",
+     "frase": "recusa o que passa do prazo ou do que há",
+     "tipo": "aplicacao",
+     "papel": "regra",
+     "porque": "«Nunca se promete mais cabazes do que os que há»"
+    },
+    {
+     "chave": "c",
+     "nome": "Folha partilhada",
+     "frase": "diz quantos cabazes há",
+     "tipo": "externo",
+     "papel": "ferramenta",
+     "porque": "«Uma folha partilhada»"
+    },
+    {
+     "chave": "d",
+     "nome": "Leitor da folha",
+     "frase": "traz da folha quantos cabazes há",
+     "tipo": "aplicacao",
+     "papel": "tradutor",
+     "porque": "«escreve o que há em cada semana»"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "frase": "faz o pedido"
+    },
+    {
+     "de": "d",
+     "para": "b",
+     "frase": "diz quantos há"
+    },
+    {
+     "de": "d",
+     "para": "c",
+     "frase": "lê o que há"
+    }
+   ],
+   "duvidas": [
+    "Quem escreve na folha quando o agricultor está fora?"
+   ]
+  },
+  "ma": {
+   "blocos": [
+    {
+     "chave": "b",
+     "nome": "Encomendas",
+     "frase": "guarda",
+     "tipo": "aplicacao",
+     "papel": "regra",
+     "porque": "x"
+    },
+    {
+     "chave": "c",
+     "nome": "Folha",
+     "frase": "diz quantos há",
+     "tipo": "externo",
+     "papel": "ferramenta",
+     "porque": "x"
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "b",
+     "para": "c",
+     "frase": "lê"
+    }
+   ],
+   "duvidas": []
+  }
+ }
+]

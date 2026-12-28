@@ -1,0 +1,132 @@
+[
+ {
+  "id": "ata-do-salao",
+  "nome": "Cada coisa vai para o seu sítio, com as palavras de quem a disse",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "texto",
+   "texto": "Reunião de terça. A dona disse: nunca marco ninguém ao domingo, é o meu dia. Quer que as clientes possam mudar a hora sozinhas. Falou em avisar por WhatsApp, mas não sabe quanto custa. Ficou de nos mandar a tabela de serviços."
+  },
+  "verifica": [
+   {
+    "nome": "A regra do domingo é uma regra.",
+    "campo": "itens",
+    "diz": "\"onde\":\"regra\"[^}]*domingo"
+   },
+   {
+    "nome": "A ferramenta é uma decisão por tomar.",
+    "campo": "itens",
+    "nao_diz": "\"onde\":\"requisito\",\"titulo\":\"[^\"]*whatsapp"
+   },
+   {
+    "nome": "Há pelo menos três.",
+    "campo": "itens",
+    "min": 3
+   },
+   {
+    "nome": "Não repete a mesma frase em dois sítios.",
+    "campo": "itens",
+    "max": 6
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "onde": "regra",
+     "titulo": "Não se marca ao domingo",
+     "citacao": "nunca marco ninguém ao domingo"
+    },
+    {
+     "onde": "requisito",
+     "titulo": "Mudar a hora sem ajuda",
+     "citacao": "Quer que as clientes possam mudar a hora sozinhas"
+    },
+    {
+     "onde": "decisao",
+     "titulo": "Por onde se avisa a cliente",
+     "citacao": "Falou em avisar por WhatsApp, mas não sabe quanto custa"
+    },
+    {
+     "onde": "tarefa",
+     "titulo": "Receber a tabela de serviços",
+     "citacao": "Ficou de nos mandar a tabela de serviços"
+    }
+   ],
+   "summary": "Uma regra nova, um pedido e uma escolha por fazer."
+  },
+  "ma": {
+   "itens": [
+    {
+     "onde": "requisito",
+     "titulo": "Avisar por WhatsApp",
+     "citacao": "Falou em avisar por WhatsApp"
+    },
+    {
+     "onde": "requisito",
+     "titulo": "Pagar online",
+     "citacao": "as clientes pagam online"
+    }
+   ],
+   "summary": "x"
+  }
+ },
+ {
+  "id": "conversa-da-festa",
+  "nome": "Cada coisa vai para o seu sítio, com as palavras de quem a disse",
+  "projecto": "vazio",
+  "pede": {
+   "pedido": "texto",
+   "texto": "Conversa com o presidente da junta. O palco só se monta depois de a electricidade ser verificada, sempre. Gostava de saber quem fica com as chaves do salão. Pediu para a lista de mesas ficar pronta antes de sexta."
+  },
+  "verifica": [
+   {
+    "nome": "A regra do palco é uma regra.",
+    "campo": "itens",
+    "diz": "\"onde\":\"regra\"[^}]*(palco|electric)"
+   },
+   {
+    "nome": "As chaves são uma pergunta.",
+    "campo": "itens",
+    "diz": "\"onde\":\"pergunta\"[^}]*chave"
+   },
+   {
+    "nome": "Cinco, no máximo.",
+    "campo": "itens",
+    "max": 5
+   }
+  ],
+  "guardado": true,
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "onde": "regra",
+     "titulo": "O palco só se monta com a electricidade verificada",
+     "citacao": "O palco só se monta depois de a electricidade ser verificada, sempre"
+    },
+    {
+     "onde": "pergunta",
+     "titulo": "Quem fica com as chaves do salão?",
+     "citacao": "Gostava de saber quem fica com as chaves do salão"
+    },
+    {
+     "onde": "tarefa",
+     "titulo": "Acabar a lista de mesas",
+     "citacao": "a lista de mesas ficar pronta antes de sexta"
+    }
+   ],
+   "summary": "Uma regra, uma pergunta e uma tarefa."
+  },
+  "ma": {
+   "itens": [
+    {
+     "onde": "requisito",
+     "titulo": "Gerir palcos",
+     "citacao": "O palco só se monta depois de a electricidade ser verificada"
+    }
+   ],
+   "summary": "x"
+  }
+ }
+]

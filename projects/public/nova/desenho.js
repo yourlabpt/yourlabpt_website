@@ -201,6 +201,53 @@ const dizerRelacao = (l) => [RELACOES.find(([k]) => k === C4.tipoDe(l, bloco(l.d
 const novaLigacao = () => { const l = N().blocos.filter((b) => b.pai === paiAgora()).map((b) => [b.id, b.nome]); if (l.length < 2) throw new Error('Desenhe primeiro dois blocos.'); janela('Nova ligação', [{ id: 'de', nome: 'Quem precisa', tipo: 'escolha', opcoes: l }, { id: 'para', nome: 'De quem', tipo: 'escolha', opcoes: l, valor: l[1][0] }, ...camposRelacao({})], (v) => { if (N().ligacoes.some((x) => x.de === v.de && x.para === v.para)) throw new Error('Essa ligação já existe.'); return mudar('ligacao_trocar', v); }, { botao: 'Ligar' }); };
 const irComparar = (b = null) => async () => { if (b) entrar(b); await ir({ vista: 'guiado' }); await comparar(); };
 
+// ---- o primeiro desenho da IA: vê-se inteiro, tira-se o que não serve, e só depois entra ----
+/** O desenho proposto junto ao que já existe, na forma que o quadro lê. */
+function comProposta(p) {
+  const pai = p.pai;
+  const vai = new Set(p.blocos.filter((b) => !b.fora).map((b) => b.chave));
+  return { ...N(), quadros: {}, blocos: [...N().blocos, ...p.blocos.filter((b) => !b.fora).map((b) => ({ ...b, id: b.chave, pai, ficheiros: [], tecnologia: '', grupo: '', sub: '' }))],
+    ligacoes: [...N().ligacoes, ...p.ligacoes.filter((l) => (vai.has(l.de) || bloco(l.de)) && (vai.has(l.para) || bloco(l.para))).map((l) => ({ ...l, tipo: '', como: '', linha: '' }))] };
+}
+const desenharIA = (mais = '') => async () => {
+  await largarQuadro();
+  avisar('A IA está a desenhar a partir das regras e do canvas…');
+  const pai = paiAgora();
+  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'desenhar', pai, sub: S.sub, mais } });
+  if (!r.blocos.length) throw new Error('A IA não encontrou o que desenhar. Escreva primeiro uma regra do negócio, ou responda ao Canvas.');
+  verPropostaDesenho({ ...r, pai });
+};
+function verPropostaDesenho(p) {
+  const onde1 = p.pai ? `Dentro de ${bloco(p.pai)?.nome}` : 'As partes do sistema';
+  const nome = (id) => p.blocos.find((b) => b.chave === id)?.nome || bloco(id)?.nome || '?';
+  const ficam = () => p.blocos.filter((b) => !b.fora);
+  const previa = async () => {
+    const casa = document.getElementById('previa');
+    if (!casa) return;
+    await comQuadro();
+    if (!casa.isConnected) return;
+    window.DiagramCanvas.mount(casa, { key: `proposta-${Date.now()}`, text: JSON.stringify(C4.paraQuadro(comProposta(p), { pai: p.pai, lente: 'apps', nome: onde1 })), editable: false, tall: true, level: p.pai ? 3 : 2 });
+  };
+  const mudarBloco = (b) => janela(b.nome, [{ id: 'nome', nome: 'Nome', valor: b.nome, obrigatorio: true }, { id: 'frase', nome: 'O que faz, numa frase', valor: b.frase, obrigatorio: true }, ...(b.tipo === 'pessoa' ? [] : [{ id: 'papel', nome: 'Que papel tem?', tipo: 'escolha', valor: b.papel, opcoes: [['', 'Ainda não sei'], ...C4.PAPEIS.slice().reverse().map(([k, n]) => [k, n])] }])], (v) => { Object.assign(b, v, { mudado: true }); desenhar(); });
+  const por = async () => {
+    const vai = new Set(ficam().map((b) => b.chave));
+    if (!vai.size) throw new Error('Tirou os blocos todos. Peça outro desenho, ou volte atrás.');
+    const mexeu = p.blocos.filter((b) => b.fora).map((b) => `Tirou «${b.nome}».`).concat(ficam().filter((b) => b.mudado).map((b) => `Ficou «${b.nome}: ${b.frase}».`)).join(' ');
+    respostaIA(p, true, mexeu ? { final: mexeu } : {});
+    await mudar('blocos_importar', { blocos: ficam().map((b) => ({ id: b.chave, nome: b.nome, frase: b.frase, tipo: b.tipo, papel: b.papel, forma: b.forma, pai: p.pai })), ligacoes: p.ligacoes.filter((l) => (vai.has(l.de) || bloco(l.de)) && (vai.has(l.para) || bloco(l.para))) }, { calado: true });
+    S.ecra = null;
+    await ir({ pag: 'Desenho', vista: 'guiado', ...(p.pai ? {} : { lente: 'apps' }) });
+    avisar('Está no quadro. Mude o que quiser: agora o desenho é seu.');
+  };
+  abrirEcra('O desenho que a IA propõe', () => {
+    setTimeout(() => correr(previa), 0);
+    return cartao(`<p>${h(onde1)}. Nada entrou ainda. Leia o desenho, tire o que não serve, e só depois o ponha no quadro.</p>${p.porAcertar.length ? `<p class="av"><b>Ainda por acertar:</b> ${p.porAcertar.map(h).join(' ')}</p>` : ''}<div id="previa" class="previa"></div>`)
+      + cartao(`<h3>${conta(ficam().length, 'bloco', 'blocos')}, e de onde vem cada um</h3>${linhas(p.blocos.map((b) => ({ id: `pd${b.chave}`, nome: b.nome, desc: `${b.frase}.`, estado: b.fora ? 'Não entra' : b.tipo === 'pessoa' ? 'Pessoa' : C4.nomePapel(b.papel) || 'Falta dizer o papel', corpo: () => `<p class="m">Vem de: ${h(b.porque)}</p><p class="m">${h(p.ligacoes.filter((l) => l.de === b.chave).map((l) => `Precisa de ${nome(l.para)}${l.frase ? `: ${l.frase}` : ''}`).join('. ') || 'Não precisa de nenhum outro.')}</p>`, accoes: [ac('Mudar', () => mudarBloco(b)), ac(b.fora ? 'Voltar a pôr' : 'Tirar', () => { b.fora = !b.fora; desenhar(); })] })))}`)
+      + (p.duvidas.length ? cartao(`<h3>Antes de construir, falta saber</h3>${linhas(p.duvidas.map((d, i) => ({ id: `dv${i}`, nome: d, accoes: [ac('Guardar em Perguntas', async () => { await pedir(`${P()}/questions`, { method: 'POST', body: { question: d, context: 'Do desenho proposto pela IA', status: 'open' } }, 'Guardada em Perguntas.', 'projecto'); }), ac('Preparar a decisão', () => prepararOpcoes(d))] })))}`, 'ouro') : '')
+      + `<div class="fila">${bt('Pôr no meu desenho', por, 'p')}${naoServe(p, (motivo) => desenharIA(motivo)(), 'Não serve, pedir outro')}</div>`;
+  });
+}
+
 const TIPO_CRITICA = { mistura: 'Duas coisas num bloco?', circulo: 'Um círculo', direccao: 'Quem depende de quem', falta: 'Falta alguma coisa?', sozinho: 'Um bloco sozinho', nome: 'O nome diz o que faz?' };
 const criticasAqui = (estadoC = 'aberta') => lista(N().criticas).filter((c) => c.pai === paiAgora() && (estadoC === 'aberta') === (c.estado === 'aberta'));
 /** O engenheiro já desenhou: agora a IA pergunta. Não desenha nem dá a resposta. */
@@ -209,6 +256,7 @@ async function criticar() {
   avisar('A IA está a ler o seu desenho…');
   const r = await api(`${Q()}/nova/criticar`, { method: 'POST', body: { pai: paiAgora() } });
   S.d.nova = r.nova;
+  S.runCrit = r.runId;
   esquecer('historico', 'tarefas', 'medidas');
   avisar(r.aviso);
   await carregar();
@@ -227,7 +275,7 @@ function parecer() {
   const nomes = c.blocos.map((id) => bloco(id)).filter(Boolean);
   return cartao(`<p class="m">A IA pergunta, ${abertas.length === 1 ? 'só falta esta' : `faltam ${abertas.length}`}. ${h(TIPO_CRITICA[c.tipo] || '')}</p><h2>${h(c.pergunta)}</h2><p>Porque pergunta: ${h(c.porque)}</p>
 <div class="fila">${nomes.map((b) => bt(`Ver ${b.nome}`, () => { mesaAberta?.placa?.focusOn({ kind: 'node', id: noQuadroId(mesaAberta, b.id) }); mesaAberta?.casa.scrollIntoView({ block: 'center' }); })).join('')}</div>
-<div class="fila">${bt('Já mudei o desenho', () => janela('O que mudou?', [{ id: 'resposta', nome: 'Numa frase', ajuda: 'Pode deixar em branco.' }], (v) => mudar('critica_responder', { id: c.id, estado: 'mudei', resposta: v.resposta })), 'p')}${bt('Está certo assim, porque…', () => janela(c.pergunta, [{ id: 'resposta', nome: 'Porque está certo assim?', tipo: 'texto', obrigatorio: true, ajuda: 'Fica escrito. A IA não volta a perguntar o mesmo.' }], (v) => mudar('critica_responder', { id: c.id, estado: 'certo', resposta: v.resposta })), 's')}</div>${historia}`, 'ouro parecer');
+<div class="fila">${bt('Já mudei o desenho', () => janela('O que mudou?', [{ id: 'resposta', nome: 'Numa frase', ajuda: 'Pode deixar em branco.' }], (v) => { respostaIA({ runId: S.runCrit }, true); return mudar('critica_responder', { id: c.id, estado: 'mudei', resposta: v.resposta }); }), 'p')}${bt('Está certo assim, porque…', () => janela(c.pergunta, [{ id: 'resposta', nome: 'Porque está certo assim?', tipo: 'texto', obrigatorio: true, ajuda: 'Fica escrito. A IA não volta a perguntar o mesmo.' }], (v) => mudar('critica_responder', { id: c.id, estado: 'certo', resposta: v.resposta })), 's')}${naoServe({ runId: S.runCrit }, (motivo) => mudar('critica_responder', { id: c.id, estado: 'certo', resposta: `A pergunta não ajudava: ${motivo}` }, { calado: true }), 'Esta pergunta não ajuda')}</div>${historia}`, 'ouro parecer');
 }
 
 async function comparar() {
@@ -324,7 +372,7 @@ ${volta && !pai ? '' : cartaoSeta()}
 ${volta && !pai ? '' : `<div class="fila legenda papeis-leg" aria-label="O papel de cada bloco">${C4.PAPEIS.slice().reverse().map(chipPapel).join('')}</div>`}
 <div class="fila legenda" aria-label="O que diz cada linha">${LEGENDA.map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('')}</div>
 <p class="dica"><b>Agora:</b> ${h(dica(blocos))}</p>
-<div class="fila">${volta ? bt('Passar aos contentores', irNivel('apps'), 'p') : `${bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Pedir uma crítica à IA', criticar, 's')}`}${bt('Guardar como versão', guardarDesenho, 's')}${bt('Repor versão', reporDesenho)}${bt('Começar do zero', comecarDoZero)}</div></section>`}${volta ? '' : parecer()}${diferencas()}${doRepositorio(nivel)}`;
+<div class="fila">${volta ? bt('Passar aos contentores', irNivel('apps'), 'p') : `${bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Pedir uma crítica à IA', criticar, 's')}`}${pai && !blocos.length || !blocos.some((b) => !DE_FORA.includes(b.tipo)) ? bt('Pedir à IA um primeiro desenho', desenharIA(), 's') : bt('Pedir à IA o que falta desenhar', desenharIA())}${bt('Guardar como versão', guardarDesenho, 's')}${bt('Repor versão', reporDesenho)}${bt('Começar do zero', comecarDoZero)}</div></section>`}${volta ? '' : parecer()}${diferencas()}${doRepositorio(nivel)}`;
 }
 
 const tornarSub = (b) => confirmar(`Tornar «${b.nome}» um subprojecto?`, 'Passa a ter canvas, desenho e tarefas próprios. Usa o que é decidido no projecto.', async () => {

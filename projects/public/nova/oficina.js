@@ -38,7 +38,9 @@ const lerRascunho = (path) => { try { return localStorage.getItem(chaveRascunho(
 const porRascunho = (path, t) => { try { if (t === null) localStorage.removeItem(chaveRascunho(path)); else localStorage.setItem(chaveRascunho(path), t); } catch { /* sem armazenamento: só não sobrevive à página */ } };
 
 /** Diz à plataforma se a resposta da IA serviu. É assim que cada versão das instruções ganha a sua medida. */
-const respostaIA = (r, serviu) => { if (r?.runId) api(`${Q()}/ai-runs/${rota(r.runId)}/outcome`, { method: 'POST', body: { outcome: serviu ? 'accepted' : 'discarded' } }).catch(() => null); };
+const respostaIA = (r, serviu, { motivo = '', final = '' } = {}) => { if (r?.runId) api(`${Q()}/ai-runs/${rota(r.runId)}/outcome`, { method: 'POST', body: { outcome: serviu ? 'accepted' : 'discarded', motivo, final } }).catch(() => null); };
+/** «Isto não serve»: o que estava mal fica como caso, para a próxima versão do método não o repetir. */
+const naoServe = (r, depois, nome = 'Isto não serve') => (r?.runId ? bt(nome, () => janela('O que estava mal?', [{ id: 'motivo', nome: 'Numa frase', tipo: 'texto', linhas: 2, padrao: '', obrigatorio: true, ajuda: 'Exemplo: inventou um preço. Ou: usa palavras que o cliente não percebe.' }], async (v) => { respostaIA(r, false, v); avisar('Fica guardado, para a IA fazer melhor da próxima vez.'); await depois?.(v.motivo); }, { texto: 'É com isto que os métodos da IA melhoram, em Definições, IA.' })) : '');
 
 const diagramasDoRepo = () => lista(foto().diagrams);
 /** Um texto antigo (Mermaid, fluxo em texto, tabela de dados) já como diagrama que se desenha. */

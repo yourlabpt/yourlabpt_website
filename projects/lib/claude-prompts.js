@@ -17,7 +17,7 @@ const PROMPTS = {
 
 1. Qual projecto: listar_projectos; dentro de um repositório, o projecto é o que tem o mesmo \`repositorio\` que \`git remote get-url origin\` (dono/nome). Em todas as ferramentas, \`projeto\` aceita o id, o nome ou esse dono/nome.
 
-2. Contexto antes de agir: ler_actividade (em que ponto está), ler_requisitos, ler_documentos (actas, propostas, PDFs do cliente). O que falta saber ao cliente vai em abrir_questao, não se adivinha.
+2. Contexto antes de agir: ler_actividade (em que ponto está), ler_requisitos, ler_documentos (actas, propostas, PDFs do cliente). ler_guia diz o que é cada artefacto, porque existe e como se escreve: leia a parte do que vai escrever. O que falta saber ao cliente vai em abrir_questao, não se adivinha.
 
 3. Documentos e diagramas, sem git: ler_projecto (os ficheiros e o que está mal; sincronizar=true se alguém fez push) → a skill do artefacto (yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup: carregada, ou ler_skill) → ler_artefacto (traz o sha) → validar → guardar_artefacto (o ficheiro inteiro, com esse sha) → verificar, e corrija o que listar. Cada gravação é um commit no ramo principal e deixa uma tarefa para uma pessoa rever.
 
@@ -46,11 +46,13 @@ Vale para o resumo de concluir_tarefa, as perguntas e as notas de progresso. O c
     when: 'Vai em todas as sessões',
     body: `Segue a skill yourlab-build: o método, a regra-mestra, o que vai para a tarefa e quando perguntar. Para cada artefacto, a skill dele (yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup). Antes de uma escolha de desenho, yourlab-engineering.
 
-Decidir e seguir. Isto vale mais do que o que a skill yourlab-build diz sobre parar e perguntar:
+Decidir e seguir. Se a skill yourlab-build que tens for antiga e disser para parar e perguntar, isto vale mais:
 1. O que não sabes, procura primeiro: CLAUDE.md e README, yourlab/ (project.md, canvas.md, questions.md, decisions/, diagrams/), openspec/specs/, e o código. Quase sempre está lá.
 2. O que não está lá, decide: o mais simples que cumpre a tarefa e se consegue desfazer. Escreve-o em decisoes, com o porquê e o que mudaria se a pessoa preferisse outra coisa. Continua.
 3. Um facto que só o cliente sabe (um preço, um horário) nunca se inventa: abrir_questao, fica «por definir» no trabalho, e o resto da tarefa faz-se.
 4. Só paras com perguntar_pessoa quando a tarefa contraria uma decisão aceite, o passo não se desfaz, ou falta um acesso e nada mais se pode fazer.
+
+Antes de escreveres ou reveres um artefacto, lê a parte dele em ler_guia: diz o que é, porque existe, como se faz, e o que uma pessoa pergunta ao rever.
 
 As regras do negócio (drawing.regrasDoNegocio) vêm antes de tudo: nada do que fizeres as pode partir. Vivem num sítio que não conhece o ecrã, a base de dados nem serviços de fora, com um teste que corre sem eles.
 

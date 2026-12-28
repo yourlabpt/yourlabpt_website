@@ -1,0 +1,101 @@
+[
+ {
+  "id": "decisao-em-palavras",
+  "nome": "Explica sem recomendar e sem nomes do código",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "explicar",
+   "nome": "Uma transacção ao marcar",
+   "texto": "function marcar(hora, cliente) { db.transaction(() => { if (horas.ocupada(hora)) throw new Error(\"ocupada\"); horas.guardar(hora, cliente); }); }"
+  },
+  "verifica": [
+   {
+    "nome": "Explica.",
+    "campo": "ideia",
+    "diz": "hora"
+   },
+   {
+    "nome": "Três frases, no máximo.",
+    "campo": "ideia",
+    "frases": 3
+   },
+   {
+    "nome": "A ideia não traz nomes do código.",
+    "campo": "ideia",
+    "nao_diz": "db\\.|horas\\.\\w+\\(|throw|function"
+   },
+   {
+    "nome": "Dá um exemplo.",
+    "campo": "exemplo",
+    "diz": "\\S{5}"
+   },
+   {
+    "nome": "Acaba com uma pergunta.",
+    "campo": "pergunta",
+    "diz": "\\?$"
+   },
+   {
+    "nome": "Não recomenda.",
+    "campo": "",
+    "nao_diz": "recomendo|deve usar|devia usar|sugiro"
+   }
+  ],
+  "boa": {
+   "ideia": "Ver se a hora está livre e guardá-la acontecem de uma só vez, sem ninguém se meter no meio. Assim a mesma hora nunca fica com duas pessoas.",
+   "exemplo": "A Ana e a Rita pedem as dez horas no mesmo segundo: uma fica com a hora, a outra é avisada de que está ocupada.",
+   "cuidado": "Se as duas coisas se separarem, parte-se a regra «Cada hora é só de uma pessoa».",
+   "pergunta": "O que veria a Rita, se as duas coisas não acontecessem juntas?"
+  },
+  "ma": {
+   "ideia": "db.transaction faz throw se horas.ocupada(). Recomendo manter.",
+   "exemplo": "",
+   "cuidado": "",
+   "pergunta": "Percebeu"
+  }
+ },
+ {
+  "id": "diz-o-que-nao-se-ve",
+  "nome": "Diz o que o texto não mostra",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "explicar",
+   "nome": "Guardar as encomendas na folha",
+   "texto": "Decisão: as encomendas ficam na folha partilhada até haver mais do que uma pessoa a aceitá-las."
+  },
+  "verifica": [
+   {
+    "nome": "Explica.",
+    "campo": "ideia",
+    "diz": "folha"
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "",
+    "numeros": true
+   },
+   {
+    "nome": "Acaba com uma pergunta.",
+    "campo": "pergunta",
+    "diz": "\\?$"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "ideia": "Por agora, cada encomenda é uma linha na folha que o agricultor já usa. Só se muda quando houver outra pessoa a aceitar encomendas.",
+   "exemplo": "Uma família pede um cabaz na terça: o agricultor escreve o nome dela na folha.",
+   "cuidado": "O texto não diz o que acontece se duas pessoas escreverem ao mesmo tempo. Isso podia partir a regra de não prometer mais do que há.",
+   "pergunta": "O que teria de acontecer para deixar de usar a folha?"
+  },
+  "ma": {
+   "ideia": "Usa-se o Google Sheets, que aguenta 10000 linhas.",
+   "exemplo": "x",
+   "cuidado": "",
+   "pergunta": ""
+  }
+ }
+]

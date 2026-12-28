@@ -167,11 +167,12 @@ const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [
 const pedirOpcoes = async (pergunta, mais = '') => {
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta, mais } });
   if (!r.opcoes.length) throw new Error('A IA não encontrou opções claras. Escreva a pergunta com mais contexto.');
-  return { opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar, certeza: r.certeza, falta: r.falta, pesquisou: r.pesquisou, inclina: r.inclina };
+  return { opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar, certeza: r.certeza, falta: r.falta, pesquisou: r.pesquisou, inclina: r.inclina, runId: r.runId };
 };
 async function abrirOpcoes(pergunta, { serve = '', adiada = '' } = {}) {
   const { inclina, ...o } = await pedirOpcoes(pergunta);
   const r = await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, serve, ...o }, { calado: true });
+  (S.runDec = S.runDec || {})[r.id] = o.runId;
   // Só deixa de esperar quando já há com que decidir.
   if (adiada) await mudar('adiada_acordar', { id: adiada }, { calado: true });
   Object.assign(S, { op: 0, dec: r.id || '' });
@@ -195,7 +196,7 @@ async function explicar(nome, texto) {
   avisar('A IA está a ler…');
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'explicar', nome, texto } });
   const antes = S.ecra;
-  abrirEcra(nome, () => cartao(`<p>${h(r.ideia)}</p>${r.exemplo ? `<p><b>Por exemplo.</b> ${h(r.exemplo)}</p>` : ''}${r.cuidado ? `<p><b>Cuidado.</b> ${h(r.cuidado)}</p>` : ''}`) + (r.pergunta ? cartao(`<h3>Percebeu? Responda para si</h3><p>${h(r.pergunta)}</p>`, 'ouro') : '') + (antes ? bt('Voltar ao código', () => { S.ecra = antes; desenhar(); }, 's') : ''));
+  abrirEcra(nome, () => cartao(`<p>${h(r.ideia)}</p>${r.exemplo ? `<p><b>Por exemplo.</b> ${h(r.exemplo)}</p>` : ''}${r.cuidado ? `<p><b>Cuidado.</b> ${h(r.cuidado)}</p>` : ''}${naoServe(r, null, 'Não percebi') ? `<div class="fila">${bt('Percebi', () => { respostaIA(r, true); avisar('Boa.'); }, 's')}${naoServe(r, null, 'Não percebi')}</div>` : ''}`) + (r.pergunta ? cartao(`<h3>Percebeu? Responda para si</h3><p>${h(r.pergunta)}</p>`, 'ouro') : '') + (antes ? bt('Voltar ao código', () => { S.ecra = antes; desenhar(); }, 's') : ''));
 }
 const exportarDecisoes = () => guardarNoAparelho(`Decisões ${S.d.projecto.name}.md`, `# Decisões, ${S.d.projecto.name}\n\n${lista(S.d.decisoes?.adrs).map((a) => `## ${a.number}. ${a.title}\n\nEstado: ${a.status}\n\n${a.context || ''}\n\n${a.decision || ''}\n\n${a.consequences || ''}`).join('\n\n')}\n`);
 

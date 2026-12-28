@@ -18,6 +18,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const promptRegistry = require('./prompt-registry');
 const claudePrompts = require('./claude-prompts');
+const Guia = require('../public/nova/guia');
 
 // Not editable: the platform refuses to merge without it (lib/trace.js), so Claude is always told.
 const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo. No fim, concluir_tarefa diz os testes e, se nenhum artefacto mudou, porquê. Não escreva registos de sessão em ficheiros. Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.';
@@ -169,6 +170,12 @@ const TOOLS = [
     description: 'Só para um teste de ligação pedido pela plataforma: diz que a sessão abriu e chega aqui. Use o código recebido e o repositório onde está.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, codigo: { type: 'string' }, repositorio: { type: 'string', description: 'dono/nome, do git remote' }, skills: { type: 'string', description: 'As skills carregadas que começam por yourlab, separadas por vírgulas.' } }, required: ['projeto', 'codigo'] },
     annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
+    name: 'ler_guia',
+    description: 'O guia da plataforma: o que é cada artefacto, porque existe, como se lê, como se faz, com um exemplo bom e um mau. Sem `artefacto`, a lista de todos. Leia o de um artefacto antes de o escrever.',
+    inputSchema: { type: 'object', properties: { artefacto: { type: 'string', enum: Guia.ARTEFACTOS.map((a) => a.id) } } },
+    annotations: { readOnlyHint: true },
   },
   {
     name: 'perguntar_pessoa',
@@ -373,6 +380,10 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
       const id = await projectId(req, args.projeto);
       const { connection } = await callApi(req, 'POST', `/${enc(id)}/claude-sessions/confirm`, { code: args.codigo, repository: args.repositorio, skills: args.skills ?? null });
       return { ...connection, next: 'O teste acabou. Termine aqui.' };
+    },
+    async ler_guia(req, args) {
+      if (args.artefacto && !Guia.de(args.artefacto)) throw new Error('Esse artefacto não existe. Chame ler_guia sem artefacto para ver a lista.');
+      return args.artefacto ? { guia: Guia.paraIA([args.artefacto]) } : { artefactos: Guia.indice(), ordem: Guia.PASSOS.map((p, i) => `${i + 1}. ${p.nome}: ${p.texto}`).join('\n') };
     },
     async perguntar_pessoa(req, args) {
       const id = await projectId(req, args.projeto);

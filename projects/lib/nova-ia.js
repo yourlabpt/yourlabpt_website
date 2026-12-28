@@ -1,0 +1,98 @@
+/**
+ * What each button of the new pages sends to the AI: which pack, and with what from the project.
+ *
+ * Apart from the route, so the cases that test a method (evals/, lib/pack-evals.js) go through the
+ * same door as a person's click. Pure: what needs the disk or the internet (a document's text,
+ * today's search results) comes in as an argument.
+ */
+const jornadas = require('../public/nova/jornada-quadro');
+const C4 = require('../public/nova/c4');
+const nova = require('./nova');
+
+const corta = (v, max) => String(v || '').trim().slice(0, max);
+const linhasDe = (l, fn, max = 80) => l.slice(0, max).map(fn).join('\n');
+const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa' };
+
+/** The canvas answers in use or in draft; the project's own, and in the top one the business model's too. */
+function respostasDe(project, sub) {
+  const n = nova.ler(project);
+  const c = n.canvas[sub] || {};
+  const respostas = c.rascunho?.respostas || c.emUso?.respostas || {};
+  const perguntas = nova.perguntasDe(project, sub);
+  const ha = new Set(perguntas.map((q) => q.id));
+  // The business model asks its nine questions in every project (nova.js, canvas_responder).
+  const todas = sub ? perguntas : [...perguntas, ...nova.perguntasDoModelo().filter((q) => !ha.has(q.id))];
+  return { n, respostas, todas, canvas: todas.filter((q) => respostas[q.id]?.texto).map((q) => `${q.pergunta} ${respostas[q.id].texto}`).join('\n') };
+}
+const requisitosDe = (project, n, sub) => linhasDe((project.requirements || []).filter((r) => r.type !== 'test_case' && (!sub || n.etiquetas[r.id] === sub)), (r) => `- ${r.title}`);
+/** The whole drawing, with the ids: what a new block may be tied to. */
+const desenhoInteiro = (n, pai) => {
+  const aqui = n.blocos.filter((b) => b.pai === pai);
+  const ids = new Set(aqui.map((b) => b.id));
+  return {
+    ha: aqui.map((b) => ({ id: b.id, nome: b.nome, frase: b.frase, tipo: b.tipo, papel: C4.papelDe(b), forma: b.forma, pai: b.pai })),
+    ligadas: n.ligacoes.filter((l) => ids.has(l.de) && ids.has(l.para)).map((l) => ({ de: l.de, para: l.para })),
+  };
+};
+
+/** @returns {{ pack: string, input: object }} Throws, in words for the person, when the request makes no sense. */
+function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
+  const pedido = String(body.pedido || '');
+  const sub = String(body.sub || '');
+  const { n, respostas, todas, canvas } = respostasDe(project, sub);
+  const regras = nova.regrasDe(project).filter((r) => !sub || !r.sub || r.sub === sub).map((r) => `- ${r.texto}`).join('\n');
+  const s = n.subs.find((x) => x.id === sub);
+  const aqui = (x) => !sub || !x.sub || x.sub === sub;
+  const raiz = n.blocos.find((b) => sub && b.sub === sub);
+
+  if (pedido === 'aprofundar' || pedido === 'proposta') {
+    const q = todas.find((x) => x.id === body.pergunta);
+    const de = [`Projecto: ${project.name}.`, project.description, s && `Subprojecto: ${s.nome}. ${s.frase}`].filter(Boolean).join(' ');
+    return { pack: 'canvas_ajuda', input: { sub, modo: pedido, pergunta: q?.pergunta || '', bloco: q?.nome || '', exemplo: q?.exemplo || '', resposta: respostas[q?.id]?.texto || '', canvas: [pedido === 'proposta' ? de : '', canvas].filter(Boolean).join('\n') } };
+  }
+  if (pedido === 'texto') {
+    const jaTem = [...(project.requirements || []).slice(0, 80).map((r) => `- ${r.title}`), ...(project.clarificationQuestions || []).slice(0, 30).map((q) => `- ${q.question}`), ...nova.regrasDe(project).map((r) => `- ${r.texto}`)].join('\n');
+    return { pack: 'tirar_de_texto', input: { sub, texto: corta(textoLido || body.texto, 24000), so: String(body.so || ''), jaTem } };
+  }
+  if (pedido === 'opcoes') {
+    return { pack: 'opcoes_decisao', input: { sub, pergunta: corta(body.pergunta, 400), mais: corta(body.mais, 400), ...(fontes.length ? { fontes } : {}), projecto: [regras && `Regras do negócio, que nenhuma opção pode partir:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') } };
+  }
+  if (pedido === 'pesquisar') {
+    const pergunta = corta(body.pergunta, 380);
+    if (pergunta.length < 8) throw new Error('Escreva a pergunta a decidir.');
+    return { pack: 'comparar_fontes', input: { sub, pergunta, projecto: [n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n'), fontes } };
+  }
+  if (pedido === 'rascunho') {
+    const tipo = String(body.tipo || '');
+    const reqs = requisitosDe(project, n, sub);
+    const jaTem = { jornadas: n.jornadas.filter(aqui).map((j) => `- ${j.titulo}`), dados: n.entidades.filter(aqui).map((e) => `- ${e.nome}`), ciclo: n.ciclos.slice(0, 8).map((c) => `- ${c.meta}`), requisitos: [reqs], regras: [regras], pontos: Object.entries(n.pontos).map(([k, v]) => `- ${k}: ${v.texto}`).concat(n.alojamento.sitio ? [`- alojamento: ${n.alojamento.sitio}`] : []), decisoes: [...n.adiadas, ...n.abertas].map((d) => `- ${d.titulo}`), tarefas: (project.workItems || []).filter((t) => !['completed', 'cancelled'].includes(t.status)).slice(0, 40).map((t) => `- ${t.title}`) }[tipo] || [];
+    return { pack: 'rascunho_pagina', input: { sub, tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, raiz?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, tipo !== 'requisitos' && reqs && `Requisitos:\n${reqs}`, ['tarefas', 'ciclo'].includes(tipo) && n.ciclos[0]?.estado === 'em_curso' && `A meta desta semana: ${n.ciclos[0].meta}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') } };
+  }
+  if (pedido === 'desenhar') {
+    const pai = String(body.pai || '');
+    const bloco = n.blocos.find((b) => b.id === pai);
+    if (pai && !bloco) throw new Error('O bloco de cima já não existe.');
+    const reqs = requisitosDe(project, n, sub);
+    return { pack: 'desenhar', input: { sub, nivel: pai ? 'pecas' : 'topo', mais: corta(body.mais, 400), dentroDe: bloco ? `${bloco.nome}${bloco.frase ? `: ${bloco.frase}` : ''}` : '', ...desenhoInteiro(n, pai), projecto: [regras && `Regras do negócio:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, pai), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, pai && reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n') } };
+  }
+  if (pedido === 'criticar') {
+    const pai = String(body.pai || '');
+    return { pack: 'criticar_desenho', input: { sub, desenho: nova.paraCriticar(project, pai), ids: n.blocos.filter((b) => b.pai === pai).map((b) => b.id) } };
+  }
+  if (pedido === 'preparar') {
+    return { pack: 'preparar_pedido', input: { sub, texto: corta(body.texto, 1200), blocos: n.blocos.map((b) => b.id), projecto: [nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
+  }
+  if (pedido === 'explicar') return { pack: 'explicar', input: { sub, nome: String(body.nome || '').slice(0, 200), texto: String(body.texto || '').slice(0, 14000) } };
+  if (pedido === 'melhorar') {
+    const campos = (Array.isArray(body.campos) ? body.campos : []).slice(0, 10).map((c) => ({ id: String(c?.id || '').slice(0, 20), nome: String(c?.nome || '').slice(0, 200), ajuda: String(c?.ajuda || '').slice(0, 300), padrao: String(c?.padrao || ''), texto: corta(c?.texto, 3000) })).filter((c) => c.id && c.texto);
+    return { pack: 'melhorar_texto', input: { sub, titulo: String(body.titulo || '').slice(0, 200), campos, texto: campos[0]?.texto || '', projecto: `${project.name}. ${project.description || ''}`.trim() } };
+  }
+  // The three that fill a whole project (lib/nova-pacote.js).
+  const contado = n.pacote?.contado || '';
+  if (pedido === 'canvas_todo') return { pack: 'canvas_inteiro', input: { sub, contado, canvas, perguntas: todas.filter((q) => !respostas[q.id]?.texto).map(({ id, nome, pergunta, exemplo }) => ({ id, nome, pergunta, exemplo })) } };
+  if (pedido === 'que_pesquisar') return { pack: 'perguntas_pesquisa', input: { sub, contado, nomes: [project.name, project.clientName].filter(Boolean) } };
+  if (pedido === 'resumir_pesquisa') return { pack: 'resumir_pesquisa', input: { sub, perguntas: body.perguntas || [], fontes } };
+  throw new Error('Pedido desconhecido.');
+}
+
+module.exports = { montar, TITULOS };

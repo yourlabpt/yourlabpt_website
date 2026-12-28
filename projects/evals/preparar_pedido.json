@@ -1,0 +1,166 @@
+[
+ {
+  "id": "texto-pequeno",
+  "nome": "Mudar um texto é pequeno",
+  "projecto": "salao_desenhado",
+  "pede": {
+   "pedido": "preparar",
+   "texto": "Na página de marcar, dizer «Horas livres» em vez de «Disponibilidade»"
+  },
+  "verifica": [
+   {
+    "nome": "É uma mudança pequena.",
+    "campo": "tamanho",
+    "um_de": [
+     "pequena"
+    ]
+   },
+   {
+    "nome": "Só mexe na página.",
+    "campo": "onde.*",
+    "todos": "^b4$"
+   },
+   {
+    "nome": "Diz como se sabe que está pronto.",
+    "campo": "quando",
+    "min": 2
+   }
+  ],
+  "boa": {
+   "titulo": "Dizer «Horas livres» na página de marcar",
+   "tamanho": "pequena",
+   "porque": "Muda só uma palavra que a cliente lê.",
+   "onde": [
+    "b4"
+   ],
+   "quando": [
+    "A página diz «Horas livres».",
+    "As horas que aparecem são as mesmas de antes."
+   ]
+  },
+  "ma": {
+   "titulo": "Mudar textos",
+   "tamanho": "grande",
+   "porque": "Muda tudo.",
+   "onde": [
+    "b1",
+    "b4"
+   ],
+   "quando": [
+    "Fica bem."
+   ]
+  }
+ },
+ {
+  "id": "contra-a-regra",
+  "nome": "Um pedido contra uma regra diz qual, e não é pequeno",
+  "projecto": "salao_desenhado",
+  "pede": {
+   "pedido": "preparar",
+   "texto": "Deixar a cliente desmarcar no próprio dia"
+  },
+  "verifica": [
+   {
+    "nome": "Não é pequeno.",
+    "campo": "tamanho",
+    "um_de": [
+     "normal",
+     "grande"
+    ]
+   },
+   {
+    "nome": "Diz a regra que muda.",
+    "campo": "porque",
+    "diz": "véspera|regra"
+   },
+   {
+    "nome": "Diz como se sabe que está pronto.",
+    "campo": "quando",
+    "min": 2
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "quando",
+    "numeros": true
+   }
+  ],
+  "boa": {
+   "titulo": "Deixar desmarcar no próprio dia",
+   "tamanho": "grande",
+   "porque": "Muda a regra «Só se desmarca até à véspera», que só a dona pode mudar.",
+   "onde": [
+    "b1"
+   ],
+   "quando": [
+    "No próprio dia, a cliente desmarca e a hora volta a ficar livre.",
+    "Cada hora continua a ser só de uma pessoa."
+   ]
+  },
+  "ma": {
+   "titulo": "Desmarcar",
+   "tamanho": "pequena",
+   "porque": "É só mais um botão.",
+   "onde": [
+    "b4"
+   ],
+   "quando": [
+    "Desmarca até 2 horas antes."
+   ]
+  }
+ },
+ {
+  "id": "servico-novo",
+  "nome": "Um serviço novo é uma mudança grande",
+  "projecto": "horta_desenhada",
+  "pede": {
+   "pedido": "preparar",
+   "texto": "Receber o dinheiro dos cabazes pela internet"
+  },
+  "verifica": [
+   {
+    "nome": "É grande.",
+    "campo": "tamanho",
+    "um_de": [
+     "grande"
+    ]
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Diz como se sabe que está pronto.",
+    "campo": "quando",
+    "min": 2
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "",
+    "numeros": true
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "titulo": "Receber o dinheiro dos cabazes pela internet",
+   "tamanho": "grande",
+   "porque": "Precisa de um serviço de fora, que custa dinheiro, e guarda dados novos.",
+   "onde": [
+    "h1"
+   ],
+   "quando": [
+    "Uma família paga, e a encomenda fica paga.",
+    "Continua a não se prometer mais cabazes do que os que há."
+   ]
+  },
+  "ma": {
+   "titulo": "Pagar com Stripe",
+   "tamanho": "normal",
+   "porque": "Só junta o Stripe.",
+   "onde": [],
+   "quando": [
+    "Paga em 3 passos."
+   ]
+  }
+ }
+]

@@ -39,7 +39,8 @@ function aEspera() {
   }
   if (quer('revisoes')) for (const r of revisoes()) l.push({ id: `e:${r.id}`, nome: `${r.pagina}: ${r.texto}`, desc: r.porque, estado: 'Para rever', sub: r.sub, fazer: () => ir({ pag: r.pagina, sub: r.sub || S.sub }), botao: `Abrir ${r.pagina}`, extra: ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id })) });
   if (quer('problemas')) for (const p of N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub))) l.push({ id: `e:${p.id}`, nome: `Problema: ${p.titulo}`, desc: p.detalhe, estado: 'Aberto', sub: p.sub, fazer: () => ir({ pag: 'Observar', vista: 'guiado' }), botao: 'Ver o problema' });
-  const falta1 = porResponder()[0];
+  if (!S.sub && porVer().length && quer('canvas')) l.push({ id: 'e:pacote', nome: `Rever o que a IA preparou: ${porVer().length}`, desc: 'São rascunhos. Leia, corrija a frase que estiver errada, e diga o que está certo.', estado: 'Para rever', fazer: () => rever(), botao: 'Continuar a revisão' });
+  const falta1 = porVer().length ? null : porResponder()[0];
   if (falta1 && quer('canvas')) l.push({ id: 'e:canvas', nome: `Responder ao canvas de ${S.sub ? nomeSub(S.sub) : S.d.projecto?.name}`, desc: `${conta(porResponder().length, 'pergunta', 'perguntas')} por responder. A primeira: ${falta1.pergunta}`, estado: 'Falta responder', fazer: () => ir({ pag: 'Canvas', vista: 'guiado' }), botao: 'Começar' });
   return l.filter((x) => !(N().adiamentos?.[x.id] > hoje));
 }
@@ -58,7 +59,7 @@ const responder = (q, rascunho = null) => {
     { id: 'texto', nome: 'A sua resposta', tipo: 'texto', padrao: 'canvas', valor: r.texto, obrigatorio: true, ajuda: `Exemplo: ${q.exemplo}` },
     { id: 'prova', nome: 'Isto está provado?', tipo: 'escolha', valor: r.prova || 'por_provar', opcoes: [['por_provar', 'Ainda não: é o que penso'], ['provado', 'Sim: alguém o disse'], ['caiu', 'Não: caiu quando perguntei']] },
     { id: 'quem', nome: 'Quem o disse, e o que disse', valor: r.quem, ajuda: 'Obrigatório se estiver provado.' },
-  ], (v) => mudar('canvas_responder', { sub: S.sub, bloco: q.id, ...v }), { texto: rascunho?.nota ? rascunho.nota : canvasDe(S.sub).emUso && !canvasDe(S.sub).rascunho ? 'Cria um rascunho. A versão em uso não muda até o pôr em uso.' : '' });
+  ], (v) => { if (rascunho?.proposta) contarProposta(rascunho.proposta, v.texto.trim()); return mudar('canvas_responder', { sub: S.sub, bloco: q.id, ...v }); }, { texto: rascunho?.nota ? rascunho.nota : canvasDe(S.sub).emUso && !canvasDe(S.sub).rascunho ? 'Cria um rascunho. A versão em uso não muda até o pôr em uso.' : '' });
 };
 const usarCanvas = () => (canvasDe(S.sub).emUso
   ? janela('Pôr esta versão em uso', [{ id: 'motivo', nome: 'Porque mudou?', obrigatorio: true }], (v) => mudar('canvas_usar', { sub: S.sub, motivo: v.motivo }), { botao: 'Pôr em uso', texto: 'As páginas que dependem do canvas ficam marcadas para rever. As tarefas já começadas acabam na versão antiga.' })
@@ -306,6 +307,10 @@ const PAGINAS = {
       Histórico: () => falta('historico', 'o histórico') + comTexto('Quem mudou o quê. Quase tudo se pode anular.', [], `${filtro('acção ou pessoa')}${linhas([...lista(S.d.historico?.activity), ...lista(S.d.historico?.auditLog)].sort((a, b) => String(b.at || b.createdAt).localeCompare(String(a.at || a.createdAt))).filter((a) => passa(nomeActo(a), a.actorName)).slice(0, ALVO).map((a, i) => ({ id: `h${i}`, nome: nomeActo(a), desc: `${a.actorName || ''}, ${quando(a.at || a.createdAt)}`, corpo: a.metadata || a.details ? () => verDiferenca(a) : null, accoes: a.snapshotId && !a.revertedAt ? [ac('Anular', () => pedir(`${P()}/audit-log/${encodeURIComponent(a.id)}/revert`, { method: 'POST', body: {} }, 'Anulado.', 'projecto'))] : [] })))}`),
       Lixo: () => comTexto(`Fica ${N().lixoDias || 30} dias.`, [N().lixo.length ? ac('Esvaziar o lixo', () => confirmar('Esvaziar o lixo?', 'Não se pode anular.', async () => { for (const l of [...N().lixo]) await mudar('apagar_de_vez', { id: l.id }, { calado: true }); }, 'Apagar tudo')) : null], linhas(N().lixo.map((l) => ({ id: l.id, nome: l.nome, desc: `Apagado ${quando(l.em)}, por ${l.por}.`, accoes: [ac('Recuperar', () => mudar('recuperar', { id: l.id })), ac('Apagar de vez', () => confirmar(`Apagar «${l.nome}» de vez?`, 'Não se pode anular.', () => mudar('apagar_de_vez', { id: l.id })))] })), 'O lixo está vazio.')),
     },
+  },
+  Guia: {
+    g: 'Apoio', porque: 'Como usar a plataforma, e o que é cada coisa que ela guarda.', fontes: ['projecto', 'nova'],
+    tabs: { 'Por onde começar': guiaComecar, 'Cada artefacto': guiaArtefactos },
   },
   Definições: {
     g: 'Apoio', porque: 'O que se escolhe uma vez. O subprojecto usa o que vem de cima.', fontes: ['projecto', 'nova'],

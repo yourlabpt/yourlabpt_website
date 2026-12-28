@@ -9,8 +9,12 @@
  *   POST /api/projects/:projectId/nova/criticar   { pai } — the AI asks about a drawing already made
  *   POST /api/projects/:projectId/nova/estado     { estado } — active · on_hold · arquivado · lixo
  */
-const jornadas = require('../public/nova/jornada-quadro');
 const nova = require('./nova');
+const novaIA = require('./nova-ia');
+const pacotes = require('./nova-pacote');
+const Campos = require('../public/nova/pacote-campos');
+const promptRegistry = require('./prompt-registry');
+const aiCases = require('./ai-cases');
 const { trazer, completarJornadas } = require('./nova-trazer');
 const codeMap = require('./code-map');
 const workspaceSync = require('./workspace-sync');
@@ -33,7 +37,7 @@ const DIAGRAMA = /^yourlab\/diagrams\/[\w.-]+\.json$/;
 const TESTE = /(\.|\/)(test|spec|tests|__tests__)(\.|\/)/;
 
 function registerNovaRoutes(app, deps) {
-  const { runPack, authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir, textoDoDocumento = async (doc) => doc } = deps;
+  const { runPack, authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir, textoDoDocumento = async (doc) => doc, novoRequisito = null } = deps;
   const remoteClient = () => workspaceIo.remoteClient(dataDir);
   const interno = requireRole('super_admin', 'partner');
 
@@ -91,63 +95,85 @@ function registerNovaRoutes(app, deps) {
     try {
       const project = req.loadedProject;
       const { pedido } = req.body || {};
-      const sub = String(req.body?.sub || '');
-      const n = nova.ler(project);
-      const respostas = n.canvas[sub]?.rascunho?.respostas || n.canvas[sub]?.emUso?.respostas || {};
-      const perguntas = nova.perguntasDe(project, sub);
-      const canvas = perguntas.filter((q) => respostas[q.id]?.texto).map((q) => `${q.pergunta} ${respostas[q.id].texto}`).join('\n');
-      let pack;
-      let input;
-      if (pedido === 'aprofundar' || pedido === 'proposta') {
-        const q = perguntas.find((x) => x.id === req.body?.pergunta);
-        pack = 'canvas_ajuda';
-        const s = n.subs.find((x) => x.id === sub);
-        const de = [`Projecto: ${project.name}.`, project.description, s && `Subprojecto: ${s.nome}. ${s.frase}`].filter(Boolean).join(' ');
-        input = { modo: pedido, pergunta: q?.pergunta || '', resposta: respostas[q?.id]?.texto || '', canvas: [pedido === 'proposta' ? de : '', canvas].filter(Boolean).join('\n') };
-      } else if (pedido === 'texto') {
-        pack = 'tirar_de_texto';
+      // What only the server reads: a document's text, and what the internet says today.
+      let textoLido = '';
+      let fontes = [];
+      if (pedido === 'texto') {
         const guardado = (project.documents || []).find((d) => d.id === req.body?.documento);
         const doc = guardado ? await textoDoDocumento(guardado, project.id) : null;
         const ata = (project.meetingMinutes || []).find((m) => m.id === req.body?.ata);
-        const jaTem = [...(project.requirements || []).slice(0, 80).map((r) => `- ${r.title}`), ...(project.clarificationQuestions || []).slice(0, 30).map((q) => `- ${q.question}`)].join('\n');
-        input = { texto: String(doc ? doc.contentMarkdown || doc.extractedText || '' : ata ? ata.rawText || ata.summary || '' : req.body?.texto || '').slice(0, 24000), so: String(req.body?.so || ''), jaTem };
-        if (doc && !input.texto) throw new Error('Não consegui ler o texto deste ficheiro. Cole-o como texto.');
-      } else if (pedido === 'opcoes') {
-        pack = 'opcoes_decisao';
-        const pergunta = String(req.body?.pergunta || '').trim().slice(0, 400);
-        const mais = String(req.body?.mais || '').trim().slice(0, 400);
-        // With the search turned on, options come from what is true today. Without it, or if it fails, they still come, and say so.
-        const fontes = pergunta.length >= 8 && (await pesquisa.estado(dataDir)).ligada ? await pesquisa.procurar(dataDir, `${pergunta} ${mais}`.trim()).catch(() => []) : [];
-        const regras = nova.regrasDe(project).map((r) => `- ${r.texto}`).join('\n');
-        input = { pergunta, mais, ...(fontes.length ? { fontes } : {}), projecto: [regras && `Regras do negócio, que nenhuma opção pode partir:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') };
-      } else if (pedido === 'pesquisar') {
-        pack = 'comparar_fontes';
-        const pergunta = String(req.body?.pergunta || '').trim().slice(0, 380);
-        if (pergunta.length < 8) throw new Error('Escreva a pergunta a decidir.');
-        input = { pergunta, projecto: [n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n'), fontes: await pesquisa.procurar(dataDir, pergunta) };
-      } else if (pedido === 'rascunho') {
-        pack = 'rascunho_pagina';
-        const aqui = (x) => !sub || !x.sub || x.sub === sub;
-        const req1 = (project.requirements || []).filter((r) => r.type !== 'test_case' && (!sub || n.etiquetas[r.id] === sub)).slice(0, 80).map((r) => `- ${r.title}`).join('\n');
-        const tipo = String(req.body?.tipo || '');
-        const jaTem = { jornadas: n.jornadas.filter(aqui).map((j) => `- ${j.titulo}`), dados: n.entidades.filter(aqui).map((e) => `- ${e.nome}`), ciclo: n.ciclos.slice(0, 8).map((c) => `- ${c.meta}`), requisitos: [req1] }[tipo] || [];
-        input = { tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, tipo !== 'requisitos' && req1 && `Requisitos:\n${req1}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') };
-      } else if (pedido === 'preparar') {
-        pack = 'preparar_pedido';
-        const raiz = n.blocos.find((b) => sub && b.sub === sub);
-        input = { texto: String(req.body?.texto || '').slice(0, 1200), blocos: n.blocos.map((b) => b.id), projecto: [nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') };
-      } else if (pedido === 'explicar') {
-        pack = 'explicar';
-        input = { nome: String(req.body?.nome || '').slice(0, 200), texto: String(req.body?.texto || '').slice(0, 14000) };
-      } else if (pedido === 'melhorar') {
-        pack = 'melhorar_texto';
-        const campos = (Array.isArray(req.body?.campos) ? req.body.campos : []).slice(0, 10).map((c) => ({ id: String(c?.id || '').slice(0, 20), nome: String(c?.nome || '').slice(0, 200), ajuda: String(c?.ajuda || '').slice(0, 300), padrao: String(c?.padrao || ''), texto: String(c?.texto || '').trim().slice(0, 3000) })).filter((c) => c.id && c.texto);
-        input = { titulo: String(req.body?.titulo || '').slice(0, 200), campos, texto: campos[0]?.texto || '', projecto: [`${project.name}. ${project.description || ''}`.trim(), ...nova.regrasDe(project).slice(0, 12).map((r) => `Regra: ${r.texto}`)].join('\n') };
-      } else throw new Error('Pedido desconhecido.');
+        textoLido = String(doc ? doc.contentMarkdown || doc.extractedText || '' : ata ? ata.rawText || ata.summary || '' : '');
+        if (doc && !textoLido) throw new Error('Não consegui ler o texto deste ficheiro. Cole-o como texto.');
+      }
+      const pergunta = String(req.body?.pergunta || '').trim();
+      // With the search turned on, options come from what is true today. Without it, or if it fails, they still come, and say so.
+      if (pedido === 'opcoes' && pergunta.length >= 8 && (await pesquisa.estado(dataDir)).ligada) fontes = await pesquisa.procurar(dataDir, `${pergunta.slice(0, 400)} ${String(req.body?.mais || '').trim().slice(0, 400)}`.trim()).catch(() => []);
+      if (pedido === 'pesquisar' && pergunta.length >= 8) fontes = await pesquisa.procurar(dataDir, pergunta.slice(0, 380));
+      if (pedido === 'criticar') throw new Error('Pedido desconhecido.');
+      const { pack, input } = novaIA.montar(project, req.body || {}, { fontes, textoLido });
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
-      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto' }[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
+      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
-      return res.json({ ...outcome.result, ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
+      return res.json({ ...outcome.result, runId: outcome.runId || '', ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
+    } catch (error) { return falhou(res, error); }
+  });
+
+  /**
+   * «Preencher o projecto» (lib/nova-pacote.js): starts it, goes on with it, takes what a person
+   * said is right and drops what they said is not. The writing runs behind; the page asks how it goes.
+   */
+  const aEncher = new Set();
+  const gravarEm = (projectId) => async (fn) => { let r = null; await updateStore(async (store) => { const p = store.projects.find((x) => x.id === projectId); r = p ? fn(p) : null; }); return r && JSON.parse(JSON.stringify(r)); };
+  async function encher(projectId, userId) {
+    if (aEncher.has(projectId)) return;
+    aEncher.add(projectId);
+    try {
+      const { ligada } = await pesquisa.estado(dataDir);
+      await pacotes.encher({ projectId, gravar: gravarEm(projectId), runPack, procurar: ligada ? (q) => pesquisa.procurar(dataDir, q) : null });
+    } finally { aEncher.delete(projectId); }
+    const p = await gravarEm(projectId)((x) => nova.ler(x).pacote);
+    if (p) await recordAiRun({ updateStore, appendActivity }, projectId, userId, { title: 'Preencher o projecto', outcome: { costUsd: p.custoUsd, result: { summary: `${p.itens.length} coisas por rever.` } }, error: p.estado === 'parado' ? p.erro : '' }).catch(() => null);
+  }
+  app.post('/api/projects/:projectId/nova/pacote', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Rever e aceitar é de uma pessoa.' });
+    try {
+      const { accao, itens, ids, motivo } = req.body || {};
+      const id = req.params.projectId;
+      const contar = (feitos, serviu) => Promise.all(feitos.filter((i) => i.run).map(async (i) => {
+        await promptRegistry.recordOutcome(dataDir, i.run, serviu ? 'accepted' : 'discarded', id).catch(() => null);
+        if (motivo || i.mudado) await aiCases.learn(dataDir, i.run, { motivo: motivo ? `${String(motivo).slice(0, 400)} (em «${Campos.emFrase(i).slice(0, 160)}»)` : '', final: i.mudado ? Campos.emFrase(i, i.dados) : '' }, req.auth.user.id).catch(() => null);
+      }));
+      if (accao === 'comecar' || accao === 'continuar') {
+        if (aEncher.has(id)) throw new Error('A IA já está a preencher este projecto.');
+        let contado = String(req.body?.contado || '').trim();
+        const doc = (req.loadedProject.documents || []).find((d) => d.id === req.body?.documento);
+        if (doc) { const lido = await textoDoDocumento(doc, id); contado = [contado, String(lido?.contentMarkdown || lido?.extractedText || '').trim()].filter(Boolean).join('\n\n'); }
+        const r = await mudar(req, `nova_pacote_${accao}`, (project) => {
+          pacotes.mexer(project, (n) => {
+            if (accao === 'continuar') { if (!n.pacote) throw new Error('Não há nada para continuar.'); for (const [k, v] of Object.entries(n.pacote.feitos)) if (v.erro) delete n.pacote.feitos[k]; Object.assign(n.pacote, { estado: 'a_fazer', erro: '', mexeu: new Date().toISOString() }); return; }
+            const respostas = (n.canvas['']?.rascunho || n.canvas['']?.emUso)?.respostas || {};
+            if (contado.length < 30 && !Object.values(respostas).some((x) => x?.texto)) throw new Error('Conte primeiro, em duas ou três frases, o que é o projecto.');
+            n.pacote = pacotes.criar({ contado, pesquisar: req.body?.pesquisar !== false, nome: quem(req).nome, agora: new Date().toISOString() });
+          });
+          return { aviso: 'A IA começou a preencher o projecto.' };
+        });
+        encher(id, req.auth.user.id).catch(() => null);
+        return res.json(r);
+      }
+      if (accao === 'aceitar') {
+        let saiu;
+        const r = await mudar(req, 'nova_pacote_aceitar', (project) => { saiu = pacotes.aceitar(project, itens, { ...quem(req), novoRequisito }); return { aviso: saiu.feitos.length ? `${saiu.feitos.length === 1 ? 'Entrou no projecto.' : `Entraram ${saiu.feitos.length} no projecto.`}` : '' }; });
+        await contar(saiu.feitos, true);
+        return res.json({ ...r, falhou: saiu.falhou });
+      }
+      if (accao === 'tirar') {
+        let fora;
+        const r = await mudar(req, 'nova_pacote_tirar', (project) => { fora = pacotes.tirar(project, ids); return { aviso: '' }; });
+        await contar(fora, false);
+        return res.json(r);
+      }
+      if (accao === 'fechar') return res.json(await mudar(req, 'nova_pacote_fechar', (project) => { pacotes.mexer(project, (n) => { n.pacote = null; }); return { aviso: 'A revisão está fechada. O que aceitou fica.' }; }));
+      throw new Error('Acção desconhecida.');
     } catch (error) { return falhou(res, error); }
   });
 
@@ -275,10 +301,10 @@ function registerNovaRoutes(app, deps) {
       if (falta) return res.status(409).json({ message: falta });
       const blocos = nova.ler(req.loadedProject).blocos.filter((b) => b.pai === pai);
       const nome = blocos.length && pai ? nova.ler(req.loadedProject).blocos.find((b) => b.id === pai)?.nome : 'as aplicações';
-      const outcome = await runPack('criticar_desenho', { projectId: req.params.projectId, snapshot: req.loadedProject.workspace?.snapshot || null, input: { desenho: nova.paraCriticar(req.loadedProject, pai), ids: blocos.map((b) => b.id) } });
+      const outcome = await runPack('criticar_desenho', { projectId: req.params.projectId, snapshot: req.loadedProject.workspace?.snapshot || null, input: novaIA.montar(req.loadedProject, { pedido: 'criticar', pai }).input });
       await recordAiRun({ updateStore, appendActivity }, req.params.projectId, req.auth.user.id, { title: 'Crítica ao desenho', target: nome, outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
-      return res.json({ ...(await mudar(req, 'nova_criticar', (project) => nova.aplicar(project, { op: 'criticas_guardar', args: { pai, ...outcome.result } }, { ...quem(req), doServidor: true }))), custoUsd: outcome.costUsd });
+      return res.json({ ...(await mudar(req, 'nova_criticar', (project) => nova.aplicar(project, { op: 'criticas_guardar', args: { pai, ...outcome.result } }, { ...quem(req), doServidor: true }))), runId: outcome.runId || '', custoUsd: outcome.costUsd });
     } catch (error) {
       return falhou(res, error);
     }

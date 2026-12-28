@@ -11,6 +11,8 @@ const TIPOS_AVISO = ['rever', 'responder', 'paradas', 'decidir', 'revisoes', 'pr
 const PARTES = ['title', 'condition', 'shall', 'measure', 'rationale', 'verification', 'priority'];
 const MAX_PONTOS = 300;
 
+const Campos = require('../public/nova/pacote-campos');
+
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
 
@@ -30,7 +32,18 @@ module.exports = function registos(h) {
       // When each person last said «já vi» to what happened without them.
       vistos: Object.fromEntries(Object.entries(n.vistos || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [k, texto(v, 40)])),
       // What the AI proposes for a canvas question, until a person says it is right, changes it or does not know.
-      propostas: Object.fromEntries(Object.entries(n.propostas || {}).map(([sub, l]) => [texto(sub, 60), Object.fromEntries(Object.entries(l || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [texto(k, 40), texto(v)]))])),
+      propostas: Object.fromEntries(Object.entries(n.propostas || {}).map(([sub, l]) => [texto(sub, 60), Object.fromEntries(Object.entries(l || {}).map(([k, v]) => [texto(k, 40), propostaLida(v)]).filter(([k, v]) => k && v))])),
+      // The first version of everything, written by the AI and waiting for a person to read it (lib/nova-pacote.js).
+      pacote: n.pacote && texto(n.pacote.id) ? {
+        id: texto(n.pacote.id, 60), em: texto(n.pacote.em, 40), por: texto(n.pacote.por, 80), contado: texto(n.pacote.contado, 6000), pesquisar: n.pacote.pesquisar === true,
+        estado: ['a_fazer', 'pronto', 'parado'].includes(n.pacote.estado) ? n.pacote.estado : 'parado', passo: texto(n.pacote.passo, 20), mexeu: texto(n.pacote.mexeu, 40), erro: texto(n.pacote.erro, 400), custoUsd: Math.max(0, numero(n.pacote.custoUsd)),
+        feitos: Object.fromEntries(Object.entries(n.pacote.feitos || {}).map(([k, v]) => [texto(k, 20), { erro: texto(v?.erro, 400), nota: texto(v?.nota, 600) }])),
+        itens: lista(n.pacote.itens).filter((i) => i && texto(i.id) && Campos.passo(i.passo) && i.dados && typeof i.dados === 'object').slice(0, 160).map((i) => ({ id: texto(i.id, 60), passo: i.passo, dados: i.dados, porque: texto(i.porque, 400), assumi: texto(i.assumi, 400), confirmar: texto(i.confirmar, 300), run: texto(i.run, 60), feito: texto(i.feito, 80), estado: ['novo', 'certo', 'fora'].includes(i.estado) ? i.estado : 'novo' })),
+        ligacoes: lista(n.pacote.ligacoes).slice(0, 60).map((l) => ({ de: texto(l?.de, 80), para: texto(l?.para, 80), frase: texto(l?.frase, 200) })),
+        duvidas: lista(n.pacote.duvidas).map((d) => texto(d, 300)).filter(Boolean).slice(0, 10),
+      } : null,
+      // What was read on the internet, each fact with its page: it goes with every request to the AI.
+      factos: lista(n.factos).map((f) => (f && texto(f.facto) ? { facto: texto(f.facto, 300), tema: texto(f.tema, 20), em: texto(f.em, 40), fontes: lista(f.fontes).filter((x) => /^https?:\/\//.test(x?.url || '')).slice(0, 3).map((x) => ({ titulo: texto(x.titulo, 200), url: texto(x.url, 600), data: texto(x.data, 40) })) } : null)).filter(Boolean).slice(0, 24),
       // Decisions with their options prepared, waiting for a person to choose one.
       abertas: lista(n.abertas).map((d) => (d && texto(d.id) ? { id: texto(d.id, 60), sub: texto(d.sub, 60), titulo: texto(d.titulo, 200) || 'Sem nome', sinal: texto(d.sinal, 300), confirmar: lista(d.confirmar).map((x) => texto(x, 200)).filter(Boolean).slice(0, 6), opcoes: lista(d.opcoes).map((o) => (o && texto(o.nome) ? { nome: texto(o.nome, 160), ganha: texto(o.ganha, 600), custa: texto(o.custa, 600), quando: texto(o.quando, 400), recomendada: o.recomendada === true, esperar: o.esperar === true, fontes: lista(o.fontes).filter((f) => /^https?:\/\//.test(f?.url || '')).slice(0, 4).map((f) => ({ titulo: texto(f.titulo, 200), url: texto(f.url, 600), data: texto(f.data, 40) })) } : null)).filter(Boolean).slice(0, 5),
         // How sure the AI is, what is missing to be surer, what this serves, and what was asked or tried because of it.
@@ -42,6 +55,8 @@ module.exports = function registos(h) {
     };
   }
 
+  /** A draft answer waiting for a yes: its text, or the text with what the AI guessed and which run wrote it. */
+  const propostaLida = (v) => (v && typeof v === 'object' ? (texto(v.texto) ? { texto: texto(v.texto), assumi: texto(v.assumi, 400), confirmar: texto(v.confirmar, 300), run: texto(v.run, 60) } : null) : texto(v) || null);
   const guardarOuCriar = (l, id, nome, novo) => { if (id) return achar(l, id, nome); l.unshift(novo); return novo; };
 
   /** Refused, never cut in silence: a drawing that loses steps on saving is worse than an error. */
@@ -152,7 +167,8 @@ module.exports = function registos(h) {
     },
     canvas_propor(n, a, ctx) {
       const sub = subValido(n, a.sub);
-      n.propostas[sub] = { ...(n.propostas[sub] || {}), ...Object.fromEntries(Object.entries(a.itens || {}).filter(([, v]) => texto(v))) };
+      // `null` throws one away: the person said it does not serve.
+      n.propostas[sub] = Object.fromEntries(Object.entries({ ...(n.propostas[sub] || {}), ...(a.itens || {}) }).filter(([, v]) => propostaLida(v)));
       return { aviso: '' };
     },
     decisao_abrir(n, a, ctx) {

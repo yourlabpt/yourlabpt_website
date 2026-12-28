@@ -20,6 +20,9 @@ description: Write or change requirements in a YourLab repository (openspec/spec
 - [ ] The next free id of its kind (`FR-`, `RNF-`, `STK-`, `TC-`, `UQ-`, `OOS-`); never reuse one.
 - [ ] One sentence with **SHALL**, about what the person gets, not how it is built.
 - [ ] At least one `#### Scenario:` with **WHEN** / **THEN** that a test could check. Numbers only if someone gave them.
+- [ ] A need of the business names no tool, screen or technology (`WhatsApp`, `botão`, `tabela`). The tool is an engineering choice: another requirement, or a decision, that says which need it serves.
+- [ ] One reason to change: if two different people would ask to change it, it is two requirements.
+- [ ] A scenario can be tried without opening a screen.
 - [ ] A non-functional requirement says how it is measured.
 - [ ] When code does it, name the code in backticks (`agenda.marcar`) so the platform links them.
 - [ ] Nothing invented: an unknown value is an open question (`type=undefined`), not a guess.

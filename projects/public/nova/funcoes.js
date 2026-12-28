@@ -33,14 +33,15 @@ function compararVersoes(titulo, versoes) {
     return cartao(`<div class="tabela"><table class="lado"><thead><tr><th scope="col">${qual('cmpA')}</th><th scope="col">${qual('cmpB')}</th></tr></thead><tbody>${dif.map(([k, n]) => `<tr><td><b>${h(n)}</b><br>${h(de(a, k)) || '<span class="m">Não existia.</span>'}</td><td><b>${h(n)}</b><br>${h(de(b, k)) || '<span class="m">Deixou de existir.</span>'}</td></tr>`).join('')}</tbody></table></div>${dif.length ? `<p class="m">${conta(dif.length, 'diferença', 'diferenças')}. O resto é igual.</p>` : '<p>São iguais.</p>'}`);
   });
 }
-const PARA_ONDE = { requisito: 'Requisito', canvas: 'Canvas', decisao: 'Decisão', pergunta: 'Pergunta', tarefa: 'Tarefa', risco: 'Risco' };
+const PARA_ONDE = { regra: 'Regra do negócio', requisito: 'Requisito', canvas: 'Canvas', decisao: 'Decisão', pergunta: 'Pergunta', tarefa: 'Tarefa', risco: 'Risco' };
 /** A IA separa um texto; cada frase só entra quando a pessoa a juntar. */
 async function separarTexto(corpo, titulo) {
   avisar('A IA está a ler o texto…');
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'texto', sub: S.sub, ...corpo } });
   const itens = r.itens.map((x, i) => ({ ...x, i, feito: '' }));
   const juntar = (x) => async () => {
-    const pronto = (t) => { x.feito = t; desenhar(); };
+    const pronto = (t) => { x.feito = t; respostaIA(r, true); desenhar(); };
+    if (x.onde === 'regra') { await mudar('regra_guardar', { texto: x.titulo, de: titulo.slice(0, 80), sub: S.sub }, { calado: true }); return pronto('Juntada às regras'); }
     if (x.onde === 'requisito') { await criarRequisito({ title: x.titulo, type: 'functional', notes: `«${x.citacao}»` }); return pronto('Juntado, em rascunho'); }
     if (x.onde === 'pergunta') { await pedir(`${P()}/questions`, { method: 'POST', body: { question: x.titulo, context: `«${x.citacao}»`, status: 'open' } }, '', 'projecto'); return pronto('Juntado'); }
     if (x.onde === 'tarefa') { await criarTarefa({ titulo: x.titulo, texto: `${x.titulo}\n\nVem de: «${x.citacao}»` }); return pronto('Juntado'); }
@@ -48,7 +49,7 @@ async function separarTexto(corpo, titulo) {
     if (x.onde === 'decisao') return janela('Guardar para decidir', [{ id: 'titulo', nome: 'Que decisão?', valor: x.titulo, obrigatorio: true }, { id: 'sinal', nome: 'Quando tem de estar decidida?', obrigatorio: true, valor: 'Antes de começar a construir.' }], async (v) => { await mudar('adiar', { ...v, sub: S.sub }, { calado: true }); pronto('Juntado às adiadas'); });
     return janela('Em que bloco do canvas?', [{ id: 'bloco', nome: 'Bloco', tipo: 'escolha', opcoes: perguntas().map((q) => [q.id, `${q.nome}${respostas()[q.id]?.texto ? ' (já tem resposta)' : ''}`]) }, { id: 'texto', nome: 'O que fica escrito', tipo: 'texto', valor: x.titulo, obrigatorio: true, ajuda: 'Substitui o que lá está, num rascunho.' }], async (v) => { await mudar('canvas_responder', { sub: S.sub, bloco: v.bloco, texto: v.texto, prova: 'por_provar', quem: `«${x.citacao}»` }, { calado: true }); pronto('Juntado ao rascunho'); }, { botao: 'Juntar' });
   };
-  abrirEcra(titulo, () => cartao(`<p>${h(r.summary || '')}</p><p class="m">${itens.length ? 'Nada entra sozinho. Junte só o que fizer sentido.' : 'A IA não encontrou nada que mude o projecto.'}</p>`)
+  abrirEcra(titulo, () => cartao(`<p>${h(r.summary || '')}</p><p class="m">${itens.length ? 'Nada entra sozinho. Junte só o que fizer sentido.' : 'A IA não encontrou nada que mude o projecto.'}</p>${naoServe(r, () => fecharEcra(), 'Não separou bem')}`)
     + itens.map((x) => cartao(`<p class="m">${h(PARA_ONDE[x.onde] || x.onde)}</p><h3>${h(x.titulo)}</h3><p>«${h(x.citacao)}»</p>${x.feito ? estado(`${x.feito}, feito`) : `<div class="fila">${bt('Juntar', juntar(x), 's')}${bt('Ignorar', () => { itens.splice(itens.indexOf(x), 1); desenhar(); })}</div>`}`)).join(''));
 }
 const importarTexto = (so = '') => () => janela('Importar de um texto', [{ id: 'texto', nome: 'Cole o texto', padrao: '', tipo: 'texto', linhas: 12, obrigatorio: true }], async (v) => { await separarTexto({ texto: v.texto, so }, 'O que o texto diz'); }, { botao: 'Separar', texto: 'A IA separa o texto em partes. Aceita-as uma a uma.' });
@@ -56,7 +57,8 @@ const gravarProjecto = (corpo, aviso = '') => pedir(P(), { method: 'PATCH', body
 
 const UM_RASCUNHO = {
   jornadas: { titulo: 'Jornadas, em rascunho', nome: (x) => `${x.quem}: ${x.titulo}`, corpo: (x) => `${faixa(x)}${x.falha ? `<p class="m">${h(x.falha)}</p>` : ''}`, juntar: (x) => mudar('jornada_guardar', { ...x, sub: S.sub }, { calado: true }) },
-  requisitos: { titulo: 'Requisitos, em rascunho', nome: (x) => x.titulo, corpo: (x) => `<p>${h([x.quando && `Quando ${x.quando}`, x.faz, x.medida].filter(Boolean).join(', '))}</p>`, juntar: (x) => criarRequisito({ title: x.titulo, type: 'functional', condition: x.quando, shall: x.faz, measure: x.medida, rationale: x.porque }) },
+  requisitos: { titulo: 'Requisitos, em rascunho', nome: (x) => x.titulo, corpo: (x) => `<p>${h([x.quando && `Quando ${x.quando}`, x.faz, x.medida].filter(Boolean).join(', '))}</p>${x.etiqueta ? `<p>${h([Ideias.ETIQUETAS.find((e) => e.id === x.etiqueta)?.nome, x.quem && `quem pode pedir para mudar: ${x.quem}`].filter(Boolean).join(', '))}.</p>` : ''}${x.teste ? `<p>Como se experimenta: ${h(x.teste)}</p>` : ''}`, juntar: async (x) => { const r = await criarRequisito({ title: x.titulo, type: x.etiqueta && ['regra', 'caso'].includes(x.etiqueta) === false ? 'non_functional' : 'functional', condition: x.quando, shall: x.faz, measure: x.medida, rationale: x.porque, verification: x.teste }); if (r && (x.etiqueta || x.quem)) await mudar('rotulo_guardar', { chave: r.id, etiqueta: x.etiqueta, quem: x.quem }, { calado: true }); } },
+  regras: { titulo: 'Regras do negócio, em rascunho', nome: (x) => x.texto, corpo: (x) => `<p>${x.quem ? `Quem pode pedir para mudar: ${h(x.quem)}.` : 'Falta dizer quem pode pedir para mudar.'}</p>`, juntar: (x) => mudar('regra_guardar', { texto: x.texto, quem: x.quem, de: 'Proposta da IA', sub: S.sub }, { calado: true }) },
   dados: { titulo: 'O que guardar, em rascunho', nome: (x) => x.nome, corpo: (x) => `<p>${h(x.guarda)}${x.pessoal ? '. São dados de pessoas.' : ''}</p>`, juntar: (x) => { editarEntidade({ ...x, sub: S.sub }); return false; } },
   ciclo: { titulo: 'Metas para uma semana', nome: (x) => x.meta, corpo: () => '', juntar: (x) => { if (cicloAgora()) throw new Error('Já há um ciclo em curso. Feche-o primeiro.'); novoCiclo(x.meta); return false; } },
 };
@@ -66,8 +68,8 @@ const rascunhoDe = (tipo) => async () => {
   avisar('A IA está a escrever um rascunho…');
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'rascunho', tipo, sub: S.sub } });
   const itens = r.itens.map((x) => ({ ...x, feito: false }));
-  abrirEcra(t.titulo, () => cartao(`<p>${itens.length ? 'São palpites. Junte só o que reconhecer, e corrija depois.' : 'A IA não encontrou nada que o projecto já justifique. Responda primeiro ao canvas.'}</p>`)
-    + itens.map((x) => cartao(`<h3>${h(t.nome(x))}</h3>${t.corpo(x)}<p class="m">Vem de: ${h(x.porque)}</p>${x.feito ? estado('Juntado, feito') : `<div class="fila">${bt('Juntar', async () => { if ((await t.juntar(x)) !== false) { x.feito = true; desenhar(); } }, 's')}${bt('Ignorar', () => { itens.splice(itens.indexOf(x), 1); desenhar(); })}</div>`}`)).join(''));
+  abrirEcra(t.titulo, () => cartao(`<p>${itens.length ? 'São palpites. Junte só o que reconhecer, e corrija depois.' : 'A IA não encontrou nada que o projecto já justifique. Responda primeiro ao canvas.'}</p>${itens.length ? naoServe(r, () => fecharEcra()) : ''}`)
+    + itens.map((x) => cartao(`<h3>${h(t.nome(x))}</h3>${t.corpo(x)}<p class="m">Vem de: ${h(x.porque)}</p>${x.feito ? estado('Juntado, feito') : `<div class="fila">${bt('Juntar', async () => { respostaIA(r, true); if ((await t.juntar(x)) !== false) { x.feito = true; desenhar(); } }, 's')}${bt('Ignorar', () => { itens.splice(itens.indexOf(x), 1); desenhar(); })}</div>`}`)).join(''));
 };
 
 // ---- hoje ------------------------------------------------------------------------------
@@ -112,7 +114,7 @@ const aprofundar = (q) => async () => {
 const propor = (q) => async () => {
   avisar('A IA está a escrever um rascunho…');
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'proposta', pergunta: q.id, sub: S.sub } });
-  responder(q, { texto: r.rascunho, prova: 'por_provar', nota: r.assumi ? `É um rascunho da IA. Ela assumiu: ${r.assumi}` : 'É um rascunho da IA. Corrija o que não for verdade.' });
+  responder(q, { texto: r.rascunho, prova: 'por_provar', nota: `É um rascunho da IA. ${r.assumi ? `Ela assumiu: ${r.assumi}` : 'Corrija o que não for verdade.'}${r.confirmar ? ` Para confirmar, pergunte: ${r.confirmar}` : ''}`, proposta: { texto: r.rascunho, run: r.runId } });
 };
 const partesCanvas = (v) => perguntas().map((q) => [q.id, q.nome, v.respostas[q.id]?.texto || '']);
 const compararCanvas = () => { const c = canvasDe(S.sub); compararVersoes('Comparar versões do canvas', [c.rascunho && { ...c.rascunho, r: ', rascunho' }, c.emUso && { ...c.emUso, r: ', em uso' }, ...lista(c.anteriores)].filter(Boolean).map((v) => ({ nome: `Versão ${v.v}${v.r || ''}`, partes: partesCanvas(v) }))); };

@@ -13,6 +13,7 @@ const { createSplitStoreLayer, projectFileName } = require('./lib/split-store');
 const projectPayload = require('./lib/project-payload');
 const accessKeys = require('./lib/access-keys');
 const { asyncJobs, registerJobRoutes } = require('./lib/async-jobs');
+const aiCases = require('./lib/ai-cases');
 const projectResume = require('./lib/project-resume');
 const buildPolicies = require('./lib/build-policies');
 const blobStore = require('./lib/blob-store');
@@ -4066,7 +4067,7 @@ function registerRequirementsPlatform(app, options) {
     startMockupRun: options.mockupRunner || createMockupRunner({ dataDir, projectOf: ensureProjectLoaded }),
   });
 
-  const packRunner = options.packRunner || createPackRunner({ dataDir, projectOf: ensureProjectLoaded, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
+  const packRunner = options.packRunner || createPackRunner({ dataDir, remember: aiCases.remember, projectOf: ensureProjectLoaded, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
   registerNovaRoutes(app, {
     runPack: packRunner,
     authMiddleware,
@@ -4078,6 +4079,13 @@ function registerRequirementsPlatform(app, options) {
     appendActivity,
     dataDir,
     textoDoDocumento: (doc, projectId) => blobStore.hydrateDocument(doc, projectId, dataDir, readJson),
+    // A requirement accepted from the AI's draft is made exactly as one typed by hand.
+    novoRequisito: (project, body, userId) => {
+      project.requirements = ensureArray(project.requirements);
+      const id = generateRequirementId(project.requirements, body.type);
+      project.requirements.push(normalizeRequirementRecord({ ...body, id, createdAt: nowIso(), updatedAt: nowIso(), updatedBy: userId }));
+      return id;
+    },
   });
 
   registerEpicRoutes(app, {

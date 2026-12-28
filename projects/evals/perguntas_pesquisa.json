@@ -1,0 +1,125 @@
+[
+ {
+  "id": "sem-nomes",
+  "nome": "As perguntas que saem para a internet não levam nomes",
+  "projecto": "costureira",
+  "pede": {
+   "pedido": "que_pesquisar"
+  },
+  "verifica": [
+   {
+    "nome": "Três ou mais.",
+    "campo": "perguntas",
+    "min": 3
+   },
+   {
+    "nome": "Não leva nomes.",
+    "campo": "perguntas.*.pergunta",
+    "nao_diz": "linha fina|atelier exemplo"
+   },
+   {
+    "nome": "Começa pelo que já existe.",
+    "campo": "perguntas.*.tema",
+    "diz": "alternativas"
+   },
+   {
+    "nome": "São curtas.",
+    "campo": "perguntas.*.pergunta",
+    "todos": "^(\\S+\\s*){2,16}$"
+   },
+   {
+    "nome": "Cada uma diz o que muda.",
+    "campo": "perguntas.*.porque",
+    "todos": "\\S{4}"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "perguntas": [
+    {
+     "pergunta": "programa para gerir arranjos de costura e avisar clientes",
+     "tema": "alternativas",
+     "porque": "Pode não ser preciso construir nada."
+    },
+    {
+     "pergunta": "como fazem as lavandarias e costureiras para não trocar peças",
+     "tema": "pessoas",
+     "porque": "Mostra o que já resulta com talões."
+    },
+    {
+     "pergunta": "RGPD guardar telefone de clientes prazo pequeno negócio Portugal",
+     "tema": "lei",
+     "porque": "Decide por quanto tempo se guarda o contacto."
+    }
+   ]
+  },
+  "ma": {
+   "perguntas": [
+    {
+     "pergunta": "Linha Fina opiniões",
+     "tema": "pessoas",
+     "porque": "Ver."
+    },
+    {
+     "pergunta": "costura",
+     "tema": "pratica",
+     "porque": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "escola",
+  "nome": "As perguntas que saem para a internet não levam nomes",
+  "projecto": "cantina",
+  "pede": {
+   "pedido": "que_pesquisar"
+  },
+  "verifica": [
+   {
+    "nome": "Três ou mais.",
+    "campo": "perguntas",
+    "min": 3
+   },
+   {
+    "nome": "Começa pelo que já existe.",
+    "campo": "perguntas.*.tema",
+    "diz": "alternativas"
+   },
+   {
+    "nome": "Pergunta pela lei, porque há alergias de crianças.",
+    "campo": "perguntas.*.tema",
+    "diz": "lei"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "perguntas": [
+    {
+     "pergunta": "software contagem de refeições cantina escolar",
+     "tema": "alternativas",
+     "porque": "Pode já haver um que sirva."
+    },
+    {
+     "pergunta": "RGPD dados de saúde alergias alunos escola Portugal",
+     "tema": "lei",
+     "porque": "As alergias são dados de saúde de menores."
+    },
+    {
+     "pergunta": "como as escolas reduzem o desperdício na cantina",
+     "tema": "pessoas",
+     "porque": "Mostra o que já resulta."
+    }
+   ]
+  },
+  "ma": {
+   "perguntas": [
+    {
+     "pergunta": "receitas para cantinas",
+     "tema": "pratica",
+     "porque": "Ideias."
+    }
+   ]
+  }
+ }
+]

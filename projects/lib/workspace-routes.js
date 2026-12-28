@@ -37,6 +37,8 @@ const claudeSessions = require('./claude-sessions');
 const claudeRunner = require('./claude-runner');
 const yourlabSkills = require('./yourlab-skills');
 const evalCases = require('./eval-cases');
+const aiCases = require('./ai-cases');
+const packEvals = require('./pack-evals');
 const PerguntaIA = require('../public/nova/pergunta-ia');
 const accessKeys = require('./access-keys');
 const gitSettings = require('./git-provider-settings');
@@ -2282,12 +2284,17 @@ function registerWorkspaceRoutes(app, deps) {
   /* ------------------------------------------------------------ the prompts, as an interface */
 
   /** One pack, as a person reads it: its blocks, its versions and how each did. */
-  async function packView(packId, registry) {
+  const exames = packEvals.criarExames({ dataDir, ...(deps.complete ? { complete: deps.complete } : {}) });
+  async function packView(packId, registry, cases = []) {
     const pack = promptPacks.PACKS[packId];
     const entry = registry.packs[packId] || { active: 'base', versions: [] };
     const stats = promptRegistry.statsFor(registry, packId);
     const base = skills.readBody(pack.skill);
+    const scores = registry.evals?.[packId] || {};
+    const mine = cases.filter((c) => c.packId === packId);
     return {
+      // The exam: how many cases there are, and what people corrected that nobody looked at yet.
+      exam: { cases: packEvals.casosDaCasa(packId).length + mine.filter((c) => c.estado === 'caso').length, waiting: mine.filter((c) => c.estado === 'novo').length },
       id: packId,
       label: pack.label || packId,
       skill: `skills/${pack.skill}/SKILL.md`,
@@ -2299,8 +2306,8 @@ function registerWorkspaceRoutes(app, deps) {
         contract: pack.contract,
       },
       versions: [
-        { id: 'base', body: base, note: 'O método do repositório', createdAt: '', stats: stats.base || null },
-        ...entry.versions.map((version) => ({ ...version, stats: stats[version.id] || null })),
+        { id: 'base', body: base, note: 'O método do repositório', createdAt: '', stats: stats.base || null, exam: scores.base || null },
+        ...entry.versions.map((version) => ({ ...version, stats: stats[version.id] || null, exam: scores[version.id] || null })),
       ],
     };
   }
@@ -2308,7 +2315,8 @@ function registerWorkspaceRoutes(app, deps) {
   app.get('/api/projects/prompt-packs', authMiddleware, requireRole('super_admin'), async (req, res) => {
     try {
       const registry = await promptRegistry.read(dataDir);
-      const packs = await Promise.all(Object.keys(promptPacks.PACKS).map((id) => packView(id, registry)));
+      const cases = await aiCases.read(dataDir);
+      const packs = await Promise.all(Object.keys(promptPacks.PACKS).map((id) => packView(id, registry, cases)));
       return res.json({ packs });
     } catch (error) {
       return res.status(500).json({ message: error.message });
@@ -2325,7 +2333,7 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
   const isPrompt = (id) => Object.hasOwn(promptPacks.PACKS, id) || Object.hasOwn(claudePrompts.PROMPTS, id);
-  const promptView = async (id) => { const registry = await promptRegistry.read(dataDir); return Object.hasOwn(claudePrompts.PROMPTS, id) ? claudePrompts.view(id, registry) : packView(id, registry); };
+  const promptView = async (id) => { const registry = await promptRegistry.read(dataDir); return Object.hasOwn(claudePrompts.PROMPTS, id) ? claudePrompts.view(id, registry) : packView(id, registry, await aiCases.read(dataDir)); };
 
   app.post('/api/projects/prompt-packs/:packId/versions', authMiddleware, requireRole('super_admin'), async (req, res) => {
     try {
@@ -2351,11 +2359,38 @@ function registerWorkspaceRoutes(app, deps) {
     }
   });
 
-  /** What the person did with an AI answer: written (accepted) or thrown away. */
+  /** The exam of a method, and one turn of the loop that makes it better. It costs AI calls: a person asks for it. */
+  const soPessoa = (req, res) => { if (!req.auth.viaAccessKey) return true; res.status(403).json({ message: 'Só na plataforma.' }); return false; };
+  app.post('/api/projects/prompt-packs/:packId/avaliar', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    if (!soPessoa(req, res)) return undefined;
+    try {
+      const result = await exames.avaliar(req.params.packId, String(req.body?.version || ''));
+      return res.json({ result, pack: await promptView(req.params.packId) });
+    } catch (error) { return res.status(error.status || 400).json({ message: error.message }); }
+  });
+  app.post('/api/projects/prompt-packs/:packId/melhorar', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    if (!soPessoa(req, res)) return undefined;
+    try {
+      const result = await exames.melhorar(req.params.packId, req.auth.user.id);
+      return res.json({ result, pack: await promptView(req.params.packId) });
+    } catch (error) { return res.status(error.status || 400).json({ message: error.message }); }
+  });
+  /** What people corrected: each waits for a person to say whether it is a case. */
+  app.get('/api/projects/ai-cases', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    const packId = String(req.query?.pack || '');
+    return res.json({ cases: (await aiCases.read(dataDir)).filter((c) => (!packId || c.packId === packId) && c.estado !== 'fora').map(aiCases.view).reverse() });
+  });
+  app.patch('/api/projects/ai-cases/:caseId', authMiddleware, requireRole('super_admin'), async (req, res) => {
+    if (!soPessoa(req, res)) return undefined;
+    try { return res.json({ case: aiCases.view(await aiCases.decide(dataDir, req.params.caseId, req.body || {})) }); } catch (error) { return res.status(400).json({ message: error.message }); }
+  });
+
+  /** What the person did with an AI answer: written (accepted) or thrown away, and what was wrong with it. */
   app.post('/api/projects/:projectId/ai-runs/:runId/outcome', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
       const outcome = await promptRegistry.recordOutcome(dataDir, req.params.runId, String(req.body?.outcome || ''), req.params.projectId);
-      return res.json({ outcome });
+      const learned = await aiCases.learn(dataDir, req.params.runId, { motivo: req.body?.motivo, final: req.body?.final }, req.auth.user.id).catch(() => null);
+      return res.json({ outcome, learned: Boolean(learned) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
