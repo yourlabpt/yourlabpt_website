@@ -49,6 +49,8 @@
   }
   const write = (diagram) => `${JSON.stringify(diagram, null, 2)}\n`;
   const labelKey = (spec) => spec.label || 'label';
+  /** The last column of a workflow: Archify's format stops at six; a drawing of the pages may say more. */
+  const lastCol = (diagram) => Math.max(1, Number(diagram?.meta?.canvas?.columns) || 6) - 1;
   const list = (diagram, key) => (Array.isArray(diagram[key]) ? diagram[key] : (diagram[key] = []));
 
   function freeId(diagram, spec, label) {
@@ -76,7 +78,7 @@
         return { id, type: 'backend', label, pos, size };
       }
       case 'sequence': return { id, type: 'backend', label };
-      case 'workflow': return { id, lane: last.lane || list(diagram, 'lanes')[0]?.id || 'geral', col: Math.min(5, (Number(last.col) || 0) + 1), type: 'backend', label };
+      case 'workflow': return { id, lane: last.lane || list(diagram, 'lanes')[0]?.id || 'geral', col: Math.min(lastCol(diagram), (Number(last.col) || 0) + 1), type: 'backend', label };
       case 'dataflow': {
         const stage = Number(last.stage) || 0;
         return { id, type: 'backend', label, stage, row: parts.filter((part) => part.stage === stage).length };
@@ -219,7 +221,7 @@
         if (op.type && (op.free || spec.kinds?.some(([id]) => id === op.type))) made.type = op.type;
         if (op.parent && spec.parent && part(op.parent)) made.parent = op.parent;
         if (op.lane && spec.lane && list(diagram, 'lanes').some((lane) => lane.id === op.lane)) made.lane = op.lane;
-        if (Number.isInteger(op.col) && spec.col) made.col = Math.min(5, Math.max(0, op.col));
+        if (Number.isInteger(op.col) && spec.col) made.col = Math.min(lastCol(diagram), Math.max(0, op.col));
         if (Number.isInteger(op.stage) && spec.stage) { made.stage = Math.max(0, op.stage); made.row = parts.filter((entry) => entry.stage === made.stage).length; }
         if (Array.isArray(op.sources) && op.sources.length) made.sources = op.sources.map(({ path, label: name }) => ({ path, ...(name ? { label: name } : {}) }));
         parts.push(made);
@@ -258,7 +260,7 @@
         if (!target || !(spec.lane || spec.stage)) return text;
         if (spec.lane) {
           if (op.lane !== undefined && list(diagram, 'lanes')[op.lane]) target.lane = diagram.lanes[op.lane].id;
-          target.col = Math.min(5, Math.max(0, Math.round(op.col)));
+          target.col = Math.min(lastCol(diagram), Math.max(0, Math.round(op.col)));
           if (Number.isInteger(op.row)) {
             // The order inside one cell is the order in the file.
             const mates = parts.filter((entry) => entry !== target && entry.lane === target.lane && entry.col === target.col);
@@ -451,5 +453,5 @@
     return out;
   }
 
-  return { SPEC, problems, edit, parseFields, fieldsText, methodsText, parseMethods };
+  return { SPEC, lastCol, problems, edit, parseFields, fieldsText, methodsText, parseMethods };
 }));

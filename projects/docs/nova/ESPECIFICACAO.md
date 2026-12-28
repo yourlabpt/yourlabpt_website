@@ -23,7 +23,7 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | Todos os projectos | Continuar onde ficou | criar, arquivar, lixo, o que espera por si, procurar | |
 | Hoje | O que precisa de si | lista ordenada, adiar para amanhã, escolher avisos, subprojectos (criar, editar, arquivar, apagar, passar a projecto) | |
 | Canvas | Quem precisa, e o que é palpite | o quadro do projecto em oito caixas, cada uma aberta numa janela onde se pede uma mudança, se vê o antes e o depois e se aprova, com o que uma mudança afecta e os pedidos para o Claude Code; nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
-| Requisitos | O que se consegue fazer | jornadas, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
+| Requisitos | O que se consegue fazer | jornadas desenhadas no quadro, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
 | Desenho | De que peças é feito | mesa, níveis, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
 | Decisões | O que é caro desfazer | escrever, preparar opções com a IA, aceitar, rejeitar, substituir, adiar com sinal, verificações, exportar, o que falta para construir, procurar opções actuais com as páginas de onde vêm, explicar por outras palavras | |
 | Plano | Partes que se acabam | ciclos, fases (ordem, requisitos, fechar com lição, mudar a ordem e apagar as do repositório), cronologia, temas | |
@@ -43,7 +43,7 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 | Hoje | o que pede uma pessoa, uma de cada vez, com «Agora não»; por baixo, os subprojectos e em que ponto estão |
 | Todos os projectos | é o nível de cima da mesma página, com o mesmo menu. Escolhe-se em «Onde está» |
 | Canvas | uma pergunta, a proposta da IA e «Está certo», «Mudar», «Não sei»; no fim, o que pensamos agora |
-| Requisitos | a jornada em faixa, quem faz o quê, e o que acontece se correr mal |
+| Requisitos | a jornada no quadro, uma raia por pessoa, com o que falta pensar por baixo |
 | Desenho | a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo |
 | Decisões | uma lista do que falta decidir; cada uma abre ali mesmo, com as opções e a recomendada; ao decidir pede-se o motivo |
 | Plano | a meta da semana |
@@ -151,6 +151,7 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 11. **Botões a mais do que no desenho,** onde o trabalho real os pede: «Pôr esta versão em uso», «Fechar o ciclo», «Pausar», «Tirar da fila», «Mais sobre este bloco» e o separador «Feitas».
 12. **O Canvas tem três vistas,** e não duas: o Quadro mostra o projecto inteiro, a pedido do Tulio (24-12-2026). As perguntas, a prova e as versões ficam como estavam. O texto das caixas está em `yourlab/canvas.md`, e não em `project.nova`, para o Claude Code o ler e corrigir na mesma alteração que o código.
 13. **Trabalho em três faixas, Decisões numa lista, e um «Pedir» no menu,** a pedido do Tulio (24-12-2026). No desenho, Trabalho era a lista da semana e Decisões mostrava uma pergunta de cada vez.
+14. **As jornadas são um diagrama,** a pedido do Tulio (28-12-2026). No desenho eram uma faixa de texto. Usam o quadro do Desenho (USE-01: nada de novo para desenhar), com uma raia por pessoa ou sistema. Cada passo diz quem, o que sente, que parte da aplicação ajuda e que requisitos nasceram dele. Guarda-se o desenho em `jornada.desenho`; as linhas «Quem: o que faz» lêem-se dele, e são o que o Canvas, as versões e a IA continuam a usar. Até 40 passos e 10 raias. Mudar o desenho de uma jornada aprovada devolve-a a rascunho.
 
 ## Por decidir
 

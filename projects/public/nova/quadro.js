@@ -62,7 +62,7 @@ function doQuadro(id) {
     }
   }
   const js = n.jornadas.filter((j) => aqui(j.sub));
-  if (id === 'runtime') { for (const j of js) cards.push(bilhete(`${j.quem}: ${j.titulo}`, { facts: j.passos, ordered: true, why: j.falha ? `Se correr mal: ${j.falha}` : '', open: j.estado === 'aprovada' ? '' : 'Rascunho, por aprovar.', accao: ['Ver a jornada', () => ir({ pag: 'Requisitos', tab: 'Jornadas' })] })); if (js.length) say = `${conta(js.length, 'jornada escrita', 'jornadas escritas')}, passo a passo.`; }
+  if (id === 'runtime') { for (const j of js) cards.push(bilhete(`${j.quem}: ${j.titulo}`, { facts: j.passos, ordered: true, why: j.falha ? `Se correr mal: ${j.falha}` : '', open: j.estado === 'aprovada' ? '' : 'Rascunho, por aprovar.', accao: ['Ver a jornada', () => abrirJornada(j.id)] })); if (js.length) say = `${conta(js.length, 'jornada escrita', 'jornadas escritas')}, passo a passo.`; }
   if (id === 'func') { const rs = requisitos().filter((r) => r.type !== 'test_case' && (!S.sub || subDe(r.id) === S.sub)); if (!say && rs.length) say = `${conta(rs.length, 'requisito', 'requisitos')}: ${curto(rs.slice(0, 3).map((r) => r.title).join(', '), 110)}`; }
   if (id === 'blocks') {
     const bs = n.blocos.filter((b) => (raiz ? b.pai === raiz.id : !b.pai && !DE_FORA.includes(b.tipo)));

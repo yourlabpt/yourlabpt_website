@@ -5,6 +5,8 @@
  * Recebe as ferramentas de lib/nova.js (`h`) e devolve a forma e as operações, para o modelo
  * continuar a ser um só: uma revisão, um lixo, um sítio que escreve.
  */
+const JQ = require('../public/nova/jornada-quadro');
+
 const TIPOS_AVISO = ['rever', 'responder', 'paradas', 'decidir', 'revisoes', 'problemas', 'canvas'];
 const PARTES = ['title', 'condition', 'shall', 'measure', 'rationale', 'verification', 'priority'];
 const MAX_PONTOS = 300;
@@ -12,7 +14,7 @@ const MAX_PONTOS = 300;
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
 
-  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, 30), falha: texto(j.falha, 300), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
+  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, JQ.MAX.passos), falha: texto(j.falha, 300), desenho: JQ.normalizar(j.desenho), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
   const ponto = (p) => (p && texto(p.em) ? Object.fromEntries(Object.entries({ em: texto(p.em, 40), ambiente: p.ambiente === 'teste' ? 'teste' : 'producao', demoraMs: p.demoraMs, codigo: p.codigo, erro: p.erro ? texto(p.erro, 200) : undefined, pedidos: p.pedidos, erros: p.erros, disco: p.disco, carga: p.carga }).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null);
 
   function normalizar(n) {
@@ -40,18 +42,38 @@ module.exports = function registos(h) {
 
   const guardarOuCriar = (l, id, nome, novo) => { if (id) return achar(l, id, nome); l.unshift(novo); return novo; };
 
+  /** Refused, never cut in silence: a drawing that loses steps on saving is worse than an error. */
+  const lerDesenho = (d) => {
+    if (lista(d?.passos).length > JQ.MAX.passos) erro(`Uma jornada leva até ${JQ.MAX.passos} passos. Divida-a em duas.`);
+    if (lista(d?.raias).length > JQ.MAX.raias) erro(`Uma jornada leva até ${JQ.MAX.raias} pessoas ou sistemas. Divida-a em duas.`);
+    return JQ.normalizar(d) || erro('A jornada precisa de alguém: junte uma pessoa.');
+  };
+
   const OPS = {
     jornada_guardar(n, a, ctx) {
       if (!texto(a.titulo)) erro('O que quer essa pessoa conseguir?');
-      const passos = lista(typeof a.passos === 'string' ? a.passos.split('\n') : a.passos).map((p) => texto(String(p).replace(/^\s*\d+[.)]\s*/, ''), 300)).filter(Boolean);
-      if (!passos.length) erro('Escreva pelo menos um passo.');
+      const antes = a.id && achar(n.jornadas, a.id, 'Jornada');
+      let passos = a.passos === undefined && antes ? antes.passos : lista(typeof a.passos === 'string' ? a.passos.split('\n') : a.passos).map((p) => texto(String(p).replace(/^\s*\d+[.)]\s*/, ''), 300)).filter(Boolean);
+      // Steps written as lines are drawn again; the same lines keep the drawing a person made.
+      let desenho = antes && JSON.stringify(passos) === JSON.stringify(antes.passos) ? antes.desenho : null;
+      if (a.desenho) { desenho = lerDesenho(a.desenho); passos = JQ.passosDe(desenho); } else if (!passos.length) erro('Escreva pelo menos um passo.');
       const j = guardarOuCriar(n.jornadas, a.id, 'Jornada', { id: novoId('jor'), sub: subValido(n, a.sub) });
       // What was approved and then changed is a draft again: someone has to look at it.
-      Object.assign(j, { titulo: a.titulo, quem: a.quem, passos, falha: a.falha !== undefined ? a.falha : j.falha, estado: 'rascunho', em: ctx.agora });
+      Object.assign(j, { titulo: a.titulo, quem: a.quem, passos, desenho, falha: a.falha !== undefined ? a.falha : j.falha, estado: 'rascunho', em: ctx.agora });
       return { id: j.id, aviso: 'Jornada guardada, em rascunho.' };
+    },
+    /** The board of a journey, as it is now. Its lines of text follow the drawing. */
+    jornada_desenhar(n, a, ctx) {
+      const j = achar(n.jornadas, a.id, 'Jornada');
+      const desenho = lerDesenho(a.desenho);
+      if (JSON.stringify(desenho) === JSON.stringify(j.desenho)) return { aviso: '' };
+      const era = j.estado;
+      Object.assign(j, { desenho, passos: JQ.passosDe(desenho), estado: 'rascunho', em: ctx.agora });
+      return { aviso: era === 'aprovada' ? 'Mudou: a jornada volta a rascunho.' : '' };
     },
     jornada_aprovar(n, a, ctx) {
       const j = achar(n.jornadas, a.id, 'Jornada');
+      if (!j.passos.length) erro('Desenhe primeiro o que acontece.');
       j.estado = 'aprovada';
       porRever(n, [['Desenho', 'O desenho responde a esta jornada?']], `Jornada aprovada: ${j.titulo}.`, ctx.agora, j.sub);
       return { aviso: 'Aprovada.' };

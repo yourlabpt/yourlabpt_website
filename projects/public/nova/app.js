@@ -43,6 +43,7 @@ const comeca = (pag) => (PAGINAS[pag].quadro && (!S.d.nova || N().blocos.length 
 function ir(p) {
   // O que falta guardar no quadro vai já, antes de se mudar de sítio.
   if (typeof mesaAberta !== 'undefined' && mesaAberta?.relogio) guardarQuadro(mesaAberta).catch((e) => avisar(e.message, null, true));
+  if (folha?.relogio) guardarJornada(folha).catch((e) => avisar(e.message, null, true));
   S.ecra = null;
   if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = p.pag || 'Hoje'; S.vista = 'guiado'; }
   S.busca = '';
@@ -269,6 +270,7 @@ function desenhar() {
   document.title = S.pid && S.d.projecto ? `${S.pag}, ${S.d.projecto.name}` : 'Projectos, YourLab';
   if (foco !== null) { const i = el.querySelector(`[data-m=${campo}]`); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }
   ligarMesa(noQuadro);
+  ligarJornada(noQuadro);
   S.ecra?.depois?.();
   depoisDoQuadro();
 }

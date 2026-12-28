@@ -371,9 +371,9 @@
   }
 
   /** Lanes and columns (workflow) or stages (data flow): the file says where each part sits. */
-  function gridScene(diagram, type) {
+  function gridScene(diagram, type, kinds = null) {
     const spec = Editor.SPEC[type];
-    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item));
+    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item, 0, kinds));
     const flow = type === 'dataflow';
     const lanes = flow ? [{ id: '', label: '' }] : listOf(diagram, 'lanes');
     const stages = flow ? listOf(diagram, 'stages') : [];
@@ -416,7 +416,7 @@
       areas.push({ kind: 'phase', label: String(phase.label || ''), x: starts[from] - 14, y: -34, w: starts[to] + widths[to] - starts[from] + 28, h: 26 });
     }
     const edges = connect(nodes, links.filter((link) => nodes.some((node) => node.id === link.from) && nodes.some((node) => node.id === link.to)), { chars: 20 });
-    return { type, shape: 'grid', movable: true, nodes, edges, areas, grid: { starts, widths, gap, cells, columns, flow, max: flow ? Math.max(0, stages.length - 1) : 5 } };
+    return { type, shape: 'grid', movable: true, nodes, edges, areas, grid: { starts, widths, gap, cells, columns, flow, max: flow ? Math.max(0, stages.length - 1) : Editor.lastCol(diagram) } };
   }
 
   /** Who talks to whom, from top to bottom. */
@@ -485,7 +485,7 @@
   function scene(diagram, { level = 0, kinds = null } = {}) {
     const type = diagram?.diagram_type;
     const made = type === 'sequence' ? sequenceScene(diagram) : type === 'timeline' ? timelineScene(diagram) : type === 'waterfall' ? waterfallScene(diagram)
-      : type === 'workflow' || type === 'dataflow' ? gridScene(diagram, type) : Editor.SPEC[type] ? graphScene(diagram, type, level, kinds) : null;
+      : type === 'workflow' || type === 'dataflow' ? gridScene(diagram, type, kinds) : Editor.SPEC[type] ? graphScene(diagram, type, level, kinds) : null;
     if (!made) return null;
     made.title = String(diagram.meta?.title || '');
     made.bounds = bounds(made);
@@ -506,6 +506,7 @@ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 .dg-node{--k:var(--dg-external)}.dg-node.k-person{--k:var(--dg-frontend)}.dg-node.k-system{--k:var(--dg-pick)}
 .dg-node.k-frontend,.dg-node.k-active{--k:var(--dg-frontend)}.dg-node.k-backend,.dg-node.k-success,.dg-node.k-recovery,.dg-node.k-ok{--k:var(--dg-backend)}.dg-node.k-database,.dg-node.k-start,.dg-node.k-change{--k:var(--dg-database)}
 .dg-node.k-cloud,.dg-node.k-waiting,.dg-node.k-action{--k:var(--dg-cloud)}.dg-node.k-security,.dg-node.k-decision,.dg-node.k-alert,.dg-node.k-incomplete{--k:var(--dg-security)}.dg-node.k-messagebus,.dg-node.k-failure,.dg-node.k-error{--k:var(--dg-messagebus)}
+.dg-node.k-faz{--k:var(--dg-frontend)}.dg-node.k-responde{--k:var(--dg-backend)}.dg-node.k-decide{--k:var(--dg-database)}.dg-node.k-espera{--k:var(--dg-cloud)}.dg-node.k-custa{--k:var(--dg-security)}.dg-node.k-fim{--k:var(--dg-pick)}
 .is-dense .dg-edge:not(.is-near) :is(.dg-words,.dg-plate){display:none}.is-dense .dg-edge.is-near .dg-path{stroke:var(--dg-ink);stroke-width:2.2}
 .dg-mark{fill:var(--k)}.dg-wash{fill:var(--k);opacity:.12}
 .dg text.dg-cap{fill:var(--k);font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
