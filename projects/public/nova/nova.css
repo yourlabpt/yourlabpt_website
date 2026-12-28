@@ -63,7 +63,7 @@ textarea{resize:vertical;min-height:88px}
 .campo .i,.campo textarea,.campo select{font-weight:400;font-size:16px}
 dialog{background:var(--cartao);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;padding:26px;border:0;border-radius:14px;color:var(--texto)}
 dialog::backdrop{background:#0006}
-dialog form{display:flex;flex-direction:column;gap:16px}
+dialog form{display:flex;flex-direction:column;gap:16px}.campos{display:flex;flex-direction:column;gap:16px}.casa{min-width:0;display:flex;flex-direction:column;gap:6px}dialog form>header{display:flex;flex-direction:column;gap:8px}dialog form>footer{display:flex;flex-direction:column;gap:10px}
 dialog h2{font-size:22px;line-height:1.3}
 dialog .erro{color:var(--erro);font-size:15px}
 #aviso{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9;width:min(720px,calc(100vw - 32px))}
@@ -168,3 +168,18 @@ details>.r:first-of-type{margin-top:2px}.dentro1 summary{font-weight:400}
 .ordem-rever{display:flex;flex-direction:column;gap:2px}.ordem-rever summary .e{margin-left:auto;padding-left:12px;font-size:15px;text-align:right}.ordem-rever details{border-bottom:1px solid var(--linha)}.ordem-rever details>p{padding:0 0 10px 20px}.ordem-rever .caixa{margin-bottom:10px}
 .papeis-leg{gap:8px}
 @media(max-width:700px){.tb-dec thead{display:none}.tb-dec,.tb-dec tbody,.tb-dec tr,.tb-dec th,.tb-dec td{display:block;width:100%!important}.tb-dec tbody tr{margin-bottom:12px;border:1px solid var(--linha);border-radius:12px;overflow:hidden}.tb-dec tbody th,.tb-dec tbody td{padding:8px 14px;border:0}.tb-dec td::before{content:attr(data-t);display:block;color:var(--claro);font-size:14px}}
+
+/* As janelas onde se escreve: largas, com o texto a crescer, e os botões sempre à vista. */
+dialog.larga{width:min(1080px,calc(100vw - 48px));max-height:calc(100dvh - 48px);padding:0;overflow:hidden}
+dialog.larga[open]{display:flex}
+.larga>form{flex:1;min-width:0;gap:0;max-height:calc(100dvh - 48px)}
+.larga>form>header{padding:28px 32px 16px}.larga>form>header h2{font-size:26px}.larga>form>header p{max-width:75ch;color:var(--lead)}
+.larga .campos{flex:1 1 auto;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:22px 24px;padding:6px 32px 24px}
+.larga .casa.inteira{grid-column:1/-1}.larga .campo{font-size:17px}.larga .campo small{font-size:15px}
+.larga .campo textarea{min-height:132px;max-height:52vh;padding:14px 16px;font-size:18px;line-height:1.55;field-sizing:content}.larga .campo textarea[data-frase]{min-height:60px}
+.larga .campos:has(>.casa:nth-child(4)) .campo textarea:not([data-frase]){min-height:96px}
+.larga .campo .i,.larga .campo select{min-height:50px;font-size:17px}
+.larga>form>footer{padding:16px 32px 22px;border-top:1px solid var(--linha);background:var(--cartao)}.larga>form>footer .largar{margin-left:auto}
+.proposta{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:4px;padding:16px 18px;border:2px solid var(--ouro);border-radius:12px;background:var(--ouro-fraco)}.proposta .dito{font-size:18px;line-height:1.55}.proposta .k{background:var(--branco)}.proposta .usar{background:var(--ouro);color:var(--sob-ouro);font-weight:600}.proposta.calma{border-color:var(--linha);background:var(--menu)}.falta-dizer{color:var(--aviso)}
+#caixa #cxPedido{min-height:150px;font-size:17px;line-height:1.55;field-sizing:content;max-height:46vh}
+@media(max-width:700px){dialog.larga{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0}.larga>form{max-height:none}.larga>form>header{padding:20px 18px 12px}.larga .campos{grid-template-columns:minmax(0,1fr);padding:4px 18px 18px}.larga>form>footer{padding:12px 18px 18px}.larga>form>footer .fila>*{flex:1 1 auto}.larga>form>footer .largar{margin-left:0}}

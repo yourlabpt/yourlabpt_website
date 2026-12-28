@@ -184,3 +184,34 @@ describe('as ideias do livro', () => {
     nova.definirCasa({});
   });
 });
+
+describe('melhorar um texto com a IA', () => {
+  const { PACKS } = require('../lib/prompt-packs');
+  const Padroes = require('../public/nova/padroes');
+  const pack = PACKS.melhorar_texto;
+  const input = { titulo: 'Uma regra', projecto: 'Salão.', campos: [{ id: '0', nome: 'A regra', padrao: 'regra', texto: 'nao pode haver 2 pessoas na msm hora' }, { id: '1', nome: 'Pronto quando', padrao: 'pronto', texto: 'avisa\nfica igual' }] };
+
+  it('leva a forma de cada campo, e o texto da pessoa separado das instruções', () => {
+    const t = pack.change({ input });
+    assert.ok(t.includes(Padroes.PADROES.regra.forma) && t.includes(Padroes.PADROES.pronto.forma));
+    assert.match(t, /<<<\nnao pode haver 2 pessoas na msm hora\n>>>/);
+    assert.ok(pack.inputError({ input: { campos: [] } }));
+  });
+
+  it('só devolve campos que se pediram, uma vez cada, e guarda as linhas', () => {
+    const { result } = pack.validate({ itens: [{ id: 0, proposta: ' Cada hora  é só de uma pessoa. ', falta: '' }, { id: '0', proposta: 'outra' }, { id: '7', proposta: 'inventado' }, { id: 'Campo 1', proposta: 'Avisa.\n\nFica igual.', falta: 'Quem é avisado?' }] }, { input });
+    assert.deepEqual(result.itens, [{ id: '0', proposta: 'Cada hora é só de uma pessoa.', falta: '' }, { id: '1', proposta: 'Avisa.\nFica igual.', falta: 'Quem é avisado?' }]);
+    assert.deepEqual(pack.validate(null, { input }).result.itens, []);
+  });
+
+  it('os padrões que as janelas usam existem, e uma lista de pastas não se arruma', () => {
+    const pasta = path.join(__dirname, '..', 'public', 'nova');
+    const codigo = fs.readdirSync(pasta).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(pasta, f), 'utf8')).join('\n');
+    const usados = [...codigo.matchAll(/padrao: '(\w+)'/g)].map((m) => m[1]);
+    assert.ok(usados.length > 15);
+    for (const u of usados) assert.ok(Padroes.PADROES[u], u);
+    assert.equal(Padroes.doCampo({ id: 'ficheiros', tipo: 'texto' }), '');
+    assert.equal(Padroes.doCampo({ id: 'versao' }), '');
+    assert.equal(Padroes.doCampo({ id: 'motivo', tipo: 'texto' }), 'motivo');
+  });
+});

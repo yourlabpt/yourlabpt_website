@@ -36,6 +36,8 @@ function verPorque(id) {
   const i = ideia(id);
   const d = document.getElementById('janela');
   const nosso = exemploNosso(id);
+  d.className = '';
+  d.oncancel = null;
   d.innerHTML = `<div class="porque"><h2>${h(i.pergunta)}</h2><p>${h(i.porque)}</p><p><b>${nosso ? 'No seu projecto.' : 'Por exemplo.'}</b> ${h(nosso || i.exemplo)}</p><p class="m">${i.livro === 'nossa' ? 'Esta pergunta é desta plataforma, não vem do livro.' : `Clean Architecture, ${h(i.livro)}.`}</p><div class="fila"><button type="button" class="p">Percebi</button><button type="button" class="s">Ver todas as ideias</button></div></div>`;
   d.querySelector('.p').onclick = () => d.close();
   d.querySelector('.s').onclick = () => { d.close(); correr(() => ir({ pag: 'Biblioteca' }).then(() => ir({ tab: 'Ideias do livro' }))); };
@@ -109,7 +111,7 @@ const escolherServe = (valor, fim) => janela(pergunta1('serve'), [{ id: 'serve',
 
 // ---- as regras do projecto -------------------------------------------------------------
 const escreverRegra = (r = null, antes = {}) => janela(r ? 'Mudar a regra' : 'Uma regra do projecto', [
-  { id: 'texto', nome: 'A regra, numa frase', valor: r?.texto || antes.texto, obrigatorio: true, ajuda: 'É sempre verdade, mesmo sem computador. Exemplo: cada hora é só de uma pessoa.' },
+  { id: 'texto', nome: 'A regra, numa frase', padrao: 'regra', valor: r?.texto || antes.texto, obrigatorio: true, ajuda: 'É sempre verdade, mesmo sem computador. Exemplo: cada hora é só de uma pessoa.' },
   { id: 'quem', nome: pergunta1('quem'), valor: r?.quem || antes.quem, ajuda: 'Uma pessoa, ou um papel. Exemplo: a dona do salão.' },
 ], (v) => mudar('regra_guardar', { ...v, ...(r ? { id: r.id } : { de: antes.de || 'Escrita aqui', sub: S.sub, chave: antes.chave }) }));
 /** Frases já escritas que têm cara de regra, e de que ninguém disse ainda o que são. */
@@ -130,12 +132,19 @@ function cartaoRegra() {
   const sim = () => (c.req
     ? janela('É uma regra do negócio', [{ id: 'quem', nome: pergunta1('quem'), ajuda: 'Uma pessoa, ou um papel. Exemplo: a dona do salão.' }], (v) => mudar('rotulo_guardar', { chave: c.req, etiqueta: 'regra', quem: v.quem }), { texto: c.texto })
     : escreverRegra(null, { ...c, texto: c.regra || c.texto }));
-  return cartao(`<p class="m">Escreveu em ${h(c.de)}: «${h(c.texto)}».</p><h2>${h(pergunta1('regra'))}</h2><p>Se sim, é uma regra do negócio. Se não, é uma escolha do programa.</p><div class="fila">${bt('É uma regra', sim, 'p')}${bt('É do programa', () => mudar('pergunta_fechar', { chave: c.chave, resposta: 'É do programa' }), 's')}${bt('Não sei', naoSei, 's')}${pq('regra')}</div>`, 'ouro');
+  return cartao(`<div class="q-texto"><p class="m">Escreveu em ${h(c.de)}: «${h(c.texto)}».</p><h2>${h(pergunta1('regra'))}</h2><p>Se sim, é uma regra do negócio. Se não, é uma escolha do programa.</p></div><div class="fila">${bt('É uma regra', sim, 'p')}${bt('É do programa', () => mudar('pergunta_fechar', { chave: c.chave, resposta: 'É do programa' }), 's')}${bt('Não sei', naoSei, 's')}${pq('regra')}</div>`, 'ouro q-faixa');
 }
+/** Cada regra é uma caixa: a frase primeiro, de quem é, e só em baixo o que se pode fazer. */
 function vistaRegras() {
   const l = lista(N().regrasTodas).filter((r) => aqui(r.sub));
-  const quantos = (r) => todosRequisitos().filter((x) => rotuloDe(x.chave).serve === r.id).length;
-  return cartao(`<h2>${l.length ? `${conta(l.length, 'regra', 'regras')} deste projecto` : 'Ainda não há regras'}</h2><p>${l.length ? 'Vão no princípio de cada pedido à IA. Nada as pode partir.' : 'Poucas frases que são sempre verdade, mesmo sem computador. É por elas que se começa.'}</p>${l.length ? linhas(l.map((r) => ({ id: r.id, nome: r.texto, desc: `${r.de ? `Veio de ${r.de}. ` : ''}${r.quem ? `Quem pode pedir para mudar: ${r.quem}.` : 'Falta dizer quem pode pedir para mudar.'}`, sub: r.sub, estado: quantos(r) ? conta(quantos(r), 'requisito serve isto', 'requisitos servem isto') : '', accoes: r.requisito ? [ac('Abrir o requisito', async () => { await ir({ pag: 'Requisitos' }); R1.vista = 'req'; R1.chave = r.id; desenhar(); }), ac('Dizer quem pode pedir para mudar', () => janela(r.texto, [{ id: 'quem', nome: pergunta1('quem'), valor: r.quem }], (v) => mudar('rotulo_guardar', { chave: r.id, quem: v.quem })))] : [ac('Mudar', () => escreverRegra(r)), ac('Apagar', () => mudar('regra_apagar', { id: r.id }))] }))) : ''}<div class="fila">${bt('Escrever uma regra', () => escreverRegra(), l.length ? 's' : 'p')}${l.length ? '' : pq('regra')}</div>`) + cartaoRegra();
+  // O que existe por causa de cada regra: requisitos e tarefas.
+  const servem = (r) => [...todosRequisitos().filter((x) => rotuloDe(x.chave).serve === r.id).map((x) => [x.title, 'Requisito', async () => { await ir({ pag: 'Requisitos' }); R1.vista = 'req'; R1.chave = x.chave; desenhar(); }]), ...lista(S.d.tarefas).filter((t) => N().servem?.[t.id] === r.texto).map((t) => [t.title, estadoTarefa(t).label, () => ir({ pag: 'Trabalho', tarefa: t.id })])];
+  const accoes1 = (r) => (r.requisito
+    ? [ac('Abrir o requisito', async () => { await ir({ pag: 'Requisitos' }); R1.vista = 'req'; R1.chave = r.id; desenhar(); }), ac(r.quem ? 'Mudar quem pode pedir' : 'Dizer quem pode pedir', () => janela(r.texto, [{ id: 'quem', nome: pergunta1('quem'), valor: r.quem }], (v) => mudar('rotulo_guardar', { chave: r.id, quem: v.quem })))]
+    : [ac('Mudar', () => escreverRegra(r)), ac('Apagar', () => mudar('regra_apagar', { id: r.id }))]);
+  const uma = (r) => `<article class="cx cx-goal fixa"><b>${h(r.texto)}</b><span>${r.quem ? `Quem pode pedir para mudar: ${h(r.quem)}.` : 'Falta dizer quem pode pedir para mudar.'}</span>${servem(r).length ? `<div class="cx-itens">${servem(r).slice(0, 6).map(([t, e, fn]) => `<button type="button" class="cx-item" ${faz(fn)}><b>${h(t)}</b><span>${h(e)}</span></button>`).join('')}</div>${servem(r).length > 6 ? `<span class="m">e mais ${servem(r).length - 6}</span>` : ''}` : '<span class="m">Ainda nenhum requisito nem tarefa diz que serve esta regra.</span>'}<small>${[r.de && `Veio de ${h(r.de)}.`, !S.sub && h(nomeSub(r.sub))].filter(Boolean).join(' ')}</small><div class="fila junta">${accoes1(r).map((a) => bt(a.nome, a.fn, a.nome === 'Apagar' ? 'k perigo' : 'k')).join('')}</div></article>`;
+  return `<div class="cx-larga">${cartaoRegra()}<p class="m">${l.length ? `${conta(l.length, 'regra', 'regras')} deste projecto. Vão no princípio de cada pedido à IA, e nada as pode partir.` : 'Ainda não há regras. São poucas frases, sempre verdade, mesmo sem computador. É por elas que se começa.'} ${pq('regra')}</p>
+<div class="cx-quadro regras">${l.map(uma).join('')}<button type="button" class="cx cx-nova" ${faz(() => escreverRegra())}><b>Escrever uma regra</b><span>Uma frase que seja sempre verdade. Exemplo: cada hora é só de uma pessoa.</span></button></div></div>`;
 }
 
 // ---- as outras vistas do canvas --------------------------------------------------------
@@ -151,9 +160,9 @@ function vistaModelo() {
   const uma = (q) => {
     const t = r[q.id]?.texto;
     const outra = !t && r[PARECIDA[q.id]]?.texto;
-    return `<button type="button" class="cx cx-goal" style="grid-area:${GRELHA_MODELO[q.id]}" ${faz(() => (S.sub ? ir({ sub: '', cq: 'modelo' }) : responder(q, t ? null : outra ? { texto: outra, prova: 'por_provar', nota: 'É o que já escreveu no Canvas. Corrija o que não servir aqui.' } : null)))}><b>${h(q.nome)}</b><span class="${t ? '' : 'm'}">${h(curto(t || outra || q.pergunta, 200))}</span><small>${h(t ? PROVA[r[q.id].prova] : outra ? 'Já está no Canvas' : 'Por escrever')}</small></button>`;
+    return `<button type="button" class="cx cx-goal" style="grid-area:${GRELHA_MODELO[q.id]}" ${faz(() => (S.sub ? ir({ sub: '', cq: 'modelo' }) : responder(q, t ? null : outra ? { texto: outra, prova: 'por_provar', nota: 'É o que já escreveu no Canvas. Corrija o que não servir aqui.' } : null)))}><b>${h(q.nome)}</b><span class="${t ? '' : 'm'}">${h(curto(t || outra || q.pergunta, 600))}</span>${t || outra ? '' : `<span class="m exemplo">Exemplo: ${h(q.exemplo)}</span>`}<small>${h(t ? PROVA[r[q.id].prova] : outra ? 'Já está no Canvas' : 'Por escrever')}</small></button>`;
   };
-  return `<p class="m">Para quem é dono do negócio: quem paga, que problema resolve, e quanto custa.${S.sub ? ` É o de ${h(S.d.projecto?.name)}.` : ''}</p><div class="cx-quadro modelo">${l.map(uma).join('')}</div>${c.rascunho && !S.sub ? `<div class="fila">${bt('Pôr esta versão em uso', usarCanvas, 'p')}</div>` : ''}`;
+  return `<div class="cx-larga"><p class="m">Para quem é dono do negócio: quem paga, que problema resolve, e quanto custa.${S.sub ? ` É o de ${h(S.d.projecto?.name)}.` : ''}</p><div class="cx-quadro modelo">${l.map(uma).join('')}</div>${c.rascunho && !S.sub ? `<div class="fila">${bt('Pôr esta versão em uso', usarCanvas, 'p')}</div>` : ''}</div>`;
 }
 /** Uma caixa que nomeia uma ferramenta: já está decidido, ou é só um palpite? */
 function cartaoPalpite() {
@@ -164,20 +173,29 @@ function cartaoPalpite() {
     for (const f of Ideias.ferramentasEm(respostas()[q.id]?.texto, externosDoDesenho())) {
       const chave = `palpite:${f.toLowerCase()}`;
       if (respondida1(chave) || ja.includes(f.toLowerCase()) || adrs.includes(f.toLowerCase())) continue;
-      return cartao(`<p class="m">Escreveu «${h(f)}» no Canvas, em ${h(q.nome)}.</p><h2>${h(pergunta1('palpite'))}</h2><div class="fila">${bt('É só um palpite', async () => { await adiar(`Usamos ${f}, ou outra coisa?`); }, 'p')}${bt('Já está decidido', () => mudar('pergunta_fechar', { chave, resposta: 'Já está decidido' }), 's')}${bt('Comparar opções', () => prepararOpcoes(`Usamos ${f}, ou outra coisa?`), 's')}${pq('palpite')}</div>`, 'ouro');
+      return cartao(`<div class="q-texto"><p class="m">Escreveu «${h(f)}» no Canvas, em ${h(q.nome)}.</p><h2>${h(pergunta1('palpite'))}</h2></div><div class="fila">${bt('É só um palpite', async () => { await adiar(`Usamos ${f}, ou outra coisa?`); }, 'p')}${bt('Já está decidido', () => mudar('pergunta_fechar', { chave, resposta: 'Já está decidido' }), 's')}${bt('Comparar opções', () => prepararOpcoes(`Usamos ${f}, ou outra coisa?`), 's')}${pq('palpite')}</div>`, 'ouro q-faixa');
     }
   }
   return '';
 }
+const EXEMPLO_ENG = { estrutura: 'As regras não conhecem o ecrã.', codigo: 'Testar as regras sem ecrã.', paradigma: 'As contas não mudam dados.', tecnologia: 'O aviso vai por WhatsApp.' };
+/** As grandes escolhas num quadro: uma caixa por tipo, e em baixo o que já se decidiu, onde corre e o que falta. */
 function vistaEngenharia() {
-  const reqs = todosRequisitos().filter((r) => r.type !== 'test_case' && etiquetaReq(r).grupo === 'engenharia');
+  const reqs = todosRequisitos().filter((r) => !['test_case', 'out_of_scope'].includes(r.type) && etiquetaReq(r).grupo === 'engenharia');
   const adrs = lista(S.d.decisoes?.adrs).filter((a) => a.status === 'accepted');
   const abertas = lista(N().abertas).filter((d) => aqui(d.sub));
   const adi = N().adiadas.filter((d) => aqui(d.sub));
+  const a = N().alojamento || {};
   const abrirR = (r) => async () => { await ir({ pag: 'Requisitos' }); R1.vista = 'req'; R1.chave = r.chave; desenhar(); };
-  const grupos = Ideias.ETIQUETAS.filter((e) => e.grupo === 'engenharia').map((e) => ({ e, l: reqs.filter((r) => etiquetaReq(r).id === e.id) })).filter((x) => x.l.length);
-  return cartao(`<h2>As grandes escolhas, numa página</h2><p>Para quem constrói. Cada uma diz o que serve.</p>${grupos.map(({ e, l }) => `<h3>${etiqueta(e.id)}</h3><div class="w">${l.map((r) => linhaSimples(`<b>${h(r.title)}</b>`, 'Abrir', abrirR(r), nomeServe(rotuloDe(r.chave).serve) ? `Serve: ${nomeServe(rotuloDe(r.chave).serve)}` : 'Falta dizer o que serve.')).join('')}</div>`).join('')}${adrs.length ? `<h3>Decidido no repositório</h3><div class="w">${adrs.map((a) => linhaSimples(`<b>${h(a.title)}</b>`, 'Abrir', () => abrirFicheiro(a.file, a.title), curto(a.decision, 160))).join('')}</div>` : ''}${N().alojamento?.sitio ? `<h3>Onde corre</h3><p>${h([N().alojamento.sitio, N().alojamento.custo].filter(Boolean).join(', '))}</p>` : ''}${grupos.length || adrs.length ? '' : '<p class="m">Ainda não há nenhuma. Aparecem aqui os requisitos com etiqueta de Engenharia, e as decisões aceites.</p>'}`)
-    + (abertas.length || adi.length ? cartao(`<h3>Em aberto</h3><div class="w">${[...abertas.map((d) => linhaSimples(`<b>${h(d.titulo)}</b>`, 'Decidir', () => ir({ pag: 'Decisões', vista: 'guiado', dec: d.id }))), ...adi.map((d) => linhaSimples(`<b>${h(d.titulo)}</b>`, 'Pode esperar', () => ir({ pag: 'Decisões', vista: 'guiado' }), `Volta quando ${sinalDito(d)}`))].join('')}</div>`, 'junto') : '') + cartaoPalpite();
+  const juntar = (e) => async () => { await ir({ pag: 'Requisitos' }); R1.vista = 'req'; novoRequisitoAqui('', { type: 'non_functional' }, { etiqueta: e.id }); };
+  const item = (nome, fn, desc = '') => `<button type="button" class="cx-item" ${faz(fn)}><b>${h(nome)}</b>${desc ? `<span>${h(desc)}</span>` : ''}</button>`;
+  const caixa1 = (area, cor1, nome, itens, vazio, pe = '') => `<article class="cx cx-${cor1} fixa" style="grid-area:${area}"><b>${h(nome)}${itens.length ? ` ${num(itens.length)}` : ''}</b>${itens.length ? `<div class="cx-itens">${itens.slice(0, area === 'dec' ? 12 : 6).join('')}</div>${itens.length > (area === 'dec' ? 12 : 6) ? `<span class="m">e mais ${itens.length - (area === 'dec' ? 12 : 6)}</span>` : ''}` : `<span class="m">${h(vazio)}</span>`}${pe ? `<div class="fila junta">${pe}</div>` : ''}</article>`;
+  const tipos = Ideias.ETIQUETAS.filter((e) => e.grupo === 'engenharia');
+  return `<div class="cx-larga">${cartaoPalpite()}<p class="m">Para quem constrói: as grandes escolhas numa página. Cada uma diz o que serve.</p>
+<div class="cx-quadro eng">${tipos.map((e) => caixa1(e.id.slice(0, 3), 'sol', e.nome, reqs.filter((r) => etiquetaReq(r).id === e.id).map((r) => { const s = nomeServe(rotuloDe(r.chave).serve); return item(r.title, abrirR(r), s ? `Serve: ${s}` : 'Falta dizer o que serve.'); }), `${e.diz} Exemplo: ${EXEMPLO_ENG[e.id]}`, bt('Juntar', juntar(e)))).join('')}
+${caixa1('dec', 'goal', 'Já decidido', adrs.map((x) => item(x.title, () => abrirFicheiro(x.file, x.title), curto(x.decision, 160))), 'As decisões aceites aparecem aqui, com o motivo.', bt('Ver decisões', () => ir({ pag: 'Decisões' })))}
+${caixa1('ond', 'goal', 'Onde corre', a.sitio ? [item(a.sitio, mudarAlojamento, [a.custo, a.motivo].filter(Boolean).join('. '))] : [], 'Que servidor, e quanto custa por mês. Pode esperar até à primeira publicação.', a.sitio ? '' : bt('Escrever a escolha', mudarAlojamento))}
+${caixa1('abe', 'ass', 'Em aberto', [...abertas.map((d) => item(d.titulo, () => ir({ pag: 'Decisões', vista: 'guiado', dec: d.id }), 'Para decidir agora.')), ...adi.map((d) => item(d.titulo, () => ir({ pag: 'Decisões', vista: 'guiado' }), `Volta quando ${sinalDito(d)}`))], 'Nada por decidir.', bt('Nova decisão', () => prepararOpcoes()))}</div></div>`;
 }
 
 // ---- o desenho: a seta ao contrário ----------------------------------------------------

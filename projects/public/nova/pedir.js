@@ -15,7 +15,7 @@ async function pedirAlgo({ para = '', caixa: qual = '', texto = '' } = {}) {
   const prontos = Object.keys(MOTOR).filter((k) => m[k]?.ready);
   const semMotor = noCanvas && !falta1 && !prontos.length;
   janela('O que precisa?', [
-    { id: 'texto', nome: 'Diga-o como diria a uma pessoa', tipo: 'texto', linhas: 3, valor: texto, obrigatorio: true },
+    { id: 'texto', nome: 'Diga-o como diria a uma pessoa', tipo: 'texto', padrao: 'pedido', linhas: 6, ajuda: 'O que quer ver a funcionar, para quem, e o que não pode mudar.', valor: texto, obrigatorio: true },
     { id: 'para', nome: 'É sobre quê?', tipo: 'cartoes', valor: para || (S.pag === 'Decisões' ? 'decisao' : S.pag === 'Canvas' && noCanvas && !falta1 && !semMotor ? 'canvas' : 'produto'), opcoes: [
       ['produto', 'O produto', falta1 || 'O Claude muda o código. Acompanha em Trabalho.', falta1],
       ...(noCanvas ? [['canvas', 'O texto do Canvas', falta1 || (semMotor ? 'Falta ligar uma IA, em Definições.' : 'A IA reescreve uma caixa. Aprova no Canvas.'), falta1 || semMotor]] : []),

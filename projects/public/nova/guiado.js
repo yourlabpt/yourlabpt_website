@@ -73,7 +73,7 @@ function guiadoCanvas() {
   };
   const escrever = async () => { const v = campoDe('resposta'); if (!v) throw new Error('Escreva a sua resposta.'); await guardar(v, r.prova === 'provado' && v === r.texto ? 'provado' : 'por_provar'); passarQ(i); };
   const caixa = S.edita || !t
-    ? `<textarea id="resposta" rows="3" aria-label="A sua resposta">${h(t)}</textarea><div class="fila">${bt('Guardar', escrever, 'p')}${t ? '' : `${bt('Pedir à IA uma proposta', proporTodas, 's')}${bt('Não sei', naoSei, 's')}`}</div>`
+    ? `<textarea id="resposta" rows="3" aria-label="A sua resposta">${h(t)}</textarea><div class="fila">${bt('Guardar', escrever, 'p')}${btMelhorar(() => [{ sel: '#resposta', nome: q.pergunta, ajuda: `Exemplo: ${q.exemplo}`, padrao: 'canvas' }], `Canvas, ${q.nome}`)}${t ? '' : `${bt('Pedir à IA uma proposta', proporTodas, 's')}${bt('Não sei', naoSei, 's')}`}</div>`
     : `<div class="caixa"><p class="m">${r.texto ? 'A sua resposta' : 'Proposta, por confirmar'}</p><p>${h(t)}</p></div><div class="fila">${bt('Está certo', certo, 'p')}${bt('Mudar', () => { S.edita = true; desenhar(); document.getElementById('resposta')?.focus(); }, 's')}${bt('Não sei', naoSei, 's')}</div>`;
   return cartao(`<p class="m">Pergunta ${i + 1} de ${l.length}</p><h2>${h(q.pergunta)}</h2>${caixa}<details><summary>Ver um exemplo</summary><p>${h(q.exemplo)}</p></details>`) + fim;
 }
@@ -158,7 +158,7 @@ function descobrir(d) {
     await mudar('decisao_melhorar', { id: d.id, tarefa: t.id }, { calado: true });
     avisar('A tarefa está em Trabalho.', ['Abrir', () => ir({ pag: 'Trabalho', tarefa: t.id })]);
   }, { botao: 'Criar a tarefa', texto: 'A IA faz dois testes pequenos, e você compara.' });
-  const fingir = () => janela('Usar uma peça a fingir', [{ id: 'faz', nome: 'O que tem de parecer que funciona?', tipo: 'texto', linhas: 2, obrigatorio: true, ajuda: 'Exemplo: o aviso à dona aparece num ficheiro, em vez de sair por mensagem' }, { id: 'sinal', nome: 'O que tem de acontecer para decidir a sério?', valor: d.sinal, obrigatorio: true }], async (v) => {
+  const fingir = () => janela('Usar uma peça a fingir', [{ id: 'faz', nome: 'O que tem de parecer que funciona?', tipo: 'texto', linhas: 2, obrigatorio: true, ajuda: 'Exemplo: o aviso à dona aparece num ficheiro, em vez de sair por mensagem' }, { id: 'sinal', nome: 'O que tem de acontecer para decidir a sério?', padrao: 'sinal', valor: d.sinal, obrigatorio: true }], async (v) => {
     const t = await criarTarefa({ titulo: curto(`Peça a fingir: ${d.titulo}`, 120), tamanho: 'low', texto: `Ainda não se decidiu: ${d.titulo}\n\nPor agora, use uma peça a fingir: ${v.faz}\n\nPronto quando:\n- a aplicação funciona do princípio ao fim com a peça a fingir\n- a peça está atrás de uma fronteira clara: trocá-la pela verdadeira só mexe num sítio\n- nada nas regras do negócio sabe que ela é a fingir`, sub: d.sub });
     if (d.serve) await mudar('servir', { tarefa: t.id, serve: d.serve }, { calado: true, quieto: true });
     S.op = 0;
@@ -212,7 +212,7 @@ const daquiAUmaSemana = () => new Date(Date.now() + 7 * 86400000).toISOString().
 const doCiclo = (c) => tarefas().filter((t) => c.tarefas.includes(t.id));
 function guiadoPlano() {
   const c = cicloAgora();
-  if (!c) return cartao(`<p class="m">${h(`${faseAgora()} Ciclo ${N().ciclos.length + 1}.`.trim())}</p><h2>O que deve funcionar no fim da semana?</h2><textarea id="meta" rows="2" aria-label="Meta do ciclo" placeholder="Uma visita marcada pelo chat aparece na agenda."></textarea><p>Uma coisa que se consiga mostrar a funcionar. Cabem três tarefas: comece pela mais arriscada.</p>${pergunto('juntar') ? `<p class="m">${h(pergunta1('juntar'))} ${pq('juntar')}</p>` : ''}<div class="fila">${bt('Começar o ciclo', async () => { const meta = campoDe('meta'); if (!meta) throw new Error('Escreva a meta: o que alguém poderá fazer no fim?'); await mudar('ciclo_criar', { meta, ate: daquiAUmaSemana() }, { calado: true }); avisar('Ciclo começado. Peça agora a primeira mudança.'); await ir({ pag: 'Trabalho' }); }, 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('ciclo'), 's')}</div>`);
+  if (!c) return cartao(`<p class="m">${h(`${faseAgora()} Ciclo ${N().ciclos.length + 1}.`.trim())}</p><h2>O que deve funcionar no fim da semana?</h2><textarea id="meta" rows="2" aria-label="Meta do ciclo" placeholder="Uma visita marcada pelo chat aparece na agenda."></textarea><p>Uma coisa que se consiga mostrar a funcionar. Cabem três tarefas: comece pela mais arriscada.</p>${pergunto('juntar') ? `<p class="m">${h(pergunta1('juntar'))} ${pq('juntar')}</p>` : ''}<div class="fila">${bt('Começar o ciclo', async () => { const meta = campoDe('meta'); if (!meta) throw new Error('Escreva a meta: o que alguém poderá fazer no fim?'); await mudar('ciclo_criar', { meta, ate: daquiAUmaSemana() }, { calado: true }); avisar('Ciclo começado. Peça agora a primeira mudança.'); await ir({ pag: 'Trabalho' }); }, 'p')}${btMelhorar(() => [{ sel: '#meta', nome: 'O que deve funcionar no fim da semana?', padrao: 'meta' }], 'A meta da semana')}${bt('Pedir à IA uma proposta', rascunhoDe('ciclo'), 's')}</div>`);
   const l = doCiclo(c);
   const feitas = l.filter((t) => t.status === 'completed').length;
   const acabou = l.length > 0 && feitas === l.length;
@@ -327,7 +327,7 @@ function paginaTarefa() {
   const run = TaskState.activeRun(t);
   const relerT = async () => { esquecer('tarefas', 'decisoes'); S.d.aberta = null; S.d.mudanca = null; await abrirTarefa(); await carregar(); };
   const post = (c, body, aviso) => async () => { await api(`${W(t)}${c}`, { method: 'POST', body }); avisar(aviso); await relerT(); };
-  const campos = [{ id: 'title', nome: 'O que quer?', valor: t.title, obrigatorio: true }, { id: 'descriptionMarkdown', nome: 'Como se sabe que está pronto?', tipo: 'texto', linhas: 8, valor: t.descriptionMarkdown, obrigatorio: true }, { id: 'complexity', nome: 'Tamanho', tipo: 'escolha', valor: t.complexity, opcoes: TAMANHO }];
+  const campos = [{ id: 'title', nome: 'O que quer?', padrao: 'tarefa', valor: t.title, obrigatorio: true }, { id: 'descriptionMarkdown', nome: 'Como se sabe que está pronto?', tipo: 'texto', linhas: 8, valor: t.descriptionMarkdown, obrigatorio: true }, { id: 'complexity', nome: 'Tamanho', tipo: 'escolha', valor: t.complexity, opcoes: TAMANHO }];
   const editar = () => janela('Mudar a tarefa', campos, async (v) => { await api(T(t), { method: 'PATCH', body: v }); await relerT(); });
   const passar = (status) => async () => { await api(T(t), { method: 'PATCH', body: { status } }); await relerT(); };
   const pergunta = lista(t.questions).find((q) => q.question && !q.answer);

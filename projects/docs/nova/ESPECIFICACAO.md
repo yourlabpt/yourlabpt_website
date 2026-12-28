@@ -73,7 +73,15 @@ Vêm de «Clean Architecture» (Robert C. Martin). O texto de cada uma, com o po
 
 **As regras vão primeiro.** `desenhoDaTarefa` põe no princípio do que a IA recebe as regras do negócio, o que a tarefa serve, o que já se decidiu e o que ainda está em aberto.
 
+### Escrever, e a IA arruma a frase
+
+Nas janelas onde se escreve texto livre (`janela`, em `base.js`), a pessoa escreve como lhe sair. «Melhorar com a IA» manda o que está escrito, com a forma que cada campo pede (`public/nova/padroes.js`), e mostra uma proposta por baixo de cada um, com o que falta dizer. A pessoa escolhe «Usar esta» ou «Ficar com a minha», e pode voltar atrás. **A IA nunca troca o texto sozinha, e não acrescenta factos:** o que falta vem como pergunta. Também está no editor de requisitos, na meta do Plano e nas respostas do Canvas em Guiado. O método está em `skills/_packs/melhorar-texto/SKILL.md`.
+
+Estas janelas são largas (até 1080 px; no telemóvel, o ecrã todo), o texto cresce com o que se escreve, os botões ficam sempre à vista em baixo, e «Esc» avisa antes de deitar fora o que se escreveu. Um campo novo que seja uma frase diz a sua forma com `padrao: '…'`.
+
 ### O Quadro do Canvas
+
+- **As quatro vistas usam a largura toda do ecrã** (até 2400 px). Modelo de negócio, Regras do negócio e Decisões de engenharia são quadros, e não listas, e enchem também a altura. O desenho da Arquitectura é o mesmo, só mais largo.
 
 Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guiado e Tudo, e a que abre quando o projecto já tem alguma coisa escrita. São as oito caixas do Architecture Inception Canvas (arc42).
 

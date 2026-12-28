@@ -30,6 +30,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
 | `projects/public/nova/ideias.js` | As perguntas do livro: o texto, o porquê, a página; as ferramentas conhecidas e as etiquetas dos requisitos. Puro, também no servidor e nos testes |
 | `projects/public/nova/perguntas.js` | «Porquê?», «Pronto para construir», as decisões que voltam, as regras do projecto, as vistas do Canvas ao lado do quadro, o custo por ciclo |
+| `projects/public/nova/padroes.js`, `escrever.js` | «Melhorar com a IA»: a forma que cada texto livre deve ter, e a proposta que a pessoa confirma |
 | `projects/lib/nova-pronto.js` | O que falta para construir, para as páginas e para a porta do Claude. Puro |
 | `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela de cada uma, o que uma mudança afecta (`lib/canvas-impact.js`) |
 | `projects/public/nova/caixa-pedido.js` | Pedir uma mudança numa caixa ou no canvas inteiro: quem faz (DeepInfra ou Claude no servidor), o antes e o depois, aprovar |

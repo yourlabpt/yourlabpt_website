@@ -106,7 +106,23 @@ dialog [hidden]{display:none}
 .dec-corpo{display:flex;flex-direction:column;gap:14px;padding:4px 0 22px}
 @media(max-width:1000px){.faixas{grid-template-columns:minmax(0,1fr);gap:28px}}
 
+/* As vistas do Canvas usam o ecrã todo: a mesma largura nas quatro, e a altura que houver. */
+.dentro:has(.cx-pagina),.dentro:has(.cx-larga){max-width:2400px}
+.cx-larga{--alto:max(560px,calc(100vh - 285px));display:flex;flex-direction:column;gap:14px;min-height:calc(100vh - 245px)}
+.cx-larga>.cx-quadro{flex:1 0 auto;min-height:var(--alto)}.cx-larga:has(>.q-faixa)>.cx-quadro{min-height:360px}
+.cx.fixa{cursor:default}.cx.fixa:hover{box-shadow:none}.cx.fixa>b{padding-right:0}.cx.fixa .k{background:var(--cartao)}.cx.fixa .k:hover{background:var(--cinza)}
+.cx.fixa>.fila{margin-top:auto;padding-top:14px}.cx.fixa>small+.fila{margin-top:0}
+.cx-nova{border:2px dashed var(--borda);background:none}
+.cx-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:8px;width:100%;margin-top:6px}
+.cx-item{display:flex;flex-direction:column;gap:2px;min-height:52px;padding:10px 12px;border:0;border-radius:10px;background:var(--cartao);text-align:left;line-height:1.4;cursor:pointer;overflow-wrap:anywhere}.cx-item:hover{box-shadow:0 0 0 2px var(--ouro)}.cx-item span{font-size:14px;color:var(--lead)}
+.cx-quadro.regras{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));grid-template-areas:none;grid-auto-rows:minmax(220px,1fr)}
+.cx-quadro.eng{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(190px,1fr) minmax(190px,auto);grid-template-areas:"est cod par tec" "dec dec ond abe"}
 /* O modelo de negócio: as nove perguntas, com o valor ao centro. */
-.cx-quadro.modelo{grid-template-columns:repeat(10,minmax(0,1fr));grid-template-areas:"par par act act val val rel rel cli cli" "par par rec rec val val can can cli cli" "cus cus cus cus cus ren ren ren ren ren"}
-@media(max-width:1100px){.cx-quadro.modelo{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"val val" "cli rel" "can par" "act rec" "cus ren"}}
-@media(max-width:620px){.cx-quadro.modelo{grid-template-columns:minmax(0,1fr);grid-template-areas:"val" "cli" "rel" "can" "par" "act" "rec" "cus" "ren"}}
+.cx-quadro.modelo{grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:minmax(min-content,1fr) minmax(min-content,1fr) minmax(min-content,.8fr);grid-template-areas:"par par act act val val rel rel cli cli" "par par rec rec val val can can cli cli" "cus cus cus cus cus ren ren ren ren ren"}
+.exemplo{display:none;margin-top:10px}
+.q-texto{display:flex;flex-direction:column;gap:8px}
+@media(min-width:1600px) and (min-height:900px){.exemplo{display:block}}
+@media(min-width:1300px){.b.q-faixa{flex-direction:row;align-items:center;justify-content:space-between;gap:16px 40px;padding:20px 28px}.q-faixa .fila{flex:0 0 auto}}
+@media(min-width:1700px){.cx-larga .cx>b{font-size:21px}.cx-larga .cx>span{font-size:17px}}
+@media(max-width:1100px){.cx-larga,.cx-larga>.cx-quadro{min-height:0}.cx-quadro.modelo,.cx-quadro.eng{grid-template-rows:none}.cx-quadro.eng{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"est cod" "par tec" "dec dec" "ond abe"}.cx-quadro.modelo{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"val val" "cli rel" "can par" "act rec" "cus ren"}}
+@media(max-width:620px){.cx-quadro.eng{grid-template-columns:minmax(0,1fr);grid-template-areas:"est" "cod" "par" "tec" "abe" "dec" "ond"}.cx-quadro.modelo{grid-template-columns:minmax(0,1fr);grid-template-areas:"val" "cli" "rel" "can" "par" "act" "rec" "cus" "ren"}}

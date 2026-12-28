@@ -151,6 +151,8 @@ function knownPaths(snapshot) {
   return new Set((snapshot?.files || []).map((file) => file.path));
 }
 
+const Padroes = require('../public/nova/padroes');
+
 const PACKS = {
   impact: {
     label: 'Analisar impacto',
@@ -387,6 +389,27 @@ PACKS.explicar = {
     return { result: { ...r, summary: r.ideia.slice(0, 160) }, dropped: r.ideia ? 0 : 1 };
   },
   inputError: ({ input }) => (umaLinha(input?.texto).length < 20 ? 'Há pouco texto para explicar.' : ''),
+};
+
+/** Free texts, as they were typed, put in the shape each field needs. A person confirms each one. */
+const porLinhas = (v, max = 1600) => String(v || '').split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, max);
+PACKS.melhorar_texto = {
+  label: 'Melhorar um texto',
+  describe: { slice: 'O nome do projecto e as regras do negócio.', change: 'O que a pessoa escreveu em cada campo, e a forma que ele pede.' },
+  skill: '_packs/melhorar-texto',
+  sliceLabel: 'O projecto, só para perceber as palavras:',
+  sliceMax: 3000,
+  slice: ({ input }) => input.projecto || '',
+  change: ({ input }) => `Janela: ${input.titulo}\n\n${(input.campos || []).map((c) => { const p = Padroes.de(c.padrao); return `Campo ${c.id}: ${c.nome}\n${c.ajuda ? `Ajuda: ${c.ajuda}\n` : ''}Forma: ${p.forma}\nExemplo da forma: ${p.exemplo}\nTexto da pessoa:\n<<<\n${c.texto}\n>>>`; }).join('\n\n')}`,
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois, com um item por campo:\n{"itens":[{"id":"<o número do campo>","proposta":"<o texto na forma pedida>","falta":"<uma pergunta curta, ou vazio>"}]}',
+  validate(answer, { input = {} } = {}) {
+    const ha = new Set((input.campos || []).map((c) => c.id));
+    const vistos = new Set();
+    const itens = (Array.isArray(answer?.itens) ? answer.itens : []).map((x) => ({ id: String(x?.id ?? '').replace(/^Campo\s+/i, ''), proposta: porLinhas(x?.proposta).replace(/\s+—\s+/g, ', '), falta: umaLinha(x?.falta, 300) }))
+      .filter((x) => x.proposta && ha.has(x.id) && !vistos.has(x.id) && vistos.add(x.id));
+    return { result: { itens, summary: itens[0]?.proposta.slice(0, 160) || '' }, dropped: ha.size - itens.length };
+  },
+  inputError: ({ input }) => (input?.campos?.length ? '' : 'Escreva primeiro o texto.'),
 };
 
 /** The drawing of the new pages, after a person made it. It answers with questions, never with a drawing. */

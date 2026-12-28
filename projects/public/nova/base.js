@@ -163,9 +163,14 @@ async function correr(fn, ev) {
 const linhaCaso = (c = {}) => `<div class="caso"><input class="i" aria-label="Nome do caso" placeholder="Nome" value="${h(c.title)}" /><input class="i" aria-label="Quando acontece" placeholder="Quando…" value="${h(c.when)}" /><input class="i" aria-label="O que se vê" placeholder="Então…" value="${h(c.then)}" /><button type="button" class="k" data-menos-caso aria-label="Retirar este caso">×</button></div>`;
 function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false } = {}) {
   const d = document.getElementById('janela');
+  const padrao = (c) => Padroes.doCampo(c);
+  const arrumar = podeMelhorar() ? campos.filter(padrao) : [];
   const campo = (c) => {
     const at = `name="${h(c.id)}" ${c.obrigatorio ? 'required' : ''}`;
-    const dentro = c.tipo === 'texto' ? `<textarea ${at} rows="${c.linhas || 4}">${h(c.valor)}</textarea>`
+    // Uma frase escreve-se num campo que cresce com ela; «Enter» guarda, como numa linha só.
+    const frase = padrao(c) && !c.tipo;
+    const dentro = frase ? `<textarea ${at} rows="2" data-frase>${h(c.valor)}</textarea>`
+      : c.tipo === 'texto' ? `<textarea ${at} rows="${Math.max(3, c.linhas || 5)}">${h(c.valor)}</textarea>`
       : c.tipo === 'escolha' ? `<select ${at}>${c.opcoes.map(([v, n]) => `<option value="${h(v)}" ${String(v) === String(c.valor ?? '') ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>`
         : c.tipo === 'cartoes' ? `<div class="cx-motores">${c.opcoes.map(([v, n, x, parado]) => `<label class="${parado ? 'cx-parado' : ''}"><input type="radio" name="${h(c.id)}" value="${h(v)}" ${v === c.valor && !parado ? 'checked' : ''} ${parado ? 'disabled' : ''} /><span><b>${h(n)}</b><span>${h(x)}</span></span></label>`).join('')}</div>`
         : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
@@ -173,14 +178,29 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
           : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
     // Uma pergunta para pensar, sem resposta obrigatória, e o porquê de um campo: abrem-se ali, para não se perder o que se escreveu.
     const porque = c.porque && pergunto(c.porque) ? `<details class="pq"><summary>Porquê?</summary><p>${h(ideia(c.porque).porque)}</p></details>` : '';
-    if (c.tipo === 'ideia') return pergunto(c.id) ? `<details class="pq pensar"><summary>${h(ideia(c.id).pergunta)}</summary><p>${h(ideia(c.id).porque)}</p></details>` : '';
+    if (c.tipo === 'ideia') return pergunto(c.id) ? `<div class="casa inteira"><details class="pq pensar"><summary>${h(ideia(c.id).pergunta)}</summary><p>${h(ideia(c.id).porque)}</p></details></div>` : '';
     const so = c.quando ? `data-quando="${h(c.quando.join('='))}"` : '';
-    if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="campo" role="group" aria-label="${h(c.nome)}" ${so}>${h(c.nome)}${dentro}</div>`;
-    return `<label class="campo" ${so}>${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>${porque}`;
+    const inteira = frase || ['texto', 'casos', 'cartoes', 'ficheiro'].includes(c.tipo) ? 'inteira' : '';
+    if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="casa inteira" ${so}><div class="campo" role="group" aria-label="${h(c.nome)}">${h(c.nome)}${dentro}</div></div>`;
+    return `<div class="casa ${inteira}" ${so}><label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>${porque}</div>`;
   };
-  d.innerHTML = `<form><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}${campos.map(campo).join('')}<p class="erro" role="alert" hidden></p><div class="fila"><button class="p" type="submit">${h(botao)}</button><button class="s" type="button">Cancelar</button></div></form>`;
+  const escreve = campos.some((c) => padrao(c) || c.tipo === 'texto');
+  d.className = escreve ? 'larga' : '';
+  d.innerHTML = `<form><header><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}</header><div class="campos">${campos.map(campo).join('')}</div><footer><p class="erro" role="alert" hidden></p>${arrumar.length ? '<p class="m">Escreva como lhe sair. A IA arruma a frase, e você confirma antes de guardar.</p>' : ''}<div class="fila"><button class="p" type="submit">${h(botao)}</button>${arrumar.length ? '<button class="s melhorar" type="button">Melhorar com a IA</button>' : ''}<button class="s largar" type="button">Cancelar</button></div></footer></form>`;
   const f = d.querySelector('form');
-  f.querySelector('.s').onclick = () => d.close();
+  const er = f.querySelector('.erro');
+  const dizerErro = (t) => { er.textContent = t; er.hidden = !t; };
+  f.querySelector('.largar').onclick = () => d.close();
+  f.querySelector('.melhorar')?.addEventListener('click', async (ev) => {
+    dizerErro('');
+    try { await melhorarTextos(arrumar.map((c) => ({ el: f.elements[c.id], nome: c.nome, ajuda: c.ajuda, padrao: padrao(c) })).filter((c) => c.el && !c.el.closest('[hidden]')), titulo, ev.currentTarget); } catch (e) { dizerErro(e.message); }
+  });
+  // «Esc» fecha sem perguntar só quando não há nada escrito a perder.
+  const escrito = () => JSON.stringify([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x : x.name]));
+  const inicio = escrito();
+  let avisado = false;
+  d.oncancel = (ev) => { if (escreve && !avisado && escrito() !== inicio) { ev.preventDefault(); avisado = true; dizerErro('Tem texto por guardar. Carregue outra vez em Esc para sair sem o guardar.'); } };
+  f.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.target.matches('textarea') && (ev.ctrlKey || ev.metaKey || (ev.target.matches('[data-frase]') && !ev.shiftKey))) { ev.preventDefault(); f.requestSubmit(); } });
   // Um campo que só faz sentido com certa escolha aparece com ela.
   const acertar = () => { for (const x of f.querySelectorAll('[data-quando]')) { const [k, v] = x.dataset.quando.split('='); x.hidden = new FormData(f).get(k) !== v; } };
   f.addEventListener('change', acertar);
@@ -190,18 +210,20 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     const b = f.querySelector('.p');
-    const er = f.querySelector('.erro');
     b.disabled = true;
-    er.hidden = true;
+    dizerErro('');
     try {
       const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x.trim() : x]));
+      for (const el of f.querySelectorAll('[data-frase]')) if (typeof v[el.name] === 'string') v[el.name] = v[el.name].replace(/\s*\n\s*/g, ' ');
       for (const casa of f.querySelectorAll('[data-casos]')) v[casa.dataset.casos] = [...casa.querySelectorAll('.caso')].map((x) => { const [title, when, then] = [...x.querySelectorAll('input')].map((y) => y.value.trim()); return { title, when, then }; }).filter((x) => x.title || x.when || x.then);
       const r = await fim(v);
-      if (r !== false) d.close();
-    } catch (e) { er.textContent = e.message; er.hidden = false; }
+      if (r !== false && f.isConnected) d.close();
+    } catch (e) { dizerErro(e.message); }
     b.disabled = false;
   };
   if (!d.open) d.showModal();
+  // O cursor vai para o primeiro campo, e não para a zona que desliza.
+  if (escreve) f.querySelector('.campos textarea, .campos input:not([type=radio]), .campos select')?.focus();
 }
 const confirmar = (titulo, texto, fim, botao = 'Apagar') => janela(titulo, [], fim, { botao, texto, perigo: true });
 

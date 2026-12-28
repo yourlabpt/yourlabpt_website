@@ -154,9 +154,9 @@ function novaDecisao({ titulo = '', contexto = '', decisao = '', custa = '', ver
 }
 /** A IA pesquisa e prepara as opções; a pessoa escolhe e escreve o motivo. Primeiro pergunta-se se é mesmo preciso já. */
 const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [
-  { id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' },
+  { id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', padrao: 'pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' },
   ...(pergunto('ciclo') ? [{ id: 'ciclo', nome: pergunta1('ciclo'), tipo: 'escolha', opcoes: [['sim', 'Sim, tem de ser decidido agora'], ['nao', 'Não, pode esperar por um sinal']], porque: 'ciclo' }] : []),
-  { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', quando: ['ciclo', 'nao'], ajuda: 'Exemplo: quando houver mais do que um salão' },
+  { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', padrao: 'sinal', quando: ['ciclo', 'nao'], ajuda: 'Exemplo: quando houver mais do que um salão' },
   { id: 'serve', nome: 'Que necessidade serve?', tipo: 'escolha', opcoes: [['', 'Ainda não sei'], ...necessidades().map(([, t]) => [t, curto(t, 90)])] },
 ], async (v) => {
   if (v.ciclo !== 'nao') return abrirOpcoes(v.pergunta, { serve: v.serve });

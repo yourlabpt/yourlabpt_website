@@ -139,9 +139,13 @@ function registerNovaRoutes(app, deps) {
       } else if (pedido === 'explicar') {
         pack = 'explicar';
         input = { nome: String(req.body?.nome || '').slice(0, 200), texto: String(req.body?.texto || '').slice(0, 14000) };
+      } else if (pedido === 'melhorar') {
+        pack = 'melhorar_texto';
+        const campos = (Array.isArray(req.body?.campos) ? req.body.campos : []).slice(0, 10).map((c) => ({ id: String(c?.id || '').slice(0, 20), nome: String(c?.nome || '').slice(0, 200), ajuda: String(c?.ajuda || '').slice(0, 300), padrao: String(c?.padrao || ''), texto: String(c?.texto || '').trim().slice(0, 3000) })).filter((c) => c.id && c.texto);
+        input = { titulo: String(req.body?.titulo || '').slice(0, 200), campos, texto: campos[0]?.texto || '', projecto: [`${project.name}. ${project.description || ''}`.trim(), ...nova.regrasDe(project).slice(0, 12).map((r) => `Regra: ${r.texto}`)].join('\n') };
       } else throw new Error('Pedido desconhecido.');
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
-      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido' }[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
+      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto' }[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
       return res.json({ ...outcome.result, ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
     } catch (error) { return falhou(res, error); }
