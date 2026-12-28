@@ -149,7 +149,7 @@ O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «p
 | Peças | as responsabilidades de um bloco | blocos com `pai` |
 | Código | os ficheiros de um bloco e as suas funções | lido do repositório na altura, em Desenho › Níveis › Ver o código |
 
-Nos dois primeiros níveis a IA pára e pergunta quando o desenho não chega. Nas peças, só avisa na revisão. A regra vai com cada tarefa (`drawing` em `ler_tarefa`, feito por `nova.desenhoDaTarefa`), com as aplicações e as peças do subprojecto da tarefa.
+A IA não pára quando o desenho não chega (28-12-2026, a pedido do Tulio): faz primeiro o que não depende disso, põe o resto atrás de uma fronteira que se troque num só sítio, e escreve a escolha em decisões, para se aceitar ou rejeitar na revisão. Só pára, com `perguntar_pessoa`, em três casos: a tarefa contraria uma decisão aceite, o passo não se desfaz, ou falta um acesso. O servidor recusa as outras perguntas a uma chave de acesso e diz-lhe como continuar. As opções de uma pergunta escolhem-se com um toque (`public/nova/pergunta-ia.js`), e «Decida você, e continue» manda acabar a tarefa sem voltar a perguntar. A regra vai com cada tarefa (`drawing` em `ler_tarefa`, feito por `nova.desenhoDaTarefa`), com as aplicações e as peças do subprojecto da tarefa.
 
 ## A crítica da IA
 

@@ -318,6 +318,21 @@ function ecraPedir() {
   return passosMudanca('Pedir') + cartao(`<h2>O que quer mudar?</h2><div class="fila" role="group" aria-label="Tamanho">${Object.entries(PEDIDOS).map(([k, x]) => `<button type="button" class="s" aria-pressed="${k === p.tam}" ${faz(() => { p.texto = campoDe('pedido'); p.tam = k; p.porque = ''; desenhar(); })}>${x.nome}</button>`).join('')}</div><textarea id="pedido" rows="2" aria-label="Pedido" placeholder="${h(t.exemplo)}">${h(p.texto)}</textarea><p><b>${t.titulo}</b> ${h(p.porque || t.porque)}</p>${bt(pronto ? t.botao : 'Continuar', enviar, 'p')}<details ${pronto ? 'open' : ''}><summary>O que a IA junta ao pedido</summary><div class="r"><span>Que necessidade serve</span><span class="lado m">${h(p.serve || 'Por dizer')}</span></div>${lista(N().regrasTodas).length ? `<div class="r"><span>O que não pode partir</span><span class="lado m">${conta(N().regrasTodas.length, 'regra', 'regras')} do negócio</span></div>` : ''}<div class="r"><span>Onde pode mexer</span><span class="lado m">${h(p.onde.map((id) => bloco(id)?.nome).filter(Boolean).join(', ') || 'Por dizer')}</span></div><div class="r"><span>Pronto quando</span><span class="lado m">${p.quando.map(h).join('<br>') || 'Por dizer'}</span></div><div class="r"><span>Quando parar</span><span class="lado m">Se tiver de mudar o desenho, pára e pergunta.</span></div>${bt('Corrigir', corrigir)}</details>`);
 }
 
+/** A IA parou numa pergunta: escolhe-se com um toque, escreve-se, ou manda-se seguir. */
+function cartaoPergunta(t, q, relerT) {
+  const p = PerguntaIA.separar(q.question, { opcoes: q.options, recomendada: q.recommended });
+  const responder1 = async (answer) => { await api(`${W(t)}/answer`, { method: 'POST', body: { answer } }); S.op = 0; avisar('Enviada. A IA continua com a sua resposta.'); await relerT(); };
+  const enviar = () => {
+    const escrita = campoDe('resposta');
+    const k = (S.op || 0) - 1;
+    const opcao = p.opcoes[k];
+    if (!escrita && !opcao) throw new Error(p.opcoes.length ? 'Escolha uma opção, ou escreva a resposta.' : 'Escreva a resposta, ou deixe a IA decidir.');
+    return responder1([opcao && `Opção ${String.fromCharCode(65 + k)}: ${opcao}`, escrita].filter(Boolean).join(' '));
+  };
+  return cartao(`<p class="m">${h(t.title)}</p><h2>${h(p.pergunta)}</h2>${p.contexto ? `<p>${h(p.contexto)}</p>` : ''}${p.opcoes.length ? `<div class="opcoes" role="group" aria-label="Respostas possíveis">${p.opcoes.map((o, k) => `<button type="button" class="o" aria-pressed="${S.op === k + 1}" ${faz(() => { S.op = S.op === k + 1 ? 0 : k + 1; desenhar(); })}><b>${String.fromCharCode(65 + k)}.</b> ${h(o)}${k === p.recomendada ? ' <span class="m">Recomendada</span>' : ''}</button>`).join('')}</div>` : ''}${p.nota ? `<p class="m">${h(p.nota)}</p>` : ''}
+<label class="campo">${p.opcoes.length ? 'Quer acrescentar alguma coisa, ou responder de outra maneira?' : 'A sua resposta'}<textarea id="resposta" rows="3" placeholder="Escreva como lhe sair"></textarea></label>
+<div class="fila">${bt('Responder', enviar, 'p')}${bt('Decida você, e continue', () => responder1(PerguntaIA.SEGUE), 's')}${btMelhorar(() => [{ sel: '#resposta', nome: p.pergunta, ajuda: p.contexto, padrao: 'livre' }], t.title)}</div><p class="m">«Decida você» manda a IA escolher o mais simples, escrever a escolha nas decisões e acabar a tarefa. Aceita-a ou rejeita-a na revisão.</p>`, 'ouro');
+}
 /** Uma tarefa aberta, no passo em que está. */
 function paginaTarefa() {
   const t = S.d.aberta?.id === S.tarefa ? S.d.aberta : null;
@@ -336,7 +351,7 @@ function paginaTarefa() {
   const pedido = `<details ${aRever || aConstruir ? '' : 'open'}><summary>O pedido</summary><p class="dito">${h(t.descriptionMarkdown)}</p></details>`;
   let corpo;
   if (pergunta) {
-    corpo = cartao(`<p class="m">${h(t.title)}</p><h2>${h(pergunta.question)}</h2>${lista(pergunta.options).length ? `<div class="opcoes">${pergunta.options.map((o, k) => `<button type="button" class="o" aria-pressed="${S.op === k + 1}" ${faz(() => { S.op = k + 1; desenhar(); })}>${h(o)}</button>`).join('')}</div>` : ''}<textarea id="resposta" rows="3" aria-label="A sua resposta" placeholder="${lista(pergunta.options).length ? 'Ou escreva outra resposta' : 'A sua resposta'}"></textarea>${bt('Responder', async () => { const answer = campoDe('resposta') || lista(pergunta.options)[(S.op || 0) - 1]; if (!answer) throw new Error('Escolha uma opção, ou escreva a resposta.'); await api(`${W(t)}/answer`, { method: 'POST', body: { answer } }); S.op = 0; avisar('Enviada. A IA continua com a sua resposta.'); await relerT(); }, 'p')}${pedido}`, 'ouro');
+    corpo = cartaoPergunta(t, pergunta, relerT) + cartao(pedido, 'junto');
   } else if (aRever) {
     corpo = !rv ? cartao(`<h2>${h(t.title)}</h2><p>${S.d.mudancaErro ? h(S.d.mudancaErro) : 'A ler os ficheiros e as verificações…'}</p>`) : reverMudanca(t, rv, relerT, post);
   } else if (aConstruir) {

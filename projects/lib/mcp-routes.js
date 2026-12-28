@@ -172,8 +172,8 @@ const TOOLS = [
   },
   {
     name: 'perguntar_pessoa',
-    description: 'Quando a tarefa não diz algo que muda o resultado e não é seu decidir: uma pergunta, clara, com as opções e a que recomenda. A tarefa sai da fila à espera da resposta e volta com ela. Não pergunte o que o repositório responde.',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, pergunta: { type: 'string' } }, required: ['projeto', 'tarefa', 'pergunta'] },
+    description: 'O último recurso: pára a tarefa até uma pessoa responder. Só em três casos (`motivo`): fazer a tarefa contraria uma decisão aceite; o passo não se desfaz (apaga dados, gasta dinheiro, chega a pessoas de fora); falta um acesso e nada mais se pode fazer. Tudo o resto não se pergunta: lê-se no repositório, ou decide-se pelo mais simples que se possa desfazer, diz-se em `decisoes` e continua-se. Uma tarefa vaga, sem critérios ou sem pasta não é motivo para parar. O que só o cliente sabe vai em abrir_questao, sem parar.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, pergunta: { type: 'string', description: 'Uma só pergunta, em palavras simples, até duas frases. As opções não vão aqui.' }, opcoes: { type: 'array', items: { type: 'string' }, description: 'Duas a quatro respostas possíveis, uma frase cada. A pessoa escolhe com um toque.' }, recomendada: { type: 'integer', description: 'O número da opção que recomenda, a começar em 1.' }, motivo: { type: 'string', enum: ['contraria_decisao', 'irreversivel', 'sem_acesso'] } }, required: ['projeto', 'tarefa', 'pergunta', 'opcoes', 'motivo'] },
     annotations: { destructiveHint: false },
   },
   {
@@ -249,7 +249,7 @@ const TOOLS = [
   },
   {
     name: 'abrir_questao',
-    description: 'Uma questão para o cliente ou a equipa, na lista de questões do projecto (não numa tarefa): o que falta saber para decidir requisitos ou âmbito. Diga porque importa.',
+    description: 'Uma questão para o cliente ou a equipa, na lista de questões do projecto (não numa tarefa): o que falta saber para decidir requisitos ou âmbito. Diga porque importa. Não pára a tarefa: deixe o facto «por definir» e continue.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, questao: { type: 'string' } }, required: ['projeto', 'questao'] },
     annotations: { destructiveHint: false },
   },
@@ -376,7 +376,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     },
     async perguntar_pessoa(req, args) {
       const id = await projectId(req, args.projeto);
-      const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/question`, { question: args.pergunta });
+      const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/question`, { question: args.pergunta, options: args.opcoes, recommended: args.recomendada, reason: args.motivo });
       return { taskStatus: task?.status || '', next: 'Passe à tarefa seguinte da fila: esta volta com a resposta.' };
     },
     async ler_ficheiro(req, args) {

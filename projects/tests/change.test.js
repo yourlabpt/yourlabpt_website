@@ -330,7 +330,13 @@ test('a change asked for goes back to Claude with the note; a question waits for
   await call('POST', `/work-items/${id}/claude`, {});
   assert.equal((await call('POST', `/work-items/${id}/claude/start`)).body.task.status, 'in_progress');
 
-  let res = await call('POST', `/work-items/${id}/question`, { question: 'Maiúsculas contam?' });
+  asKey(true);
+  let res = await call('POST', `/work-items/${id}/question`, { question: 'A tarefa é vaga. Que resultado quer?' });
+  assert.equal(res.status, 409, 'a vague task is not a reason to stop');
+  assert.match(res.body.message, /Não pare por isto.*decisoes.*abrir_questao/);
+  assert.notEqual(task(id).status, 'waiting_input');
+  asKey(false);
+  res = await call('POST', `/work-items/${id}/question`, { question: 'Maiúsculas contam?' });
   assert.deepEqual([res.body.task.status, res.body.task.forClaude], ['waiting_input', false]);
   assert.equal((await call('POST', `/work-items/${id}/question`, { question: 'Outra?' })).status, 409, 'one at a time');
   asKey(true);
@@ -355,6 +361,28 @@ test('a change asked for goes back to Claude with the note; a question waits for
   assert.deepEqual([task(id).status, task(id).change.request], ['waiting_review', ''], 'out of the queue, the request is withdrawn');
   await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 2;\n' }] });
   assert.deepEqual([task(id).change.round, task(id).change.request], [2, ''], 'the next round answers it');
+});
+
+test('Claude stops only with a reason, its options are apart from the text, and «decide» is final', async (t) => {
+  const { call, asKey, task } = await server(t);
+  const id = 'witem_aaa111';
+  await call('POST', `/work-items/${id}/claude`, {});
+  await call('POST', `/work-items/${id}/claude/start`);
+  asKey(true);
+  let res = await call('POST', `/work-items/${id}/question`, { question: 'O ADR 2 diz que não se apagam clientes. O que faço?', options: ['Arquivar em vez de apagar', 'Mudar a decisão'], recommended: 1, reason: 'contraria_decisao' });
+  assert.equal(res.status, 200);
+  const [asked] = task(id).questions;
+  assert.deepEqual([asked.options, asked.recommended, asked.reason], [['Arquivar em vez de apagar', 'Mudar a decisão'], 1, 'contraria_decisao']);
+  asKey(false);
+  const PerguntaIA = require('../public/nova/pergunta-ia');
+  assert.equal((await call('POST', `/work-items/${id}/answer`, { answer: PerguntaIA.SEGUE })).status, 200);
+  asKey(true);
+  res = await call('POST', `/work-items/${id}/question`, { question: 'E agora?', reason: 'irreversivel' });
+  assert.equal(res.status, 409, 'told to decide, it does not ask again');
+  // What was typed as one long text comes out as a short question and options to click.
+  const p = PerguntaIA.separar('A tarefa não tem critérios. Que resultado quer? A) Rever as specs. B) Escrever uma nova. Recomendo B, porque é mais curto.');
+  assert.deepEqual([p.pergunta, p.contexto, p.opcoes, p.recomendada, p.nota], ['Que resultado quer?', 'A tarefa não tem critérios.', ['Rever as specs.', 'Escrever uma nova.'], 1, 'Recomendo B, porque é mais curto.']);
+  assert.deepEqual(PerguntaIA.separar('O plano B) falhou. Continuo?').opcoes, []);
 });
 
 test('what the rule reads: a new file no block points at, a new table nobody drew, an older branch\'s session file', () => {

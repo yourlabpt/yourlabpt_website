@@ -37,6 +37,7 @@ const claudeSessions = require('./claude-sessions');
 const claudeRunner = require('./claude-runner');
 const yourlabSkills = require('./yourlab-skills');
 const evalCases = require('./eval-cases');
+const PerguntaIA = require('../public/nova/pergunta-ia');
 const accessKeys = require('./access-keys');
 const gitSettings = require('./git-provider-settings');
 const claudePrompts = require('./claude-prompts');
@@ -1072,7 +1073,7 @@ function registerWorkspaceRoutes(app, deps) {
   /** The skills a task needs, from its words and the files it points at or already changed. */
   const skillsFor = (task) => yourlabSkills.forTask({ title: task?.title, description: task?.descriptionMarkdown, paths: [...(task?.sourceRefs || []).filter((ref) => ref.type === 'artifact').map((ref) => String(ref.id)), ...(task?.change?.paths || [])] });
 
-  const MASTER_RULE = 'Siga a skill yourlab-build (ou ler_skill, se não a tem) (regra-mestra, o que vai para a tarefa, quando perguntar). Em resumo: código e os artefactos que o descrevem mudam juntos, no mesmo ramo; no fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
+  const MASTER_RULE = 'Siga a skill yourlab-build (ou ler_skill, se não a tem) (regra-mestra, o que vai para a tarefa, como escreve). Vale mais do que a skill: não pare por faltar informação. Procure-a no repositório; o que não estiver lá, decida pelo mais simples que se possa desfazer, diga-o em decisoes e continue; o que só o cliente sabe vai em abrir_questao. Em resumo: código e os artefactos que o descrevem mudam juntos, no mesmo ramo; no fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
 
   /** The master rule on a Change (lib/trace.js). The small model's own documents are their trace. */
   function traceOf(project, task, changed) {
@@ -1122,8 +1123,8 @@ function registerWorkspaceRoutes(app, deps) {
         decisions: promptPacks.acceptedDecisions(project.workspace?.snapshot),
         // What the project has not decided yet: no code while this is not empty (unless authorised).
         notReadyToBuild: buildGate(project, task).missing.map((item) => `${item.id} ${item.label}: ${item.how}`),
-        // Decided later on purpose. Code may start, but not as if these were settled: ask when the task needs one.
-        decidedLater: buildGate(project, task).waiting.map((item) => `${item.label}: ${item.when.charAt(0).toLowerCase()}${item.when.slice(1)}. Não a decida por si: se a tarefa precisar dela, pergunte.`),
+        // Decided later on purpose. Code may start, but not as if these were settled: a stand-in, said in decisoes.
+        decidedLater: buildGate(project, task).waiting.map((item) => `${item.label}: ${item.when.charAt(0).toLowerCase()}${item.when.slice(1)}. Não a dê por decidida: se a tarefa precisar dela, use uma peça a fingir ou o mais simples que se possa desfazer, diga-o em decisoes e continue.`),
         // The formats are the yourlab skills (yourlab-diagram, -spec, -adr, -phase, -project, -mockup); this is what they cannot know.
         rules: 'Formatos: as skills yourlab-* (e yourlab/GUIDE.md). Código só dentro de mayWriteIn. Ficheiros inteiros. Não mexa em meta.canvas. Antes de entregar, validar. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as de arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
         // The skills this task needs (docs/claude-skills-runtime-plan.md): loaded, or fetched with ler_skill.
@@ -1633,14 +1634,27 @@ function registerWorkspaceRoutes(app, deps) {
   });
 
   /** Claude cannot decide something: the task waits for a person, with the question. */
+  const ASK_REASONS = {
+    contraria_decisao: 'fazer a tarefa contraria uma decisão aceite ou um artefacto aprovado',
+    irreversivel: 'apaga dados, gasta dinheiro, chega a pessoas de fora, ou não se consegue desfazer',
+    sem_acesso: 'falta uma chave, uma conta ou um acesso que só uma pessoa dá, e nada mais se pode fazer sem ele',
+  };
+  const KEEP_GOING = 'Não pare por isto. 1) Procure a resposta no repositório: CLAUDE.md e README, yourlab/ (project.md, canvas.md, questions.md, decisions/, diagrams/), openspec/specs/ e o código. 2) Se não está lá, escolha o mais simples que se possa desfazer, escreva a escolha em `decisoes` com o porquê, e continue: uma pessoa aceita-a ou rejeita-a na revisão. 3) Um facto que só o cliente sabe vai em abrir_questao, fica «por definir» no trabalho, e o resto da tarefa faz-se. Só se pergunta, com `motivo`, quando a tarefa contraria uma decisão aceite (contraria_decisao), o passo não se desfaz (irreversivel), ou falta um acesso e nada mais se pode fazer (sem_acesso).';
   app.post('/api/projects/:projectId/work-items/:workItemId/question', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
-    const question = String(req.body?.question || '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 600);
-    if (!question) return res.status(400).json({ message: 'Escreva a pergunta.' });
+    const asked = String(req.body?.question || '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 4000);
+    // The options apart from the text, whether Claude sent them so or wrote «A) … B) …».
+    const read = PerguntaIA.separar(asked, { opcoes: req.body?.options, recomendada: req.body?.recommended });
+    const question = [read.contexto, read.pergunta === 'A IA precisa de uma resposta' ? '' : read.pergunta, read.nota].filter(Boolean).join(' ').slice(0, 1500);
+    if (!asked) return res.status(400).json({ message: 'Escreva a pergunta.' });
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
     if (['completed', 'cancelled'].includes(task.status)) return res.status(409).json({ message: 'A tarefa já está fechada.' });
     if ((task.questions || []).some((entry) => !entry.answer)) return res.status(409).json({ message: 'Já há uma pergunta à espera de resposta nesta tarefa.' });
-    await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, false, { note: `Pergunta do Claude: ${question}`, patch: (item, now) => ({ questions: [...(item.questions || []), { question, askedAt: now }] }) });
+    // Claude stops a task only for what it cannot settle nor undo. Anything else it settles, says so, and goes on.
+    const reason = ASK_REASONS[req.body?.reason] ? req.body.reason : '';
+    if (req.auth.viaAccessKey && !reason) return res.status(409).json({ message: KEEP_GOING, reasons: ASK_REASONS });
+    if (req.auth.viaAccessKey && (task.questions || []).some((entry) => entry.answer === PerguntaIA.SEGUE)) return res.status(409).json({ message: `A pessoa já disse para decidir e seguir. ${KEEP_GOING}` });
+    await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, false, { note: `Pergunta do Claude: ${question}`, patch: (item, now) => ({ questions: [...(item.questions || []), { question, options: read.opcoes, recommended: read.recomendada + 1, reason, askedAt: now }] }) });
     const saved = await noteOnTask(req.loadedProject.id, task.id, req.auth.user.id, 'À espera de resposta.', 'waiting_input');
     return res.json({ task: saved });
   });

@@ -802,7 +802,8 @@ function regrasParaIA(project, n, taskId, sub = '') {
 
 /**
  * The drawing beside a task, for the AI that writes the code (ler_tarefa). Two rules, as
- * decided: between applications it stops and asks; between the pieces of one it goes on and says so.
+ * decided: between applications it does what it can, keeps the new thing behind one border and says so
+ * in decisoes; between the pieces of one it goes on and says so. It stops only against an accepted decision, or money.
  */
 function desenhoDaTarefa(project, taskId) {
   const n = ler(project);
@@ -817,7 +818,7 @@ function desenhoDaTarefa(project, taskId) {
     ...(sub ? { subprojecto: { nome: sub.nome, faz: sub.frase, pasta: sub.pasta } } : {}),
     ...(dentro ? { pecas: nivelEmTexto(n, bloco.id) } : {}),
     ...(casa.regras ? { regrasDaCasa: casa.regras } : {}),
-    regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, pare e use perguntar_pessoa antes de escrever código. Uma regra do negócio nunca precisa de uma ferramenta: quem fala com a ferramenta é um tradutor. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
+    regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, não pare: faça primeiro o que não depende disso; para o resto use a forma mais simples, atrás de uma fronteira que se troque num só sítio, e diga-o em decisoes (tipo estrutura ou dependencias) para uma pessoa aceitar ou rejeitar na revisão. Só use perguntar_pessoa se contrariar uma decisão aceite ou custar dinheiro. Uma regra do negócio nunca precisa de uma ferramenta: quem fala com a ferramenta é um tradutor. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
   };
 }
 

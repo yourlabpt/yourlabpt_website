@@ -93,7 +93,7 @@ function normalizeDecision(raw) {
 /** What Claude asked about this task and what a person answered, oldest first. */
 function normalizeQuestions(raw) {
   return ensureArray(raw).map((entry) => ({
-    question: textOr(entry?.question), askedAt: textOr(entry?.askedAt), answer: textOr(entry?.answer), answeredAt: textOr(entry?.answeredAt), answeredBy: textOr(entry?.answeredBy),
+    question: textOr(entry?.question), options: ensureArray(entry?.options).map((option) => String(option || '').trim().slice(0, 400)).filter(Boolean).slice(0, 6), recommended: Math.max(0, Math.round(Number(entry?.recommended) || 0)), reason: textOr(entry?.reason), askedAt: textOr(entry?.askedAt), answer: textOr(entry?.answer), answeredAt: textOr(entry?.answeredAt), answeredBy: textOr(entry?.answeredBy),
   })).filter((entry) => entry.question).slice(-20);
 }
 
