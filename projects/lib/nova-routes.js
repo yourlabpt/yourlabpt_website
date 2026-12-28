@@ -9,6 +9,7 @@
  *   POST /api/projects/:projectId/nova/criticar   { pai } — the AI asks about a drawing already made
  *   POST /api/projects/:projectId/nova/estado     { estado } — active · on_hold · arquivado · lixo
  */
+const jornadas = require('../public/nova/jornada-quadro');
 const nova = require('./nova');
 const { trazer } = require('./nova-trazer');
 const codeMap = require('./code-map');
@@ -114,7 +115,7 @@ function registerNovaRoutes(app, deps) {
         const req1 = (project.requirements || []).filter((r) => r.type !== 'test_case' && (!sub || n.etiquetas[r.id] === sub)).slice(0, 80).map((r) => `- ${r.title}`).join('\n');
         const tipo = String(req.body?.tipo || '');
         const jaTem = { jornadas: n.jornadas.filter(aqui).map((j) => `- ${j.titulo}`), dados: n.entidades.filter(aqui).map((e) => `- ${e.nome}`), ciclo: n.ciclos.slice(0, 8).map((c) => `- ${c.meta}`), requisitos: [req1] }[tipo] || [];
-        input = { tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map((j) => `${j.quem}: ${j.titulo}. ${j.passos.join(' ')}`).join('\n')}`, tipo !== 'requisitos' && req1 && `Requisitos:\n${req1}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') };
+        input = { tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, tipo !== 'requisitos' && req1 && `Requisitos:\n${req1}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') };
       } else if (pedido === 'preparar') {
         pack = 'preparar_pedido';
         const raiz = n.blocos.find((b) => sub && b.sub === sub);

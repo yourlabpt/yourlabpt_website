@@ -856,6 +856,7 @@ function trocarIds(project, idMap) {
   const novo = (id) => idMap.get(id) || id;
   n.etiquetas = Object.fromEntries(Object.entries(n.etiquetas || {}).map(([id, sub]) => [novo(id), sub]));
   for (const c of lista(n.conjuntos)) for (const r of lista(c.requisitos)) r.id = novo(r.id);
+  for (const j of [...lista(n.jornadas), ...lista(n.conjuntos).flatMap((c) => lista(c.jornadas))]) for (const p of lista(j.desenho?.passos)) p.requisitos = lista(p.requisitos).map(novo);
 }
 
 module.exports = { trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };

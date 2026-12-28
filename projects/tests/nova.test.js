@@ -563,3 +563,57 @@ describe('o desenho no quadro, por níveis C4', () => {
     assert.ok(p.nova.ligacoes.some((l) => l.para === C4.SISTEMA));
   });
 });
+
+it('jornada: o desenho e as linhas dizem o mesmo, e nada se perde a guardar', () => {
+  const JQ = require('../public/nova/jornada-quadro');
+  const Editor = require('../public/archify-editor');
+  const Layout = require('../public/diagram-layout');
+  const passos = ['Cliente: escolhe as flores', 'A loja: mostra as horas livres', 'Cliente: escolhe uma hora', 'Estafeta: leva a encomenda'];
+  const d = JQ.deTexto({ quem: 'Cliente', passos }, ['A loja']);
+  assert.deepEqual(d.raias.map((r) => r.nome), ['Cliente', 'A loja', 'Estafeta']);
+  assert.equal(d.passos[1].tipo, 'responde');
+  assert.deepEqual(JQ.passosDe(d), passos);
+  // To the board and back, with what only the drawing holds.
+  Object.assign(d.passos[1], { bloco: 'blc-1', requisitos: ['FR-1'], nota: 'tem pressa', col: 12 });
+  const quadro = JSON.stringify(JQ.paraQuadro(d));
+  assert.deepEqual(JQ.normalizar(JQ.deQuadro(quadro)), d);
+  // More than the six columns of an Archify file, only where the drawing says so.
+  assert.equal(JSON.parse(Editor.edit(quadro, { op: 'cell', id: 'passo-1', col: 20 })).nodes[0].col, 20);
+  const ficheiro = JSON.parse(quadro); delete ficheiro.meta.canvas.columns;
+  assert.equal(JSON.parse(Editor.edit(JSON.stringify(ficheiro), { op: 'cell', id: 'passo-1', col: 20 })).nodes[0].col, 5);
+  assert.equal(Layout.scene(JSON.parse(quadro), { kinds: JQ.TIPOS }).nodes[0].caption, 'Alguém faz');
+  // What is not whole goes away.
+  assert.equal(JQ.normalizar({ raias: [] }), null);
+  assert.equal(JQ.normalizar({ raias: [{ id: 'a' }], passos: [{ id: 'x', raia: 'b' }] }).passos.length, 0);
+});
+
+it('jornada: desenhar volta a rascunho, e mudar o objectivo não apaga o desenho', () => {
+  const JQ = require('../public/nova/jornada-quadro');
+  const p = { id: 'p', name: 'Loja', requirements: [] };
+  const fazer = (op, args) => nova.aplicar(p, { op, args }, { nome: 'Eu', agora: '2026-12-28T10:00:00.000Z', project: p });
+  const { id } = fazer('jornada_guardar', { titulo: 'Encomendar', quem: 'Cliente', passos: 'Cliente: escolhe\nA loja: guarda' });
+  const j = () => p.nova.jornadas.find((x) => x.id === id);
+  fazer('jornada_aprovar', { id });
+  const d = JQ.desenhoDe(j());
+  d.passos[0].nota = 'está com pressa';
+  fazer('jornada_desenhar', { id, desenho: d });
+  assert.equal(j().estado, 'rascunho');
+  assert.deepEqual(j().passos, ['Cliente: escolhe', 'A loja: guarda']);
+  assert.match(JQ.resumo(j()), /escolhe \(está com pressa\)/);
+  fazer('jornada_guardar', { id, titulo: 'Encomendar flores', quem: 'Cliente' });
+  assert.equal(j().desenho.passos[0].nota, 'está com pressa');
+  fazer('jornada_guardar', { id, titulo: 'Encomendar flores', quem: 'Cliente', passos: 'Cliente: telefona' });
+  assert.equal(j().desenho, null);
+  const muitos = { raias: [{ id: 'a', nome: 'A' }], passos: Array.from({ length: 41 }, (_, i) => ({ id: `p${i}`, raia: 'a', col: i, nome: 'x' })) };
+  assert.throws(() => fazer('jornada_desenhar', { id, desenho: muitos }), /até 40 passos/);
+  const vazia = fazer('jornada_guardar', { titulo: 'Outra', quem: 'Cliente', desenho: { raias: [{ id: 'a', nome: 'Cliente' }] } });
+  assert.throws(() => fazer('jornada_aprovar', { id: vazia.id }), /Desenhe primeiro/);
+});
+
+it('os ficheiros da página partilham um só espaço de nomes: nenhum se declara duas vezes', () => {
+  const fs = require('fs');
+  const pasta = require('path').join(__dirname, '../public/nova');
+  const html = fs.readFileSync(`${pasta}/index.html`, 'utf8');
+  const todos = [...html.matchAll(/script src="\/projects\/static\/nova\/([\w.-]+)\?/g)].map((m) => fs.readFileSync(`${pasta}/${m[1]}`, 'utf8')).join('\n;');
+  assert.doesNotThrow(() => new (require('vm').Script)(todos));
+});

@@ -79,17 +79,9 @@ function guiadoCanvas() {
 }
 
 // ---- requisitos ------------------------------------------------------------------------
-/** «Quem: o que faz». Sem os dois pontos, o passo é de quem faz a jornada. */
-const lerPasso = (p, j) => { const m = String(p).match(/^([^:]{2,40}):\s*(.+)$/); return m ? { quem: m[1], faz: m[2] } : { quem: '', faz: p }; };
+const { lerPasso } = window.JornadaQuadro;
 const SETA = '<svg class="seta" width="24" height="12" viewBox="0 0 24 12" aria-hidden="true"><path d="M0 6H17" stroke="#55555b" stroke-width="1.5"></path><path d="M16 1.5v9L23 6z" fill="#55555b"></path></svg>';
-const faixa = (j) => `<div class="faixa">${j.passos.map((p, k) => { const x = lerPasso(p, j); const nosso = /^(o sistema|a aplicação|a plataforma)$/i.test(x.quem) || [S.d.projecto?.name, ...N().subs.map((s) => s.nome)].some((n) => n && x.quem.toLowerCase() === n.toLowerCase()); return `${k ? SETA : ''}<div class="x ${nosso ? 'nosso' : ''}">${x.quem ? `<b>${h(x.quem)}</b>` : ''}<span>${h(x.faz)}</span></div>`; }).join('')}</div>`;
-function guiadoRequisitos() {
-  const l = N().jornadas.filter((j) => aqui(j.sub)).sort((a, b) => Number(a.estado === 'aprovada') - Number(b.estado === 'aprovada'));
-  if (!l.length) return cartao(`<h2>O que acontece, passo a passo</h2><p>Escolha uma pessoa, e conte o que ela faz do princípio ao fim. Sem falar de tecnologia.</p><div class="fila">${bt('Escrever a primeira', () => editarJornada(null), 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('jornadas'), 's')}</div>`);
-  const j = l.find((x) => x.id === S.jn) || l[0];
-  const escolha = l.length > 1 ? `<nav class="abas" aria-label="Jornada">${l.slice(0, 6).map((x) => `<button type="button" class="t" aria-pressed="${x === j}" ${faz(() => { S.jn = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}</nav>` : '';
-  return `${escolha}${cartao(`<h2>O que acontece, passo a passo</h2><p class="m">${h(j.quem)}: ${h(j.titulo)}</p>${faixa(j)}<p>${h(j.falha || 'Falta dizer o que acontece se correr mal.')}</p><div class="fila">${bt('Está certo, ver o desenho', async () => { if (j.estado !== 'aprovada') await mudar('jornada_aprovar', { id: j.id }, { calado: true }); await ir({ pag: 'Desenho' }); }, 'p')}${bt('Melhorar', () => editarJornada(j), 's')}</div>`)}`;
-}
+const faixa = (j) => `<div class="faixa">${j.passos.map((p, k) => { const x = lerPasso(p); const nosso = /^(o sistema|a aplicação|a plataforma)$/i.test(x.quem) || [S.d.projecto?.name, ...N().subs.map((s) => s.nome)].some((n) => n && x.quem.toLowerCase() === n.toLowerCase()); return `${k ? SETA : ''}<div class="x ${nosso ? 'nosso' : ''}">${x.quem ? `<b>${h(x.quem)}</b>` : ''}<span>${h(x.faz)}</span></div>`; }).join('')}</div>`;
 
 // ---- decisões --------------------------------------------------------------------------
 /** O que espera por uma escolha, todo na mesma forma: uma pergunta e as suas opções. */

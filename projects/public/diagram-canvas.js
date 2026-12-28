@@ -262,7 +262,9 @@
       const k = clamp(Math.min((box.width - pad * 2) / Math.max(1, w), (box.height - pad * 2) / Math.max(1, h)), 0.08, 1.15);
       // A big drawing opens readable, from the top; «Ajustar» shows it whole.
       const near = whole || !this.opts.kinds ? k : Math.max(k, 0.7);
-      this.view = { k: near, x: (box.width - w * near) / 2 - x * near, y: near > k ? Math.max(pad, (box.height - h * near) / 2) - y * near : (box.height - h * k) / 2 - y * k };
+      // Lanes read from the left: who does it, and the first step.
+      const left = near > k && this.scene.shape === 'grid' && w * near > box.width - pad * 2 ? pad : (box.width - w * near) / 2;
+      this.view = { k: near, x: left - x * near, y: near > k ? Math.max(pad, (box.height - h * near) / 2) - y * near : (box.height - h * k) / 2 - y * k };
       this.fitted = true;
       this.place();
       this.paintOver();
@@ -355,7 +357,8 @@
       const source = from || (!at && this.pick?.kind === 'node' ? this.pick.id : '');
       const before = new Set(this.scene.nodes.map((node) => node.id));
       const label = `${NOUN[this.type] === 'Tabela' || NOUN[this.type] === 'Classe' ? 'Nova' : NOUN[this.type] && this.type !== 'class' ? 'Novo' : 'Nova'} ${(NOUN[this.type] || 'parte').toLowerCase()}`;
-      const op = { op: 'addPart', label, type, free: Boolean(this.opts.kinds) };
+      // `starts`: the type a part is born with, when the page has its own types.
+      const op = { op: 'addPart', label, type: type || this.opts.starts || '', free: Boolean(this.opts.kinds) };
       const ops = [];
       if (this.scene.shape === 'grid') {
         const beside = this.scene.nodes.find((node) => node.id === source);
@@ -745,7 +748,7 @@
     }
 
     /** What is around the drawing changed (the code was read): marks and panel again. */
-    refresh() { this.compare(0); this.paintMarks(); }
+    refresh() { this.compare(0); this.paintMarks(); this.paintInfo(); }
 
     static field(label, control) { return `<label class="dgc-field"><span>${esc(label)}</span>${control}</label>`; }
 
@@ -761,15 +764,15 @@
       return `
         ${this.opts.kinds ? '' : field('Título', `<input class="ios-input" data-dgc-title value="${esc(d.meta?.title || '')}" />`)}
         ${this.spec.layers && this.opts.diagrams?.length ? field('Camada acima', choice('data-dgc-up', [['', '— nenhuma —'], ...this.opts.diagrams.map((entry) => [entry.href, entry.label])], d.meta?.parentHref)) : ''}
-        ${lanes ? `<div class="dgc-field"><span>${stages ? 'Etapas' : 'Quem faz (raias)'}</span>${lanes.map((lane, index) => `
+        ${lanes ? `<div class="dgc-field"><span>${stages ? 'Etapas' : this.opts.lanes || 'Quem faz (raias)'}</span>${lanes.map((lane, index) => `
           <div class="dgc-row"><input class="ios-input" data-dgc-lane="${index}" value="${esc(lane.label || '')}" aria-label="${stages ? 'Etapa' : 'Raia'} ${index + 1}" />${lanes.length > 1 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'removeStage' : 'removeLane'}" data-index="${index}" aria-label="Remover ${esc(lane.label || '')}">×</button>` : ''}</div>`).join('')}
-          ${!stages || lanes.length < 5 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'addStage' : 'addLane'}">+ ${stages ? 'Etapa' : 'Raia'}</button>` : ''}</div>` : ''}
+          ${!stages || lanes.length < 5 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'addStage' : 'addLane'}">+ ${stages ? 'Etapa' : this.opts.lanes ? 'Pessoa ou sistema' : 'Raia'}</button>` : ''}</div>` : ''}
         <details class="dgc-helpfold" ${this.scene.nodes.length < 2 || this.opts.kinds ? 'open' : ''}><summary>Como se desenha</summary><ul class="dgc-help">
           <li>Toque duas vezes no quadro para criar.</li>
           <li>Toque numa parte para a mudar aqui.</li>
           ${this.scene.movable ? `<li>${this.scene.shape === 'graph' ? 'Arraste-a para a mudar de sítio.' : this.scene.shape === 'grid' ? `Arraste-a para outra ${stages ? 'etapa' : 'raia ou coluna'}.` : 'Arraste um participante para trocar a ordem.'}</li>` : ''}
           ${this.canLink() ? '<li>Puxe um dos pontos dourados até outra parte para as ligar.</li>' : ''}
-          <li>A seta por baixo de uma parte mostra-a por dentro, até às funções.</li>
+          ${this.opts.kinds && !this.opts.opens ? '' : '<li>A seta por baixo de uma parte mostra-a por dentro, até às funções.</li>'}
           <li>Delete apaga, Ctrl+Z desfaz.</li>
         </ul></details>`;
     }
@@ -786,9 +789,9 @@
       return `
         ${field('Nome', input('label', item[name]))}
         ${this.kinds() ? field('Tipo', choice('data-dgc-p="type"', this.kinds(), item.type)) : ''}
-        ${this.opts.kinds ? field('Tecnologia', input('tech', item.tech, 'placeholder="ex.: Node e Express"')) : ''}
+        ${this.opts.kinds && type === 'architecture' ? field('Tecnologia', input('tech', item.tech, 'placeholder="ex.: Node e Express"')) : ''}
         ${type === 'class' ? field('Tipo', choice('data-dgc-p="kind"', CLASS_KIND, item.kind)) : ''}
-        ${this.spec.sub || ['erd', 'class', 'lifecycle', 'sequence', 'tree'].includes(type) ? field('Detalhe', input('sublabel', item.sublabel, `placeholder="${this.opts.kinds ? 'o que faz, numa frase' : 'o que faz, com que tecnologia'}"`)) : ''}
+        ${this.spec.sub || ['erd', 'class', 'lifecycle', 'sequence', 'tree'].includes(type) ? field(this.opts.detail?.[0] || 'Detalhe', input('sublabel', item.sublabel, `placeholder="${this.opts.detail ? esc(this.opts.detail[1]) : this.opts.kinds ? 'o que faz, numa frase' : 'o que faz, com que tecnologia'}"`)) : ''}
         ${this.spec.parent ? field('Dentro de', choice('data-dgc-p="parent"', [['', '— é a raiz —'], ...others], item.parent)) : ''}
         ${type === 'erd' ? field('Campos, um por linha', area('fieldLines', E().fieldsText(item.attributes, '\n'), Math.min(14, (item.attributes?.length || 0) + 2), 'id inteiro pk\ncliente_id inteiro fk clientes.id')) : ''}
         ${type === 'class' ? `${field('Atributos, um por linha', area('fieldLines', E().fieldsText(item.attributes, '\n'), 4, 'total number'))}${field('Métodos, um por linha', area('methodLines', E().methodsText(item.methods), 4, 'pagar(valor: number) void'))}` : ''}

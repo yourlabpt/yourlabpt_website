@@ -187,8 +187,8 @@ function editorRequisitos() {
 /** Requisitos, em Guiado: o editor, e as jornadas de onde eles vêm. */
 function requisitosGuiado() {
   if (S.d.pasta === undefined && S.d.projecto?.workspace !== null && !(S.d.falhas || {}).pasta) return cartao('<p>A ler os requisitos…</p>');
-  const vista = R1.vista || (todosRequisitos().length || !N().jornadas.length ? 'req' : 'jor');
-  return `<nav class="abas" aria-label="O que ver">${[['req', 'Requisitos'], ['jor', 'Jornadas']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${faz(() => { R1.vista = k; desenhar(); })}>${t}</button>`).join('')}</nav>${vista === 'req' ? editorRequisitos() : guiadoRequisitos()}`;
+  const vista = R1.vista || (todosRequisitos().length ? 'req' : 'jor');
+  return `<nav class="abas" aria-label="O que ver">${[['jor', 'Jornadas'], ['req', 'Requisitos']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${faz(async () => { await largarJornada(); R1.vista = k; desenhar(); })}>${t}</button>`).join('')}</nav>${vista === 'req' ? editorRequisitos() : jornadasNoQuadro()}`;
 }
 
 // Escrever não volta a desenhar a página: só a frase, o que falta e os botões.
