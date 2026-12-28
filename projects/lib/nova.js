@@ -163,6 +163,17 @@ function normalizar(raw) {
       estado: ['mudei', 'certo'].includes(c.estado) ? c.estado : 'aberta', resposta: texto(c.resposta, 600), em: texto(c.em, 40),
     } : null)).filter(Boolean).slice(0, 60),
     pareceres: Object.fromEntries(Object.entries(n.pareceres || {}).filter(([k, v]) => (k === 'topo' || ids.has(k)) && v?.em).map(([k, v]) => [k, { em: texto(v.em, 40), forte: texto(v.forte, 400), desenho: texto(v.desenho, 40) }])),
+    // The building, piece by piece (public/nova/construcao.js): the tasks in order, and whether the platform starts them.
+    construcao: {
+      estado: ['ligada', 'parada', 'acabada'].includes(n.construcao?.estado) ? n.construcao.estado : 'parada', tarefas: [...new Set(lista(n.construcao?.tarefas).map((t) => texto(t, 80)).filter(Boolean))].slice(0, 200),
+      porId: texto(n.construcao?.porId, 80), por: texto(n.construcao?.por, 80), em: texto(n.construcao?.em, 40), motivo: texto(n.construcao?.motivo, 400), falta: texto(n.construcao?.falta, 20), porque: texto(n.construcao?.porque, 500),
+    },
+    // The pieces the AI proposed, until a person takes them or lets them go.
+    pecas: n.pecas && lista(n.pecas.pecas).length ? {
+      em: texto(n.pecas.em, 40), run: texto(n.pecas.run, 80), parte: texto(n.pecas.parte, 120), aMais: Math.max(0, Math.round(numero(n.pecas.aMais))),
+      pecas: lista(n.pecas.pecas).slice(0, 20).map((x) => ({ titulo: texto(x?.titulo, 160), faz: texto(x?.faz, 1000), pronto: lista(x?.pronto).map((c) => texto(c, 300)).filter(Boolean), experimentar: texto(x?.experimentar, 800), requisitos: lista(x?.requisitos).map((r) => texto(r, 80)), precisa: lista(x?.precisa).map((k) => Math.round(numero(k))), tamanho: x?.tamanho === 'normal' ? 'normal' : 'pequena' })),
+      fora: lista(n.pecas.fora).map((f) => ({ id: texto(f?.id, 80), titulo: texto(f?.titulo, 200), porque: texto(f?.porque, 240) })).filter((f) => f.id).slice(0, 60), duvidas: lista(n.pecas.duvidas).map((d) => texto(d, 300)).filter(Boolean).slice(0, 5), porAcertar: lista(n.pecas.porAcertar).map((d) => texto(d, 400)).filter(Boolean).slice(0, 8),
+    } : null,
     ...registos.normalizar(n),
     lixo: lista(n.lixo).filter((l) => l && texto(l.id) && l.item).map((l) => ({ id: texto(l.id, 60), tipo: texto(l.tipo, 40), nome: texto(l.nome, 200), item: l.item, extra: l.extra || null, em: texto(l.em, 40), por: texto(l.por, 80) })),
   };
@@ -1001,7 +1012,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), partes: require('./nova-pecas').partes(project), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */

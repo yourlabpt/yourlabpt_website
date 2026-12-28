@@ -462,6 +462,20 @@ async function discard({ dataDir, repository, change, remoteClient }) {
   await cleanup({ dataDir, repository, change, remoteClient, keepRemote: Boolean(change.adopted) });
 }
 
+/** One file of a branch, byte by byte (a picture is not text); null when it is not there. */
+async function bytesAt({ repository, ref, file, remoteClient }) {
+  const root = localRoot(repository);
+  if (root) {
+    for (const at of [`origin/${ref}`, ref]) {
+      const got = await new Promise((resolve) => { execFile('git', ['show', `${at}:${file}`], { cwd: root, encoding: 'buffer', timeout: 20000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => resolve(error ? null : stdout)); });
+      if (got) return got;
+    }
+    return null;
+  }
+  const client = await clientOf(remoteClient);
+  return client ? client.readBytes(repository.owner, repository.name, file, ref) : null;
+}
+
 /** A reader over the Change's branch: the worktree when local, the provider at the branch otherwise. */
 async function readerFor({ dataDir, repository, change, remoteClient, createLocalReader, createRemoteReader }) {
   const root = localRoot(repository);
@@ -473,4 +487,4 @@ async function readerFor({ dataDir, repository, change, remoteClient, createLoca
   return createRemoteReader(client, repository, change.branch);
 }
 
-module.exports = { withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor };
+module.exports = { withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt };

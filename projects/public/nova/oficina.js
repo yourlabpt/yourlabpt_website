@@ -162,14 +162,15 @@ const trazerDoRepo = async () => {
   await carregar();
   avisar(r.aviso, ['Ver o desenho', () => ir({ pag: 'Desenho', vista: 'guiado' })]);
 };
-function cartaoDoRepo() {
+/** `calmo`: em Hoje, onde o caminho é que manda. */
+function cartaoDoRepo(calmo = false) {
   if (!porTrazer() || !['Hoje', 'Canvas', 'Requisitos', 'Desenho'].includes(S.pag) || S.d.pasta === undefined) return '';
   const f = foto();
   const erro = falhou('pasta');
-  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, 'ouro');
+  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, calmo ? 's' : 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'ouro');
   const reqs = lista(f.requirements).reduce((s, x) => s + lista(x.requirements).length, 0);
   const tem = [lista(f.diagrams).length && conta(lista(f.diagrams).length, 'diagrama', 'diagramas'), lista(f.workflows).length && conta(lista(f.workflows).length, 'fluxo', 'fluxos'), reqs && conta(reqs, 'requisito', 'requisitos'), lista(f.phases).length && conta(lista(f.phases).length, 'fase', 'fases'), lista(f.questions).length && conta(lista(f.questions).length, 'pergunta', 'perguntas')].filter(Boolean);
-  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'No repositório' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, 'ouro') : '';
+  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, calmo ? 's' : 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'No repositório' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'ouro') : '';
 }
 
 // ---- ecrãs escritos no repositório -------------------------------------------------------

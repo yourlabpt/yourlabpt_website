@@ -779,8 +779,12 @@ function toSlimCard(item) {
   // Enough of the Change and the questions for the card's state (public/task-state.js).
   card.change = item.change ? { status: item.change.status, request: item.change.request, round: item.change.round } : null;
   card.runs = normalizeRuns(item.runs).slice(-1);
+  // Sessions since it last delivered (public/nova/construcao.js): the card only carries the last one.
+  card.quantasSessoes = normalizeRuns(item.runs).filter((run) => !run.paused && (!item.change?.roundAt || run.at > item.change.roundAt)).length;
   // The canvas box this task was asked from (public/nova/caixa-pedido.js).
   card.canvasBox = ensureArray(item.sourceRefs).find((ref) => ref.type === 'canvas')?.id || '';
+  // The record of an AI call, not something to do: the pages leave it out.
+  card.aiRun = ensureArray(item.sourceRefs).some((ref) => ref.type === 'ai_run' || ref.type === 'ai_step');
   card.askedByClaude = Boolean(taskState.openQuestion(item));
   card.linkedRequirementCount = ensureArray(item.linkedRequirementIds).length;
   card.dependencyTaskIds = normalizeDependencyIds(item.dependencyTaskIds);

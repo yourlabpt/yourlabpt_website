@@ -18,8 +18,8 @@
     { nome: 'Reveja, uma página de cada vez', texto: 'Leia cada frase e pergunte: isto é verdade? Se for, «Está certo». Se faltar uma palavra, mude-a ali mesmo. Se não fizer sentido, tire. O que a IA não sabe aparece marcado, para ser você a dizer.', accao: 'rever', botao: 'Continuar a revisão' },
     { nome: 'Confirme com quem sabe', texto: 'O que ainda é palpite vai para Perguntas. Pergunte pelo que já aconteceu, e não pelo que a pessoa faria. Uma resposta verdadeira vale mais do que dez propostas da IA.', ir: { pag: 'Canvas', tab: 'Perguntas' }, botao: 'Ver as perguntas' },
     { nome: 'Veja se já se pode construir', texto: 'Hoje mostra cinco pontos: porque existe, porque não uma ferramenta feita, quem usa, as partes, e as regras. Só com os cinco é que a IA escreve código. O resto pode esperar, cada coisa pelo seu sinal.', ir: { pag: 'Hoje' }, botao: 'Ver os cinco pontos' },
-    { nome: 'Trabalhe uma semana de cada vez', texto: 'Uma meta por semana, que se possa mostrar a alguém. Peça uma mudança em palavras simples. A IA constrói num ramo à parte.', ir: { pag: 'Plano' }, botao: 'Ver a meta da semana' },
-    { nome: 'Reveja o que a IA construiu', texto: 'Leia primeiro o que mudou para quem usa, depois as escolhas que a IA fez sozinha, e só no fim os ficheiros. Junte, peça outra versão, ou rejeite.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
+    { nome: 'Divida em peças, e mande construir', texto: 'A IA corta o projecto em peças pequenas, por ordem. Em cada uma lê-se o que se passa a conseguir fazer e como se experimenta. Mude o que quiser e carregue em «Começar a construir»: a IA faz uma de cada vez, conserta o que falhar e só pára no que é seu.', ir: { pag: 'Trabalho' }, botao: 'Ver as peças' },
+    { nome: 'Experimente, e junte', texto: 'Abra a aplicação como ela fica com a peça nova e faça o que lá está escrito. Se estiver bem, junte, e a IA começa a seguinte. Senão, diga o que falta.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
     { nome: 'Publique e observe', texto: 'Primeiro em teste, depois para as pessoas. O que correr mal, ou custar mais do que devia, volta às decisões e ao canvas. É assim que o projecto aprende.', ir: { pag: 'Publicar' }, botao: 'Ver as versões' },
   ];
 
@@ -127,8 +127,8 @@
       oque: 'Uma coisa para fazer, com um fim claro. Quando a IA a faz, passa a ser uma mudança que você revê.',
       porque: 'Uma tarefa pequena revê-se em minutos. Uma grande ninguém lê, e os erros entram.',
       ler: 'Em cima está o próximo passo. Numa mudança leia por esta ordem: o que muda para quem usa, as regras que não podia partir, as escolhas que a IA fez sozinha, e só depois os ficheiros. Se não se consegue juntar, o cartão diz o que a prende e quem resolve.',
-      fazer: 'Escreva o que quer em palavras simples, a que regra ou necessidade serve, e dois a quatro casos que se experimentam. Um deles diz o que não pode mudar. Se uma mudança ficar presa, carregue em «Resolver com a IA»; no fim, é você quem junta.',
-      bom: 'Recusar uma hora já ocupada. Pronto quando: a segunda pessoa vê que está ocupada, e a primeira marcação fica igual.', mau: 'Melhorar a agenda.',
+      fazer: 'Divida o projecto em peças com a IA, ou escreva uma tarefa. Diga o que alguém passa a conseguir fazer, em palavras simples, a que regra ou necessidade serve, e dois a quatro casos que se experimentam. Um deles diz o que não pode mudar. Se uma mudança ficar presa, carregue em «Resolver com a IA»; no fim, é você quem junta.',
+      bom: 'Recusar uma hora já ocupada. Pronto quando: a segunda pessoa vê que está ocupada, e a primeira marcação fica igual.', mau: 'Implementar os módulos da fase 1. (Ninguém a consegue experimentar.)',
       pergunta: 'Se me disserem que está pronto, como é que o confirmo?', depois: 'Publicar' },
     { id: 'publicar', grupo: 'Usar', nome: 'Versões e ambientes', pag: 'Publicar', ir: { pag: 'Publicar' },
       oque: 'O que saiu, quando, e em que sítio: no de teste, ou no das pessoas.',

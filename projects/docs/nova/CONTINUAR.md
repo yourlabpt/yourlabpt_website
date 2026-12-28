@@ -95,6 +95,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] As perguntas do livro em todas as páginas (28-12-2026), experimentadas numa cópia com respostas da IA simuladas
 - [x] Perguntas da IA com opções para escolher, guia, «Preencher o projecto», primeiro desenho, exames dos métodos (28-12-2026), experimentados numa cópia com um modelo a fingir
 - [x] Trabalho refeito com um próximo passo, e saída para tudo o que prende uma mudança (28-12-2026). Experimentado numa cópia com conflitos de git verdadeiros, um ramo protegido e uma IA a fingir. Falta com o GitHub e o Claude verdadeiros
+- [x] Peças, construção seguida e «Experimentar» (28-12-2026). Ensaiado do princípio ao fim numa cópia, com um Claude a fingir que escreve num repositório local. Falta com o Claude e o GitHub verdadeiros, e com uma aplicação que precise de servidor
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

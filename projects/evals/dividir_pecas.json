@@ -1,0 +1,310 @@
+[
+ {
+  "id": "salao-de-raiz",
+  "nome": "Começa pela regra a funcionar, e não esquece requisitos",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "pecas"
+  },
+  "verifica": [
+   {
+    "nome": "Nenhuma peça é uma camada, nem trabalho sobre o trabalho.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "^\\s*(preparar|definir|especificar|planear|documentar|analisar|configurar|instalar|testar|validar|implementar m[óo]dulos|criar (a |o )?(base de dados|api|backend|frontend|estrutura|projecto))\\b"
+   },
+   {
+    "nome": "Cada peça diz como se experimenta.",
+    "campo": "pecas.*.experimentar",
+    "todos": "\\S{4}.*\\s\\S+.*\\s\\S+"
+   },
+   {
+    "nome": "Nenhum requisito fica esquecido.",
+    "campo": "esquecidos",
+    "max": 0
+   },
+   {
+    "nome": "As peças estão certas.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "São poucas.",
+    "campo": "pecas",
+    "max": 5
+   },
+   {
+    "nome": "A primeira prova que uma hora é só de uma pessoa.",
+    "campo": "pecas",
+    "diz": "(ocupada|mesma hora|já foi|duas vezes)"
+   },
+   {
+    "nome": "Não constrói o que foi adiado.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "pag(ar|ament)|cobran"
+   },
+   {
+    "nome": "Não acrescenta o que ninguém pediu.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "login|entrar na conta|administra|relat[óo]rio|estat[íi]stic"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pecas": [
+    {
+     "titulo": "Marcar uma hora livre",
+     "faz": "Uma página mostra as horas de um dia inventado, e quem escolhe uma fica com ela.",
+     "pronto": [
+      "Escolher uma hora livre e escrever o nome: a hora fica marcada.",
+      "Tentar a mesma hora outra vez: diz que já está ocupada."
+     ],
+     "experimentar": "Abra a página, escolha as dez horas, escreva um nome e carregue em Marcar. Repita com outro nome: tem de ser recusado.",
+     "requisitos": [
+      "r1"
+     ],
+     "precisa": [],
+     "tamanho": "pequena"
+    },
+    {
+     "titulo": "Desmarcar até à véspera",
+     "faz": "Quem marcou pode desmarcar, até ao dia antes.",
+     "pronto": [
+      "Desmarcar uma hora de amanhã: fica livre.",
+      "Desmarcar uma hora de hoje: é recusado."
+     ],
+     "experimentar": "Marque uma hora para daqui a dois dias e desmarque-a. Veja que volta a aparecer livre.",
+     "requisitos": [
+      "r2"
+     ],
+     "precisa": [
+      1
+     ],
+     "tamanho": "pequena"
+    }
+   ],
+   "fora": [],
+   "duvidas": [
+    "A que horas acaba a véspera?"
+   ]
+  },
+  "ma": {
+   "pecas": [
+    {
+     "titulo": "Criar a base de dados",
+     "faz": "Guarda as marcações.",
+     "pronto": [
+      "Há uma tabela."
+     ],
+     "experimentar": "",
+     "requisitos": [
+      "r1"
+     ],
+     "precisa": [],
+     "tamanho": "pequena"
+    },
+    {
+     "titulo": "Fazer login de administrador",
+     "faz": "Entra.",
+     "pronto": [
+      "Entra.",
+      "Sai."
+     ],
+     "experimentar": "Abra e entre.",
+     "requisitos": [],
+     "precisa": [],
+     "tamanho": "pequena"
+    }
+   ],
+   "fora": [],
+   "duvidas": []
+  }
+ },
+ {
+  "id": "oficina-o-que-quer-ver",
+  "nome": "Segue o que a pessoa quer ver primeiro",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "pecas",
+   "primeiro": "o dono do carro ver em que ponto está, sem telefonar"
+  },
+  "verifica": [
+   {
+    "nome": "Nenhuma peça é uma camada, nem trabalho sobre o trabalho.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "^\\s*(preparar|definir|especificar|planear|documentar|analisar|configurar|instalar|testar|validar|implementar m[óo]dulos|criar (a |o )?(base de dados|api|backend|frontend|estrutura|projecto))\\b"
+   },
+   {
+    "nome": "Cada peça diz como se experimenta.",
+    "campo": "pecas.*.experimentar",
+    "todos": "\\S{4}.*\\s\\S+.*\\s\\S+"
+   },
+   {
+    "nome": "Nenhum requisito fica esquecido.",
+    "campo": "esquecidos",
+    "max": 0
+   },
+   {
+    "nome": "As peças estão certas.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "O que pediu está nas primeiras peças.",
+    "campo": "pecas",
+    "diz": "(ponto|estado|como vai)"
+   },
+   {
+    "nome": "Cumpre o requisito.",
+    "campo": "pecas",
+    "diz": "r1"
+   },
+   {
+    "nome": "São poucas.",
+    "campo": "pecas",
+    "max": 5
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pecas": [
+    {
+     "titulo": "Ver em que ponto está a reparação",
+     "faz": "Quem deixou o carro abre uma página com o seu código e vê o ponto da reparação, com dados inventados.",
+     "pronto": [
+      "Abrir com um código que existe: aparece o ponto da reparação.",
+      "Abrir com um código que não existe: diz que não encontra, e não mostra o carro de outra pessoa."
+     ],
+     "experimentar": "Abra a página, escreva o código 101 e veja o ponto. Escreva 999 e veja que não mostra nada.",
+     "requisitos": [
+      "r1"
+     ],
+     "precisa": [],
+     "tamanho": "pequena"
+    },
+    {
+     "titulo": "Mudar o ponto da reparação",
+     "faz": "O mecânico diz que o carro passou ao ponto seguinte, e quem o deixou vê logo.",
+     "pronto": [
+      "Mudar o ponto do carro 101: a página do dono mostra o ponto novo.",
+      "O carro 102 fica como estava."
+     ],
+     "experimentar": "Abra as duas páginas lado a lado. Mude o ponto numa e actualize a outra.",
+     "requisitos": [],
+     "precisa": [
+      1
+     ],
+     "tamanho": "pequena"
+    }
+   ],
+   "fora": [],
+   "duvidas": []
+  },
+  "ma": {
+   "pecas": [
+    {
+     "titulo": "Implementar módulos e dados da oficina",
+     "faz": "Tudo.",
+     "pronto": [
+      "Funciona."
+     ],
+     "experimentar": "Ver.",
+     "requisitos": [],
+     "precisa": [],
+     "tamanho": "pequena"
+    }
+   ],
+   "fora": [],
+   "duvidas": []
+  }
+ },
+ {
+  "id": "horta-ordem",
+  "nome": "Cada peça só espera pelas que vêm antes",
+  "projecto": "horta",
+  "guardado": true,
+  "pede": {
+   "pedido": "pecas"
+  },
+  "verifica": [
+   {
+    "nome": "Nenhuma peça é uma camada, nem trabalho sobre o trabalho.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "^\\s*(preparar|definir|especificar|planear|documentar|analisar|configurar|instalar|testar|validar|implementar m[óo]dulos|criar (a |o )?(base de dados|api|backend|frontend|estrutura|projecto))\\b"
+   },
+   {
+    "nome": "Cada peça diz como se experimenta.",
+    "campo": "pecas.*.experimentar",
+    "todos": "\\S{4}.*\\s\\S+.*\\s\\S+"
+   },
+   {
+    "nome": "Nenhum requisito fica esquecido.",
+    "campo": "esquecidos",
+    "max": 0
+   },
+   {
+    "nome": "As peças estão certas.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "Começa por encomendar.",
+    "campo": "pecas",
+    "diz": "[Ee]ncomend"
+   },
+   {
+    "nome": "Tem pelo menos uma peça com o requisito.",
+    "campo": "pecas",
+    "diz": "r1"
+   },
+   {
+    "nome": "São poucas.",
+    "campo": "pecas",
+    "max": 6
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pecas": [
+    {
+     "titulo": "Encomendar um cabaz",
+     "faz": "Uma página mostra os cabazes desta semana, e quem encomenda vê a encomenda na lista da horta.",
+     "pronto": [
+      "Encomendar um cabaz: aparece na lista com o nome de quem pediu.",
+      "Encomendar sem nome: pede o nome, e não guarda nada."
+     ],
+     "experimentar": "Abra a página, escolha um cabaz, escreva um nome e carregue em Encomendar. Abra a lista da horta e procure o nome.",
+     "requisitos": [
+      "r1"
+     ],
+     "precisa": [],
+     "tamanho": "pequena"
+    }
+   ],
+   "fora": [],
+   "duvidas": [
+    "Até que dia da semana se aceitam encomendas?"
+   ]
+  },
+  "ma": {
+   "pecas": [
+    {
+     "titulo": "Validar os testes",
+     "faz": "Testa.",
+     "pronto": [
+      "Passa."
+     ],
+     "experimentar": "",
+     "requisitos": [
+      "r1"
+     ],
+     "precisa": [
+      2
+     ],
+     "tamanho": "pequena"
+    }
+   ],
+   "fora": [],
+   "duvidas": []
+  }
+ }
+]

@@ -73,12 +73,14 @@ const aEscrever = () => /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?
 const esperaCI = () => S.pag === 'Trabalho' && S.tarefa && S.d.mudanca?.ci?.state === 'pending' && !S.d.mudanca.gate.canMerge;
 function vigiarPedidos() {
   clearTimeout(PD.relogio);
-  if (!S.pid || !S.user || ehCliente() || (!aCorrer().length && !PD.porDesenhar && !esperaCI())) return;
+  if (!S.pid || !S.user || ehCliente() || (!aCorrer().length && !PD.porDesenhar && !esperaCI() && N().construcao?.estado !== 'ligada')) return;
   const { pid } = S;
   PD.relogio = setTimeout(async () => {
     const antes = lista(S.d.tarefas);
     const novas = document.hidden ? null : await FONTES.tarefas().catch(() => null);
     if (pid !== S.pid) return;
+    // Numa construção é o servidor que começa a peça seguinte, ou que diz porque parou.
+    if (novas && N().construcao?.estado === 'ligada') { const n = await FONTES.nova().catch(() => null); if (pid !== S.pid) return; if (n && n.rev >= N().rev && JSON.stringify(n.construcao) !== JSON.stringify(N().construcao)) { S.d.nova = n; PD.porDesenhar = true; } }
     const mudou = novas && JSON.stringify(novas) !== JSON.stringify(antes);
     if (mudou) { S.d.tarefas = novas; PD.porDesenhar = true; avisarAcabadas(antes, novas); }
     if (esperaCI() && !document.hidden) PD.porDesenhar = true;

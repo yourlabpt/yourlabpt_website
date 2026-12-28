@@ -154,6 +154,7 @@ function knownPaths(snapshot) {
 const Padroes = require('../public/nova/padroes');
 const Ideias = require('../public/nova/ideias');
 const { desenhar, melhorarMetodo } = require('./packs-desenho');
+const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
 const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
 const Guia = require('../public/nova/guia');
@@ -817,7 +818,7 @@ function repairPrompt(prompt, previous, refused, label = 'O diagrama não se con
 // Which parts of the guide go with each request: what it writes, or what it judges (public/nova/guia.js).
 const GUIA = {
   canvas_ajuda: () => ['canvas', 'modelo'], canvas_inteiro: () => ['canvas', 'modelo'], opcoes_decisao: () => ['decisoes'], comparar_fontes: () => ['decisoes'],
-  rascunho_pagina: ({ input }) => [input?.tipo], desenhar: () => ['desenho', 'regras'], criticar_desenho: () => ['desenho'], preparar_pedido: () => ['tarefas'], split_task: () => ['tarefas'],
+  rascunho_pagina: ({ input }) => [input?.tipo], desenhar: () => ['desenho', 'regras'], criticar_desenho: () => ['desenho'], preparar_pedido: () => ['tarefas'], split_task: () => ['tarefas'], dividir_pecas: () => ['tarefas', 'regras'],
 };
 const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cada parte do projecto, para saber onde pertence cada coisa:\n${Guia.indice()}` : Guia.paraIA(GUIA[packId]?.(context)));
 
@@ -826,6 +827,7 @@ PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;
 PACKS.juntar_versoes = juntarVersoes;
+PACKS.dividir_pecas = dividirPecas;
 PACKS.melhorar_metodo = melhorarMetodo;
 
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */

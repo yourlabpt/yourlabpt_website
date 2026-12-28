@@ -65,7 +65,8 @@ Aqui só o que é deste projecto ou deste cliente e as skills não sabem.`,
 2. Se a tarefa é vaga ou não traz critérios, lê o repositório e escreve tu dois a quatro critérios que se possam verificar: põe-nos no princípio do resumo e em decisoes, e segue-os. Entre várias leituras possíveis, escolhe a mais pequena que já ajuda. Se nada te diz por onde começar, preenche o que notReadyToBuild aponta com o que o repositório já mostra, como proposta.
 3. Cria um ramo claude/… a partir do principal e faz a mudança mais pequena que os cumpre.
 4. Actualiza no mesmo ramo os artefactos que descrevem o que mudou.
-5. Confirma cada critério, um a um, antes de concluir.`,
+5. Se a tarefa diz «Como experimentar», faz tu esses passos antes de concluir, e diz no resumo o que se vê em cada um. Uma pessoa vai abrir a aplicação a partir do teu ramo: se é uma página sem servidor, o index.html tem de abrir sem ser montado; se precisa de um servidor, o README diz como se liga, com um comando.
+6. Confirma cada critério, um a um, antes de concluir.`,
   },
   'claude-alterar': {
     label: 'Fazer uma alteração pedida',

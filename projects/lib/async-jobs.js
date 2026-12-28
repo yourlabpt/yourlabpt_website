@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const SLOW = [
   /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
   /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
-  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia)$/,
+  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia|pecas)$/,
   // A whole exam, or a method rewritten and tried twice (lib/pack-evals.js).
   /^\/api\/projects\/prompt-packs\/[^/]+\/(avaliar|melhorar)$/,
   /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/resolve$/,

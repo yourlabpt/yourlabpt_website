@@ -142,3 +142,16 @@ a.elo{display:inline-flex;align-items:center;min-height:44px}
 @media(min-width:1700px){.cx-larga .cx>b{font-size:21px}.cx-larga .cx>span{font-size:17px}}
 @media(max-width:1100px){.cx-larga,.cx-larga>.cx-quadro{min-height:0}.cx-quadro.modelo,.cx-quadro.eng{grid-template-rows:none}.cx-quadro.eng{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"est cod" "par tec" "dec dec" "ond abe"}.cx-quadro.modelo{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"val val" "cli rel" "can par" "act rec" "cus ren"}}
 @media(max-width:620px){.cx-quadro.eng{grid-template-columns:minmax(0,1fr);grid-template-areas:"est" "cod" "par" "tec" "abe" "dec" "ond"}.cx-quadro.modelo{grid-template-columns:minmax(0,1fr);grid-template-areas:"val" "cli" "rel" "can" "par" "act" "rec" "cus" "ren"}}
+
+/* Do pedido à aplicação (pecas.js): o caminho, a lista das peças, e as peças por aceitar. */
+.caminho{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0 0 4px;padding:0;list-style:none;font-size:15px;color:var(--claro)}.caminho li{display:flex;align-items:center;gap:8px}.caminho .agora{color:var(--texto);font-weight:600}.caminho .ok{color:var(--ok)}
+.caminho .num,.pecas .num,.peca-topo .num{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--cinza);color:var(--texto);font-size:14px;font-weight:600}.caminho .agora .num{background:var(--ouro);color:var(--sob-ouro)}.caminho .ok .num,.pecas .feita .num{background:var(--ok-fundo);color:var(--ok)}
+.dentro:has(.pecas),.dentro:has(.pecas-rever){max-width:1360px}
+.barra{width:100%;height:10px;border-radius:5px;background:var(--cinza);overflow:hidden}.barra i{display:block;height:100%;border-radius:5px;background:var(--ok)}
+.pecas{width:100%;margin:0;padding:0;list-style:none}.pecas li+li{border-top:1px solid var(--linha)}
+.pecas button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:14px;width:100%;min-height:56px;padding:10px 6px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}.pecas button:hover{background:var(--menu)}.pecas b{overflow-wrap:anywhere}.pecas .feita b{font-weight:400;color:var(--claro)}.pecas .e,.pecas .anda{max-width:44ch;font-size:15px;text-align:right}
+.pecas-rever{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:18px;align-items:start}.pecas-rever .fila{margin-top:auto}
+.peca-topo{display:flex;align-items:center;gap:12px}.peca-topo h3{font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.marca{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}.marca input{flex:none;width:20px;height:20px;accent-color:var(--ouro-escuro)}
+.dobra>summary{min-height:44px}.dobra>.b{margin-top:10px}
+@media(max-width:620px){.pecas button{grid-template-columns:28px minmax(0,1fr)}.pecas .e,.pecas .anda{grid-column:2;text-align:left}.caminho{gap:8px 16px}}

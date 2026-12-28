@@ -29,9 +29,15 @@ function guiadoHoje() {
   const nada = { nome: 'Nada à espera de si', desc: S.sub ? 'Pode pedir uma mudança, ou voltar a outro subprojecto.' : 'Pode pedir uma mudança, ou melhorar o canvas.', botao: 'Pedir uma mudança', fazer: pedirMudanca };
   const s = N().subs.find((x) => x.id === S.sub);
   const subs = N().subs.filter((x) => !x.arquivado);
-  return cartaoPreencher() + (aEspera().some((x) => !['e:pacote', ...(porComecar() ? ['e:canvas'] : [])].includes(x.id)) || (!oPacote() && !porComecar()) ? cartaoAgora(aEspera().filter((x) => x.id !== 'e:pacote'), nada) : '') + cartaoPronto() + cartaoAcordar() + (s
+  // Num projecto inteiro manda o caminho: um passo, um botão. O resto que espera vem por baixo, em linhas.
+  const pecas = new Set(aConstrucao().paraVer.map((t) => `e:${t.id}`));
+  const mais = S.sub ? [] : aEspera().filter((x) => !['e:pacote', ...(porComecar() ? ['e:canvas'] : [])].includes(x.id) && !pecas.has(x.id));
+  const pronto1 = cartaoPronto();
+  return (S.sub ? cartaoAgora(aEspera().filter((x) => x.id !== 'e:pacote'), nada) : cartaoCaminho() + (oPacote() ? cartaoPreencher() : '') + cartaoDoRepo(true))
+    + (mais.length ? cartao(`<h3>Também à sua espera</h3><div class="w">${mais.slice(0, 5).map((x) => linhaSimples(`<b>${h(curto(x.nome, 120))}</b>`, x.botao, x.fazer, curto(x.desc || '', 140))).join('')}</div>${mais.length > 5 ? elo(`Ver as ${mais.length}`, () => ir({ vista: 'tudo' })) : ''}`, 'junto') : '')
+    + cartaoAcordar() + (pronto1 ? `<details class="dobra"><summary>O que falta decidir antes do código</summary>${pronto1}</details>` : '') + (s
     ? cartao(`<h3>${h(s.nome)}</h3><p>${h(s.frase || 'Falta dizer, numa frase, o que faz.')}</p><p class="m">Estado: ${h(estadoSub(s))}</p>`)
-    : cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}${elo('Juntar um subprojecto', novoSub)}`, 'junto'));
+    : cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}${oPacote() || porComecar() ? '' : elo('Pedir à IA que preencha o que falta', preencher)}</div>`, 'junto'));
 }
 
 // ---- canvas ----------------------------------------------------------------------------

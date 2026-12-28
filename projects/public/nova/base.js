@@ -65,7 +65,8 @@ const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], v
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
   nova: () => api(`${Q()}/nova`).then((r) => r.nova),
-  tarefas: () => api(`${P()}/work-items`).then((r) => r.workItems),
+  // Também as feitas: contam-se nas peças e na meta da semana. O registo de cada pedido à IA não é uma tarefa.
+  tarefas: () => api(`${P()}/work-items?showCompleted=true&limit=500`).then((r) => r.workItems.filter((t) => !(t.aiRun && ['completed', 'cancelled'].includes(t.status)))),
   requisitos: () => api(`${P()}/requirements?limit=500`).then((r) => r.requirements),
   decisoes: () => api(`${Q()}/decisions-log`),
   pasta: () => api(`${Q()}/workspace`),

@@ -472,17 +472,22 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
       return { state, url: text(pipeline.web_url) };
     },
 
-    /** Reads one file at a ref; returns null when it does not exist. */
+    /** Reads one file at a ref, as text; null when it does not exist. */
     async readFile(owner, name, filePath, ref = '') {
+      const bytes = await this.readBytes(owner, name, filePath, ref);
+      return bytes ? bytes.toString('utf8') : null;
+    },
+
+    async readBytes(owner, name, filePath, ref = '') {
       try {
         if (providerId === 'github') {
           const raw = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`);
           if (!raw?.content) return null;
-          return Buffer.from(raw.content, 'base64').toString('utf8');
+          return Buffer.from(raw.content, 'base64');
         }
         const raw = await request(`/projects/${encodedProjectPath(owner, name)}/repository/files/${encodeURIComponent(filePath)}?ref=${encodeURIComponent(ref || 'HEAD')}`);
         if (!raw?.content) return null;
-        return Buffer.from(raw.content, 'base64').toString('utf8');
+        return Buffer.from(raw.content, 'base64');
       } catch (error) {
         if (/404/.test(error.message)) return null;
         throw error;

@@ -28,6 +28,7 @@ const net = require('net');
 const workItems = require('./work-items');
 const projectAccess = require('./project-access');
 const pesquisa = require('./pesquisa');
+const pecas = require('./nova-pecas');
 
 const MAX_LOCAL = 900;
 const MAX_REMOTO = 120;
@@ -173,6 +174,42 @@ function registerNovaRoutes(app, deps) {
         return res.json(r);
       }
       if (accao === 'fechar') return res.json(await mudar(req, 'nova_pacote_fechar', (project) => { pacotes.mexer(project, (n) => { n.pacote = null; }); return { aviso: 'A revisão está fechada. O que aceitou fica.' }; }));
+      throw new Error('Acção desconhecida.');
+    } catch (error) { return falhou(res, error); }
+  });
+
+  /**
+   * «Dividir em peças» (lib/nova-pecas.js): the AI cuts the project, a person changes what they want,
+   * and the ones left become tasks in order. `pedir` keeps a draft; `criar` and `largar` end it.
+   */
+  app.post('/api/projects/:projectId/nova/pecas', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Dividir e aceitar as peças é de uma pessoa.' });
+    try {
+      const { accao } = req.body || {};
+      const project = req.loadedProject;
+      if (accao === 'pedir') {
+        if (typeof runPack !== 'function') return res.status(503).json({ message: 'A IA não está ligada nesta instalação.' });
+        const { pack, input } = novaIA.montar(project, { pedido: 'pecas', parte: req.body.parte, primeiro: req.body.primeiro });
+        const o = await runPack(pack, { projectId: project.id, project, snapshot: project.workspace?.snapshot || null, input });
+        await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: 'Dividir em peças', ...(o.error ? { error: o.error } : { outcome: o }) }).catch(() => null);
+        if (o.error) return res.status(o.status || 400).json({ message: o.error });
+        if (!o.result.pecas.length) return res.status(422).json({ message: 'A IA não conseguiu dividir o projecto. Diga o que quer ver a funcionar primeiro, e tente outra vez.' });
+        const titulo = new Map(pecas.requisitosTodos(project).map((r) => [r.id, r.titulo]));
+        const { result } = o;
+        return res.json(await mudar(req, 'nova_pecas_propostas', (alvo) => {
+          const fora = [...result.fora, ...result.esquecidos.map((id) => ({ id, porque: 'A IA não disse onde entra.' }))].map((f) => ({ ...f, titulo: titulo.get(f.id) || f.id }));
+          pacotes.mexer(alvo, (n) => { n.pecas = { em: new Date().toISOString(), run: o.runId || '', parte: input.parte, aMais: input.aMais, ...result, fora }; });
+          return { aviso: `${result.pecas.length === 1 ? 'Uma peça' : `${result.pecas.length} peças`}, por ordem. Leia, mude o que quiser, e aceite.` };
+        }));
+      }
+      if (accao === 'criar') {
+        const { run } = nova.ler(project).pecas || {};
+        let feitas;
+        const r = await mudar(req, 'nova_pecas_criadas', (alvo) => { feitas = pecas.criar(alvo, req.body.pecas, { ...quem(req), trocar: req.body.trocar === true }); return { aviso: `${feitas.ids.length === 1 ? 'Uma peça' : `${feitas.ids.length} peças`} em Trabalho, por ordem.${feitas.trocadas ? ` ${feitas.trocadas} tarefas de modelo saíram do caminho.` : ''}` }; });
+        if (run) await promptRegistry.recordOutcome(dataDir, run, 'accepted', project.id).catch(() => null);
+        return res.json({ ...r, ids: feitas.ids });
+      }
+      if (accao === 'largar') return res.json(await mudar(req, 'nova_pecas_largadas', (alvo) => { pacotes.mexer(alvo, (n) => { n.pecas = null; }); return { aviso: 'Deitadas fora.' }; }));
       throw new Error('Acção desconhecida.');
     } catch (error) { return falhou(res, error); }
   });

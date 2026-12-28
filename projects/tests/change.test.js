@@ -1053,3 +1053,79 @@ test('nothing in the way is a dead end: each block says who moves it, and what t
   // A refused try is forgotten as soon as the branch is another one.
   assert.deepEqual(blocksOf({ changed: 1, change: { ...change, headSha: 'novo', tentativa: { kind: 'rede', sha: 's' } } }), []);
 });
+
+const nova = require('../lib/nova');
+const until = async (what, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await what(); if (v) return v; if (Date.now() > end) throw new Error('never happened'); await new Promise((ok) => setTimeout(ok, 60)); } };
+
+test('building goes on by itself: one piece, its review, the next one; and it says why when it cannot', async (t) => {
+  const { fired, store, call, task, as, asKey, origin, root, write, answerWith } = await server(t);
+  const project = store.projects[0];
+  const build = () => nova.ler(project).construcao;
+  const [a, b] = ['witem_aaa111', 'witem_bbb222'];
+  project.workItems = project.workItems.map((item) => (item.id === b ? { ...item, dependencyTaskIds: [a] } : item));
+  // Nothing linked: said before anything starts.
+  let res = await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b], motivo: 'É um ensaio.' });
+  assert.deepEqual([res.status, res.body.falta], [409, 'claude']);
+  await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
+  asKey(true); assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a] })).status, 403); asKey(false);
+  as('partner'); assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a] })).status, 403); as('super_admin');
+  assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b] })).body.needsOverride, true, 'the project is not ready: a person says why it goes on');
+
+  const before = fired.length;
+  res = await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b], motivo: 'É um ensaio.' });
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(fired.length, before + 1, 'one session, for the first piece');
+  assert.equal(task(a).forClaude, true);
+  assert.equal(task(b).forClaude, false);
+
+  // It delivers without its document: the building asks for it before any person looks.
+  const ramo = (files) => { git(root, ['fetch', '-q', 'origin']); try { git(root, ['checkout', '-q', '-B', 'claude/a', 'origin/claude/a']); } catch { git(root, ['checkout', '-q', '-B', 'claude/a', 'origin/main']); } for (const [f, c] of Object.entries(files)) write(f, c); git(root, ['add', '-A']); git(root, ['commit', '-qm', 'x']); git(root, ['push', '-q', 'origin', 'claude/a']); git(root, ['checkout', '-q', 'main']); };
+  ramo({ 'src/coupons/validate.js': 'module.exports = (c) => c.length === 8;\n' });
+  await call('POST', `/work-items/${a}/done`, { summary: 'feito', branch: 'claude/a' });
+  await until(() => task(a).change?.request);
+  assert.match(task(a).change.request, /Faltam estes artefactos/);
+  await until(() => fired.length === before + 2);
+  assert.equal(task(b).forClaude, false, 'what depends on it waits');
+
+  // Now whole: it waits for the person, and only the person merges.
+  ramo({ 'src/coupons/validate.test.js': 'require("node:assert").ok(true);\n', [CUPOES]: '# Cupões\n- Código: src/coupons\n1. Validar o cupão, com oito letras.\n' });
+  await call('POST', `/work-items/${a}/done`, { summary: 'feito', branch: 'claude/a', tests: 'node --test: 1 passou' });
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const review = await call('GET', `/work-items/${a}/change`);
+  assert.equal(review.body.gate.canMerge, true, review.body.gate.reasons.join(' '));
+  assert.equal(task(a).status, 'waiting_review');
+  assert.equal(task(b).forClaude, false);
+  answerWith(() => new Response(JSON.stringify({ error: { message: 'x' } }), { status: 429 }));
+  res = await call('POST', `/work-items/${a}/change/merge`, {});
+  assert.equal(res.status, 200, res.body.message);
+  // The next one starts by itself; the session does not open, and the building says so and stops.
+  await until(() => build().estado === 'parada');
+  assert.match(build().motivo, /Limite de sessões/);
+  await until(() => task(b).runs.length === 1);
+});
+
+test('the application of a change opens from its branch, with a ticket, and never as the platform', async (t) => {
+  const { base, call, origin, root } = await server(t);
+  const other = pushToMain(origin, path.dirname(root), { 'README.md': 'x\n' });
+  git(other, ['checkout', '-q', '-b', 'claude/ver']);
+  fs.mkdirSync(path.join(other, 'public'));
+  fs.writeFileSync(path.join(other, 'public/index.html'), '<!doctype html><html><head></head><body><h1>Cupões</h1><img src="/logo.png"></body></html>');
+  fs.writeFileSync(path.join(other, 'public/.env'), 'SEGREDO=1');
+  git(other, ['add', '-A']);
+  git(other, ['commit', '-qm', 'page']);
+  git(other, ['push', '-q', 'origin', 'claude/ver']);
+  await call('POST', '/work-items/witem_aaa111/done', { summary: 'feito', branch: 'claude/ver' });
+  let res = await call('POST', '/ver', { tarefa: 'witem_aaa111' });
+  assert.equal(res.status, 200, res.body.message);
+  const at = `${new URL(base).origin}${res.body.url}`;
+  const page = await fetch(at);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /^sandbox (?!.*allow-same-origin)/);
+  assert.match(await page.text(), /<h1>Cupões<\/h1><img src="\/api\/projects\/p1\/ver\/[\w-]+\/logo\.png">/);
+  assert.equal((await fetch(`${at}.env`)).status, 404);
+  assert.equal((await fetch(at, { method: 'POST' })).status, 405);
+  assert.equal((await fetch(at.replace(/ver\/[\w-]+/, 'ver/inventado'))).status, 403);
+  // The main branch has no page yet: said in words.
+  res = await call('POST', '/ver', {});
+  assert.deepEqual([res.status, res.body.semPagina], [409, true]);
+});

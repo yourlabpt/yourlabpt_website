@@ -8,10 +8,11 @@
 const jornadas = require('../public/nova/jornada-quadro');
 const C4 = require('../public/nova/c4');
 const nova = require('./nova');
+const pecas = require('./nova-pecas');
 
 const corta = (v, max) => String(v || '').trim().slice(0, max);
 const linhasDe = (l, fn, max = 80) => l.slice(0, max).map(fn).join('\n');
-const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões' };
+const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças' };
 
 /** The canvas answers in use or in draft; the project's own, and in the top one the business model's too. */
 function respostasDe(project, sub) {
@@ -74,6 +75,10 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     if (pai && !bloco) throw new Error('O bloco de cima já não existe.');
     const reqs = requisitosDe(project, n, sub);
     return { pack: 'desenhar', input: { sub, nivel: pai ? 'pecas' : 'topo', mais: corta(body.mais, 400), dentroDe: bloco ? `${bloco.nome}${bloco.frase ? `: ${bloco.frase}` : ''}` : '', ...desenhoInteiro(n, pai), projecto: [regras && `Regras do negócio:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, pai), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, pai && reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n') } };
+  }
+  if (pedido === 'pecas') {
+    const de = pecas.paraDividir(project, { parte: String(body.parte || ''), primeiro: body.primeiro });
+    return { pack: 'dividir_pecas', input: { sub, ...de, projecto: [regras && `Regras do negócio, que nenhuma peça pode partir:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 12).map(jornadas.resumo).join('\n')}`, n.adiadas.length && `Adiado de propósito, fica de fora:\n${n.adiadas.map((d) => `- ${d.titulo}`).join('\n')}`].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'criticar') {
     const pai = String(body.pai || '');

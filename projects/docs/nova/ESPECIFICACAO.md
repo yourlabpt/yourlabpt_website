@@ -47,7 +47,7 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 | Desenho | a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo |
 | Decisões | uma lista do que falta decidir; cada uma abre ali mesmo, com as opções e a recomendada; ao decidir pede-se o motivo |
 | Plano | a meta da semana |
-| Trabalho | em cima, o próximo passo, um só; por baixo, três faixas: Precisa de si, A IA está a fazer, A seguir. Cada cartão diz numa frase em que ponto está e tem um botão. Uma mudança tem três passos: Pedir, Construir, Rever |
+| Trabalho | em cima, o próximo passo, um só, e a lista das peças com o que já está feito; por baixo, as outras tarefas em três faixas: Precisa de si, A IA está a fazer, A seguir. Cada cartão diz numa frase em que ponto está e tem um botão. Uma mudança tem três passos: Pedir, Construir, Rever |
 | Publicar | o que a plataforma confirmou, e o que só a pessoa pode confirmar |
 | Observar | o que está a subir, e a que página voltar em cada caso |
 
@@ -169,6 +169,18 @@ O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «p
 - **Correr os casos de teste da IA na hora:** correm no repositório das instruções.
 - **Comparar modelos de IA:** a página mostra o custo, não a qualidade de cada um.
 - **Pausar uma sessão na nuvem:** só se pára em claude.ai. As do servidor pausam-se aqui.
+
+### Do pedido à aplicação
+
+O caminho está em Hoje, em cinco passos: A ideia, As peças, Construir, Publicar, Melhorar. Só o passo em que se está tem um botão.
+
+- **Peças** (`lib/packs-pecas.js`, `lib/nova-pecas.js`): a IA corta o projecto em peças. Uma peça acaba com alguma coisa que uma pessoa abre e experimenta. Nunca é uma camada («a base de dados») nem trabalho sobre o trabalho («especificar», «validar testes»): o código recusa-as pelo nome. Cada requisito entra numa peça ou fica de fora com a razão. A pessoa muda, tira, junta e troca a ordem antes de aceitar.
+- **Uma peça é uma tarefa como as outras,** com as peças de que precisa (`dependencyTaskIds`), «Pronto quando» e «Como experimentar».
+- **Construir** (`public/nova/construcao.js` decide; `avancar`, em `lib/workspace-routes.js`, faz): começa-se uma vez, e o servidor começa cada peça quando pode. Uma sessão de cada vez. Uma peça só espera pelas que precisa. Com três por ver, não começa mais nenhuma. Uma que pare a meio repete-se uma vez; o que a IA sabe consertar pede-se sozinho, duas vezes no máximo.
+- **O que a construção nunca faz:** juntar, responder, ou decidir por uma pessoa. O que falta decidir antes do código diz-se uma vez, no princípio, e fica escrito em cada peça.
+- **Quando não consegue continuar, pára e diz porquê:** falta o repositório, o Claude ou a conta do GitHub, ou a conta do Claude chegou ao limite. Sobrevive a um reinício do servidor (`construcoes.json`).
+- **Experimentar** (`lib/ver-app.js`): abre a aplicação a partir do ramo, antes de juntar, com uma ligação que dura duas horas. Só páginas que abrem sem servidor e sem serem montadas; das outras diz-se que é preciso publicar em teste. É código que ninguém aprovou: corre com `CSP: sandbox`, numa origem à parte, sem acesso à sessão da plataforma.
+- **As tarefas de modelo antigas** («Implementar módulos e dados da Fase 2») não se constroem. A página propõe trocá-las por peças, e ficam canceladas, sem se apagarem.
 
 ### Uma mudança presa tem sempre uma saída
 
