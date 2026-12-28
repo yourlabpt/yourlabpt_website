@@ -49,13 +49,21 @@ module.exports = function registos(h) {
     return JQ.normalizar(d) || erro('A jornada precisa de alguém: junte uma pessoa.');
   };
 
+  /** Names that are ours: what they do is the system answering. */
+  const nossosDe = (n, ctx) => [ctx.project?.name, ...n.subs.map((s) => s.nome), ...n.blocos.filter((b) => !['pessoa', 'externo'].includes(b.tipo)).map((b) => b.nome)].filter(Boolean);
+
   const OPS = {
     jornada_guardar(n, a, ctx) {
       if (!texto(a.titulo)) erro('O que quer essa pessoa conseguir?');
       const antes = a.id && achar(n.jornadas, a.id, 'Jornada');
-      let passos = a.passos === undefined && antes ? antes.passos : lista(typeof a.passos === 'string' ? a.passos.split('\n') : a.passos).map((p) => texto(String(p).replace(/^\s*\d+[.)]\s*/, ''), 300)).filter(Boolean);
+      let passos = a.passos === undefined && antes ? antes.passos : lista(typeof a.passos === 'string' ? a.passos.split('\n') : a.passos).map((p) => texto(String(p).replace(/^\s*\d+[.)]\s*/, ''), JQ.MAX.texto)).filter(Boolean);
       // Steps written as lines are drawn again; the same lines keep the drawing a person made.
       let desenho = antes && JSON.stringify(passos) === JSON.stringify(antes.passos) ? antes.desenho : null;
+      // A long line becomes short steps, each with its whole text beside it: nothing is cut.
+      if (!a.desenho && !desenho && passos.some((p) => JQ.lerPasso(p).faz.length > JQ.MAX.nome)) {
+        desenho = JQ.deTexto({ quem: texto(a.quem, 160), passos }, nossosDe(n, ctx));
+        passos = JQ.passosDe(desenho);
+      }
       if (a.desenho) { desenho = lerDesenho(a.desenho); passos = JQ.passosDe(desenho); } else if (!passos.length) erro('Escreva pelo menos um passo.');
       const j = guardarOuCriar(n.jornadas, a.id, 'Jornada', { id: novoId('jor'), sub: subValido(n, a.sub) });
       // What was approved and then changed is a draft again: someone has to look at it.
@@ -68,8 +76,11 @@ module.exports = function registos(h) {
       const desenho = lerDesenho(a.desenho);
       if (JSON.stringify(desenho) === JSON.stringify(j.desenho)) return { aviso: '' };
       const era = j.estado;
-      Object.assign(j, { desenho, passos: JQ.passosDe(desenho), estado: 'rascunho', em: ctx.agora });
-      return { aviso: era === 'aprovada' ? 'Mudou: a jornada volta a rascunho.' : '' };
+      const passos = JQ.passosDe(desenho);
+      // Moving a step aside, or linking it, is not another story: what was approved stays approved.
+      const igual = JQ.mesmaHistoria(JQ.desenhoDe(j, nossosDe(n, ctx)), desenho);
+      Object.assign(j, { desenho, passos, estado: igual ? era : 'rascunho', em: ctx.agora });
+      return { aviso: !igual && era === 'aprovada' ? 'Mudou: a jornada volta a rascunho.' : '' };
     },
     jornada_aprovar(n, a, ctx) {
       const j = achar(n.jornadas, a.id, 'Jornada');

@@ -52,7 +52,7 @@
     return all.length > 34 ? `${all.slice(0, 33)}…` : all;
   }
 
-  function box(type, item, level = 0, own = null) {
+  function box(type, item, level = 0, own = null, whole = false) {
     const kinds = own || Editor.SPEC[type]?.kinds || [];
     const base = { id: item.id, item, kind: item.type || item.kind || '', change: item.change || '', drill: Boolean(item.drilldowns?.length || item.href), linked: Boolean(item.sources?.length) };
     if (type === 'erd' || type === 'class') {
@@ -71,8 +71,9 @@
     // `caption` is for drawings made on the spot (the code's levels), never in a file.
     const kind = kinds.find(([id]) => id === item.type)?.[1] || '';
     const caption = item.caption || (type === 'architecture' && level && level < 4 ? c4Caption(level, item, kind) : kind);
-    const lines = wrap(labelOf(item), 22, 3);
-    const subs = wrap(item.sublabel, 30, 3);
+    // `whole`: the box grows with its words, and nothing is cut.
+    const lines = wrap(labelOf(item), 22, whole ? 99 : 3);
+    const subs = wrap(item.sublabel, 30, whole ? 99 : 3);
     const w = clamp(Math.round(Math.max(...lines.map((line) => line.length * 8), ...subs.map((line) => line.length * 6.2), caption.length * (level ? 7.4 : 6.6), 0) + 36), 128, level ? 290 : 224);
     return { ...base, caption, lines, subs, w, h: 20 + (caption ? 14 : 0) + lines.length * 18 + (subs.length ? 3 + subs.length * 14 : 0) };
   }
@@ -373,7 +374,7 @@
   /** Lanes and columns (workflow) or stages (data flow): the file says where each part sits. */
   function gridScene(diagram, type, kinds = null) {
     const spec = Editor.SPEC[type];
-    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item, 0, kinds));
+    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item, 0, kinds, Boolean(kinds)));
     const flow = type === 'dataflow';
     const lanes = flow ? [{ id: '', label: '' }] : listOf(diagram, 'lanes');
     const stages = flow ? listOf(diagram, 'stages') : [];
@@ -556,7 +557,7 @@ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
       inner += lineText(node.subs, left, at + 1, 14, 'dg-sub');
       if (node.when) inner += `${lineText([node.when[0]], 112, y + 22, 0, 'dg-field', 'end')}${node.when[1] ? lineText([node.when[1]], 112, y + 37, 0, 'dg-type', 'end') : ''}<circle class="dg-mark" cx="126" cy="${round(y + 18)}" r="6"/>`;
     }
-    const marks = `${node.drill ? `<text class="dg-cap" x="${round(x + w - 12)}" y="${round(y + 15)}" text-anchor="end"><title>Abre noutro diagrama</title>↓</text>` : ''}`;
+    const marks = `${node.item.texto ? `<text class="dg-cap" x="${round(x + w - 12)}" y="${round(y + 15)}" text-anchor="end"><title>Tem mais para ler: toque</title>≡</text>` : ''}${node.drill ? `<text class="dg-cap" x="${round(x + w - 12)}" y="${round(y + 15)}" text-anchor="end"><title>Abre noutro diagrama</title>↓</text>` : ''}`;
     return `<g class="${classes}" data-dg-node="${esc(node.id)}" ${opts.interactive ? `tabindex="0" role="button" aria-label="${esc([name, node.caption, node.subs?.join(' ')].filter(Boolean).join(', '))}"` : ''}>${inner}${marks}</g>`;
   }
 
