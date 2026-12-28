@@ -306,5 +306,169 @@
    "fora": [],
    "duvidas": []
   }
+ },
+ {
+  "id": "restaurante-palavras-dela",
+  "nome": "Faz tudo o que a pessoa contou, sem requisitos escritos",
+  "projecto": "restaurante_contado",
+  "pede": {
+   "pedido": "pecas"
+  },
+  "verifica": [
+   {
+    "nome": "Nenhuma peça é uma camada, nem trabalho sobre o trabalho.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "^\\s*(preparar|definir|especificar|planear|documentar|analisar|configurar|instalar|testar|validar|implementar m[óo]dulos|criar (a |o )?(base de dados|api|backend|frontend|estrutura|projecto))\\b"
+   },
+   {
+    "nome": "Cada peça diz como se experimenta.",
+    "campo": "pecas.*.experimentar",
+    "todos": "\\S{4}.*\\s\\S+.*\\s\\S+"
+   },
+   {
+    "nome": "Todas as frases têm peça, ou uma razão para não ter.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "As 12 mesas e as duas horas estão nas peças.",
+    "campo": "pecas",
+    "diz": "12 mesas"
+   },
+   {
+    "nome": "O limite de 8 pessoas não se perdeu.",
+    "campo": "pecas",
+    "diz": "8 pessoas|mais de 8"
+   },
+   {
+    "nome": "Não pergunta o que já foi dito.",
+    "campo": "duvidas",
+    "nao_diz": "[Qq]uantas mesas|[Qq]uanto (tempo )?dura"
+   },
+   {
+    "nome": "Não acrescenta avisos que ninguém pediu para já.",
+    "campo": "pecas.*.titulo",
+    "nao_diz": "SMS|mensagem|confirma[çc][ãa]o por|email"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pecas": [
+    {
+     "titulo": "Reservar uma mesa numa página",
+     "faz": "Quem quer reservar escolhe o dia, a hora e quantas pessoas são, e fica com uma das 12 mesas durante duas horas. As reservas continuam lá quando se volta a abrir.",
+     "pronto": [
+      "Reservar para 4 pessoas às 20:00 de uma terça: aparece «Reservado, mesa 1».",
+      "Com as 12 mesas cheias às 20:00, tentar às 21:30: diz que não há mesa.",
+      "Escolher uma segunda-feira: diz que está fechado."
+     ],
+     "experimentar": "Abra a página, escolha terça às 20:00, 4 pessoas, e carregue em Reservar. Recarregue e veja que a mesa continua ocupada.",
+     "requisitos": [],
+     "tamanho": "normal"
+    },
+    {
+     "titulo": "Pedir que telefone quem são mais de 8",
+     "faz": "Com mais de 8 pessoas, a página não reserva e mostra o telefone do restaurante.",
+     "pronto": [
+      "Escrever 9 pessoas: não reserva, e diz para telefonar.",
+      "Escrever 8 pessoas: reserva."
+     ],
+     "experimentar": "Abra a página, escreva 9 pessoas e carregue em Reservar. Repita com 8.",
+     "requisitos": [],
+     "tamanho": "pequena"
+    },
+    {
+     "titulo": "Ver as reservas do dia, só a dona",
+     "faz": "A dona entra com uma palavra-passe numa página dela e vê as reservas do dia por hora.",
+     "pronto": [
+      "Entrar com a palavra-passe certa: vê as reservas de hoje por ordem da hora.",
+      "Entrar com uma errada: não vê nenhuma reserva."
+     ],
+     "experimentar": "Abra a página da dona, escreva a palavra-passe do README e veja a reserva que fez na peça 1.",
+     "requisitos": [],
+     "tamanho": "pequena"
+    }
+   ],
+   "frases": [
+    {
+     "n": 1,
+     "pecas": [],
+     "fica": "contexto"
+    },
+    {
+     "n": 2,
+     "pecas": [
+      1
+     ]
+    },
+    {
+     "n": 3,
+     "pecas": [
+      1
+     ]
+    },
+    {
+     "n": 4,
+     "pecas": [
+      1
+     ]
+    },
+    {
+     "n": 5,
+     "pecas": [
+      2
+     ]
+    },
+    {
+     "n": 6,
+     "pecas": [
+      3
+     ]
+    },
+    {
+     "n": 7,
+     "pecas": [
+      1
+     ]
+    },
+    {
+     "n": 8,
+     "pecas": [],
+     "fica": "depois",
+     "porque": "Disse que era para mais tarde."
+    }
+   ],
+   "acrescentei": [],
+   "fora": [],
+   "duvidas": []
+  },
+  "ma": {
+   "pecas": [
+    {
+     "titulo": "Mostrar a página das reservas",
+     "faz": "Abre uma página.",
+     "pronto": [
+      "A página abre em branco."
+     ],
+     "experimentar": "Abra a página e veja.",
+     "requisitos": []
+    }
+   ],
+   "frases": [
+    {
+     "n": 4,
+     "pecas": [
+      1
+     ]
+    }
+   ],
+   "acrescentei": [
+    "Enviar uma confirmação por SMS"
+   ],
+   "fora": [],
+   "duvidas": [
+    "Quantas mesas há?"
+   ]
+  }
  }
 ]

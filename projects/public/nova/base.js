@@ -162,7 +162,13 @@ async function correr(fn, ev) {
  * `fim` recebe os valores; se falhar, a janela fica aberta com o motivo.
  */
 const linhaCaso = (c = {}) => `<div class="caso"><input class="i" aria-label="Nome do caso" placeholder="Nome" value="${h(c.title)}" /><input class="i" aria-label="Quando acontece" placeholder="Quando…" value="${h(c.when)}" /><input class="i" aria-label="O que se vê" placeholder="Então…" value="${h(c.then)}" /><button type="button" class="k" data-menos-caso aria-label="Retirar este caso">×</button></div>`;
-function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false } = {}) {
+/** O que se escreveu e ainda não seguiu: fica neste aparelho até seguir. Uma página que fecha não o leva. */
+const RASC = 'nova_rascunho:';
+const rascunhoLocal = (k) => { try { return JSON.parse(localStorage.getItem(RASC + k) || 'null') || {}; } catch { return {}; } };
+const guardarRascunho = (k, v) => { try { if (v && Object.values(v).some(Boolean)) localStorage.setItem(RASC + k, JSON.stringify(v)); else localStorage.removeItem(RASC + k); } catch { /* sem armazenamento */ } };
+/** `rascunho`: o nome com que se guarda o que se vai escrevendo. */
+function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false, rascunho = '' } = {}) {
+  if (rascunho) { const tinha = rascunhoLocal(rascunho); campos = campos.map((c) => (tinha[c.id] && c.tipo !== 'password' ? { ...c, valor: tinha[c.id] } : c)); }
   const d = document.getElementById('janela');
   const padrao = (c) => Padroes.doCampo(c);
   const arrumar = podeMelhorar() ? campos.filter(padrao) : [];
@@ -200,10 +206,11 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
   const escrito = () => JSON.stringify([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x : x.name]));
   const inicio = escrito();
   let avisado = false;
-  d.oncancel = (ev) => { if (escreve && !avisado && escrito() !== inicio) { ev.preventDefault(); avisado = true; dizerErro('Tem texto por guardar. Carregue outra vez em Esc para sair sem o guardar.'); } };
+  d.oncancel = (ev) => { if (escreve && !rascunho && !avisado && escrito() !== inicio) { ev.preventDefault(); avisado = true; dizerErro('Tem texto por guardar. Carregue outra vez em Esc para sair sem o guardar.'); } };
   f.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.target.matches('textarea') && (ev.ctrlKey || ev.metaKey || (ev.target.matches('[data-frase]') && !ev.shiftKey))) { ev.preventDefault(); f.requestSubmit(); } });
   // Um campo que só faz sentido com certa escolha aparece com ela.
   const acertar = () => { for (const x of f.querySelectorAll('[data-quando]')) { const [k, v] = x.dataset.quando.split('='); x.hidden = new FormData(f).get(k) !== v; } };
+  if (rascunho) f.addEventListener('input', () => guardarRascunho(rascunho, Object.fromEntries([...new FormData(f)].filter(([k, x]) => typeof x === 'string' && f.elements[k]?.matches?.('textarea,input:not([type=password])')))));
   f.addEventListener('change', acertar);
   acertar();
   f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
@@ -218,6 +225,7 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
       for (const el of f.querySelectorAll('[data-frase]')) if (typeof v[el.name] === 'string') v[el.name] = v[el.name].replace(/\s*\n\s*/g, ' ');
       for (const casa of f.querySelectorAll('[data-casos]')) v[casa.dataset.casos] = [...casa.querySelectorAll('.caso')].map((x) => { const [title, when, then] = [...x.querySelectorAll('input')].map((y) => y.value.trim()); return { title, when, then }; }).filter((x) => x.title || x.when || x.then);
       const r = await fim(v);
+      if (rascunho) guardarRascunho(rascunho, null);
       if (r !== false && f.isConnected) d.close();
     } catch (e) { dizerErro(e.message); }
     b.disabled = false;

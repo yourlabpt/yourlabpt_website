@@ -35,14 +35,15 @@ function aEspera() {
   if (!S.sub && quer('paradas') && N().construcao?.estado === 'parada' && N().construcao.motivo) l.push({ id: 'e:construcao', nome: 'A construção parou', desc: N().construcao.motivo, estado: 'Parada', fazer: () => ir({ pag: 'Trabalho', tarefa: '', vista: 'guiado' }), botao: 'Ver porquê' });
   if (quer('decidir')) for (const d of lista(N().abertas).filter((x) => aqui(x.sub))) l.push({ id: `e:${d.id}`, nome: `Decidir: ${d.titulo}`, desc: `${d.opcoes.length} opções${d.opcoes.some((o) => o.recomendada) ? ' e uma recomendação' : ''}.`, estado: 'Falta decidir', sub: d.sub, fazer: () => ir({ pag: 'Decisões', vista: 'guiado', ...(d.sub ? { sub: d.sub } : {}) }), botao: 'Decidir' });
   if (!S.sub && quer('decidir')) {
-    for (const a of pendentes()) l.push({ id: `e:${a.file}`, nome: `Decidir: ${a.title}`, desc: a.decision, estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Decidir' });
-    for (const a of propostas()) l.push({ id: `e:${a.updateId}`, nome: `Decidir: ${curto(a.proposal, 90)}`, desc: a.rationale || a.taskTitle || '', estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Decidir' });
+    for (const a of pendentes().filter((x) => !naPeca(x.task))) l.push({ id: `e:${a.file}`, nome: `Decidir: ${a.title}`, desc: a.decision, estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Decidir' });
+    for (const a of propostas().filter((x) => !naPeca(x.workItemId))) l.push({ id: `e:${a.updateId}`, nome: `Decidir: ${curto(a.proposal, 90)}`, desc: a.rationale || a.taskTitle || '', estado: 'Falta decidir', fazer: () => ir({ pag: 'Decisões', vista: 'guiado' }), botao: 'Decidir' });
   }
   if (quer('revisoes')) for (const r of revisoes()) l.push({ id: `e:${r.id}`, nome: `${r.pagina}: ${r.texto}`, desc: r.porque, estado: 'Para rever', sub: r.sub, fazer: () => ir({ pag: r.pagina, sub: r.sub || S.sub }), botao: `Abrir ${r.pagina}`, extra: ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id })) });
   if (quer('problemas')) for (const p of N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub))) l.push({ id: `e:${p.id}`, nome: `Problema: ${p.titulo}`, desc: p.detalhe, estado: 'Aberto', sub: p.sub, fazer: () => ir({ pag: 'Observar', vista: 'guiado' }), botao: 'Ver o problema' });
-  if (!S.sub && porVer().length && quer('canvas')) l.push({ id: 'e:pacote', nome: `Rever o que a IA preparou: ${porVer().length}`, desc: 'São rascunhos. Leia, corrija a frase que estiver errada, e diga o que está certo.', estado: 'Para rever', fazer: () => rever(), botao: 'Continuar a revisão' });
+  if (!S.sub && porVer().length && oPacote()?.estado !== 'a_fazer' && quer('canvas')) l.push({ id: 'e:pacote', nome: `Rever o que a IA preparou: ${porVer().length}`, desc: 'São rascunhos. Leia, corrija a frase que estiver errada, e diga o que está certo.', estado: 'Para rever', fazer: () => rever(), botao: 'Continuar a revisão' });
   const falta1 = porVer().length ? null : porResponder()[0];
-  if (falta1 && quer('canvas')) l.push({ id: 'e:canvas', nome: `Responder ao canvas de ${S.sub ? nomeSub(S.sub) : S.d.projecto?.name}`, desc: `${conta(porResponder().length, 'pergunta', 'perguntas')} por responder. A primeira: ${falta1.pergunta}`, estado: 'Falta responder', fazer: () => ir({ pag: 'Canvas', vista: 'guiado' }), botao: 'Começar' });
+  // Quem já contou o que quer, ou já constrói, não volta atrás para responder a um questionário.
+  if (falta1 && quer('canvas') && (S.sub || (!N().ideia && !aConstrucao().pecas.length))) l.push({ id: 'e:canvas', nome: `Responder ao canvas de ${S.sub ? nomeSub(S.sub) : S.d.projecto?.name}`, desc: `${conta(porResponder().length, 'pergunta', 'perguntas')} por responder. A primeira: ${falta1.pergunta}`, estado: 'Falta responder', fazer: () => ir({ pag: 'Canvas', vista: 'guiado' }), botao: 'Começar' });
   return l.filter((x) => !(N().adiamentos?.[x.id] > hoje));
 }
 const linhasEspera = (l) => linhas(l.map((x) => ({ ...x, accoes: [ac(x.botao, x.fazer), x.extra, ac('Adiar', () => mudar('adiar_item', { id: x.id }))] })), 'Nada à sua espera.');
@@ -107,7 +108,7 @@ const passa = (...t) => !S.q || t.join(' ').toLowerCase().includes(S.q.toLowerCa
 
 // ---- decisões --------------------------------------------------------------------------
 const decidirAdr = (a, accepted) => confirmar(accepted ? 'Aceitar esta decisão?' : 'Rejeitar esta decisão?', `${a.title}. Fica escrito no repositório, com o seu nome.`, () => pedir(`${Q()}/workspace/decisions/rule`, { method: 'POST', body: { path: a.file, accepted } }, accepted ? 'Aceite.' : 'Rejeitada.', 'decisoes', 'pasta'), accepted ? 'Aceitar' : 'Rejeitar');
-const decidirProposta = (e, accepted) => pedir(`${P()}/work-items/${encodeURIComponent(e.workItemId)}/decisions/${encodeURIComponent(e.updateId)}`, { method: 'POST', body: { accepted } }, accepted ? 'Aceite.' : 'Rejeitada.', 'decisoes', 'tarefas');
+const decidirProposta = (e, accepted) => { const mandar = (motivo = '') => pedir(`${Q()}/work-items/${encodeURIComponent(e.workItemId)}/escolhas`, { method: 'POST', body: { ids: [e.updateId], accepted, motivo } }, accepted ? 'Aceite.' : 'A IA vai fazer de outra maneira.', 'decisoes', 'tarefas'); return accepted ? mandar() : janela('O que quer em vez disso?', [{ id: 'motivo', nome: e.proposal, tipo: 'texto', obrigatorio: true }], (v) => mandar(v.motivo), { botao: 'Enviar à IA' }); };
 const adiar = (titulo = '', sinal = '', aberta = '') => janela('Adiar com um sinal', [{ id: 'titulo', nome: 'Que decisão?', padrao: 'pergunta', valor: titulo, obrigatorio: true }, { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', padrao: 'sinal', valor: sinal, obrigatorio: true, ajuda: 'Exemplo: quando houver mais do que um servidor. A plataforma volta a perguntar-lhe.' }, ...(pergunto('esperar') ? [{ id: 'caro', nome: pergunta1('esperar'), tipo: 'escolha', opcoes: [['', 'Não, pode esperar'], ['sim', 'Sim, fica mais caro com o tempo']], porque: 'esperar' }] : [])], async (v) => { await mudar('adiar', { ...v, sub: S.sub }); if (aberta) { S.op = 0; await mudar('decisao_fechar', { id: aberta }, { calado: true }); } }, { botao: 'Adiar' });
 const corpoAdr = (a) => `<div class="w" style="display:flex;flex-direction:column;gap:10px">${[['Contexto', a.context], ['Decisão', a.decision], ['O que custa', a.consequences]].filter(([, t]) => t).map(([n, t]) => `<p><b>${n}.</b> ${h(t)}</p>`).join('')}</div>`;
 
@@ -322,7 +323,7 @@ const PAGINAS = {
         ...N().subs.map((s) => ({ id: s.id, nome: `Pasta de ${s.nome}`, desc: s.pasta || 'Falta dizer onde está o código.', estado: s.pasta ? '' : 'Falta', accoes: [ac('Mudar', () => editarSub(s))] })),
         { id: 'p3', nome: 'Pessoas', desc: `${conta(doProjecto('members').length, 'pessoa', 'pessoas')} além dos administradores.`, accoes: [ac('Convidar', convidar), ac('Mudar papel ou retirar', gerirPessoas), S.d.projecto?.clientName ? ac('Ver como o cliente', () => { S.comoCliente = true; desenhar(); }) : null] },
         { id: 'p4', nome: 'Limite de IA, idioma e moeda', desc: `${S.d.projecto?.aiMonthlyCapUsd ? `Até ${S.d.projecto.aiMonthlyCapUsd} dólares por mês.` : 'Sem limite de IA.'} Nada muda sozinho: a IA só trabalha quando alguém pede.`, accoes: [ac('Editar', condicoes)] },
-        { id: 'p5', nome: 'Arquivar ou apagar', desc: 'O repositório nunca é apagado.', accoes: [ac('Arquivar', () => estadoProjecto('arquivado', 'Sai das listas. Pode voltar quando quiser.')), ac('Apagar o projecto', () => estadoProjecto('lixo', 'Vai para o lixo. Recupera-o na lista de projectos.'))] },
+        { id: 'p5', nome: 'Arquivar ou apagar', desc: 'O repositório nunca é apagado.', accoes: [ac('Arquivar', () => estadoProjecto('arquivado', 'Sai de todas as listas, da procura e de Hoje, e a IA deixa de trabalhar nele. Fica no Arquivo, em Hoje, e pode voltar quando quiser.')), ac('Apagar o projecto', () => estadoProjecto('lixo', 'Vai para o lixo do Arquivo, em Hoje. O repositório não é apagado.'))] },
       ])),
       IA: () => falta('claude', 'a ligação ao Claude') + comTexto('Quem trabalha, com que modelo e com que cuidado.', [], linhas([
         { id: 'i1', nome: 'Onde corre o Claude', desc: S.d.claude?.connection?.message, estado: S.d.claude?.ready ? 'Ligado' : 'Por ligar', accoes: [ac('Ligar, mudar ou testar', ligarClaude), ac('Ver o que a IA recebe', oQueRecebe)] },
@@ -335,10 +336,10 @@ const PAGINAS = {
         { id: 'i6', nome: 'Ferramentas permitidas', desc: `${lista(S.d.ferramentas).filter((t) => t.on).length} de ${lista(S.d.ferramentas).length} ligadas.`, accoes: [ac('Editar', ferramentas)] },
       ])),
       Plataforma: () => (S.user?.role === 'super_admin' ? comTexto('Vale para todos os projectos.', [], linhas([
-        { id: 'a1', nome: 'Conta GitHub', desc: S.d.git?.accountName || S.d.git?.account || 'Para criar e ligar repositórios.', estado: S.d.git?.hasToken ? 'Ligado' : 'Por ligar', accoes: [ac('Abrir', contaGit)] },
-        { id: 'a2', nome: 'Entrada com Google', desc: lista(S.d.google?.allowedDomains).join(', ') || 'Que domínios podem entrar.', estado: S.d.google?.clientId ? 'Ligado' : 'Por ligar', accoes: [ac('Configurar', entradaGoogle)] },
-        { id: 'a5', nome: 'Pesquisa na internet', desc: 'Para decisões que dependem do que é verdade hoje.', estado: S.d.pesquisa?.ligada ? 'Ligada' : 'Por ligar', accoes: [ac('Configurar', ligarPesquisa)] },
-        { id: 'a3', nome: 'Utilizadores', desc: conta(lista(S.d.utilizadores).length, 'conta', 'contas'), corpo: () => `<p class="m">${lista(S.d.utilizadores).map((u) => `${h(u.name)}, ${h({ super_admin: 'administrador', partner: 'parceiro', client: 'cliente' }[u.role] || u.role)}`).join('. ')}</p>`, accoes: [ac('Gerir', contasPlataforma)] },
+        { id: 'a1', nome: 'Conta GitHub', desc: S.d.git?.accountName || S.d.git?.account || 'Para criar e ligar repositórios.', estado: aLer1('git') || (S.d.git?.hasToken ? 'Ligado' : 'Por ligar'), accoes: [ac('Abrir', contaGit)] },
+        { id: 'a2', nome: 'Entrada com Google', desc: lista(S.d.google?.allowedDomains).join(', ') || 'Que domínios podem entrar.', estado: aLer1('google') || (S.d.google?.clientId ? 'Ligado' : 'Por ligar'), accoes: [ac('Configurar', entradaGoogle)] },
+        { id: 'a5', nome: 'Pesquisa na internet', desc: 'Para decisões que dependem do que é verdade hoje.', estado: aLer1('pesquisa') || (S.d.pesquisa?.ligada ? 'Ligada' : 'Por ligar'), accoes: [ac('Configurar', ligarPesquisa)] },
+        { id: 'a3', nome: 'Pessoas', desc: aLer1('utilizadores') || `${conta(lista(S.d.utilizadores).length, 'pessoa com conta', 'pessoas com conta')}. Criar, mudar ou arquivar.`, accoes: [ac('Abrir', contasPlataforma)] },
         { id: 'a4', nome: 'Regras da casa e perguntas das páginas', desc: N().casa?.regras || 'O que vai com cada tarefa, e o que cada página pergunta.', accoes: [ac('Abrir', daCasa)] },
       ])) : comTexto('Só o administrador muda isto.', [], '')),
       'A minha conta': () => comTexto('Só você vê.', [], linhas([
@@ -352,6 +353,8 @@ const PAGINAS = {
     },
   },
 };
+/** Enquanto não se leu, diz-se isso: «Por ligar» só quando se sabe. */
+const aLer1 = (fonte) => (S.d[fonte] === undefined ? (falhou(fonte) ? 'Não consegui ler' : 'A ler…') : '');
 /** O que só se lê quando se abre esse separador. */
 const FONTES_TAB = { 'Canvas/Sucesso e limites': ['intencao'], 'Plano/Temas': ['temas'], 'Desenho/Dados': [], 'Trabalho/Sugestões da IA': ['sugestoes'], 'Biblioteca/No repositório': ['pasta'], 'Definições/IA': ['claude', 'modelos', 'personas', 'ferramentas', 'instrucoes'], 'Hoje/Avisos': ['historico'], 'Definições/Plataforma': ['pesquisa', 'git', 'google', 'utilizadores'], 'Definições/A minha conta': ['chaves'] };
 

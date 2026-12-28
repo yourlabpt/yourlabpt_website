@@ -917,6 +917,7 @@ function registerRequirementsPlatform(app, options) {
       role: user.role,
       canViewBudget: canViewBudget(user),
       isActive: user.isActive !== false,
+      archivedAt: user.archivedAt || '',
       // What a person adds about themselves in Conta. Empty until they do.
       phone: user.phone || '',
       company: user.company || '',
@@ -1336,13 +1337,15 @@ function registerRequirementsPlatform(app, options) {
   app.get('/api/projects/users', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
     const store = await readStore();
     const me = req.auth.user;
-    if (me.role === 'super_admin') return res.json({ users: store.users.map(sanitizeUser) });
+    // An archived person is out of every list; Definições asks for them with ?arquivo=1.
+    const arquivo = req.query?.arquivo === '1';
+    if (me.role === 'super_admin') return res.json({ users: store.users.filter((user) => Boolean(user.archivedAt) === arquivo).map(sanitizeUser) });
     const visible = new Set(store.projects
       .filter((project) => projectAccess.canManageProject(me, project))
       .flatMap((project) => ensureArray(project.members).map((member) => member.userId)));
     return res.json({
       users: store.users
-        .filter((user) => user.id !== me.id && visible.has(user.id))
+        .filter((user) => user.id !== me.id && visible.has(user.id) && !user.archivedAt)
         .map(({ id, name, email, role }) => ({ id, name, email, role })),
     });
   });
@@ -1390,7 +1393,7 @@ function registerRequirementsPlatform(app, options) {
       });
 
       const updated = await readStore();
-      return res.json({ users: updated.users.map(sanitizeUser) });
+      return res.json({ users: updated.users.filter((user) => !user.archivedAt).map(sanitizeUser) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1450,6 +1453,14 @@ function registerRequirementsPlatform(app, options) {
           user.isActive = body.isActive;
         }
 
+        // Archived: no way in, and out of every list. What they did stays with their name. Bringing them back opens the door again.
+        if (typeof body.archived === 'boolean' && body.archived !== Boolean(user.archivedAt)) {
+          if (user.id === req.auth.user.id) throw new Error('Não pode arquivar a sua própria conta.');
+          user.archivedAt = body.archived ? nowIso() : '';
+          user.isActive = !body.archived;
+          changedFields.push('isActive', 'archivedAt');
+        }
+
         if (typeof body.canViewBudget === 'boolean') {
           const canViewBudget = user.role === 'partner' && body.canViewBudget;
           if (canViewBudget !== Boolean(user.canViewBudget)) changedFields.push('canViewBudget');
@@ -1474,7 +1485,7 @@ function registerRequirementsPlatform(app, options) {
       }
 
       const updated = await readStore();
-      return res.json({ users: updated.users.map(sanitizeUser) });
+      return res.json({ users: updated.users.filter((user) => !user.archivedAt).map(sanitizeUser) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1483,9 +1494,9 @@ function registerRequirementsPlatform(app, options) {
   app.get('/api/projects/projects', authMiddleware, async (req, res) => {
     await ensureStoreInitialized();
     const idx = await storeLayer.loadIndex();
-    // A project in the trash is out of every list; the new pages ask for it with ?lixo=1.
+    // Archived or in the trash, a project is out of every list; the Arquivo asks for both with ?lixo=1.
     const lixo = req.query?.lixo === '1';
-    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && (lixo || entry.status !== 'lixo'));
+    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && (lixo || !['lixo', 'arquivado'].includes(entry.status)));
     return res.json({ projects: visible.map((entry) => projectPayload.buildProjectListItem(entry)) });
   });
 
@@ -4028,7 +4039,7 @@ function registerRequirementsPlatform(app, options) {
     sqliteStore,
   });
 
-  registerGitRoutes(app, {
+  const { criarRepositorio } = registerGitRoutes(app, {
     authMiddleware,
     requireRole,
     loadProjectForUser,
@@ -4121,6 +4132,8 @@ function registerRequirementsPlatform(app, options) {
     dataDir,
     loadProject: ensureProjectLoaded,
     runPack: packRunner,
+    // Started by an admin with «Construir»: always private, whatever the default says.
+    criarRepositorio: (project, user) => criarRepositorio(project, user, { visibility: 'private' }),
   });
 
   registerOpenspecRoutes(app, {

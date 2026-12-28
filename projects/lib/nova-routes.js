@@ -154,6 +154,7 @@ function registerNovaRoutes(app, deps) {
             if (accao === 'continuar') { if (!n.pacote) throw new Error('Não há nada para continuar.'); for (const [k, v] of Object.entries(n.pacote.feitos)) if (v.erro) delete n.pacote.feitos[k]; Object.assign(n.pacote, { estado: 'a_fazer', erro: '', mexeu: new Date().toISOString() }); return; }
             const respostas = (n.canvas['']?.rascunho || n.canvas['']?.emUso)?.respostas || {};
             if (contado.length < 30 && !Object.values(respostas).some((x) => x?.texto)) throw new Error('Conte primeiro, em duas ou três frases, o que é o projecto.');
+            if (contado.length >= 30) n.ideia = contado.slice(0, 8000);
             n.pacote = pacotes.criar({ contado, pesquisar: req.body?.pesquisar !== false, nome: quem(req).nome, agora: new Date().toISOString() });
           });
           return { aviso: 'A IA começou a preencher o projecto.' };
@@ -173,7 +174,8 @@ function registerNovaRoutes(app, deps) {
         await contar(fora, false);
         return res.json(r);
       }
-      if (accao === 'fechar') return res.json(await mudar(req, 'nova_pacote_fechar', (project) => { pacotes.mexer(project, (n) => { n.pacote = null; }); return { aviso: 'A revisão está fechada. O que aceitou fica.' }; }));
+      if (accao === 'largar') return res.json(await mudar(req, 'nova_pacote_largar', (project) => { pacotes.mexer(project, (n) => { n.pacote = null; n.rev += 1; }); return { aviso: 'Deitado fora.' }; }));
+      if (accao === 'fechar') return res.json(await mudar(req, 'nova_pacote_fechar', (project) => { pacotes.fechar(project, quem(req)); return { aviso: 'Está tudo no projecto. Agora é construir.' }; }));
       throw new Error('Acção desconhecida.');
     } catch (error) { return falhou(res, error); }
   });
@@ -205,7 +207,7 @@ function registerNovaRoutes(app, deps) {
       if (accao === 'criar') {
         const { run } = nova.ler(project).pecas || {};
         let feitas;
-        const r = await mudar(req, 'nova_pecas_criadas', (alvo) => { feitas = pecas.criar(alvo, req.body.pecas, { ...quem(req), trocar: req.body.trocar === true }); return { aviso: `${feitas.ids.length === 1 ? 'Uma peça' : `${feitas.ids.length} peças`} em Trabalho, por ordem.${feitas.trocadas ? ` ${feitas.trocadas} tarefas de modelo saíram do caminho.` : ''}` }; });
+        const r = await mudar(req, 'nova_pecas_criadas', (alvo) => { feitas = pecas.criar(alvo, req.body.pecas, { ...quem(req), trocar: req.body.trocar, frases: req.body.frases }); return { aviso: `${feitas.ids.length === 1 ? 'Uma peça' : `${feitas.ids.length} peças`} em Trabalho, por ordem.${feitas.trocadas ? ` ${feitas.trocadas === 1 ? 'Uma tarefa antiga saiu' : `${feitas.trocadas} tarefas antigas saíram`} do caminho.` : ''}` }; });
         if (run) await promptRegistry.recordOutcome(dataDir, run, 'accepted', project.id).catch(() => null);
         return res.json({ ...r, ids: feitas.ids });
       }
@@ -402,7 +404,12 @@ function registerNovaRoutes(app, deps) {
       const estado = String(req.body?.estado || '');
       if (!ESTADOS.has(estado)) throw new Error('Estado desconhecido.');
       const aviso = { active: 'Projecto activo.', on_hold: 'Projecto em pausa.', arquivado: 'Projecto arquivado.', lixo: 'Projecto no lixo. O repositório não foi tocado.' }[estado];
-      return res.json(await mudar(req, 'nova_estado', (project) => { project.status = estado; return { aviso }; }));
+      return res.json(await mudar(req, 'nova_estado', (project) => {
+        project.status = estado;
+        // Out of sight, and out of work: nothing is built in a project nobody sees. It does not start again by itself.
+        if (estado !== 'active') pacotes.mexer(project, (n) => { if (n.construcao.estado === 'ligada') Object.assign(n.construcao, { estado: 'parada', motivo: 'O projecto saiu da lista. Quando o trouxer de volta, carregue em Continuar.' }); });
+        return { aviso };
+      }));
     } catch (error) {
       return falhou(res, error);
     }

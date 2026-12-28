@@ -14,6 +14,7 @@ const nova = require('./nova');
 const { montar } = require('./nova-ia');
 const Campos = require('../public/nova/pacote-campos');
 const workItems = require('./work-items');
+const ideia = require('./nova-ideia');
 
 const PARADO_MS = 8 * 60 * 1000;
 const novoId = (p) => `${p}_${crypto.randomUUID().slice(0, 8)}`;
@@ -118,8 +119,11 @@ const rascunho = (tipo, quantos = 9) => async (p, { pedir }) => {
   const r = await pedir(p, { pedido: 'rascunho', tipo });
   return { itens: comItens(tipo, r.result.itens.slice(0, quantos).map(({ porque, ...dados }) => ({ dados, porque })), r) };
 };
-for (const tipo of ['regras', 'jornadas', 'requisitos', 'dados', 'pontos', 'decisoes', 'tarefas']) FAZER[tipo] = rascunho(tipo);
-FAZER.ciclo = async (p, x) => (nova.ler(p).ciclos.some((c) => c.estado === 'em_curso') ? { itens: [], nota: 'Já há uma meta em curso.' } : rascunho('ciclo', 1)(p, x));
+for (const tipo of ['regras', 'jornadas', 'requisitos', 'dados', 'pontos', 'decisoes']) FAZER[tipo] = rascunho(tipo);
+
+/** Is this in what the person told? A rule or a need that shares almost nothing with their words was put there by the AI, and says so. */
+const COM_ORIGEM = new Set(['regras', 'requisitos']);
+const acrescentado = (item, contado) => COM_ORIGEM.has(item.passo) && contado.length > 60 && ideia.parecidos(contado, [item.dados.texto, item.dados.titulo, item.dados.faz].filter(Boolean).join(' ')) < 0.34;
 
 const criar = ({ contado, pesquisar, nome, agora }) => ({ id: novoId('pac'), em: agora, por: nome, contado: texto(contado, 6000), pesquisar: pesquisar === true, estado: 'a_fazer', passo: 'pesquisa', mexeu: agora, erro: '', feitos: {}, itens: [], ligacoes: [], duvidas: [], custoUsd: 0 });
 
@@ -164,7 +168,7 @@ async function encher({ gravar, runPack, procurar, projectId }) {
       Object.assign(x, { mexeu: new Date().toISOString(), custoUsd: x.custoUsd + custo });
       if (parar) { Object.assign(x, { estado: 'parado', erro: mal }); return; }
       x.feitos[id] = { erro: mal, nota: r.nota || '' };
-      x.itens.push(...r.itens);
+      x.itens.push(...r.itens.map((i) => ({ ...i, fora: acrescentado(i, n.ideia || x.contado) })));
       x.ligacoes.push(...lista(r.ligacoes));
       x.duvidas.push(...lista(r.duvidas));
       if (r.factos?.length) n.factos = [...r.factos.map((f) => ({ ...f, em: x.mexeu })), ...n.factos];
@@ -181,13 +185,15 @@ function aceitar(project, vindos, quem) {
   const por = new Map(lista(vindos).map((v) => [String(v?.id || ''), v?.dados]));
   const falhou = [];
   const feitos = [];
-  for (const passo of Campos.PASSOS) {
+  for (const passo of [...Campos.PASSOS, ...Campos.DE_ANTES]) {
     for (const item of pacote.itens.filter((i) => i.passo === passo.id && i.estado === 'novo' && por.has(i.id))) {
       const dados = Campos.juntar(item, por.get(item.id) || {});
       const falta = Campos.falta({ ...item, dados });
       if (falta?.dura) { falhou.push({ id: item.id, porque: falta.texto }); continue; }
       try {
         const feito = porItem(project, { ...item, dados }, quem);
+        // Read and accepted by a person: it is approved, not a draft to approve again on another page.
+        if (item.passo === 'requisitos') { const r = lista(project.requirements).find((x) => x.id === feito); if (r) r.status = 'approved'; }
         feitos.push({ ...item, mudado: Campos.mudou(item, dados), antes: item.dados, dados });
         Object.assign(item, { dados, feito, estado: 'certo' });
       } catch (e) { falhou.push({ id: item.id, porque: e.message }); }
@@ -209,4 +215,17 @@ function tirar(project, ids) {
   return fora;
 }
 
-module.exports = { criar, encher, aceitar, tirar, ensaio, porItem, mexer, parou, nomesDe, PARADO_MS };
+/**
+ * The review is over: what the person accepted is put to use in one go. The canvas becomes the one in
+ * use, the drawing gets its first version, and what nobody answered is left out. Nothing else to press.
+ */
+function fechar(project, quem) {
+  const tentar = (op, args) => { try { nova.aplicar(project, { op, args }, quem); } catch { /* nothing drawn, nothing written: nothing to put to use */ } };
+  const n = nova.ler(project);
+  if (n.canvas['']?.rascunho) tentar('canvas_usar', { sub: '', motivo: 'Revisto depois de a IA preencher.' });
+  if (n.blocos.some((b) => !b.pai) && !n.desenhos.some((d) => !d.pai)) tentar('desenho_guardar', { pai: '', motivo: 'Primeira versão, revista.' });
+  if (!n.pontos.comprar?.texto) tentar('ponto_guardar', { id: 'comprar', texto: 'Ainda não se procurou. Decidiu-se construir na mesma.' });
+  mexer(project, (x) => { x.pacote = null; x.rev += 1; });
+}
+
+module.exports = { fechar, criar, encher, aceitar, tirar, ensaio, porItem, mexer, parou, nomesDe, PARADO_MS };

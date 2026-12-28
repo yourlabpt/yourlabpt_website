@@ -67,14 +67,14 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     const tipo = String(body.tipo || '');
     const reqs = requisitosDe(project, n, sub);
     const jaTem = { jornadas: n.jornadas.filter(aqui).map((j) => `- ${j.titulo}`), dados: n.entidades.filter(aqui).map((e) => `- ${e.nome}`), ciclo: n.ciclos.slice(0, 8).map((c) => `- ${c.meta}`), requisitos: [reqs], regras: [regras], pontos: Object.entries(n.pontos).map(([k, v]) => `- ${k}: ${v.texto}`).concat(n.alojamento.sitio ? [`- alojamento: ${n.alojamento.sitio}`] : []), decisoes: [...n.adiadas, ...n.abertas].map((d) => `- ${d.titulo}`), tarefas: (project.workItems || []).filter((t) => !['completed', 'cancelled'].includes(t.status)).slice(0, 40).map((t) => `- ${t.title}`) }[tipo] || [];
-    return { pack: 'rascunho_pagina', input: { sub, tipo, projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, raiz?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, tipo !== 'requisitos' && reqs && `Requisitos:\n${reqs}`, ['tarefas', 'ciclo'].includes(tipo) && n.ciclos[0]?.estado === 'em_curso' && `A meta desta semana: ${n.ciclos[0].meta}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') } };
+    return { pack: 'rascunho_pagina', input: { sub, tipo, projecto: [n.ideia && `O que a pessoa contou, pelas palavras dela (é o que manda):\n${n.ideia}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, raiz?.id || ''), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, tipo !== 'requisitos' && reqs && `Requisitos:\n${reqs}`, ['tarefas', 'ciclo'].includes(tipo) && n.ciclos[0]?.estado === 'em_curso' && `A meta desta semana: ${n.ciclos[0].meta}`].filter(Boolean).join('\n\n'), jaTem: jaTem.join('\n') } };
   }
   if (pedido === 'desenhar') {
     const pai = String(body.pai || '');
     const bloco = n.blocos.find((b) => b.id === pai);
     if (pai && !bloco) throw new Error('O bloco de cima já não existe.');
     const reqs = requisitosDe(project, n, sub);
-    return { pack: 'desenhar', input: { sub, nivel: pai ? 'pecas' : 'topo', mais: corta(body.mais, 400), dentroDe: bloco ? `${bloco.nome}${bloco.frase ? `: ${bloco.frase}` : ''}` : '', ...desenhoInteiro(n, pai), projecto: [regras && `Regras do negócio:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, pai), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, pai && reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n') } };
+    return { pack: 'desenhar', input: { sub, nivel: pai ? 'pecas' : 'topo', mais: corta(body.mais, 400), dentroDe: bloco ? `${bloco.nome}${bloco.frase ? `: ${bloco.frase}` : ''}` : '', ...desenhoInteiro(n, pai), projecto: [n.ideia && `O que a pessoa contou, pelas palavras dela (é o que manda):\n${n.ideia}`, regras && `Regras do negócio:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, pai), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, pai && reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'pecas') {
     const de = pecas.paraDividir(project, { parte: String(body.parte || ''), primeiro: body.primeiro });
@@ -85,7 +85,7 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     return { pack: 'criticar_desenho', input: { sub, desenho: nova.paraCriticar(project, pai), ids: n.blocos.filter((b) => b.pai === pai).map((b) => b.id) } };
   }
   if (pedido === 'preparar') {
-    return { pack: 'preparar_pedido', input: { sub, texto: corta(body.texto, 1200), blocos: n.blocos.map((b) => b.id), projecto: [nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
+    return { pack: 'preparar_pedido', input: { sub, texto: corta(body.texto, 1200), blocos: n.blocos.map((b) => b.id), projecto: [n.ideia && `O que a pessoa contou:\n${n.ideia}`, nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'explicar') return { pack: 'explicar', input: { sub, nome: String(body.nome || '').slice(0, 200), texto: String(body.texto || '').slice(0, 14000) } };
   // Asked by the merge itself (lib/workspace-routes.js, «Desbloquear»), one file at a time.
@@ -95,7 +95,7 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     return { pack: 'melhorar_texto', input: { sub, titulo: String(body.titulo || '').slice(0, 200), campos, texto: campos[0]?.texto || '', projecto: `${project.name}. ${project.description || ''}`.trim() } };
   }
   // The three that fill a whole project (lib/nova-pacote.js).
-  const contado = n.pacote?.contado || '';
+  const contado = n.pacote?.contado || n.ideia || '';
   if (pedido === 'canvas_todo') return { pack: 'canvas_inteiro', input: { sub, contado, canvas, perguntas: todas.filter((q) => !respostas[q.id]?.texto).map(({ id, nome, pergunta, exemplo }) => ({ id, nome, pergunta, exemplo })) } };
   if (pedido === 'que_pesquisar') return { pack: 'perguntas_pesquisa', input: { sub, contado, nomes: [project.name, project.clientName].filter(Boolean) } };
   if (pedido === 'resumir_pesquisa') return { pack: 'resumir_pesquisa', input: { sub, perguntas: body.perguntas || [], fontes } };

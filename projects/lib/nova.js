@@ -15,6 +15,7 @@ const workItems = require('./work-items');
 
 const LIXO_DIAS = 30;
 const Archify = require('../public/archify-diagram');
+const { eDeModelo } = require('../public/nova/construcao');
 const C4 = require('../public/nova/c4');
 const Ideias = require('../public/nova/ideias');
 const PRONTO = require('./nova-pronto');
@@ -163,6 +164,12 @@ function normalizar(raw) {
       estado: ['mudei', 'certo'].includes(c.estado) ? c.estado : 'aberta', resposta: texto(c.resposta, 600), em: texto(c.em, 40),
     } : null)).filter(Boolean).slice(0, 60),
     pareceres: Object.fromEntries(Object.entries(n.pareceres || {}).filter(([k, v]) => (k === 'topo' || ids.has(k)) && v?.em).map(([k, v]) => [k, { em: texto(v.em, 40), forte: texto(v.forte, 400), desenho: texto(v.desenho, 40) }])),
+    // What the owner told, in their words: every step of the AI reads it (lib/nova-ideia.js).
+    ideia: texto(n.ideia, 8000),
+    // Each of those sentences, and the pieces that do it. `fica`: why no piece does. `visto`: a person tried it at the end.
+    cobertura: lista(n.cobertura).map((c) => ({ frase: texto(c?.frase, 400), tarefas: lista(c?.tarefas).map((t) => texto(t, 80)).filter(Boolean), fica: ['contexto', 'depois', 'falta'].includes(c?.fica) ? c.fica : '', porque: texto(c?.porque, 240), visto: c?.visto === true })).filter((c) => c.frase).slice(0, 60),
+    // The address to show the application to somebody without an account.
+    montra: n.montra && texto(n.montra.chave) ? { chave: texto(n.montra.chave, 80), em: texto(n.montra.em, 40), por: texto(n.montra.por, 80) } : null,
     // The building, piece by piece (public/nova/construcao.js): the tasks in order, and whether the platform starts them.
     construcao: {
       estado: ['ligada', 'parada', 'acabada'].includes(n.construcao?.estado) ? n.construcao.estado : 'parada', tarefas: [...new Set(lista(n.construcao?.tarefas).map((t) => texto(t, 80)).filter(Boolean))].slice(0, 200),
@@ -172,7 +179,7 @@ function normalizar(raw) {
     pecas: n.pecas && lista(n.pecas.pecas).length ? {
       em: texto(n.pecas.em, 40), run: texto(n.pecas.run, 80), parte: texto(n.pecas.parte, 120), aMais: Math.max(0, Math.round(numero(n.pecas.aMais))),
       pecas: lista(n.pecas.pecas).slice(0, 20).map((x) => ({ titulo: texto(x?.titulo, 160), faz: texto(x?.faz, 1000), pronto: lista(x?.pronto).map((c) => texto(c, 300)).filter(Boolean), experimentar: texto(x?.experimentar, 800), requisitos: lista(x?.requisitos).map((r) => texto(r, 80)), precisa: lista(x?.precisa).map((k) => Math.round(numero(k))), tamanho: x?.tamanho === 'normal' ? 'normal' : 'pequena' })),
-      fora: lista(n.pecas.fora).map((f) => ({ id: texto(f?.id, 80), titulo: texto(f?.titulo, 200), porque: texto(f?.porque, 240) })).filter((f) => f.id).slice(0, 60), duvidas: lista(n.pecas.duvidas).map((d) => texto(d, 300)).filter(Boolean).slice(0, 5), porAcertar: lista(n.pecas.porAcertar).map((d) => texto(d, 400)).filter(Boolean).slice(0, 8),
+      fora: lista(n.pecas.fora).map((f) => ({ id: texto(f?.id, 80), titulo: texto(f?.titulo, 200), porque: texto(f?.porque, 240) })).filter((f) => f.id).slice(0, 60), frases: lista(n.pecas.frases).map((f) => ({ frase: texto(f?.frase, 400), pecas: lista(f?.pecas).map((k) => Math.round(numero(k))).filter((k) => k > 0), fica: ['contexto', 'depois', 'falta'].includes(f?.fica) ? f.fica : '', porque: texto(f?.porque, 240) })).filter((f) => f.frase).slice(0, 40), acrescentos: lista(n.pecas.acrescentos).map((d) => texto(d, 300)).filter(Boolean).slice(0, 8), duvidas: lista(n.pecas.duvidas).map((d) => texto(d, 300)).filter(Boolean).slice(0, 5), porAcertar: lista(n.pecas.porAcertar).map((d) => texto(d, 400)).filter(Boolean).slice(0, 8),
     } : null,
     ...registos.normalizar(n),
     lixo: lista(n.lixo).filter((l) => l && texto(l.id) && l.item).map((l) => ({ id: texto(l.id, 60), tipo: texto(l.tipo, 40), nome: texto(l.nome, 200), item: l.item, extra: l.extra || null, em: texto(l.em, 40), por: texto(l.por, 80) })),
@@ -247,6 +254,9 @@ const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro
 
 /** Every change a person can make. Each gets (n, args, ctx) and answers with what to tell them. */
 const OPS = {
+  ideia_guardar(n, a) { const t = texto(a.texto, 8000); if (t.length < 20) erro('Conte em duas ou três frases o que é o projecto.'); n.ideia = t; return { aviso: 'Guardado. A IA lê estas palavras em todos os passos.' }; },
+  /** At the end: a person tried what they had asked for, and says it is there. */
+  frase_vista(n, a) { const c = n.cobertura[Math.round(numero(a.i))]; if (!c) erro('Essa frase já não existe.'); c.visto = a.visto !== false; return { aviso: '' }; },
   ...registos.OPS,
   // ---- subprojectos
   sub_criar(n, a) {
@@ -1012,7 +1022,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), partes: require('./nova-pecas').partes(project), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */

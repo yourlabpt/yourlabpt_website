@@ -13,14 +13,14 @@
 }(typeof self !== 'undefined' ? self : this, () => {
   /** Do princípio ao fim, por esta ordem. `ir`: onde se faz. */
   const PASSOS = [
-    { nome: 'Conte o que sabe', texto: 'Escreva como falaria com um colega: quem precisa, o que corre mal hoje, o que já tentou. Cole uma conversa ou um documento, se houver. Não precisa de estar arrumado.', ir: { pag: 'Biblioteca' }, botao: 'Juntar um documento' },
-    { nome: 'Peça à IA para preencher o projecto', texto: 'Ela pesquisa na internet, lê este guia e escreve uma primeira versão de tudo: canvas, regras, requisitos, desenho, dados, decisões e tarefas. É um rascunho. Nada entra sem o seu sim.', accao: 'preencher', botao: 'Preencher o projecto' },
-    { nome: 'Reveja, uma página de cada vez', texto: 'Leia cada frase e pergunte: isto é verdade? Se for, «Está certo». Se faltar uma palavra, mude-a ali mesmo. Se não fizer sentido, tire. O que a IA não sabe aparece marcado, para ser você a dizer.', accao: 'rever', botao: 'Continuar a revisão' },
-    { nome: 'Confirme com quem sabe', texto: 'O que ainda é palpite vai para Perguntas. Pergunte pelo que já aconteceu, e não pelo que a pessoa faria. Uma resposta verdadeira vale mais do que dez propostas da IA.', ir: { pag: 'Canvas', tab: 'Perguntas' }, botao: 'Ver as perguntas' },
-    { nome: 'Veja se já se pode construir', texto: 'Hoje mostra cinco pontos: porque existe, porque não uma ferramenta feita, quem usa, as partes, e as regras. Só com os cinco é que a IA escreve código. O resto pode esperar, cada coisa pelo seu sinal.', ir: { pag: 'Hoje' }, botao: 'Ver os cinco pontos' },
-    { nome: 'Divida em peças, e mande construir', texto: 'A IA corta o projecto em peças pequenas, por ordem. Em cada uma lê-se o que se passa a conseguir fazer e como se experimenta. Mude o que quiser e carregue em «Começar a construir»: a IA faz uma de cada vez, conserta o que falhar e só pára no que é seu.', ir: { pag: 'Trabalho' }, botao: 'Ver as peças' },
-    { nome: 'Experimente, e junte', texto: 'Abra a aplicação como ela fica com a peça nova e faça o que lá está escrito. Se estiver bem, junte, e a IA começa a seguinte. Senão, diga o que falta.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
-    { nome: 'Publique e observe', texto: 'Primeiro em teste, depois para as pessoas. O que correr mal, ou custar mais do que devia, volta às decisões e ao canvas. É assim que o projecto aprende.', ir: { pag: 'Publicar' }, botao: 'Ver as versões' },
+    { nome: 'Conte o que quer', texto: 'Escreva como falaria com um colega: quem vai usar, o que corre mal hoje, o que tem de fazer, o que nunca pode acontecer. Ponha os números: doze mesas, duas horas, oito pessoas. A IA lê estas palavras em todos os passos, e no fim confirma-se frase a frase. O que não escrever aqui, ela tem de adivinhar.', accao: 'preencher', botao: 'Contar o que quero' },
+    { nome: 'Leia o que a IA adivinhou', texto: 'Ela escreve tudo de uma vez: o canvas, as regras, os requisitos, o desenho e os dados. Não precisa de ler tudo. Em cima está só o que ela adivinhou ou acrescentou por conta dela: mude a frase, ou tire. O resto veio das suas palavras, e está fechado por baixo. No fim há um só botão, e põe tudo no projecto.', accao: 'rever', botao: 'Ler o que escreveu' },
+    { nome: 'Veja as peças, por ordem', texto: 'A IA corta o projecto em peças pequenas. Leia em cada uma «O que vai ver»: se não souber imaginar isso no ecrã, mude a frase para um exemplo com valores. Se alguma coisa que pediu não estiver em nenhuma peça, aparece a laranja, e diz onde a quer.', ir: { pag: 'Trabalho' }, botao: 'Ver as peças' },
+    { nome: 'Comece, e vá à sua vida', texto: 'Carregue em «Aceitar e começar a construir». A plataforma cria o sítio do código, e a IA faz a primeira peça. Costuma levar entre cinco e vinte minutos. Não precisa de ficar a olhar: quando houver alguma coisa para si, aparece em Hoje.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
+    { nome: 'Abra a aplicação, e experimente', texto: 'Este é o passo que mais conta. Abra a aplicação, faça o que está em «O que experimentar», e depois tente estragar: um campo vazio, uma hora que já passou, a mesma coisa duas vezes. Veja também no tamanho de um telemóvel. O que a IA diz que funciona não chega: o que você vê é que conta.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
+    { nome: 'Diga uma de três coisas', texto: '«Está bem, juntar»: entra no projecto, e a IA começa a peça seguinte. «Fazer de outra maneira»: diga o que viu e o que quer ver em vez disso, e ela muda essa mesma peça. «Não quero esta peça»: sai do projecto, e não volta. Se a IA lhe perguntar por uma escolha, é porque mexe com pessoas, dinheiro ou segurança, ou porque há uma parte a fingir.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
+    { nome: 'Confirme o que pediu', texto: 'Com as peças feitas, a plataforma mostra as suas palavras do princípio, frase a frase, com a aplicação aberta ao lado. Diga «Está lá», ou «Falta». O que falta passa logo a pedido.', ir: { pag: 'Trabalho' }, botao: 'Ver o trabalho' },
+    { nome: 'Mostre, publique e melhore', texto: 'Uma aplicação que é só uma página mostra-se com uma ligação, a quem quiser, sem conta. Uma que precisa de um servidor descarrega-se ou publica-se: primeiro em teste, depois para as pessoas. O que correr mal volta como um pedido novo.', ir: { pag: 'Publicar' }, botao: 'Ver as versões' },
   ];
 
   /** `pergunta`: o que se verifica ao rever. `depois`: quem o usa. */
@@ -177,8 +177,9 @@
   const de = (id) => ARTEFACTOS.find((a) => a.id === id) || null;
 
   /** O que vai com um pedido à IA: só os artefactos que ela vai escrever ou julgar. */
-  const umParaIA = (a) => `${a.nome}\nO que é: ${a.oque}\nPorque existe: ${a.porque}\nComo se faz: ${a.fazer}\nBem: ${a.bom}\nMal: ${a.mau}\nQuem revê pergunta: ${a.pergunta}`;
-  const paraIA = (ids) => { const l = [...new Set(ids || [])].map(de).filter(Boolean); return l.length ? `O guia da plataforma, sobre o que vai escrever (os exemplos são de outro negócio: mostram a forma, não os copie):\n\n${l.map(umParaIA).join('\n\n')}` : ''; };
+  // Sem os exemplos: são de outros negócios, e a IA já os pôs num projecto como se fossem dele. A forma está em cada método.
+  const umParaIA = (a) => `${a.nome}\nO que é: ${a.oque}\nPorque existe: ${a.porque}\nComo se faz: ${a.fazer}\nQuem revê pergunta: ${a.pergunta}`;
+  const paraIA = (ids) => { const l = [...new Set(ids || [])].map(de).filter(Boolean); return l.length ? `O guia da plataforma, sobre o que vai escrever:\n\n${l.map(umParaIA).join('\n\n')}` : ''; };
   /** Uma linha por artefacto: para saber onde pertence cada coisa. */
   const indice = () => ARTEFACTOS.map((a) => `${a.id}: ${a.nome}. ${a.oque}`).join('\n');
   /** O guia inteiro, para descarregar ou para o Claude ler de uma vez. */

@@ -71,6 +71,9 @@ function decisionsOf(answer) {
     affects: (Array.isArray(entry?.affects) ? entry.affects : []).map((path) => String(path || '').trim()).filter(Boolean).slice(0, 6),
     kind: decisionKindOf(entry?.kind),
     security: entry?.security === true || entry?.security === 'true',
+    // Who has to look at it, and the same in plain words (lib/escolhas.js): only Claude says these.
+    ...(/^(tecnica|seguranca|pessoas|dinheiro|fingir|facto|mudou)$/.test(String(entry?.precisa || '')) ? { precisa: entry.precisa } : {}),
+    ...(entry?.simples ? { simples: String(entry.simples).replace(/\s+/g, ' ').trim().slice(0, 400) } : {}),
   })).filter((entry) => entry.decision).slice(0, MAX_DECISIONS);
 }
 

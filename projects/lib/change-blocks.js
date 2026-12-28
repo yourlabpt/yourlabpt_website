@@ -59,7 +59,7 @@ function blocksOf(f) {
 const PEDE = {
   conflito: (b, { branch, base }) => [
     `O ramo ${branch} tem conflitos com ${base}${b.files.length ? `, em: ${b.files.slice(0, 20).join(', ')}` : ''}.`,
-    `Traz o ${base} para dentro deste ramo: git fetch origin (se não houver rede, o origin/${base} desta cópia já está em dia) e git merge origin/${base}. É permitido e é o que se pede; o que nunca se faz é o contrário.`,
+    `Traz o ${base} para dentro deste ramo: git merge origin/${base} (o origin/${base} desta cópia já está em dia: não é preciso rede). É permitido e é o que se pede; o que nunca se faz é o contrário.`,
     `Em cada conflito, lê porque mudou cada lado (git log -p origin/${base} -- <ficheiro>) e guarda o que os dois queriam. Se não couberem os dois, fica a regra do negócio, e diz em decisoes o que saiu.`,
     'Não uses rebase nem push forçado. Corre os testes depois, e acaba o commit do merge.',
   ],

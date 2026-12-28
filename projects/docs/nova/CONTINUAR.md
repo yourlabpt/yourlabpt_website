@@ -38,6 +38,9 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/lib/pack-evals.js`, `ai-cases.js`, `projects/evals/` | Os exames dos métodos da IA, o que as pessoas corrigiram, e a volta que escreve uma versão melhor |
 | `projects/lib/packs-desenho.js` | O primeiro desenho da IA, com as regras que tem de cumprir, e o método que melhora métodos |
 | `projects/public/nova/pergunta-ia.js` | A pergunta da IA a meio de uma tarefa: o texto de um lado, as opções do outro |
+| `projects/lib/nova-ideia.js`, `escolhas.js` | As palavras de quem pediu, frase a frase; e que escolhas da IA são de uma pessoa. Puros |
+| `projects/public/nova/ver.js`, `lib/ver-app.js`, `lib/zip.js` | Abrir a aplicação por cima da página, mostrá-la com uma ligação, descarregá-la |
+| `projects/public/nova/pecas.js`, `trabalho.js`, `construcao.js` | As peças, a construção, a página de uma peça, e o que vem a seguir |
 | `projects/lib/nova-pronto.js` | O que falta para construir, para as páginas e para a porta do Claude. Puro |
 | `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela de cada uma, o que uma mudança afecta (`lib/canvas-impact.js`) |
 | `projects/public/nova/caixa-pedido.js` | Pedir uma mudança numa caixa ou no canvas inteiro: quem faz (DeepInfra ou Claude no servidor), o antes e o depois, aprovar |
@@ -96,6 +99,8 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Perguntas da IA com opções para escolher, guia, «Preencher o projecto», primeiro desenho, exames dos métodos (28-12-2026), experimentados numa cópia com um modelo a fingir
 - [x] Trabalho refeito com um próximo passo, e saída para tudo o que prende uma mudança (28-12-2026). Experimentado numa cópia com conflitos de git verdadeiros, um ramo protegido e uma IA a fingir. Falta com o GitHub e o Claude verdadeiros
 - [x] Peças, construção seguida e «Experimentar» (28-12-2026). Ensaiado do princípio ao fim numa cópia, com um Claude a fingir que escreve num repositório local. Falta com o Claude e o GitHub verdadeiros, e com uma aplicação que precise de servidor
+- [x] O caminho refeito depois de construir três aplicações na plataforma verdadeira (28-12-2026): contar, ler, cortar, construir, experimentar e confirmar, sem becos. Ensaiado do princípio ao fim numa cópia, com uma IA e um Claude a fingir. Falta com os verdadeiros, e criar o repositório no GitHub verdadeiro ao começar
+- [x] Arquivar projectos e pessoas (28-12-2026)
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

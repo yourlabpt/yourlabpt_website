@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const nova = require('./nova');
 const workItems = require('./work-items');
+const ideia = require('./nova-ideia');
 const { eDeModelo } = require('../public/nova/construcao');
 
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -47,6 +48,8 @@ function paraDividir(project, { parte = '', primeiro = '' } = {}) {
   const tarefas = workItems.getWorkItems(project).filter((t) => t.status !== 'cancelled' && !eDeModelo(t) && t.executorMode !== 'agent' && !/^(Canvas:|IA:)/.test(t.title));
   return {
     parte, primeiro: texto(primeiro, 600),
+    ideia: nova.ler(project).ideia,
+    frases: ideia.frases(nova.ler(project).ideia).map((frase, i) => ({ n: i + 1, frase })),
     requisitos: todos.slice(0, MAX_REQUISITOS).map(({ id, texto: t }) => ({ id, texto: t })),
     aMais: Math.max(0, todos.length - MAX_REQUISITOS),
     feito: tarefas.slice(0, 40).map((t) => `${t.title}${t.status === 'completed' ? ' (feito)' : ''}`),
@@ -65,16 +68,23 @@ function limpar(pecas) {
     if (!x.titulo) throw new Error(`Falta o nome da peça ${i + 1}.`);
     if (!x.pronto.length) throw new Error(`Diga como se sabe que «${x.titulo}» está pronta: um caso, pelo menos.`);
   }
-  return l.map((x, i) => ({ ...x, precisa: [...new Set(x.precisa)].filter((n) => n >= 1 && n <= i) }));
+  // One after another, in the order of the page: two at the same time would start from different places and clash.
+  return l.map((x, i) => ({ ...x, precisa: i ? [i] : [] }));
 }
 
 const descricao = (x) => [x.faz, `Pronto quando:\n${x.pronto.map((c) => `- ${c}`).join('\n')}`, x.experimentar && `Como experimentar:\n${x.experimentar}`, x.requisitos.length && `Requisitos: ${x.requisitos.join(', ')}`].filter(Boolean).join('\n\n');
+
+/** Tasks nobody started and that are not pieces: the person says, one by one, whether the pieces take their place. */
+const porTrocar = (project) => {
+  const pecas = new Set(nova.ler(project).construcao.tarefas);
+  return workItems.getWorkItems(project).filter((t) => aberta(t) && !pecas.has(t.id) && !t.canvasBox && t.executorMode !== 'agent' && !t.forClaude && !(t.runs || []).length && !t.change && ['planned', 'ready', ''].includes(t.status || ''));
+};
 
 /**
  * The accepted pieces become tasks, each waiting for the ones it needs, and join the building list in
  * order. `trocar`: the old generated tasks go to «cancelled» — they stay readable, and out of the way.
  */
-function criar(project, vindas, { trocar = false, nome = '', quemId = '', agora = new Date().toISOString() } = {}) {
+function criar(project, vindas, { trocar = [], frases: ditas = [], nome = '', quemId = '', agora = new Date().toISOString() } = {}) {
   const pecas = limpar(vindas);
   const ids = pecas.map(() => `witem_${crypto.randomUUID()}`);
   const regras = nova.regrasDe(project);
@@ -84,8 +94,10 @@ function criar(project, vindas, { trocar = false, nome = '', quemId = '', agora 
     dependencyTaskIds: x.precisa.map((n) => ids[n - 1]), linkedRequirementIds: x.requisitos, createdAt: agora, updatedAt: agora, createdBy: quemId, updatedBy: quemId,
   }, { project, actorUserId: quemId }));
   let trocadas = 0;
+  // `true`: only the generated ones, which nobody can build. What a person wrote leaves only if they say so.
+  const saem = new Set(porTrocar(project).filter((t) => (trocar === true ? eDeModelo(t) : lista(trocar).includes(t.id))).map((t) => t.id));
   const antes = workItems.getWorkItems(project).map((t) => {
-    if (!trocar || !aberta(t) || !eDeModelo(t) || t.change?.status === 'open') return t;
+    if (!saem.has(t.id)) return t;
     trocadas += 1;
     return workItems.addWorkItemUpdate({ ...t, status: 'cancelled', forClaude: false, updatedAt: agora }, 'Trocada pelas peças, que se conseguem construir e experimentar.', { actorUserId: quemId, nowIso: () => agora });
   });
@@ -96,11 +108,44 @@ function criar(project, vindas, { trocar = false, nome = '', quemId = '', agora 
   }
   const n = nova.ler(project);
   const vivas = new Set(workItems.getWorkItems(project).filter(aberta).map((t) => t.id));
-  n.construcao = { ...n.construcao, tarefas: [...n.construcao.tarefas.filter((id) => vivas.has(id) || !trocar), ...ids], estado: n.construcao.estado === 'ligada' ? 'ligada' : 'parada', motivo: '' };
+  n.construcao = { ...n.construcao, tarefas: [...n.construcao.tarefas.filter((id) => vivas.has(id) || !trocadas), ...ids], estado: n.construcao.estado === 'ligada' ? 'ligada' : 'parada', motivo: '' };
+  // Each sentence of the idea now points at the tasks that do it. What a person typed in for a sentence counts too.
+  const frases = lista(n.pecas?.frases);
+  if (frases.length) {
+    // `k`: the number a piece had when the AI proposed it. `ditas`: the same sentences as the person left them, tied to other pieces or put off.
+    const novas1 = frases.map((f, i) => {
+      const d = lista(ditas)[i];
+      const pecasDela = (d ? lista(d.pecas) : f.pecas).map(Number);
+      const t = ids.filter((_, j) => pecasDela.includes(Number(lista(vindas)[j]?.k)));
+      const fica = ['contexto', 'depois', 'falta'].includes(d?.fica) ? d.fica : f.fica;
+      return { frase: f.frase, tarefas: t, fica: t.length ? '' : fica || 'falta', porque: f.porque, visto: false };
+    });
+    const antes1 = new Map(n.cobertura.map((c) => [c.frase, c]));
+    n.cobertura = novas1.map((c) => { const a = antes1.get(c.frase); const t = [...new Set([...(a?.tarefas || []), ...c.tarefas])]; return { ...c, tarefas: t, fica: t.length ? '' : c.fica }; });
+  }
   n.pecas = null;
   n.rev += 1;
   project.nova = nova.normalizar(n);
+  // The week counts the same work as the list of pieces: one goal, and these are its tasks.
+  const quem = { nome, quemId, agora };
+  const c = nova.ler(project).ciclos.find((x) => x.estado === 'em_curso');
+  const antigas = new Set(workItems.getWorkItems(project).filter((t) => t.status === 'cancelled').map((t) => t.id));
+  if (c) nova.aplicar(project, { op: 'ciclo_editar', args: { id: c.id, tarefas: [...c.tarefas.filter((id) => !antigas.has(id)), ...ids] } }, quem);
+  else { const { id } = nova.aplicar(project, { op: 'ciclo_criar', args: { meta: pecas.length > 1 ? `${pecas[0].titulo}, e mais ${pecas.length - 1} ${pecas.length === 2 ? 'peça' : 'peças'}` : pecas[0].titulo } }, quem); nova.aplicar(project, { op: 'ciclo_editar', args: { id, tarefas: ids } }, quem); }
   return { ids, trocadas };
 }
 
-module.exports = { requisitosTodos, porConstruir, partes, paraDividir, limpar, criar, eDeModelo, descricao };
+/** A piece leaves: whoever waited for it waits for what it waited for, and its sentences say why nobody does them. */
+function largarPeca(project, id, motivo = '') {
+  const sai = workItems.getWorkItems(project).find((t) => t.id === id);
+  const herda = lista(sai?.dependencyTaskIds);
+  workItems.setWorkItems(project, workItems.getWorkItems(project).map((t) => (lista(t.dependencyTaskIds).includes(id) ? { ...t, dependencyTaskIds: [...new Set([...t.dependencyTaskIds.filter((x) => x !== id), ...herda])] } : t)));
+  const n = nova.ler(project);
+  n.construcao.tarefas = n.construcao.tarefas.filter((x) => x !== id);
+  for (const c of n.ciclos) c.tarefas = lista(c.tarefas).filter((x) => x !== id);
+  n.cobertura = n.cobertura.map((c) => { if (!c.tarefas.includes(id)) return c; const t = c.tarefas.filter((x) => x !== id); return { ...c, tarefas: t, fica: t.length ? '' : 'depois', porque: t.length ? '' : texto(`Tirou a peça que a fazia.${motivo ? ` ${motivo}` : ''}`, 240) }; });
+  n.rev += 1;
+  project.nova = nova.normalizar(n);
+}
+
+module.exports = { largarPeca, porTrocar, requisitosTodos, porConstruir, partes, paraDividir, limpar, criar, eDeModelo, descricao };

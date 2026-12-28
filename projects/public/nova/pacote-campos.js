@@ -18,11 +18,14 @@
     { id: 'dados', nome: 'Dados', guia: 'dados', campos: [['nome', 'O que é', 1], ['guarda', 'O que se guarda', 2], ['prazo', 'Por quanto tempo', 1], ['quemVe', 'Quem vê', 1]] },
     { id: 'pontos', nome: 'Respostas curtas', guia: 'pontos', campos: [['texto', 'A resposta, com o motivo', 3]] },
     { id: 'decisoes', nome: 'Decisões', guia: 'decisoes', campos: [['titulo', 'O que há para decidir', 2], ['sinal', 'Decide-se quando', 2]] },
+  ];
+  // The work is cut afterwards, from everything that was accepted (lib/nova-pecas.js). Older packages still hold these two.
+  const DE_ANTES = [
     { id: 'ciclo', nome: 'Meta da semana', guia: 'ciclo', campos: [['meta', 'O que deve funcionar no fim da semana', 2]] },
     { id: 'tarefas', nome: 'Tarefas', guia: 'tarefas', campos: [['titulo', 'A tarefa', 1], ['faz', 'O que fica diferente', 2], ['pronto', 'Pronto quando, um caso por linha', 4], ['serve', 'Que necessidade serve', 1]] },
   ];
   const PONTOS = { comprar: 'Porque não uma ferramenta que já existe?', seguranca: 'Quem entra, e quem vê o quê?', dados: 'Que dados de pessoas se guardam, e até quando?', limites: 'O que não pode falhar, quanto se pode gastar, e até quando?', alojamento: 'Onde corre?' };
-  const passo = (id) => PASSOS.find((p) => p.id === id);
+  const passo = (id) => [...PASSOS, ...DE_ANTES].find((p) => p.id === id);
   const lista = (v) => (Array.isArray(v) ? v : []);
   const cheio = (v) => (Array.isArray(v) ? v.length > 0 : Boolean(String(v || '').trim()));
 
@@ -32,8 +35,15 @@
     if (item.passo === 'dados' && d.pessoal && !cheio(d.prazo)) return { campo: 'prazo', texto: 'São dados de pessoas: diga por quanto tempo se guardam.', dura: true };
     if (item.passo === 'pontos' && /^falta saber/i.test(String(d.texto || '').trim())) return { campo: 'texto', texto: 'A IA não encontrou a resposta. Responda, ou deixe para depois.', dura: true };
     if (item.passo === 'canvas' && /por definir/i.test(d.texto || '')) return { campo: 'texto', texto: 'Há um valor por definir. Se o sabe, escreva-o.', dura: false };
-    if (['regras', 'requisitos'].includes(item.passo) && !cheio(d.quem)) return { campo: 'quem', texto: 'Falta dizer quem pode pedir para mudar.', dura: false };
     return null;
+  }
+  /** O que uma pessoa tem mesmo de ler: o que a IA adivinhou, acrescentou, ou não encontrou. O resto vem das palavras dela. */
+  function atencao(item) {
+    const f = falta(item);
+    if (f?.dura && item.passo !== 'pontos') return f.texto;
+    if (item.fora) return 'A IA acrescentou isto. Não está no que contou.';
+    if (item.passo === 'canvas' && cheio(item.assumi)) return `A IA adivinhou: ${item.assumi}`;
+    return '';
   }
   /** Só as frases que se mostram para mudar, limpas; o resto fica como estava. */
   function juntar(item, vindo = {}) {
@@ -47,5 +57,5 @@
   }
   const mudou = (item, dados) => (passo(item.passo)?.campos || []).some(([k]) => JSON.stringify(item.dados?.[k] ?? '') !== JSON.stringify(dados[k] ?? ''));
   const emFrase = (item, dados = item.dados) => (passo(item.passo)?.campos || []).filter(([k]) => cheio(dados[k])).map(([k, nome]) => `${nome}: ${lista(dados[k]).length ? dados[k].join('; ') : dados[k]}`).join('. ');
-  return { PASSOS, PONTOS, PAPEIS, passo, falta, juntar, mudou, emFrase };
+  return { PASSOS, DE_ANTES, PONTOS, PAPEIS, passo, falta, atencao, juntar, mudou, emFrase };
 }));

@@ -65,11 +65,14 @@ const decisionsArg = {
     properties: {
       decisao: { type: 'string' },
       porque: { type: 'string' },
+      para_quem: { type: 'string', enum: ['tecnica', 'pessoa'], description: 'pessoa: só se o dono do negócio nota a diferença ou tem de responder por ela (dinheiro, dados de pessoas, quem entra, uma parte a fingir, um facto que só ele sabe, algo diferente do que pediu). tecnica: tudo o resto (bibliotecas, nomes, pastas, formatos): entra com a mudança, e ninguém é interrompido.' },
+      assunto: { type: 'string', enum: ['seguranca', 'pessoas', 'dinheiro', 'fingir', 'facto', 'mudou'], description: 'Com para_quem=pessoa: o que está em causa.' },
+      simples: { type: 'string', description: 'Com para_quem=pessoa: a mesma escolha dita ao dono do negócio, sem palavras técnicas, e o que muda para ele. Exemplo: «Os avisos ainda não saem. Falta escolher por onde se enviam.»' },
       afecta: { type: 'array', items: { type: 'string' } },
       tipo: {
         type: 'string',
         enum: ['structure', 'characteristics', 'dependencies', 'interfaces', 'construction', 'design'],
-        description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras viram um ADR proposto, que uma pessoa decide.',
+        description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras ficam também escritas em yourlab/decisions/.',
       },
       seguranca: { type: 'boolean', description: 'true se toca em autenticação, permissões, segredos ou dados pessoais (vira ADR proposto).' },
     },
@@ -290,7 +293,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
   }
 
   const enc = encodeURIComponent;
-  const decisionsFrom = (args) => (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true }));
+  const decisionsFrom = (args) => (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true, precisa: entry?.para_quem === 'pessoa' ? entry?.assunto || 'facto' : entry?.para_quem === 'tecnica' ? 'tecnica' : '', simples: entry?.simples }));
   const ruleNext = (missing) => (missing?.length ? { missing, next: 'Regra-mestra por cumprir: escreva o que falta no mesmo ramo. Sem isso não se junta.' } : { missing: [] });
   const handlers = {
     async listar_projectos(req) {

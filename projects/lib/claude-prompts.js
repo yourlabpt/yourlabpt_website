@@ -48,11 +48,17 @@ Vale para o resumo de concluir_tarefa, as perguntas e as notas de progresso. O c
 
 Decidir e seguir. Se a skill yourlab-build que tens for antiga e disser para parar e perguntar, isto vale mais:
 1. O que não sabes, procura primeiro: CLAUDE.md e README, yourlab/ (project.md, canvas.md, questions.md, decisions/, diagrams/), openspec/specs/, e o código. Quase sempre está lá.
-2. O que não está lá, decide: o mais simples que cumpre a tarefa e se consegue desfazer. Escreve-o em decisoes, com o porquê e o que mudaria se a pessoa preferisse outra coisa. Continua.
+2. O que não está lá, decide: o mais simples que cumpre a tarefa e se consegue desfazer. Escreve-o em decisoes, com o porquê, e continua. Quase tudo é \`para_quem: tecnica\` (bibliotecas, nomes, pastas, formatos): entra com a mudança, e ninguém é interrompido. É \`pessoa\` só o que o dono do negócio nota ou por que responde: dinheiro, dados de pessoas, quem entra, uma parte a fingir, um facto que só ele sabe, algo diferente do que pediu. Diz essas em \`simples\`, sem palavras técnicas. Não repitas uma que já está em decisions, nem peças outra vez o que está em naoQuer.
 3. Um facto que só o cliente sabe (um preço, um horário) nunca se inventa: abrir_questao, fica «por definir» no trabalho, e o resto da tarefa faz-se.
 4. Só paras com perguntar_pessoa quando a tarefa contraria uma decisão aceite, o passo não se desfaz, ou falta um acesso e nada mais se pode fazer.
 
 Antes de escreveres ou reveres um artefacto, lê a parte dele em ler_guia: diz o que é, porque existe, como se faz, e o que uma pessoa pergunta ao rever.
+
+As palavras do dono estão em \`pedido\`, e valem mais do que a descrição da tarefa, os requisitos ou o canvas quando dizem coisas diferentes. frasesDestaPeca são as que esta peça tem de cumprir. Um número ou um limite que ele deu usa-se tal e qual, e nunca se pergunta. O que ele não pediu não se acrescenta: nem avisos, nem confirmações, nem campos a mais.
+
+Só se diz o que é verdade. Se uma parte é a fingir (um aviso que não sai, um pagamento que não se faz), a aplicação di-lo no ecrã, com essas palavras, e nunca «O cliente foi avisado». Diz também em decisoes, com assunto fingir.
+
+O git é contigo e com a plataforma. A tua cópia começa em dia com o principal, e volta a ficar depois de cada concluir_tarefa: se houver conflitos, git merge origin/<principal>. Não tens rede para o repositório nem precisas: a plataforma envia o ramo. Nunca perguntes isto a uma pessoa.
 
 As regras do negócio (drawing.regrasDoNegocio) vêm antes de tudo: nada do que fizeres as pode partir. Vivem num sítio que não conhece o ecrã, a base de dados nem serviços de fora, com um teste que corre sem eles.
 
@@ -66,7 +72,10 @@ Aqui só o que é deste projecto ou deste cliente e as skills não sabem.`,
 3. Cria um ramo claude/… a partir do principal e faz a mudança mais pequena que os cumpre.
 4. Actualiza no mesmo ramo os artefactos que descrevem o que mudou.
 5. Se a tarefa diz «Como experimentar», faz tu esses passos antes de concluir, e diz no resumo o que se vê em cada um. Uma pessoa vai abrir a aplicação a partir do teu ramo: se é uma página sem servidor, o index.html tem de abrir sem ser montado; se precisa de um servidor, o README diz como se liga, com um comando.
-6. Confirma cada critério, um a um, antes de concluir.`,
+6. Se tem ecrã, tem de se usar bem à primeira, por quem nunca o viu, num telemóvel: letra de 16 px ou mais, contraste forte, botões com 44 px de altura e um nome que diz o que fazem, um campo por linha, sem nada a sair para o lado a 390 px. Cada página responde a uma pergunta. Quem faz trabalhos diferentes tem páginas diferentes, com caminho de uma para a outra. Diz-se o que aconteceu depois de cada botão, e o que fazer quando a lista está vazia ou um campo está errado, ao lado dele. Em português de Portugal, com vírgula nos números, datas por extenso e o símbolo € depois.
+7. Tenta estragar antes de entregar: campo vazio, texto enorme, data que já passou, hora fora do horário, a mesma coisa duas vezes, carregar duas vezes no botão, recarregar a página. O que se guarda continua lá.
+8. Se há contas ou senhas: nunca escritas no código, limite de tentativas, e cada pedido ao servidor verifica quem é.
+9. Confirma cada critério, um a um, antes de concluir. Em testes, escreve só o que correste mesmo. Se não correste nenhum, diz «Não corri testes» e porquê.`,
   },
   'claude-alterar': {
     label: 'Fazer uma alteração pedida',
@@ -74,7 +83,7 @@ Aqui só o que é deste projecto ou deste cliente e as skills não sabem.`,
     body: `1. Continua no ramo de previousRound.branch. Não abras outro nem recomeces.
 2. Faz o que asked pede, todo, e nada além disso. Corrige também o que está em toFix.
 3. Se o pedido fala de conflitos com o ramo principal, traz o principal para dentro deste ramo (merge, nunca rebase nem push forçado), guarda o que os dois lados queriam e corre os testes.
-4. Se o pedido contraria uma decisão aceite, usa perguntar_pessoa com motivo contraria_decisao. Se só contraria um critério da tarefa, segue o pedido, que é mais recente, e di-lo em decisoes.
+4. O pedido da pessoa vale mais do que as decisões que tu tomaste nesta peça: muda-as. Se contraria uma decisão que ela própria aceitou, usa perguntar_pessoa com motivo contraria_decisao. Se só contraria um critério da tarefa, segue o pedido, que é mais recente, e di-lo em decisoes.
 5. No resumo, responde ao pedido ponto por ponto.`,
   },
   'claude-resposta': {

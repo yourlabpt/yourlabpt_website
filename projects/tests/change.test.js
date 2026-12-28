@@ -113,11 +113,12 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.notEqual(originHas('main'), mainBefore);
   assert.deepEqual(git(root, ['show', '--name-only', '--format=', 'origin/main']).split('\n'), ['yourlab/decisions/0001-usar-a-sibs-para-validar.md']);
 
-  // The review: what changed, and why it may not merge yet — two decisions wait.
+  // The review: what changed. Both choices are an engineer's: listed, and accepted by whoever merges.
   res = await call('GET', '/work-items/witem_aaa111/change');
   assert.deepEqual(res.body.files.map((file) => [file.path, file.status]), [['src/coupons/validate.js', 'novo']]);
   assert.equal(res.body.gate.canMerge, false);
-  assert.match(res.body.gate.reasons.join(' '), /2 decisões esperam/);
+  assert.doesNotMatch(res.body.gate.reasons.join(' '), /decis/);
+  assert.deepEqual([res.body.decisions.pending, res.body.decisions.tecnicas.length], [0, 2]);
   assert.equal(res.body.ci.state, 'none');
 
   // A second round lands on the same branch and reads from it.
@@ -137,10 +138,6 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.match(mudou.diff, /- module\.exports = \(code\) => code\.length === 8/);
   assert.equal((await call('GET', '/work-items/witem_aaa111/change/rounds?de=1&ate=9')).status, 404);
 
-  // Rule the decisions: the ADR in Decisões, the design one on the task.
-  assert.equal((await call('POST', '/workspace/decisions/rule', { path: 'yourlab/decisions/0001-usar-a-sibs-para-validar.md', accepted: true })).status, 200);
-  const design = task('witem_aaa111').updates.find((update) => update.decision?.proposal === 'Chamar validate ao ficheiro');
-  Object.assign(design.decision, { status: 'accepted', decidedBy: 'u1' });
   res = await call('GET', '/work-items/witem_aaa111/change');
   assert.deepEqual(res.body.gate, { canMerge: true, reasons: [] });
 
@@ -156,7 +153,10 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.match(fs.readFileSync(path.join(root, 'src/coupons/validate.js'), 'utf8'), /\[A-Z0-9\]\{8\}/);
   assert.equal(git(root, ['show', 'origin/main:src/coupons/validate.js']), 'module.exports = (code) => /^[A-Z0-9]{8}$/.test(code);');
   assert.equal(originHas('yourlab/t-aaa111'), '');
-  assert.match(git(root, ['log', '-1', '--format=%s', 'origin/main']), /^Juntar: Validar cupão \(aprovado por Rui\)/);
+  assert.match(git(root, ['log', '--format=%s', 'origin/main']), /Juntar: Validar cupão \(aprovado por Rui\)/);
+  // Merging was the yes: the choices are ruled with the name of who merged, in the repository too.
+  assert.ok(task('witem_aaa111').updates.filter((update) => update.decision).every((update) => update.decision.status === 'accepted'));
+  assert.match(git(root, ['show', 'origin/main:yourlab/decisions/0001-usar-a-sibs-para-validar.md']), /status: aceite[\s\S]*approved_by: Rui/);
 });
 
 test('a rule accepted after the Change opened blocks the merge; rejecting closes it with the reason', async (t) => {
@@ -628,7 +628,7 @@ test('a session that started and then says nothing for 45 minutes shows as stopp
 
 test('the server stream becomes lines a person reads; its own MCP calls are left to it', () => {
   const tool = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
-  assert.deepEqual(claudeRunner.progressOf(tool('Bash', { command: 'npm test\nmore' })), { step: 'a correr um comando', note: 'npm test' });
+  assert.deepEqual(claudeRunner.progressOf(tool('Bash', { command: 'npm test\nmore' })), { step: 'a experimentar se funciona', note: '' });
   assert.deepEqual(claudeRunner.progressOf(tool('Edit', { file_path: '/work/src/a.js' })), { step: 'a escrever', note: 'src/a.js' });
   assert.equal(claudeRunner.progressOf(tool('mcp__yourlab-sessao__ler_tarefa', {})), null);
   assert.equal(claudeRunner.progressOf({ type: 'assistant', message: { content: [{ type: 'text', text: 'olá' }] } }), null);
@@ -1069,10 +1069,10 @@ test('building goes on by itself: one piece, its review, the next one; and it sa
   await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
   asKey(true); assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a] })).status, 403); asKey(false);
   as('partner'); assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a] })).status, 403); as('super_admin');
-  assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b] })).body.needsOverride, true, 'the project is not ready: a person says why it goes on');
 
   const before = fired.length;
-  res = await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b], motivo: 'É um ensaio.' });
+  res = await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b] });
+  assert.match(build().porque, /ainda por dizer/, 'what is not decided is kept, and nobody has to write why');
   assert.equal(res.status, 200, res.body.message);
   assert.equal(fired.length, before + 1, 'one session, for the first piece');
   assert.equal(task(a).forClaude, true);
@@ -1128,4 +1128,74 @@ test('the application of a change opens from its branch, with a ticket, and neve
   // The main branch has no page yet: said in words.
   res = await call('POST', '/ver', {});
   assert.deepEqual([res.status, res.body.semPagina], [409, true]);
+});
+
+test('saying no to a choice sends the piece back with what the person wants, in one act, ADR or not', async (t) => {
+  const { call, task, asKey, root } = await server(t);
+  const id = 'witem_aaa111';
+  let res = await call('POST', `/work-items/${id}/resolve/apply`, {
+    files: [{ path: 'src/coupons/validate.js', content: 'module.exports = () => true;\n' }],
+    decisions: [{ decision: 'O aviso por SMS é simulado', kind: 'interfaces' }, { decision: 'O preço mostra-se sem IVA', kind: 'design', precisa: 'dinheiro', simples: 'Os preços aparecem sem IVA.' }, { decision: 'Usar CommonJS', kind: 'construction' }],
+  });
+  assert.equal(res.status, 200, res.body.message);
+  const de = (texto) => task(id).updates.find((u) => u.decision?.proposal === texto);
+  const [sms, iva, cjs] = ['O aviso por SMS é simulado', 'O preço mostra-se sem IVA', 'Usar CommonJS'].map(de);
+  assert.ok(sms.decision.adr && cjs.decision.adr && !iva.decision.adr);
+  let { decisions } = (await call('GET', `/work-items/${id}/change`)).body;
+  assert.deepEqual([decisions.pending, decisions.tecnicas, decisions.porque[iva.id]], [2, [cjs.id], 'Pode custar dinheiro']);
+  asKey(true); assert.equal((await call('POST', `/work-items/${id}/escolhas`, { ids: [sms.id], accepted: true })).status, 403); asKey(false);
+
+  // Yes to one that is also an ADR: here, and in the repository, at once.
+  res = await call('POST', `/work-items/${id}/escolhas`, { ids: [sms.id], accepted: true });
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(de('O aviso por SMS é simulado').decision.status, 'accepted');
+  assert.match(git(root, ['show', `origin/main:yourlab/decisions/${git(root, ['ls-tree', '--name-only', 'origin/main:yourlab/decisions']).split('\n').find((f) => f.startsWith(sms.decision.adr))}`]), /status: aceite/);
+
+  // No needs a what-instead, and blocks the merge until the AI did it.
+  assert.equal((await call('POST', `/work-items/${id}/escolhas`, { ids: [iva.id], accepted: false })).status, 400);
+  res = await call('POST', `/work-items/${id}/escolhas`, { ids: [iva.id], accepted: false, motivo: 'Quero ver o preço com IVA.' });
+  assert.equal(res.status, 200, res.body.message);
+  assert.match(task(id).change.request, /não quer isto: «O preço mostra-se sem IVA»[\s\S]*Quero ver o preço com IVA/);
+  assert.equal((await call('POST', `/work-items/${id}/change/merge`)).status, 409);
+  const { naoQuer } = (await call('GET', '/work-items/witem_bbb222/context')).body;
+  assert.match(naoQuer.join(' '), /com IVA/, 'the next pieces know it too');
+});
+
+test('a piece nobody wants leaves with its branch, and what came after it goes on', async (t) => {
+  const { store, call, task, originHas } = await server(t);
+  const [project] = store.projects;
+  project.workItems = project.workItems.map((item) => (item.id === 'witem_bbb222' ? { ...item, dependencyTaskIds: ['witem_aaa111'] } : item));
+  project.nova = nova.normalizar({ construcao: { estado: 'parada', tarefas: ['witem_aaa111', 'witem_bbb222'] }, cobertura: [{ frase: 'Os cupões têm oito letras.', tarefas: ['witem_aaa111'] }] });
+  await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' }] });
+  assert.ok(originHas('yourlab/t-aaa111'));
+  const res = await call('POST', '/work-items/witem_aaa111/largar', { reason: 'Afinal não há cupões.' });
+  assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual([task('witem_aaa111').status, originHas('yourlab/t-aaa111'), task('witem_bbb222').dependencyTaskIds], ['cancelled', '', []]);
+  const n = nova.ler(project);
+  assert.deepEqual([n.construcao.tarefas, n.cobertura[0].fica], [['witem_bbb222'], 'depois']);
+});
+
+test('a question about git never reaches a person; an address to show the application is made and closed by one', async (t) => {
+  const { base, call, asKey, origin, root, store } = await server(t);
+  asKey(true);
+  const git1 = await call('POST', '/work-items/witem_aaa111/question', { question: 'O ramo tem conflitos com main. Posso fazer git merge?', reason: 'sem_acesso' });
+  assert.deepEqual([git1.status, /não sabe responder a isto/.test(git1.body.message)], [409, true]);
+  assert.equal((await call('POST', '/montra', {})).status, 403);
+  asKey(false);
+  const other = pushToMain(origin, path.dirname(root), { 'public/index.html': '<!doctype html><html><head></head><body><h1>Loja</h1></body></html>' });
+  assert.ok(other);
+  git(root, ['fetch', '-q', 'origin']);
+  const { url } = (await call('POST', '/montra', {})).body;
+  const at = `${new URL(base).origin}${url}`;
+  assert.match(await (await fetch(at)).text(), /sandbox/);
+  const page = await fetch(`${at}app/`);
+  assert.match(page.headers.get('content-security-policy'), /^sandbox (?!.*allow-same-origin)/);
+  assert.match(await page.text(), /<h1>Loja/);
+  store.projects[0].status = 'arquivado';
+  assert.equal((await fetch(at)).status, 404, 'archived: nobody sees it from outside');
+  store.projects[0].status = 'active';
+  await call('POST', '/montra', { ligar: false });
+  assert.equal((await fetch(at)).status, 404);
+  const zip = await fetch(`${base}/descarregar`);
+  assert.deepEqual([zip.status, zip.headers.get('content-type')], [200, 'application/zip']);
 });

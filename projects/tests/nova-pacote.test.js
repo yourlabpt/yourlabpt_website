@@ -39,9 +39,10 @@ function modelo(falha = {}) {
   };
   return { runPack, pedidos };
 }
+const CONTADO = 'Uma costureira faz arranjos. As pessoas ligam a perguntar se está pronta. Nunca entrega uma peça sem o talão.';
 function projecto(pacote = {}) {
   const p = { id: 'p1', name: 'Linha Fina', projectType: 'cliente', clientName: 'Atelier Exemplo', requirements: [], clarificationQuestions: [], workItems: [] };
-  pacotes.mexer(p, (n) => { n.pacote = { ...pacotes.criar({ contado: 'Uma costureira faz arranjos. As pessoas ligam a perguntar se está pronta. Nunca entrega uma peça sem o talão.', pesquisar: true, nome: 'Ana', agora: new Date().toISOString() }), ...pacote }; });
+  pacotes.mexer(p, (n) => { n.ideia = CONTADO; n.pacote = { ...pacotes.criar({ contado: 'Uma costureira faz arranjos. As pessoas ligam a perguntar se está pronta. Nunca entrega uma peça sem o talão.', pesquisar: true, nome: 'Ana', agora: new Date().toISOString() }), ...pacote }; });
   return p;
 }
 const guarda = (p) => async (fn) => { const r = fn(p); return r && JSON.parse(JSON.stringify(r)); };
@@ -53,16 +54,16 @@ test('it drafts every part, in order, each one reading the drafts before it, and
   const p = projecto();
   const m = modelo();
   await encher(p, m);
-  assert.deepEqual(m.pedidos.map((x) => x.tipo), ['perguntas_pesquisa', 'resumir_pesquisa', 'canvas_inteiro', 'regras', 'jornadas', 'requisitos', 'desenhar', 'dados', 'pontos', 'decisoes', 'ciclo', 'tarefas']);
+  assert.deepEqual(m.pedidos.map((x) => x.tipo), ['perguntas_pesquisa', 'resumir_pesquisa', 'canvas_inteiro', 'regras', 'jornadas', 'requisitos', 'desenhar', 'dados', 'pontos', 'decisoes']);
   const prompt = (tipo) => m.pedidos.find((x) => x.tipo === tipo).prompt;
   assert.match(prompt('canvas_inteiro'), /Nunca entrega uma peça sem o talão/, 'what the person told');
   assert.match(prompt('canvas_inteiro'), /Há programas desde 19 euros por mês \[Programa\]/, 'what was read');
   assert.match(prompt('requisitos'), /Nunca se entrega uma peça sem o talão/, 'the rule drafted before');
   assert.match(prompt('desenhar'), /Avisar que a peça está pronta|Regras do negócio:\n- Nunca se entrega/);
-  assert.match(prompt('tarefas'), /A meta desta semana: Uma peça fica pronta/);
+  assert.match(prompt('requisitos'), /O que a pessoa contou, pelas palavras dela[\s\S]*ligam a perguntar/, 'their own words reach every step');
   const n = nova.ler(p);
   assert.deepEqual([n.pacote.estado, n.regras.length, p.requirements.length, n.blocos.length, p.workItems.length, n.canvas['']], ['pronto', 0, 0, 0, 0, undefined]);
-  assert.ok(n.pacote.itens.length > 20 && n.pacote.itens.every((i) => i.estado === 'novo' && i.porque));
+  assert.ok(n.pacote.itens.length > 18 && n.pacote.itens.every((i) => i.estado === 'novo' && i.porque));
   assert.equal(n.factos[0].fontes[0].url, 'https://exemplo.pt/a');
   assert.ok(n.pacote.custoUsd > 0.01);
 });
@@ -92,7 +93,7 @@ test('what a person changed is what enters; what is missing stays, and says why'
   assert.equal(nova.ler(p).regras.length, 1);
 });
 
-test('everything accepted at once: the drawing is tied, the requirement has its label, the goal has its tasks', async () => {
+test('everything accepted at once: the drawing is tied, the requirement has its label, closing puts it to use', async () => {
   const p = projecto();
   await encher(p, modelo());
   const ids = [];
@@ -104,8 +105,14 @@ test('everything accepted at once: the drawing is tied, the requirement has its 
   assert.deepEqual([n.blocos.length, n.ligacoes.length, n.blocos.find((b) => b.nome === 'Entregas').papel], [2, 1, 'regra']);
   assert.deepEqual([ids, n.rotulos['FR-01'].etiqueta, p.requirements[0].verification], [['FR-01'], 'caso', 'Marcar uma peça como pronta: sai um aviso.']);
   assert.equal(n.canvas[''].rascunho.respostas.problema.prova, 'por_provar', 'a draft a person read is still not proved');
-  assert.deepEqual([p.workItems.length, n.ciclos[0].tarefas, n.servem[p.workItems[0].id]], [1, [p.workItems[0].id], 'Nunca se entrega uma peça sem o talão']);
+  assert.equal(p.requirements[0].status, 'approved', 'accepted here is not a draft to accept again elsewhere');
+  assert.equal(p.workItems.length, 0, 'the work is cut afterwards, once');
   assert.equal(n.adiadas[0].titulo, 'Por onde sai o aviso?');
+  pacotes.fechar(p, quem);
+  const f = nova.ler(p);
+  assert.deepEqual([f.pacote, Boolean(f.canvas[''].emUso), f.desenhos.length, f.ideia.length > 40], [null, true, 1, true]);
+  assert.match(f.pontos.comprar.texto, /Ainda não se procurou/);
+  assert.deepEqual(nova.pronto(p).agora.filter((x) => !x.ok).map((x) => x.id), [], 'nothing left to press before building');
 });
 
 test('a step that fails does not stop the others; no key stops it, and it goes on from there', async () => {

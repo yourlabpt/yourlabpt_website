@@ -78,8 +78,15 @@ function summarizeProject(project) {
   const stopped = execucao && STOPPED_STATUSES.has(execucao.status) ? execucao : null;
   if (stopped) failed += 1;
 
+  // The building, piece by piece: what «Hoje» of all the projects says about each one.
+  const c = project.nova?.construcao || {};
+  const pecas = (Array.isArray(c.tarefas) ? c.tarefas : []).map((id) => items.find((item) => item.id === id)).filter((item) => item && item.status !== 'cancelled');
+  const construir = pecas.length ? { estado: textOr(c.estado, 'parada'), feitas: pecas.filter((item) => item.status === 'completed').length, total: pecas.length, motivo: c.estado === 'ligada' ? '' : textOr(c.motivo) } : null;
+
   return {
     projectId: project.id,
+    construir,
+    porRever: project.nova?.pacote?.estado === 'pronto' ? 'A IA escreveu o projecto e espera que o leia' : project.nova?.pecas ? 'As peças esperam pelo seu sim' : '',
     name: textOr(project.name),
     clientName: textOr(project.clientName),
     status: textOr(project.status, 'active'),

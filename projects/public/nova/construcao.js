@@ -2,15 +2,14 @@
  * Building an application piece by piece: which one is next, and what it is waiting for. The same
  * answer on the page and on the server, which starts them (lib/workspace-routes.js, `avancar`).
  *
- * One session at a time: two at once would write over each other. A piece waits only for the ones
- * it needs, so a review a person has not made yet does not stop the pieces that do not depend on it;
- * but not for ever, because what nobody looks at piles up (MAX_POR_VER). Pure.
+ * One piece at a time, from beginning to merge: the next one starts from the application the person
+ * already tried, never from a copy without it. What nobody looked at yet stops the line (MAX_POR_VER). Pure.
  */
 (function factory(root, build) {
   if (typeof module === 'object' && module.exports) module.exports = build(require('../task-state'));
   else root.Construcao = build(root.TaskState);
 }(typeof self !== 'undefined' ? self : this, (TaskState) => {
-  const MAX_POR_VER = 3;
+  const MAX_POR_VER = 1;
   const TENTATIVAS = 2;
   const lista = (v) => (Array.isArray(v) ? v : []);
   const acabada = (t) => ['completed', 'cancelled'].includes(t.status);

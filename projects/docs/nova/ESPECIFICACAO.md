@@ -75,15 +75,15 @@ Vêm de «Clean Architecture» (Robert C. Martin). O texto de cada uma, com o po
 
 ### O guia
 
-`public/nova/guia.js` explica cada artefacto com as mesmas respostas: o que é, porque existe, como se lê, como se faz, um exemplo bom e um mau, e o que perguntar ao rever. **É uma só fonte para dois leitores:** as pessoas lêem-no na página Guia e em «Como se lê», no cimo de cada página; a IA recebe a parte do que vai escrever em cada pedido (`GUIA`, em `lib/prompt-packs.js`), e o Claude pede-a com `ler_guia`. Um artefacto novo entra no guia no mesmo ramo; o teste falha se lhe faltar uma resposta ou se apontar para uma página que não existe.
+`public/nova/guia.js` explica cada artefacto com as mesmas respostas: o que é, porque existe, como se lê, como se faz, um exemplo bom e um mau, e o que perguntar ao rever. Os exemplos são só para as pessoas: a IA já pôs um deles num projecto como se fosse uma regra dele, por isso não os recebe. **É uma só fonte para dois leitores:** as pessoas lêem-no na página Guia e em «Como se lê», no cimo de cada página; a IA recebe a parte do que vai escrever em cada pedido (`GUIA`, em `lib/prompt-packs.js`), e o Claude pede-a com `ler_guia`. Um artefacto novo entra no guia no mesmo ramo; o teste falha se lhe faltar uma resposta ou se apontar para uma página que não existe.
 
 ### Preencher o projecto
 
-A pessoa conta o que sabe, e a IA escreve uma primeira versão de tudo, por esta ordem: o que se lê na internet, canvas (com o modelo de negócio), regras, jornadas, requisitos, desenho, dados, respostas curtas, decisões, meta da semana e tarefas. Está em `lib/nova-pacote.js`.
+A pessoa conta o que sabe, e a IA escreve uma primeira versão de tudo, por esta ordem: o que se lê na internet, canvas (com o modelo de negócio), regras, jornadas, requisitos, desenho, dados, respostas curtas e decisões. O trabalho corta-se depois, uma só vez, em peças. Está em `lib/nova-pacote.js`.
 
 1. **Cada passo lê os rascunhos dos anteriores,** numa cópia do projecto que depois se deita fora. Usa os mesmos métodos dos botões de cada página.
-2. **Nada entra sem uma pessoa dizer «Está certo».** Em «Rever o que a IA preparou» cada coisa tem as suas frases já abertas para mudar, de onde vem, o que a IA assumiu e a pergunta que o confirma. O que a pessoa mudou é o que entra. No canvas, continua «por provar».
-3. **O que a IA não sabe, diz.** Dados de pessoas sem prazo e respostas que começam por «Falta saber» não entram sem alguém as completar.
+2. **Nada entra sem uma pessoa dizer que sim, e lê-se primeiro o que ela tem mesmo de ler:** o que a IA adivinhou, o que acrescentou sem estar no que se contou, e os dados de pessoas sem prazo. O resto está fechado por baixo. Há um só botão no fim: põe tudo no projecto, o canvas em uso, o desenho com a primeira versão, os requisitos aprovados, e segue para as peças. O que a pessoa mudou é o que entra. No canvas, continua «por provar».
+3. **O que a IA não sabe, diz.** Uma resposta que começa por «Falta saber» não entra. Um prazo que ninguém disse fica «por definir».
 4. **A pesquisa** precisa da chave da Tavily. As perguntas saem sem o nome do projecto nem do cliente (o servidor deita fora as que os levem). Cada facto tem a página de onde vem, e um número que não esteja nessa página é deitado fora. Os factos ficam em `nova.factos` e vão com os pedidos seguintes. Sem a pesquisa, funciona na mesma, e diz que não pesquisou.
 5. Corre no servidor, por trás da página, e grava depois de cada passo. Se o servidor reiniciar, «Continuar de onde ficou».
 
@@ -170,16 +170,37 @@ O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «p
 - **Comparar modelos de IA:** a página mostra o custo, não a qualidade de cada um.
 - **Pausar uma sessão na nuvem:** só se pára em claude.ai. As do servidor pausam-se aqui.
 
+### As suas palavras
+
+O que a pessoa conta ao princípio fica em `project.nova.ideia` e vai, tal e qual, com todos os pedidos: preencher, dividir, preparar um pedido, e cada peça que o Claude faz (`pedido` e `frasesDestaPeca`, em `ler_tarefa`). Vale mais do que qualquer documento que a IA tenha escrito a partir dela.
+
+- `lib/nova-ideia.js` corta-a em frases. Ao dividir, cada frase fica ligada às peças que a fazem, ou diz porque não: só explica, fica para depois, ou **falta**, a laranja, com um botão para a pôr numa peça.
+- `project.nova.cobertura` guarda isso. Quando as peças estão feitas, «Está tudo o que pediu?» mostra as mesmas frases, com a aplicação aberta, e a pessoa diz «Está lá» ou «Falta».
+- O que a pessoa recusou vai com as peças seguintes (`naoQuer`).
+
+### As escolhas da IA
+
+`lib/escolhas.js` separa-as. As de engenharia (uma biblioteca, um formato, uma pasta) entram com a mudança, numa lista fechada, e aceita-as quem junta, com o seu nome, também no repositório. Pergunta-se só o que toca em pessoas, dinheiro ou segurança, uma parte a fingir, um facto que só o dono sabe, ou uma coisa feita de maneira diferente do que pediu. O Claude diz qual é (`para_quem`, `assunto`, `simples`), e as palavras são a rede: uma parte a fingir nunca entra sem se ver.
+
+Dizer que não é uma ordem: pede-se o que se quer em vez disso, a peça volta à IA, e não se junta antes. Ter ou não um ADR no repositório não muda nada para a pessoa: decide-se num só sítio (`…/escolhas`).
+
+### Arquivar
+
+Um projecto arquivado sai de todas as listas, da procura, de Hoje e das ferramentas do Claude, a construção pára, e a ligação para mostrar deixa de abrir. Vê-se no Arquivo, em Hoje de todos os projectos, onde se arquivam vários de uma vez. Uma pessoa arquivada deixa de entrar no mesmo instante, com a sessão e as chaves, e sai de todas as listas; o que fez fica com o nome dela. Nada se apaga, e tudo volta com um botão. Ninguém se arquiva a si próprio.
+
 ### Do pedido à aplicação
 
 O caminho está em Hoje, em cinco passos: A ideia, As peças, Construir, Publicar, Melhorar. Só o passo em que se está tem um botão.
 
 - **Peças** (`lib/packs-pecas.js`, `lib/nova-pecas.js`): a IA corta o projecto em peças. Uma peça acaba com alguma coisa que uma pessoa abre e experimenta. Nunca é uma camada («a base de dados») nem trabalho sobre o trabalho («especificar», «validar testes»): o código recusa-as pelo nome. Cada requisito entra numa peça ou fica de fora com a razão. A pessoa muda, tira, junta e troca a ordem antes de aceitar.
 - **Uma peça é uma tarefa como as outras,** com as peças de que precisa (`dependencyTaskIds`), «Pronto quando» e «Como experimentar».
-- **Construir** (`public/nova/construcao.js` decide; `avancar`, em `lib/workspace-routes.js`, faz): começa-se uma vez, e o servidor começa cada peça quando pode. Uma sessão de cada vez. Uma peça só espera pelas que precisa. Com três por ver, não começa mais nenhuma. Uma que pare a meio repete-se uma vez; o que a IA sabe consertar pede-se sozinho, duas vezes no máximo.
-- **O que a construção nunca faz:** juntar, responder, ou decidir por uma pessoa. O que falta decidir antes do código diz-se uma vez, no princípio, e fica escrito em cada peça.
-- **Quando não consegue continuar, pára e diz porquê:** falta o repositório, o Claude ou a conta do GitHub, ou a conta do Claude chegou ao limite. Sobrevive a um reinício do servidor (`construcoes.json`).
-- **Experimentar** (`lib/ver-app.js`): abre a aplicação a partir do ramo, antes de juntar, com uma ligação que dura duas horas. Só páginas que abrem sem servidor e sem serem montadas; das outras diz-se que é preciso publicar em teste. É código que ninguém aprovou: corre com `CSP: sandbox`, numa origem à parte, sem acesso à sessão da plataforma.
+- **Construir** (`public/nova/construcao.js` decide; `avancar`, em `lib/workspace-routes.js`, faz): começa-se uma vez, e o servidor começa cada peça quando pode. Uma peça de cada vez, do princípio até juntar: a seguinte parte sempre da aplicação que a pessoa já experimentou. Uma que pare a meio repete-se uma vez; o que a IA sabe consertar pede-se sozinho, duas vezes no máximo.
+- **O que a construção nunca faz:** juntar, responder, ou decidir por uma pessoa. Não pergunta porque se começa sem ter tudo decidido: carregar no botão é a resposta, e fica escrito o que faltava.
+- **O repositório** cria-se sozinho quando se começa, privado e com o nome do projecto. **O git** é da plataforma e do Claude: uma pergunta sobre ramos ou conflitos nunca chega a uma pessoa.
+- **Uma peça tem três respostas:** «Está bem, juntar», «Fazer de outra maneira» (a mesma peça, com o que se quer) e «Não quero esta peça» (sai, e as que esperavam por ela seguem).
+- **Quando não consegue continuar, pára e diz porquê:** falta o Claude ou a conta do GitHub, ou a conta do Claude chegou ao limite. Sobrevive a um reinício do servidor (`construcoes.json`).
+- **Experimentar** (`public/nova/ver.js`, `lib/ver-app.js`): abre a aplicação por cima da página, no tamanho de um telemóvel ou de um computador, com o que há para experimentar e os botões de decidir. O que ela guarda fica no navegador da pessoa, e está lá na próxima vez. Se precisa de um servidor, ou não tem ecrã, diz-se isso antes de abrir, com o comando e um ficheiro para descarregar.
+- **Mostrar a alguém:** uma ligação para qualquer pessoa abrir a aplicação que está no projecto, sem conta. Faz-se e desliga-se à mão (`nova.montra`). É código que ninguém aprovou: corre com `CSP: sandbox`, numa origem à parte, sem acesso à sessão da plataforma.
 - **As tarefas de modelo antigas** («Implementar módulos e dados da Fase 2») não se constroem. A página propõe trocá-las por peças, e ficam canceladas, sem se apagarem.
 
 ### Uma mudança presa tem sempre uma saída
@@ -190,7 +211,7 @@ Regra: nenhum estado de uma tarefa deixa a pessoa sem um botão que a faça anda
 | --- | --- | --- |
 | O projecto mudou no mesmo sítio (conflito) | a IA | Resolver com a IA |
 | Uma verificação falha, faltam documentos, os testes do repositório falharam, uma escolha foi rejeitada | a IA | Resolver com a IA, tudo de uma vez |
-| Escolhas da IA por ler | a pessoa | Aceitar ou Rejeitar, ali mesmo |
+| Uma escolha da IA que é da pessoa | a pessoa | Pode ser assim, ou Quero de outra maneira, ali mesmo |
 | Os testes do repositório ainda correm | o tempo | a página actualiza-se sozinha; Ver outra vez |
 | Não muda nada | a pessoa | fechar a tarefa, ou pedir outra mudança |
 | Já foi juntada no repositório | a pessoa | Fechar a tarefa |

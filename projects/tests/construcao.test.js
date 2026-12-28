@@ -17,9 +17,9 @@ const falha = { at: '2026-12-28T10:00:00.000Z', error: 'Passou de 30 minutos: pa
 
 test('the next piece: in order, only when what it needs is done, one at a time', () => {
   assert.equal(olhar([t('a', 'planned'), t('b', 'planned', { dependencyTaskIds: ['a'] })]).proxima.id, 'a');
-  // A review not made yet holds back only what depends on it.
+  // A review not made yet stops the line: the next piece starts from what the person tried.
   const o = olhar([t('a', 'waiting_review'), t('b', 'planned', { dependencyTaskIds: ['a'] }), t('c', 'planned')]);
-  assert.deepEqual([o.proxima.id, o.faltaDe({ dependencyTaskIds: ['a'] }).map((x) => x.id)], ['c', ['a']]);
+  assert.deepEqual([o.proxima, o.faltaDe({ dependencyTaskIds: ['a'] }).map((x) => x.id)], [null, ['a']]);
   // One session at a time, even when it is on a task that is not a piece.
   const outra = t('z', 'in_progress', { forClaude: true, runs: [{ at: new Date(AGORA).toISOString(), startedAt: new Date(AGORA).toISOString() }] });
   assert.equal(Construcao.olhar({ tarefas: ['a'] }, [t('a', 'planned'), outra], AGORA).proxima, null);
@@ -78,8 +78,8 @@ test('the AI reads what is still to build, and its circles, layers and forgotten
 test('an application opened from a branch: its own files, never the platform', async () => {
   const app = { 'public/index.html': '<html><head><title>x</title></head><body><script src="/app.js"></script><a href="//fora.pt">y</a></body></html>', 'public/app.js': '1' };
   const ler = async (f) => (app[f] ? Buffer.from(app[f]) : null);
-  assert.deepEqual(await verApp.encontrar(ler), { raiz: 'public' });
-  assert.deepEqual(await verApp.encontrar(async (f) => (f === 'index.html' ? Buffer.from('<script type="module" src="/src/main.tsx"></script>') : null)), { raiz: null, porMontar: true });
+  assert.deepEqual(await verApp.encontrar(ler), { raiz: 'public', servidor: false, comando: '' });
+  assert.deepEqual(await verApp.encontrar(async (f) => (f === 'index.html' ? Buffer.from('<script type="module" src="/src/main.tsx"></script>') : null)), { raiz: null, porMontar: true, servidor: false, comando: '' });
   assert.equal(verApp.caminhoDe('public', '/'), 'public/index.html');
   for (const mau of ['/.env', '/a/.git/config', '/%2e%2e/%2e%2e/.env', '/..%5c.env', '/chave.pem', '/%']) assert.equal(verApp.caminhoDe('', mau), null, mau);
   assert.equal(verApp.caminhoDe('public', '/%2e%2e/segredo.js'), 'public/segredo.js', 'going up stays inside');

@@ -85,6 +85,11 @@ function normalizeDecision(raw) {
     // The kind the AI gave it (fosa ch19 p.304), and the ADR it became, when it became one.
     kind: textOr(raw.kind),
     adr: textOr(raw.adr),
+    // Who has to look at it (lib/escolhas.js), the same choice in plain words, and what the person wanted instead.
+    precisa: textOr(raw.precisa),
+    simples: textOr(raw.simples).slice(0, 400),
+    motivo: textOr(raw.motivo).slice(0, 1000),
+    ...(raw.security === true ? { security: true } : {}),
     // A person let this task build code before the project was ready (the gate, plan I6).
     gateOverride: raw.gateOverride === true,
   };
@@ -977,7 +982,7 @@ function patchWorkItemUpdate(item, id, bodyMarkdown, options = {}) {
  * Rules on a proposed decision. This is the moment the human keeps control of the
  * chain: nothing a persona proposes about an earlier phase counts until it is accepted.
  */
-function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, viaAdr = false } = {}) {
+function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, viaAdr = false, motivo = '' } = {}) {
   const now = nowIso ? nowIso() : new Date().toISOString();
   let found = null;
   const updates = ensureArray(item.updates).map((entry) => {
@@ -987,7 +992,7 @@ function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, vi
       throw new Error('Esta decisao ja foi decidida.');
     }
     // Once it is an ADR, it is ruled there (and this one with it).
-    if (entry.decision.adr && !viaAdr) throw new Error(`Esta decisão é o ADR ${entry.decision.adr}: decida-a lá.`);
+    if (entry.decision.adr && !viaAdr) throw new Error(`Esta escolha está também escrita no repositório (${entry.decision.adr}): decida-a na página da peça.`);
     found = {
       ...entry,
       updatedAt: now,
@@ -997,6 +1002,7 @@ function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, vi
         status: accepted === false ? 'rejected' : 'accepted',
         decidedBy: textOr(actorUserId),
         decidedAt: now,
+        motivo: textOr(motivo).slice(0, 1000),
       },
     };
     return found;

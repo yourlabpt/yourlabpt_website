@@ -32,12 +32,13 @@ function guiadoHoje() {
   // Num projecto inteiro manda o caminho: um passo, um botão. O resto que espera vem por baixo, em linhas.
   const pecas = new Set(aConstrucao().paraVer.map((t) => `e:${t.id}`));
   const mais = S.sub ? [] : aEspera().filter((x) => !['e:pacote', ...(porComecar() ? ['e:canvas'] : [])].includes(x.id) && !pecas.has(x.id));
-  const pronto1 = cartaoPronto();
-  return (S.sub ? cartaoAgora(aEspera().filter((x) => x.id !== 'e:pacote'), nada) : cartaoCaminho() + (oPacote() ? cartaoPreencher() : '') + cartaoDoRepo(true))
+  // Decidir antes do código só pesa enquanto não há código: depois, uma peça diz mais do que uma lista.
+  const pronto1 = aConstrucao().pecas.length ? '' : cartaoPronto();
+  if (S.sub) return cartaoAgora(aEspera().filter((x) => x.id !== 'e:pacote'), nada) + cartaoAcordar() + cartao(`<h3>${h(s.nome)}</h3><p>${h(s.frase || 'Falta dizer, numa frase, o que faz.')}</p><p class="m">Estado: ${h(estadoSub(s))}</p>`);
+  return cartaoCaminho()
     + (mais.length ? cartao(`<h3>Também à sua espera</h3><div class="w">${mais.slice(0, 5).map((x) => linhaSimples(`<b>${h(curto(x.nome, 120))}</b>`, x.botao, x.fazer, curto(x.desc || '', 140))).join('')}</div>${mais.length > 5 ? elo(`Ver as ${mais.length}`, () => ir({ vista: 'tudo' })) : ''}`, 'junto') : '')
-    + cartaoAcordar() + (pronto1 ? `<details class="dobra"><summary>O que falta decidir antes do código</summary>${pronto1}</details>` : '') + (s
-    ? cartao(`<h3>${h(s.nome)}</h3><p>${h(s.frase || 'Falta dizer, numa frase, o que faz.')}</p><p class="m">Estado: ${h(estadoSub(s))}</p>`)
-    : cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}${oPacote() || porComecar() ? '' : elo('Pedir à IA que preencha o que falta', preencher)}</div>`, 'junto'));
+    + cartaoAcordar() + cartaoDoRepo(true)
+    + `<details class="dobra"><summary>Mais sobre este projecto</summary>${N().ideia ? cartao(`<h3>O que contou</h3><p class="dito">${h(curto(N().ideia, 700))}</p>${bt('Ler e mudar', verIdeia, 's')}`) : ''}${oPacote() ? '' : cartaoPreencher()}${pronto1}${cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}</div>`, 'junto')}</details>`;
 }
 
 // ---- canvas ----------------------------------------------------------------------------
@@ -97,6 +98,8 @@ const SETA = '<svg class="seta" width="24" height="12" viewBox="0 0 24 12" aria-
 const faixa = (j) => `<div class="faixa">${j.passos.map((p, k) => { const x = lerPasso(p); const nosso = /^(o sistema|a aplicação|a plataforma)$/i.test(x.quem) || [S.d.projecto?.name, ...N().subs.map((s) => s.nome)].some((n) => n && x.quem.toLowerCase() === n.toLowerCase()); return `${k ? SETA : ''}<div class="x ${nosso ? 'nosso' : ''}">${x.quem ? `<b>${h(x.quem)}</b>` : ''}<span>${h(x.faz)}</span></div>`; }).join('')}</div>`;
 
 // ---- decisões --------------------------------------------------------------------------
+/** O que veio com uma peça por juntar decide-se na página dessa peça, e só uma vez. */
+const naPeca = (id) => Boolean(id) && lista(S.d.tarefas).some((t) => t.id === id && t.change?.status === 'open');
 /** O que espera por uma escolha, todo na mesma forma: uma pergunta e as suas opções. */
 function porEscolher() {
   const abertas = lista(N().abertas).filter((d) => aqui(d.sub)).map((d) => {
@@ -106,8 +109,8 @@ function porEscolher() {
   });
   if (S.sub) return abertas;
   return [...abertas,
-    ...pendentes().map((a) => ({ id: a.file, titulo: a.title, mais: [ac('Ver outras opções', () => prepararOpcoes(a.title)), ac('Explicar', () => explicar(a.title, [a.context, a.decision, a.consequences].filter(Boolean).join('\n\n')))], opcoes: [{ nome: curto(a.decision || a.title, 200), texto: a.consequences || '', boa: true }, { nome: 'Não seguir por aqui', texto: 'Fica rejeitada, com o seu nome. A decisão continua por tomar.' }], decidir: (k) => decidirAdr(a, k === 0) })),
-    ...propostas().map((e) => ({ id: e.updateId, titulo: `A IA quer: ${curto(e.proposal, 150)}`, opcoes: [{ nome: 'Aceitar', texto: e.rationale || 'Segue como a IA propõe.', boa: true }, { nome: 'Rejeitar', texto: 'A IA tem de encontrar outra maneira.' }], decidir: (k) => decidirProposta(e, k === 0) }))];
+    ...pendentes().filter((a) => !naPeca(a.task)).map((a) => ({ id: a.file, titulo: a.title, mais: [ac('Ver outras opções', () => prepararOpcoes(a.title)), ac('Explicar', () => explicar(a.title, [a.context, a.decision, a.consequences].filter(Boolean).join('\n\n')))], opcoes: [{ nome: curto(a.decision || a.title, 200), texto: a.consequences || '', boa: true }, { nome: 'Não seguir por aqui', texto: 'Fica rejeitada, com o seu nome. A decisão continua por tomar.' }], decidir: (k) => decidirAdr(a, k === 0) })),
+    ...propostas().filter((e) => !naPeca(e.workItemId)).map((e) => ({ id: e.updateId, titulo: `A IA quer: ${curto(e.proposal, 150)}`, opcoes: [{ nome: 'Aceitar', texto: e.rationale || 'Segue como a IA propõe.', boa: true }, { nome: 'Rejeitar', texto: 'A IA tem de encontrar outra maneira.' }], decidir: (k) => decidirProposta(e, k === 0) }))];
 }
 /** Escolher, com o motivo. «Esperar» é uma escolha como as outras: pede um sinal. */
 function decidirAberta(d, o, ops) {
@@ -132,7 +135,7 @@ async function gravarDecisao(d, o, ops, motivo) {
 }
 const tratadas = () => [...lista(S.d.decisoes?.entries).filter((e) => e.status === 'accepted' && e.source !== 'phase').map((e) => [e.proposal, 'fácil de mudar']), ...linhasTexto(N().casa?.regras).map((t) => [t.replace(/^[-*#]+\s*/, ''), 'regra da casa'])];
 /** As propostas pequenas da IA, todas de uma vez: lêem-se na mesma janela onde se aceitam. */
-const aceitarPropostas = () => { const l = propostas(); janela(`Aceitar ${l.length} propostas da IA?`, [], async () => { try { for (const e of l) await api(`${P()}/work-items/${encodeURIComponent(e.workItemId)}/decisions/${encodeURIComponent(e.updateId)}`, { method: 'POST', body: { accepted: true } }); } finally { esquecer('decisoes', 'tarefas', 'historico'); await carregar(); } avisar('Aceites.'); }, { botao: 'Aceitar todas' }); document.querySelector('#janela h2').insertAdjacentHTML('afterend', filas(l.map((e) => h(e.proposal)))); };
+const aceitarPropostas = () => { const l = propostas(); janela(`Aceitar ${l.length} propostas da IA?`, [], async () => { try { for (const id of new Set(l.map((e) => e.workItemId))) await api(`${Q()}/work-items/${encodeURIComponent(id)}/escolhas`, { method: 'POST', body: { ids: l.filter((e) => e.workItemId === id).map((e) => e.updateId), accepted: true } }); } finally { esquecer('decisoes', 'tarefas', 'historico'); await carregar(); } avisar('Aceites.'); }, { botao: 'Aceitar todas' }); document.querySelector('#janela h2').insertAdjacentHTML('afterend', filas(l.map((e) => h(e.proposal)))); };
 const CERTEZA = { alta: 'alta', media: 'média', baixa: 'baixa' };
 const paginaFonte = (x) => `<a href="${h(x.url)}" target="_blank" rel="noopener noreferrer">${h(curto(x.titulo || x.url, 60))}</a>${x.data ? `<br><span class="m">${h(quando(x.data) || x.data)}</span>` : ''}`;
 /** O que é bom de um lado, o que é mau do outro, e de onde se sabe. */
@@ -256,7 +259,9 @@ const PEDIDOS = {
   normal: { nome: 'Normal', titulo: 'Mudança normal.', porque: 'Há um dado novo, ou um ecrã novo. Leia o plano antes de enviar.', botao: 'Aprovar o plano e enviar', exemplo: 'Cada pessoa escolhe ao fim de quantas horas é avisada.', tamanho: 'medium' },
   grande: { nome: 'Grande', titulo: 'Mudança grande.', porque: 'Entra um serviço novo, um custo ou uma ligação nova. Decide-se primeiro no desenho.', botao: 'Decidir primeiro', exemplo: 'Avisar também por email.', tamanho: 'high' },
 };
-const pedidoVazio = () => ({ serve: '', texto: '', tam: 'pequena', porque: '', titulo: '', onde: [], quando: [], lido: '' });
+const pedidoVazio = () => ({ ...pedidoNovo(), ...rascunhoLocal(`mudanca:${S.pid}`) });
+const guardarPedido = (p) => guardarRascunho(`mudanca:${S.pid}`, p && p.texto ? { texto: p.texto, serve: p.serve } : null);
+const pedidoNovo = () => ({ serve: '', texto: '', tam: 'pequena', porque: '', titulo: '', onde: [], quando: [], lido: '' });
 /** Põe na fila e começa logo. Se a IA ainda não está ligada, fica na fila e diz o que falta. */
 const enviarIA = (t, fim) => mandarClaude(t, '/claude', {}, 'Enviado.', async () => { await fim(); if (S.user.role === 'super_admin') await comecarIA(t, fim, 'Enviado. A IA está a começar.')(); });
 /** Começa onde o projecto diz. Se ele ainda não diz, no servidor, quando está pronto. */
@@ -265,6 +270,8 @@ const pedirMudanca = () => pedirAlgo({ para: 'produto' });
 /** A IA lê o pedido e junta o tamanho, onde pode mexer e como se sabe que está pronto. */
 async function prepararPedido() {
   const p = S.ped;
+  // Escrito uma vez, não se perde: nem se a IA falhar, nem se a página fechar.
+  guardarPedido(p);
   avisar('A IA está a ler o pedido e o desenho…');
   try { const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'preparar', texto: p.texto, sub: S.sub } }); Object.assign(p, { run: r.runId, disse: [r.titulo, r.tamanho, ...lista(r.quando)].join('. '), tam: r.tamanho, porque: r.porque, titulo: r.titulo, onde: r.onde, quando: r.quando }); avisar('Leia o que a IA juntou, e corrija o que não servir.'); } catch (e) { avisar(`${e.message} Diga o tamanho, e como se sabe que está pronto.`, null, true); }
   p.lido = p.texto;
@@ -286,6 +293,7 @@ function ecraPedir() {
     if (p.run) respostaIA({ runId: p.run }, true, fica !== p.disse ? { final: fica } : {});
     if (p.serve) await mudar('servir', { tarefa: x.id, serve: p.serve }, { calado: true, quieto: true });
     await porNaSemana(x.id);
+    guardarPedido(null);
     S.ped = null;
     await ir({ tarefa: x.id });
     return enviarIA(x, async () => { esquecer('tarefas'); S.d.aberta = null; await carregar(); })();

@@ -14,7 +14,9 @@ const files = {
   'ribeirosystem': '---\nname: Ribeiro System\nclient: Porto dos Ribeiros\ntype: resgate\nstage: implementation\n---\n\n## Propósito\nSite do café com pedidos por WhatsApp.\n',
   'linked': '---\nname: Linked\n---\n',
 };
+let aCriar = null;
 providerClient.createGitProviderClient = () => ({
+  createRepository: (x) => aCriar(x),
   listRepositories: async () => repos,
   getRepository: async (owner, name) => repos.find((r) => r.name === name),
   readFile: async (owner, name) => files[name] || null,
@@ -24,16 +26,16 @@ gitSettings.resolveGitToken = async () => 'x';
 
 const { registerGitRoutes } = require('../lib/git-routes');
 
-function harness() {
+function harness(updateStore = async () => {}) {
   const routes = {};
   const app = {};
   for (const verb of ['get', 'post', 'patch', 'put', 'delete']) {
     app[verb] = (route, ...handlers) => { routes[`${verb} ${route}`] = handlers[handlers.length - 1]; };
   }
   const created = [];
-  registerGitRoutes(app, {
+  const { criarRepositorio } = registerGitRoutes(app, {
     authMiddleware: () => {}, requireRole: () => () => {}, loadProjectForUser: () => {},
-    updateStore: async () => {}, appendActivity: () => {}, dataDir: '/nowhere',
+    updateStore, appendActivity: () => {}, dataDir: '/nowhere',
     createProject: async (body, user, extra) => { created.push({ ...body, ...extra }); return { id: 'prj_new', ...body }; },
     listProjectIndex: async () => [{ id: 'p1', repositoryFullName: 'yourlabpt/linked' }],
   });
@@ -43,7 +45,7 @@ function harness() {
     await routes[key]({ auth: { user: { id: 'u' } }, query: {}, ...req }, res);
     return out;
   };
-  return { call, created };
+  return { call, created, criarRepositorio };
 }
 
 test('suggests only unlinked repos that carry yourlab/project.md', async () => {
@@ -62,4 +64,14 @@ test('adding a repo creates a linked project from its project.md', async () => {
   assert.equal(created[0].repository.fullName, 'yourlabpt/ribeirosystem');
   const refused = await call('post /api/projects/projects/from-repository', { body: { repository: 'yourlabpt/linked' } });
   assert.match(refused.message, /ja tem um projecto/);
+});
+
+test('starting to build makes the repository: private, with the project’s name, and the next free one when it is taken', async () => {
+  const pedidos = [];
+  aCriar = async (x) => { pedidos.push([x.name, x.visibility]); if (pedidos.length === 1) throw new Error('Repository creation failed: name already exists on this account'); return { provider: 'github', owner: 'yourlabpt', name: x.name, fullName: `yourlabpt/${x.name}`, url: '', defaultBranch: 'main' }; };
+  const store = { projects: [{ id: 'p9', name: 'Salão da Esquina' }] };
+  const { criarRepositorio } = harness(async (fn) => fn(store));
+  const r = await criarRepositorio(store.projects[0], { id: 'u' }, { visibility: 'private' });
+  assert.deepEqual(pedidos, [['salao-da-esquina', 'private'], ['salao-da-esquina-2', 'private']]);
+  assert.equal(store.projects[0].repository.fullName, r.fullName);
 });

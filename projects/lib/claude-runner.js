@@ -34,8 +34,11 @@ function progressOf(event) {
   if (!use || String(use.name).startsWith('mcp__')) return null; // its own MCP calls report themselves
   const input = use.input || {};
   const file = String(input.file_path || input.path || '').replace(/^\/work\//, '');
+  // The words are for whoever waits for the piece, not for an engineer: never a command.
+  const comando = String(input.command || '');
+  const correr = /\b(test|jest|pytest|vitest|mocha|check)\b/i.test(comando) ? 'a experimentar se funciona' : /\bgit\b/.test(comando) ? 'a guardar o trabalho' : /\b(npm|pip|yarn|pnpm)\b/.test(comando) ? 'a preparar as ferramentas' : /\b(node|python3?|curl)\b/.test(comando) ? 'a correr a aplicação' : 'a ver o projecto';
   const words = {
-    Bash: ['a correr um comando', String(input.command || '').split('\n')[0]],
+    Bash: [correr, ''],
     Read: ['a ler', file], Edit: ['a escrever', file], MultiEdit: ['a escrever', file], Write: ['a escrever', file],
     Grep: ['a procurar', String(input.pattern || '')], Glob: ['a procurar', String(input.pattern || '')],
     Skill: ['a ler a skill', String(input.skill || '').replace(/^yourlab:/, '')],
@@ -102,6 +105,9 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     }
     await git(work, ['config', 'user.name', 'Claude (YourLab)']);
     await git(work, ['config', 'user.email', 'claude@yourlabpt.com']);
+    // What entered the project meanwhile comes in now, when it fits: Claude starts from today, and nobody
+    // is asked about git. When it does not fit, the copy stays as it was, and the clash is Claude's to settle.
+    if (exists) await git(work, ['merge', '--quiet', '--no-edit', `refs/remotes/origin/${repository.defaultBranch || 'main'}`]).catch(() => git(work, ['merge', '--abort']).catch(() => {}));
     return work;
   }
 
@@ -246,6 +252,8 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
       await git(work, ['commit', '--quiet', '-m', 'Claude: trabalho por gravar no fim da sessão']);
     }
     await git(work, ['push', '--quiet', '--force-with-lease', 'origin', `HEAD:refs/heads/${branch}`], { auth: true });
+    // After the push, never before: the lease has to compare with what this copy knew. The container cannot reach the repository: what is new there is brought to this copy, for the next look at origin/….
+    await git(work, ['fetch', '--quiet', 'origin'], { auth: true }).catch(() => {});
     return true;
   }
 

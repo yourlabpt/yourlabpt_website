@@ -48,7 +48,7 @@ async function pedirAlgo({ para = '', caixa: qual = '', texto = '' } = {}) {
     fechar1();
     await ir({ pag: 'Trabalho', tarefa: 'nova' });
     return prepararPedido();
-  }, { botao: 'Pedir' });
+  }, { botao: 'Pedir', rascunho: `pedir:${S.pid}` });
 }
 
 /** Cada tarefa abre onde se trata dela: a do canvas na sua caixa, as outras em Trabalho. */

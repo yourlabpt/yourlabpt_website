@@ -12,6 +12,10 @@ Hard rules, for every kind:
 - Do not repeat what already exists, not even in other words.
 - Break no business rule. Decide nothing that is marked as postponed.
 
+The first text of the project, when there is one, is what the owner told, in their words. It rules: when another part says
+less, or something else, follow their words. Keep their numbers and limits exactly. A sentence that says what must never
+happen keeps its meaning, never the opposite.
+
 A business rule (`regras`):
 - One sentence that is true with or without a computer. Test it: would it still hold if the business
   worked on paper? If not, it is a requirement or a choice of the program: leave it out.
@@ -24,6 +28,8 @@ A journey (`jornadas`):
 - No screen, button or tool: it must read the same if the app changed.
 
 A requirement (`requisitos`):
+- Covers the actions first: for each journey, what each person has to manage to do, from the beginning to the end. Then how
+  well. A list with only rules and limits builds nothing: somebody has to be able to do the main thing.
 - Starts with a verb and says what a person manages to do, or how well, not the technology.
 - One reason to change: if two different people would ask to change it, it is two requirements.
 - `etiqueta`: `regra` when it is always true, even on paper; `caso` when it is something a person

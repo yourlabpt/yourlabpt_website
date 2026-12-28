@@ -17,8 +17,14 @@ const CABECALHOS = {
   'Access-Control-Allow-Origin': '*',
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex',
 };
-// Without an origin there is no storage. An application that keeps things in the browser still opens: it forgets them on reload.
-const MEMORIA = '<script>(function(){function m(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{window[n].length}catch(e){try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch(x){}}})})()</script>';
+// Without an origin there is no storage of its own. What the application keeps goes to the window that holds it:
+// `window.name` survives a reload, and whoever framed it (public/nova/pecas.js, the page of «Mostrar») keeps a copy
+// for the next time. So a shopping list is still there tomorrow, as it will be when it is published.
+const MEMORIA = `<script>(function(){var M='yl-ver:';var t={};try{if(String(window.name).indexOf(M)===0)t=JSON.parse(window.name.slice(M.length))||{}}catch(e){}
+function guardar(){try{var s=M+JSON.stringify(t);window.name=s;if(window.parent!==window)window.parent.postMessage({ylVer:s},'*')}catch(e){}}
+function m(n){var d=t[n]&&typeof t[n]==='object'?t[n]:(t[n]={});var x={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v);guardar()},removeItem:function(k){delete d[String(k)];guardar()},clear:function(){for(var k in d)delete d[k];guardar()},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}};
+return new Proxy(x,{get:function(o,k){return k in o?o[k]:d[k]},set:function(o,k,v){x.setItem(k,v);return true},deleteProperty:function(o,k){x.removeItem(k);return true}})}
+["localStorage","sessionStorage"].forEach(function(n){try{window[n].length}catch(e){try{Object.defineProperty(window,n,{value:m(n),configurable:true})}catch(x){}}})})()</script>`;
 
 /** Files nobody opens from a browser, whatever the ticket says. */
 const FECHADO = /(^|\/)(\.git|\.env[^/]*|node_modules|\.claude|\.mcp\.json|[^/]*\.(pem|key|sqlite|db))(\/|$)/i;
@@ -32,9 +38,28 @@ async function encontrar(ler) {
     const html = bytes.toString('utf8');
     // A page that asks for its source files (Vite, and others like it) shows nothing until it is built.
     if (/<script[^>]+src=["'][^"']+\.(tsx?|jsx|vue|svelte)["']/i.test(html) || /%PUBLIC_URL%/.test(html)) { porMontar = true; continue; }
-    return { raiz };
+    return { raiz, ...await precisaDeServidor(ler, raiz, html) };
   }
-  return { raiz: null, porMontar };
+  return { raiz: null, porMontar, ...await precisaDeServidor(ler, '', '') };
+}
+
+/**
+ * Does something have to be running behind it? Then the page alone would open and do nothing, which is
+ * worse than saying so. `comando`: how it starts, when the project says it.
+ */
+async function precisaDeServidor(ler, raiz, html) {
+  const texto = async (file) => { const b = await ler(file).catch(() => null); return b ? b.toString('utf8') : ''; };
+  let pacote = null;
+  try { pacote = JSON.parse(await texto('package.json')); } catch { /* there is none, or nobody can read it */ }
+  const comeca = String(pacote?.scripts?.start || '');
+  const deps = Object.keys(pacote?.dependencies || {});
+  const servidor = /\b(node|tsx|nodemon|next|python3?|uvicorn|flask|gunicorn)\b/.test(comeca) && !/\b(serve|http-server|live-server|vite)\b/.test(comeca)
+    || deps.some((d) => /^(express|fastify|koa|hono|next|better-sqlite3|pg|mysql2|@nestjs\/core)$/.test(d));
+  if (servidor) return { servidor: true, comando: comeca ? 'npm install && npm start' : 'npm install' };
+  // Its own script asks an /api/ of its own: there is a server, whatever it is written in.
+  const guioes = [...html.matchAll(/<script[^>]+src=["']([^"':]+\.m?js)["']/gi)].map((x) => x[1].replace(/^[./]+/, '')).slice(0, 6);
+  for (const g of guioes) if (/fetch\(\s*[`"']\/?api\//.test(await texto(path.posix.join(raiz, g)))) return { servidor: true, comando: '' };
+  return { servidor: false, comando: '' };
 }
 
 /** The path inside the application a request asks for; null when it leaves it. */
@@ -55,4 +80,7 @@ function responder(file, bytes, base) {
   return { tipo, corpo: Buffer.from(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (x) => `${x}${MEMORIA}`) : `${MEMORIA}${html}`, 'utf8') };
 }
 
-module.exports = { encontrar, caminhoDe, responder, CABECALHOS };
+/** The page around the application of «Mostrar»: it keeps what the application keeps, and says what this is. */
+const moldura = (nome, chave) => `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${nome}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><script>(function(){var C=${JSON.stringify(`ylVer:${chave}`)};var f=document.createElement('iframe');f.title=${JSON.stringify(nome).replace(/</g, '\\u003c')};f.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups');try{f.name=localStorage.getItem(C)||''}catch(e){}f.src=location.pathname.replace(/\\/?$/,'/')+'app/';document.body.appendChild(f);addEventListener('message',function(ev){if(ev.source!==f.contentWindow||!ev.data||typeof ev.data.ylVer!=='string'||ev.data.ylVer.length>2000000)return;try{localStorage.setItem(C,ev.data.ylVer)}catch(e){}})})()</script></body></html>`;
+
+module.exports = { FECHADO, moldura, encontrar, caminhoDe, responder, CABECALHOS };
