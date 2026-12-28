@@ -182,51 +182,26 @@
   }
 
   /** O que falta pensar, uma coisa de cada vez, pela ordem em que se pensa numa pessoa. */
-  function falta(d, { falha = '' } = {}, existe = null) {
-    const diz = (texto, p = null) => ({ texto, passo: p?.id || '' });
-    if (!d.passos.length) return diz('O que faz esta pessoa primeiro? Toque duas vezes na raia dela.');
+  function dica(d, { falha = '' } = {}) {
+    if (!d.passos.length) return 'O que faz esta pessoa primeiro? Toque duas vezes na raia dela.';
     const sozinha = d.raias.find((r) => !d.passos.some((p) => p.raia === r.id));
-    if (sozinha) return diz(`«${sozinha.nome}» ainda não faz nada. Falta um passo, ou não entra nesta jornada?`);
-    const perdeu = existe && d.passos.find((p) => (p.bloco && !existe.blocos.has(p.bloco)) || p.requisitos.some((r) => !existe.requisitos.has(r)));
-    if (perdeu) return diz(`«${perdeu.nome}» estava ligado a uma coisa que se apagou. Desligue-a ou escolha outra, em «Ligações».`, perdeu);
+    if (sozinha) return `«${sozinha.nome}» ainda não faz nada. Falta um passo, ou não entra nesta jornada?`;
     const cortado = d.passos.find((p) => /(…|\.\.\.)$/.test(p.texto || p.nome));
-    if (cortado) return diz(`«${cortado.nome}» acaba a meio. Escreva o resto em «Texto completo».`, cortado);
+    if (cortado) return `«${cortado.nome}» acaba a meio. Escreva o resto em «Texto completo».`;
     const solto = d.passos.length > 1 && d.passos.find((p) => !d.ligacoes.some((l) => l.de === p.id || l.para === p.id));
-    if (solto) return diz(`«${solto.nome}» está solto. O que acontece antes, e o que acontece depois?`, solto);
-    if (d.raias.length < 2) return diz('Quem mais entra nisto? Quem atende, quem prepara, quem fica a saber.');
-    if (!d.passos.some((p) => p.tipo === 'custa')) return diz('Onde é que isto custa hoje? Marque um passo como «Onde custa»: é aí que a aplicação pode ajudar.');
-    if (!d.passos.some((p) => p.tipo === 'fim')) return diz('Como sabe esta pessoa que conseguiu? Termine com um passo «Conseguiu».');
+    if (solto) return `«${solto.nome}» está solto. O que acontece antes, e o que acontece depois?`;
+    if (d.raias.length < 2) return 'Quem mais entra nisto? Quem atende, quem prepara, quem fica a saber.';
+    if (!d.passos.some((p) => p.tipo === 'custa')) return 'Onde é que isto custa hoje? Marque um passo como «Onde custa»: é aí que a aplicação pode ajudar.';
+    if (!d.passos.some((p) => p.tipo === 'fim')) return 'Como sabe esta pessoa que conseguiu? Termine com um passo «Conseguiu».';
     const escolha = d.passos.find((p) => p.tipo === 'decide' && d.ligacoes.filter((l) => l.de === p.id).length < 2);
-    if (escolha) return diz(`«${escolha.nome}» é uma escolha, e só tem uma saída. O que acontece na outra?`, escolha);
-    if (!falha && !d.passos.some((p) => p.tipo === 'decide')) return diz('E se correr mal? Junte uma escolha com dois caminhos, ou diga-o em «Mudar o objectivo».');
+    if (escolha) return `«${escolha.nome}» é uma escolha, e só tem uma saída. O que acontece na outra?`;
+    if (!falha && !d.passos.some((p) => p.tipo === 'decide')) return 'E se correr mal? Junte uma escolha com dois caminhos, ou diga-o em «Mudar o objectivo».';
     const semBloco = d.passos.find((p) => p.tipo === 'responde' && !p.bloco);
-    if (semBloco) return diz(`Que parte da aplicação faz «${semBloco.nome}»? Escolha-a em «Ligações».`, semBloco);
+    if (semBloco) return `Que parte da aplicação faz «${semBloco.nome}»? Escolha-a ao lado.`;
     const semReq = d.passos.find((p) => p.tipo === 'responde' && !p.requisitos.length);
-    if (semReq) return diz(`«${semReq.nome}» ainda não é um requisito. Crie-o ou ligue-o em «Ligações».`, semReq);
-    return diz('A jornada está de pé. Leia-a em voz alta a quem a vive, e aprove-a.');
+    if (semReq) return `«${semReq.nome}» ainda não é um requisito. Crie-o a partir do passo.`;
+    return 'A jornada está de pé. Leia-a em voz alta a quem a vive, e aprove-a.';
   }
 
-  const dica = (...a) => falta(...a).texto;
-
-  /** A mesma história: quem, o que faz e por que ordem. Chegar um bloco para o lado, ou ligá-lo a um requisito, não a muda. */
-  function mesmaHistoria(a, b) {
-    const conta = (d) => {
-      const cols = [...new Set(d.passos.map((p) => p.col))].sort((x, y) => x - y);
-      const porId = (x, y) => (x[0] < y[0] ? -1 : 1);
-      return JSON.stringify([d.raias.map((r) => [r.id, r.nome]).sort(porId), d.passos.map((p) => [p.id, p.raia, cols.indexOf(p.col), p.tipo, p.nome, p.texto, p.nota]).sort(porId), d.ligacoes.map((l) => [`${l.de}>${l.para}`, l.frase, l.linha]).sort(porId)]);
-    };
-    return conta(a) === conta(b);
-  }
-
-  /** Uma pessoa ou parte mudou de nome: a raia dela vai atrás. */
-  function renomear(j, de, para) {
-    if (!chave(de) || !texto(para, 80) || de === para) return;
-    if (chave(j.quem) === chave(de)) j.quem = para;
-    const raias = lista(j.desenho?.raias).filter((r) => chave(r.nome) === chave(de));
-    if (!raias.length) return;
-    for (const r of raias) r.nome = texto(para, 80);
-    j.passos = passosDe(j.desenho);
-  }
-
-  return { TIPOS, MAX, normalizar, deTexto, desenhoDe, passosDe, paraQuadro, deQuadro, lerPasso, partir, partirPasso, resumo, falta, dica, mesmaHistoria, renomear };
+  return { TIPOS, MAX, normalizar, deTexto, desenhoDe, passosDe, paraQuadro, deQuadro, lerPasso, partir, partirPasso, resumo, dica };
 }));

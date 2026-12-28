@@ -745,8 +745,6 @@
       const target = this.picked();
       const fields = !this.opts.editable ? '' : !target ? this.wholePanel() : this.pick.kind === 'node' ? this.partPanel(target.item) : this.linkPanel(target.item);
       this.side.innerHTML = `${fields}<div class="dgc-info" data-dgc-info></div>`;
-      // Where what a part is tied to matters more than its form: right under its name.
-      if (this.opts.infoFirst && target && this.pick.kind === 'node') this.side.querySelector('.dgc-field')?.after(this.side.querySelector('[data-dgc-info]'));
       this.side.scrollTop = 0;
       this.paintInfo();
     }

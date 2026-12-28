@@ -14,7 +14,6 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/c4.js` | O desenho das páginas no quadro de diagramas, e de volta: níveis C4, tipos de relação, o que mudou. Puro, também nos testes |
 | `projects/public/nova/jornada-quadro.js` | Uma jornada no quadro de diagramas, e de volta; os passos em linhas; o que falta pensar. Puro, também no servidor e nos testes |
 | `projects/public/nova/jornadas.js` | A página das jornadas: o quadro que guarda sozinho e o painel de cada passo |
-| `projects/public/nova/ligacoes.js` | Com o que se liga um passo ou uma parte do Desenho: ligado, perdido e possível. Puro, também nos testes |
 | `projects/public/nova/requisitos.js` | O editor de requisitos: lista e formulário lado a lado, do repositório e da plataforma |
 | `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica |
 | `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
