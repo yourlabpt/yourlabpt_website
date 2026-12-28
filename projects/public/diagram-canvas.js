@@ -312,6 +312,15 @@
       this.opts.onChange?.(text);
     }
 
+    /** Another whole drawing in place of this one, as one step to undo. */
+    replace(text) {
+      if (text === this.text) return;
+      this.undo.push(this.text);
+      this.redo = [];
+      this.lastKey = '';
+      this.show(text);
+    }
+
     step(from, to) {
       if (!from.length) return;
       to.push(this.text);
@@ -736,6 +745,8 @@
       const target = this.picked();
       const fields = !this.opts.editable ? '' : !target ? this.wholePanel() : this.pick.kind === 'node' ? this.partPanel(target.item) : this.linkPanel(target.item);
       this.side.innerHTML = `${fields}<div class="dgc-info" data-dgc-info></div>`;
+      // Where what a part is tied to matters more than its form: right under its name.
+      if (this.opts.infoFirst && target && this.pick.kind === 'node') this.side.querySelector('.dgc-field')?.after(this.side.querySelector('[data-dgc-info]'));
       this.side.scrollTop = 0;
       this.paintInfo();
     }
@@ -743,7 +754,7 @@
     /** The part of the panel that comes from the code: painted alone, so a field being typed in stays. */
     paintInfo() {
       const info = this.side?.querySelector('[data-dgc-info]');
-      if (!info || info.contains(document.activeElement) && document.activeElement.matches('input')) return;
+      if (!info || info.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
       info.innerHTML = this.opts.panel?.(this.pick && this.picked() ? { ...this.pick, item: this.picked().item } : null, this) || '';
     }
 

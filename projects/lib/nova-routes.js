@@ -11,7 +11,7 @@
  */
 const jornadas = require('../public/nova/jornada-quadro');
 const nova = require('./nova');
-const { trazer } = require('./nova-trazer');
+const { trazer, completarJornadas } = require('./nova-trazer');
 const codeMap = require('./code-map');
 const workspaceSync = require('./workspace-sync');
 const workspaceIo = require('./workspace-io');
@@ -59,7 +59,18 @@ function registerNovaRoutes(app, deps) {
     return workspaceSync.pickReader(repository, { remoteClient });
   }
 
-  app.get('/api/projects/:projectId/nova', authMiddleware, loadProjectForUser, (req, res) => res.json({ nova: nova.paraQuemVe(req.loadedProject, req.auth.user) }));
+  app.get('/api/projects/:projectId/nova', authMiddleware, loadProjectForUser, async (req, res) => {
+    const p = req.loadedProject;
+    // Journeys brought in cut short get their text back, once, from the reading of the repository.
+    // On a copy first: a visit that repairs nothing writes nothing.
+    try {
+      if (req.auth.user.role !== 'client' && completarJornadas({ nova: structuredClone(p.nova) }, p.workspace?.snapshot)) {
+        const r = await mudar(req, 'nova_jornadas_completadas', (project) => { completarJornadas(project, project.workspace?.snapshot); return { aviso: '' }; });
+        return res.json({ nova: r.nova });
+      }
+    } catch (error) { console.error('Jornadas por completar:', error.message); }
+    return res.json({ nova: nova.paraQuemVe(p, req.auth.user) });
+  });
 
   // ---- the house: rules and canvas questions, for every project
   const ficheiroCasa = path.join(dataDir, 'nova-casa.json');

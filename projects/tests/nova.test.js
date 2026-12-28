@@ -448,7 +448,7 @@ describe('trazer o que o repositório já tem', () => {
     assert.deepEqual(x, y);
   });
 
-  const { trazer, passo } = require('../lib/nova-trazer');
+  const { trazer } = require('../lib/nova-trazer');
   const arq = (file, title, components, connections = [], meta = {}) => ({ file: `yourlab/diagrams/${file}.json`, title, kind: 'architecture', source: JSON.stringify({ schema_version: 1, diagram_type: 'architecture', meta: { title, ...meta }, components, connections }) });
   const snapshot = {
     files: [{ path: 'yourlab/project.md' }], project: { purpose: 'Dá tempo ao dono.', risks: ['Um só servidor'], assumptions: [] },
@@ -472,7 +472,7 @@ describe('trazer o que o repositório já tem', () => {
     assert.equal(de('Agenda').pai, de('Servidor').id);
     assert.equal(p.nova.blocos.filter((b) => b.nome === 'Dono').length, 1);
     assert.deepEqual(r.deixados, ['yourlab/diagrams/modulos.json']);
-    assert.deepEqual([p.nova.jornadas[0].quem, p.nova.jornadas[0].passos[0]], ['Cliente', 'O cliente abre a página e escolhe']);
+    assert.deepEqual([p.nova.jornadas[0].quem, p.nova.jornadas[0].passos[0]], ['Cliente', 'Cliente: O cliente abre a página']);
     assert.equal(p.nova.jornadas[0].estado, 'rascunho');
     assert.equal(p.nova.propostas[''].valor, 'Dá tempo ao dono.');
     assert.equal(p.clarificationQuestions.length, 1);
@@ -484,7 +484,6 @@ describe('trazer o que o repositório já tem', () => {
 
   it('sem leitura do repositório, diz o que falta', () => {
     assert.throws(() => trazer(projecto(), null), /ainda não foi lido/);
-    assert.equal(passo('Marca (`POST /x`): entra na agenda.'), 'Marca');
   });
 });
 
@@ -616,4 +615,112 @@ it('os ficheiros da página partilham um só espaço de nomes: nenhum se declara
   const html = fs.readFileSync(`${pasta}/index.html`, 'utf8');
   const todos = [...html.matchAll(/script src="\/projects\/static\/nova\/([\w.-]+)\?/g)].map((m) => fs.readFileSync(`${pasta}/${m[1]}`, 'utf8')).join('\n;');
   assert.doesNotThrow(() => new (require('vm').Script)(todos));
+});
+
+describe('um passo de uma jornada nunca acaba a meio', () => {
+  const JQ = require('../public/nova/jornada-quadro');
+  const { trazer, completarJornadas } = require('../lib/nova-trazer');
+  const comprido = 'O assistente responde a partir do perfil, se o assistente está pago ou em experiência e o canal está em modo automático; senão, guarda a mensagem para o dono.';
+  const cortado = 'O assistente responde a partir do perfil, se o assistente está pago ou em experiência e o canal está em…';
+  const snapshot = { files: [{ path: 'yourlab/project.md' }], workflows: [{ title: 'Responder', steps: ['O cliente escreve.', comprido] }] };
+
+  it('uma frase curta, o texto inteiro ao lado, e duas acções são dois passos', () => {
+    assert.deepEqual(JQ.partir(comprido).map((p) => p.nome), ['O assistente responde a partir do perfil', 'Senão, guarda a mensagem para o dono']);
+    assert.match(JQ.partir(comprido)[0].texto, /modo automático$/);
+    assert.deepEqual(JQ.partir('A loja lê o pedido, procura a hora e responde ao cliente.').map((p) => p.nome), ['A loja lê o pedido', 'Procura a hora', 'Responde ao cliente']);
+    assert.equal(JQ.partir('Escolhe o nome e marca do produto').length, 1);
+    assert.equal(JQ.partir('Responde com a hora da entrega ao cliente que está à espera na loja').at(-1).nome, 'Responde com a hora da entrega ao cliente');
+    const semFim = JQ.partir(`Mostra ${'a informação do negócio que o dono escreveu no perfil '.repeat(6)}`);
+    assert.ok(semFim.every((p) => p.nome.length <= JQ.MAX.nome && !/(…|\s(a|o|de|do|que|no))$/.test(p.nome)) && semFim[0].texto.length > 300);
+  });
+
+  it('o quadro mostra os nomes inteiros', () => {
+    const nome = 'um nome que alguém escreveu à mão, bem mais comprido do que devia ser para caber numa caixa';
+    const d = JQ.normalizar({ raias: [{ id: 'a', nome: 'A' }], passos: [{ id: 'x', raia: 'a', nome }] });
+    const cena = require('../public/diagram-layout').scene(JQ.paraQuadro(d), { kinds: JQ.TIPOS });
+    assert.equal(cena.nodes[0].lines.join(' '), nome);
+  });
+
+  it('trazer e escrever em linhas guardam tudo', () => {
+    const p = projecto();
+    trazer(p, snapshot, { nome: 'Ana' });
+    assert.equal(p.nova.jornadas[0].desenho.passos.length, 3);
+    const { id } = fazer(p, 'jornada_guardar', { titulo: 'Outra', quem: 'Dono', passos: `Dono: ${comprido}` });
+    const j = p.nova.jornadas.find((x) => x.id === id);
+    assert.equal(j.desenho.passos.length, 2);
+    assert.ok(![...j.passos, ...p.nova.jornadas[0].passos].some((x) => /…/.test(x)));
+    // Too many to split: they stay whole, one each, and none is lost.
+    assert.equal(JQ.deTexto({ quem: 'A', passos: Array(30).fill('A loja lê o pedido, guarda a hora e responde ao cliente') }).passos.length, 30);
+  });
+
+  it('as que já ficaram a meio completam-se, com ou sem desenho, uma só vez', () => {
+    const p = projecto();
+    const { id } = fazer(p, 'jornada_guardar', { titulo: 'Responder', quem: 'Cliente', passos: ['O cliente escreve', cortado] });
+    p.nova.jornadas[0] = { ...p.nova.jornadas[0], passos: ['O cliente escreve', cortado], desenho: null };
+    const mexida = structuredClone(p);
+    assert.equal(completarJornadas(p, snapshot), 1);
+    assert.equal(p.nova.jornadas[0].passos.length, 3);
+    assert.equal(completarJornadas(p, snapshot), 0);
+    // One a person already arranged keeps the arrangement.
+    const d = { raias: [{ id: 'r', nome: 'Cliente' }, { id: 's', nome: 'Assistente' }], passos: [{ id: 'a', raia: 'r', col: 0, nome: 'O cliente escreve' }, { id: 'b', raia: 's', col: 2, nome: cortado, nota: 'espera', requisitos: ['FR-1'] }, { id: 'c', raia: 'r', col: 3, nome: 'lê' }], ligacoes: [{ de: 'a', para: 'b' }, { de: 'b', para: 'c' }] };
+    fazer(mexida, 'jornada_desenhar', { id, desenho: d });
+    assert.equal(completarJornadas(mexida, snapshot), 1);
+    const x = mexida.nova.jornadas[0].desenho;
+    assert.deepEqual(x.passos.map((s) => [s.id, s.raia, s.col]), [['a', 'r', 0], ['b', 's', 2], ['b-1', 's', 3], ['c', 'r', 4]]);
+    assert.deepEqual([x.passos[1].nota, x.passos[1].requisitos], ['espera', ['FR-1']]);
+    assert.deepEqual(x.ligacoes.map((l) => `${l.de}>${l.para}`), ['a>b', 'b-1>c', 'b>b-1']);
+    assert.equal(completarJornadas(mexida, snapshot), 0);
+    assert.equal(completarJornadas(projecto(), null), 0);
+  });
+});
+
+it('ligações: um passo e uma parte dizem o mesmo dos dois lados, e o que se apaga não fica calado', () => {
+  const JQ = require('../public/nova/jornada-quadro');
+  const Ligacoes = require('../public/nova/ligacoes');
+  const p = { id: 'p', name: 'Loja', requirements: [{ id: 'FR-1', title: 'Mostrar as horas livres', type: 'functional' }, { id: 'FR-12', title: 'Emitir facturas', type: 'functional' }, { id: 'TC-1', title: 'Ver horas', type: 'test_case', relatedRequirementIds: ['FR-1'] }] };
+  const fazer = (op, args) => nova.aplicar(p, { op, args }, { nome: 'Eu', agora: '2026-12-28T10:00:00.000Z', project: p });
+  const agenda = fazer('bloco_criar', { nome: 'Agenda', frase: 'guarda as horas livres', tipo: 'aplicacao' }).id;
+  const cliente = fazer('pessoa_criar', { nome: 'Cliente' }).id;
+  const { id } = fazer('jornada_guardar', { titulo: 'Encomendar', quem: 'Cliente', falha: 'x', passos: 'Cliente: escolhe\nLoja: mostra as horas livres\nCliente: confirma' });
+  const j = () => p.nova.jornadas.find((x) => x.id === id);
+  const dados = () => ({ blocos: p.nova.blocos, pessoas: p.nova.pessoas, jornadas: p.nova.jornadas, requisitos: p.requirements, tarefas: [{ id: 't1', title: 'Fazer', descriptionMarkdown: 'Requisito: FR-1' }, { id: 't2', title: 'Outra', descriptionMarkdown: 'Requisito: FR-12' }], nossos: ['Loja'] });
+  const grupo = (l, tipo) => l.find((g) => g.tipo === tipo);
+  const ids = (l) => l.map((x) => x.id);
+  const passo = () => Ligacoes.doPasso(dados(), j().desenho.passos[1], 'Loja');
+  const parte = () => Ligacoes.doBloco(dados(), p.nova.blocos[0]);
+  let d = JQ.desenhoDe(j(), ['Loja']);
+  fazer('jornada_desenhar', { id, desenho: d });
+  // What may be linked is offered on both sides, and nothing is linked by itself.
+  assert.deepEqual(ids(grupo(passo(), 'bloco').possiveis), [agenda]);
+  assert.deepEqual(ids(grupo(passo(), 'requisito').possiveis), ['FR-1']);
+  assert.deepEqual(ids(grupo(parte(), 'passo').possiveis), [`${id}/${d.passos[1].id}`]);
+  assert.deepEqual(grupo(passo(), 'bloco').ligados, []);
+  // Linking and moving aside keep the approval; another story does not.
+  fazer('jornada_aprovar', { id });
+  d = structuredClone(j().desenho);
+  Object.assign(d.passos[1], { bloco: agenda, requisitos: ['FR-1'] });
+  d.passos[2].col += 3;
+  fazer('jornada_desenhar', { id, desenho: d });
+  assert.equal(j().estado, 'aprovada');
+  assert.deepEqual(ids(grupo(passo(), 'bloco').ligados), [agenda]);
+  assert.deepEqual(ids(grupo(parte(), 'passo').ligados), [`${id}/${d.passos[1].id}`]);
+  for (const lado of [passo(), parte()]) { assert.deepEqual(ids(grupo(lado, 'tarefa').ligados), ['t1']); assert.deepEqual(ids(grupo(lado, 'teste').ligados), ['TC-1']); }
+  assert.deepEqual(ids(grupo(parte(), 'requisito').ligados), ['FR-1']);
+  // The lane follows the person.
+  fazer('pessoa_editar', { id: cliente, nome: 'Comprador' });
+  assert.equal(j().quem, 'Comprador');
+  assert.equal(j().passos[0], 'Comprador: escolhe');
+  assert.equal(j().estado, 'aprovada');
+  // What was deleted is said, first, and points at its step.
+  const existe = () => ({ blocos: new Set(p.nova.blocos.map((b) => b.id)), requisitos: new Set(p.requirements.map((r) => r.id)) });
+  assert.equal(JQ.falta(j().desenho, j(), existe()).passo, '');
+  fazer('bloco_apagar', { id: agenda });
+  assert.equal(grupo(passo(), 'bloco').ligados[0].perdido, true);
+  assert.equal(JQ.falta(j().desenho, j(), existe()).passo, d.passos[1].id);
+  d = structuredClone(j().desenho);
+  d.passos[2].col = 0; d.passos[0].col = 5;
+  fazer('jornada_desenhar', { id, desenho: d });
+  assert.equal(j().estado, 'rascunho');
+  // Names come from people: they are text on the page, never markup.
+  assert.doesNotMatch(Ligacoes.html([{ tipo: 'bloco', nome: 'x', ligados: [{ id: '"><i>', nome: '<b>' }] }], (v) => String(v).replace(/[<>"]/g, '_')), /<i>|><b></);
 });

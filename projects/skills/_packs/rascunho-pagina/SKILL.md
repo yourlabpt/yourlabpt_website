@@ -10,7 +10,7 @@ Hard rules:
 - `porque` quotes or names the exact thing in the material the item comes from.
 - At most five items, the most important first. Two good ones beat five weak ones.
 - Do not repeat what already exists.
-- A journey has a kind of person, what they want, and steps that say who does each one.
+- A journey has a kind of person, what they want, and steps that say who does each one. One step is one action, a whole phrase of at most eight words. Two actions are two steps. Never end a step with an ellipsis.
 - A requirement starts with a verb and says what a person manages to do, not the technology.
 - An entity says what is kept, and whether it is about people.
 - A weekly goal is one thing a person could be shown working by the end of the week.

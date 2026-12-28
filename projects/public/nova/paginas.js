@@ -212,7 +212,7 @@ const PAGINAS = {
     },
   },
   Desenho: {
-    g: 'Como', porque: 'De que peças é feito, do sistema inteiro até ao código.', fontes: ['projecto', 'nova', 'pasta'], vem: ['Requisitos', 'Trabalho'], vai: ['Decisões', 'Trabalho'],
+    g: 'Como', porque: 'De que peças é feito, do sistema inteiro até ao código.', fontes: ['projecto', 'nova', 'pasta', 'tarefas'], vem: ['Requisitos', 'Trabalho'], vai: ['Decisões', 'Trabalho'],
     guiado: mesa,
     tabs: {
       Níveis: () => comTexto('Do sistema inteiro ao código. Cada aplicação desce até às suas peças.', [ac('Desenhar', () => ir({ vista: 'guiado' })), ac('Comparar com o código', irComparar()), ac('Apresentar', apresentar), ac('Exportar', exportarDesenho)], linhas([

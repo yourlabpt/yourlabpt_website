@@ -81,14 +81,14 @@ function montarQuadro(q) {
   const nivel = C4.nivelDe(q);
   const eu = (id) => bloco(q.mapa[id] || id);
   q.placa = window.DiagramCanvas.mount(q.casa, {
-    key: q.chave, text: q.texto, editable: !q.ler && !N().cliente, tall: true, level: nivel, noun: ['', 'Pessoa ou sistema', 'Contentor', 'Componente'][nivel], kinds: C4.TIPOS[nivel], marks: acesos(q),
+    key: q.chave, text: q.texto, editable: !q.ler && !N().cliente, tall: true, infoFirst: true, level: nivel, noun: ['', 'Pessoa ou sistema', 'Contentor', 'Componente'][nivel], kinds: C4.TIPOS[nivel], marks: acesos(q),
     name: contornoDe(q.pai),
     onChange: (t) => { q.texto = t; clearTimeout(q.relogio); q.relogio = setTimeout(() => correr(() => guardarQuadro(q)), 700); dizerGuardado(q); },
     onPart: (x) => { S.sel = x.kind === 'node' ? q.mapa[x.id] || x.id : ''; },
     opens: (id) => id === C4.SISTEMA || eu(id)?.tipo === 'sistema' || Boolean(eu(id)) && !DE_FORA.includes(eu(id).tipo),
     onInside: (id) => correr(() => descer(eu(id) || { tipo: 'sistema' })),
     panel: (pick) => painelBloco(pick?.kind === 'node' ? eu(pick.id) : null, pick),
-    onPanel: (ev) => { const b = ev.type === 'click' && ev.target.closest('[data-qb]'); const x = b && bloco(S.sel); if (x) correr(() => NO_PAINEL[b.dataset.qb](x, b)); },
+    onPanel: (ev) => { const g = ev.type === 'click' && ev.target.closest('[data-lig]'); if (g && bloco(S.sel)) { correr(() => ligarDoBloco(bloco(S.sel), g.dataset)); return; } const b = ev.type === 'click' && ev.target.closest('[data-qb]'); const x = b && bloco(S.sel); if (x) correr(() => NO_PAINEL[b.dataset.qb](x, b)); },
   });
   dizerGuardado(q);
 }
@@ -139,9 +139,38 @@ function painelBloco(b, pick) {
   const botao = (k, t) => `<button type="button" class="btn tiny" data-qb="${k}">${h(t)}</button>`;
   const fora = DE_FORA.includes(b.tipo);
   const dentro = N().blocos.filter((x) => x.pai === b.id).length;
-  return `<section class="bx-sec">${usa ? `<p class="ios-footnote"><b>Precisa de</b> ${usa}</p>` : ''}${usado ? `<p class="ios-footnote"><b>É preciso para</b> ${usado}</p>` : ''}${fora ? '' : `<p class="ios-footnote"><b>Código</b> ${h(b.ficheiros.join(', ') || 'por dizer')}</p>`}
+  return `${b.tipo === 'sistema' ? '' : Ligacoes.html(Ligacoes.doBloco(dadosLigacoes(), b), h, !N().cliente)}<section class="bx-sec">${usa ? `<p class="ios-footnote"><b>Precisa de</b> ${usa}</p>` : ''}${usado ? `<p class="ios-footnote"><b>É preciso para</b> ${usado}</p>` : ''}${fora ? '' : `<p class="ios-footnote"><b>Código</b> ${h(b.ficheiros.join(', ') || 'por dizer')}</p>`}
 ${b.tipo === 'sistema' ? botao('dentro', 'Ver os contentores') : fora ? '' : `${botao('dentro', dentro ? `Ver por dentro: ${conta(dentro, 'componente', 'componentes')}` : 'Desenhar por dentro')}${b.ficheiros.length ? botao('codigo', 'Ver o código (nível 4)') : ''}${botao('pastas', b.ficheiros.length ? 'Mudar onde está o código' : 'Dizer onde está o código')}`}
 ${!b.pai && !b.sub && b.tipo === 'aplicacao' ? botao('sub', 'Tornar subprojecto') : ''}</section>`;
+}
+/** O que as ligações precisam de saber. Sem as tarefas lidas, diz-se isso em vez de «nenhuma». */
+const dadosLigacoes = () => ({ blocos: N().blocos, pessoas: N().pessoas, jornadas: N().jornadas, requisitos: doProjecto('requirements'), tarefas: S.d.tarefas, nossos: nomesNossos() });
+/** Abrir a outra ponta, no sítio dela, já escolhida. */
+async function abrirLigacao(tipo, id) {
+  await largarQuadro();
+  await largarJornada();
+  if (tipo === 'tarefa') return ir({ pag: 'Trabalho', tarefa: id });
+  if (tipo === 'pessoa') return editarAcessos(N().pessoas.find((p) => p.id === id));
+  if (tipo === 'requisito' || tipo === 'teste') { R1.vista = 'req'; R1.chave = id; await ir({ pag: 'Requisitos', vista: 'guiado' }); return desenhar(); }
+  if (tipo === 'passo') { const [j, passo] = id.split('/'); await abrirJornada(j); return escolherNoQuadro(() => folha, passo); }
+  const b = bloco(id);
+  await ir({ pag: 'Desenho', vista: 'guiado', lente: 'apps', pai: b.pai, sel: id });
+  return escolherNoQuadro(() => mesaAberta, id);
+}
+/** O quadro abre depois da página: espera-se por ele, até três segundos. */
+async function escolherNoQuadro(qual, id) {
+  for (let i = 0; i < 30 && !qual()?.placa; i += 1) await new Promise((ok) => { setTimeout(ok, 100); });
+  qual()?.placa?.focusOn({ kind: 'node', id });
+}
+/** Do lado do Desenho: a ligação guarda-se no passo, que é onde vive. */
+async function ligarDoBloco(b, { lig, g, id }) {
+  if (lig === 'abrir' || g === 'pessoa') return abrirLigacao(g, id);
+  await largarQuadro();
+  const [j, passo] = id.split('/');
+  const desenho = structuredClone(N().jornadas.find((x) => x.id === j).desenho);
+  desenho.passos.find((p) => p.id === passo).bloco = lig === 'tirar' ? '' : b.id;
+  await mudar('jornada_desenhar', { id: j, desenho }, { calado: true });
+  return mesaAberta?.placa?.refresh();
 }
 const NO_PAINEL = {
   dentro: (b) => descer(b),

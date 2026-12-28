@@ -11,6 +11,9 @@ const jornadasAqui = () => N().jornadas.filter((j) => aqui(j.sub));
 const jornadaAgora = () => jornadasAqui().find((j) => j.id === S.jn) || jornadasAqui()[0] || null;
 const desenhoAgora = (j) => JQ.desenhoDe(j, nomesNossos());
 
+/** O que ainda existe: um passo pode apontar para o que já se apagou. */
+const existe = () => ({ blocos: new Set(N().blocos.map((b) => b.id)), requisitos: new Set(doProjecto('requirements').map((r) => r.id)) });
+
 /** O quadro aberto. `texto` é o que lá está; `alvo` é o que está guardado. */
 let folha = null;
 const alvoJornada = (j) => JSON.stringify(JQ.paraQuadro(desenhoAgora(j), j.titulo));
@@ -35,7 +38,7 @@ function ligarJornada(tinhaFoco = null) {
     if (q !== folha) return;
     if (!q.casa.querySelector('.dgc')) q.casa.innerHTML = '';
     q.placa = window.DiagramCanvas.mount(q.casa, {
-      key: `${q.pid}/${q.id}`, text: q.texto, editable: !N().cliente, tall: true, noun: 'Passo', kinds: JQ.TIPOS, starts: 'faz', lanes: 'Quem entra nesta jornada', detail: ['O que a pessoa sente aqui', 'ex.: não sabe se ficou marcado'],
+      key: `${q.pid}/${q.id}`, text: q.texto, editable: !N().cliente, tall: true, infoFirst: true, noun: 'Passo', kinds: JQ.TIPOS, starts: 'faz', lanes: 'Quem entra nesta jornada', detail: ['O que a pessoa sente aqui', 'ex.: não sabe se ficou marcado'],
       onChange: (t) => { q.texto = t; clearTimeout(q.relogio); q.relogio = setTimeout(() => correr(() => guardarJornada(q)), 700); dizerJornada(q); },
       panel: (pick) => painelPasso(q, pick),
       onPanel: (ev) => noPainelPasso(q, ev),
@@ -49,7 +52,12 @@ function dizerJornada(q) {
   const el = document.querySelector('[data-guardado]');
   if (el) el.textContent = q.relogio || q.aGuardar ? 'A guardar…' : 'Guardado';
   const agora = document.querySelector('[data-dica-jornada]');
-  if (agora) agora.textContent = JQ.dica(JQ.normalizar(JQ.deQuadro(q.texto)) || { raias: [], passos: [], ligacoes: [] }, N().jornadas.find((j) => j.id === q.id));
+  if (!agora) return;
+  const f = JQ.falta(JQ.normalizar(JQ.deQuadro(q.texto)) || { raias: [], passos: [], ligacoes: [] }, N().jornadas.find((j) => j.id === q.id), existe());
+  agora.textContent = f.texto;
+  const ver = document.querySelector('[data-dica-passo]');
+  ver.hidden = !f.passo;
+  ver.dataset.dicaPasso = f.passo || '';
 }
 async function guardarJornada(q = folha) {
   if (!q) return;
@@ -101,32 +109,46 @@ function painelPasso(q, pick) {
   }
   if (pick.kind === 'edge') return '<p class="ios-footnote">Depois de uma escolha, escreva em cada linha o caso: «há hora livre», «não há».</p>';
   const p = pick.item;
-  const ids = d.meta.canvas.requirements?.[p.id] || [];
-  const reqs = ids.map((id) => doProjecto('requirements').find((r) => r.id === id)).filter(Boolean);
-  const blocos = blocosQueFazem();
-  return `<section class="bx-sec">${escolha('raia', 'Quem', d.lanes.map((r) => [r.id, r.label]), p.lane)}
-<div class="dgc-row">${botao('antes', '← Mais cedo', p.col > 0 ? '' : 'disabled')}${botao('depois', 'Mais tarde →')}</div>
-${blocos.length ? escolha('bloco', 'Que parte da aplicação ajuda', [['', 'nenhuma, por agora'], ...blocos.map((b) => [b.id, b.pai ? `${bloco(b.pai)?.nome}: ${b.nome}` : b.nome])], blocos.some((b) => b.id === p.bloco) ? p.bloco : '') : ''}
-<h4>Requisitos deste passo</h4>${reqs.map((r) => botao('ver', r.title, `data-req="${h(r.id)}"`)).join('') || '<p class="ios-footnote">Ainda nenhum.</p>'}
-${botao('requisito', 'Criar requisito deste passo')}${requisitos().some((r) => r.type !== 'test_case' && !ids.includes(r.id)) ? botao('ligar', 'Ligar a um que já existe') : ''}</section>`;
+  const raia = d.lanes.find((r) => r.id === p.lane)?.label;
+  const passo = { nome: p.label, texto: p.texto, bloco: p.bloco, requisitos: d.meta.canvas.requirements?.[p.id] };
+  const partes = JQ.partir(p.texto || p.label).length;
+  return `${Ligacoes.html(Ligacoes.doPasso(dadosLigacoes(), passo, raia), h, !N().cliente)}<section class="bx-sec"><label class="dgc-field"><span>Texto completo</span><textarea class="ios-input dgc-area jq-texto" data-qp="texto" rows="${p.texto ? Math.min(12, 2 + Math.ceil(p.texto.length / 34)) : 2}" placeholder="O que não cabe numa frase curta">${h(p.texto || '')}</textarea></label>
+${partes > 1 ? botao('partir', `Partir em ${partes} passos`) : ''}
+${escolha('raia', 'Quem', d.lanes.map((r) => [r.id, r.label]), p.lane)}
+<div class="dgc-row">${botao('antes', '← Mais cedo', p.col > 0 ? '' : 'disabled')}${botao('depois', 'Mais tarde →')}</div></section>`;
 }
 function noPainelPasso(q, ev) {
+  const l = ev.type === 'click' && ev.target.closest('[data-lig]');
+  if (l) { const p = q.placa.picked()?.item; if (p) correr(() => ligarDoPasso(q, p, l.dataset)); return; }
   const el = ev.target.closest('[data-qp]');
   if (!el) return;
   const quer = el.dataset.qp;
   const passo = q.placa.picked()?.item;
   if (ev.type === 'change') {
     if (quer === 'raia') q.placa.apply({ op: 'cell', id: passo.id, lane: JSON.parse(q.texto).lanes.findIndex((r) => r.id === el.value), col: passo.col });
-    if (quer === 'bloco') q.placa.apply({ op: 'part', id: passo.id, field: 'bloco', value: el.value });
+    if (quer === 'texto') q.placa.apply({ op: 'part', id: passo.id, field: 'texto', value: el.value.trim() });
     return;
   }
-  if (ev.type !== 'click' || el.tagName === 'SELECT') return;
+  if (ev.type !== 'click' || el.tagName !== 'BUTTON') return;
+  if (quer === 'partir') { const j = N().jornadas.find((x) => x.id === q.id); q.placa.replace(JSON.stringify(JQ.paraQuadro(JQ.partirPasso(JQ.normalizar(JQ.deQuadro(q.texto)), passo.id), j?.titulo))); }
   if (quer === 'juntar') q.placa.apply({ op: 'addLane', label: el.dataset.nome });
   if (quer === 'antes' || quer === 'depois') q.placa.apply({ op: 'cell', id: passo.id, col: passo.col + (quer === 'depois' ? 1 : -1) });
-  const ligar = (id) => q.placa.apply({ op: 'requirement', id: passo.id, requirement: id });
-  if (quer === 'ver') correr(async () => { await largarJornada(); R1.vista = 'req'; R1.chave = el.dataset.req; desenhar(); });
-  if (quer === 'requisito') correr(() => requisitoDoPasso(q, passo, ligar));
-  if (quer === 'ligar') janela('Ligar a um requisito', [{ id: 'id', nome: 'Requisito', tipo: 'escolha', opcoes: requisitos().filter((r) => r.type !== 'test_case').map((r) => [r.id, curto(r.title, 90)]) }], (v) => { ligar(v.id); return largarJornada(); }, { botao: 'Ligar' });
+}
+/** Um botão das ligações de um passo. A ligação fica no passo; `lig` diz o que se faz, `g` a quê. */
+function ligarDoPasso(q, passo, { lig, g, id }) {
+  const porBloco = (v) => q.placa.apply({ op: 'part', id: passo.id, field: 'bloco', value: v });
+  const porReq = (v, on = true) => q.placa.apply({ op: 'requirement', id: passo.id, requirement: v, on });
+  const por = g === 'bloco' ? porBloco : porReq;
+  if (lig === 'abrir') return abrirLigacao(g, id);
+  if (lig === 'tirar') return g === 'bloco' ? porBloco('') : porReq(id, false);
+  if (lig === 'criar') return requisitoDoPasso(q, passo, porReq);
+  if (lig === 'escolher') {
+    const ja = JSON.parse(q.texto).meta.canvas.requirements?.[passo.id] || [];
+    const opcoes = g === 'bloco' ? blocosQueFazem().map((b) => [b.id, b.pai ? `${bloco(b.pai)?.nome}: ${b.nome}` : b.nome]) : requisitos().filter((r) => r.type !== 'test_case' && !ja.includes(r.id)).map((r) => [r.id, curto(r.title, 90)]);
+    return janela(g === 'bloco' ? 'Que parte da aplicação ajuda?' : 'Ligar a um requisito', [{ id: 'id', nome: g === 'bloco' ? 'Parte' : 'Requisito', tipo: 'escolha', opcoes }], (v) => { por(v.id); return largarJornada(); }, { botao: 'Ligar' });
+  }
+  if (g === 'pessoa') return largarJornada().then(() => mudar('pessoa_criar', { nome: id }));
+  return por(id);
 }
 /** Um requisito que nasce do que alguém faz: o passo anterior é o «quando», e a jornada é o motivo. */
 async function requisitoDoPasso(q, passo, ligar) {
@@ -176,7 +198,7 @@ function jornadasNoQuadro() {
   const aprovada = j.estado === 'aprovada';
   return `${escolher}<section class="b mesa-c4"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
 <div data-jornada></div>
-<p class="dica"><b>Agora:</b> <span data-dica-jornada>${h(JQ.dica(desenhoAgora(j), j))}</span></p>
+<p class="dica"><b>Agora:</b> <span data-dica-jornada>${h(JQ.falta(desenhoAgora(j), j, existe()).texto)}</span> <button type="button" class="k" data-dica-passo hidden ${faz(() => folha?.placa?.focusOn({ kind: 'node', id: document.querySelector('[data-dica-passo]').dataset.dicaPasso }))}>Abrir o passo</button></p>
 <div class="fila">${aprovada ? bt('Ver o desenho', () => ir({ pag: 'Desenho' }), 'p') : bt('Está certo, aprovar', async () => { await largarJornada(); await mudar('jornada_aprovar', { id: j.id }); }, 'p')}${bt('Mudar o objectivo', () => editarJornada(j), 's')}${bt('Pedir outra à IA', rascunhoDe('jornadas'), 's')}${bt('Apagar', async () => { await largarJornada(); await mudar('jornada_apagar', { id: j.id }); })}</div></section>${quemFalta}`;
 }
 window.addEventListener('beforeunload', (ev) => { if (folha?.relogio || folha?.aGuardar) ev.preventDefault(); });

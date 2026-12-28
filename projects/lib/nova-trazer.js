@@ -6,6 +6,7 @@
  */
 const crypto = require('crypto');
 const nova = require('./nova');
+const JQ = require('../public/nova/jornada-quadro');
 const Archify = require('../public/archify-diagram');
 
 const lista = (v) => (Array.isArray(v) ? v : []);
@@ -50,15 +51,43 @@ function donoDe(d, daCamadaDeCima, blocos) {
   return internos.filter((b) => comum(b)).sort((a, b) => comum(b) - comum(a))[0];
 }
 
-/** Um passo escrito para engenheiros, na sua primeira frase e sem o código. */
-const passo = (t) => {
-  const limpo = texto(t).replace(/\s*\([^()]*\)/g, '').replace(/`/g, '').replace(/\s+/g, ' ');
-  const primeira = limpo.split(/(?<=[a-zà-ú»)])[;:.](?=\s|$)/)[0].trim();
-  // O texto inteiro continua no ficheiro: aqui cabe numa caixa.
-  return primeira.length > 110 ? `${primeira.slice(0, 109).replace(/[\s,;]+\S*$/, '')}…` : primeira;
-};
+/** Um passo cortado é o princípio de um do repositório, sem o código nem os parênteses. */
+const comecaPor = (inteiro, p) => texto(inteiro).replace(/\s*\([^()]*\)/g, '').replace(/`/g, '').replace(/\s+/g, ' ').startsWith(p.replace(/…$/, ''));
 /** «O cliente abre a página»: quem começa é o cliente. */
 const quemComeca = (passos) => { const m = texto(passos[0]).match(/^(?:O|A|Os|As|Um|Uma)\s+([a-zà-ú]+)/); return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : 'Quem usa'; };
+
+/** Um fluxo do repositório, desenhado: passos curtos, com o texto inteiro de cada um. */
+const desenharFluxo = (w, quem = quemComeca(lista(w.steps))) => JQ.deTexto({ quem, passos: lista(w.steps).map((s) => texto(s)).filter(Boolean).map((s) => `${quem.slice(0, 40)}: ${s}`) });
+
+/**
+ * As jornadas trazidas antes de 28-12-2026 perderam texto. O que falta está no fluxo de onde vieram:
+ * uma em que ninguém mexeu volta a desenhar-se inteira; numa já desenhada, completa-se cada passo no seu sítio.
+ * Muda `project.nova` e devolve quantas completou.
+ */
+function completarJornadas(project, snapshot) {
+  const fluxos = lista(snapshot?.workflows);
+  const candidatas = lista(project.nova?.jornadas).filter((j) => (j.desenho ? j.desenho.passos.some((p) => !p.texto && /…$/.test(p.nome)) : fluxos.some((w) => chave(w.title) === chave(j.titulo))) || lista(j.passos).some((p) => /…$/.test(p)));
+  let feitas = 0;
+  for (const j of candidatas) {
+    const w = fluxos.find((x) => chave(x.title) === chave(j.titulo));
+    if (!w) continue;
+    const passos = lista(w.steps).filter((x) => texto(x));
+    let d = j.desenho;
+    if (!d && j.passos.length === Math.min(12, passos.length) && j.passos.every((p, i) => comecaPor(passos[i], p))) d = desenharFluxo(w, j.quem || undefined);
+    else {
+      d = JQ.desenhoDe(j);
+      for (const p of d.passos.filter((x) => !x.texto && /…$/.test(x.nome))) {
+        const inteiro = passos.find((s) => comecaPor(s, p.nome));
+        if (inteiro) d = JQ.partirPasso({ ...d, passos: d.passos.map((x) => (x.id === p.id ? { ...x, texto: texto(inteiro) } : x)) }, p.id);
+      }
+    }
+    if (!d || JSON.stringify(d) === JSON.stringify(JQ.desenhoDe(j))) continue;
+    Object.assign(j, { desenho: d, passos: JQ.passosDe(d) });
+    feitas += 1;
+  }
+  if (feitas) project.nova.rev = (Number(project.nova.rev) || 0) + 1;
+  return feitas;
+}
 
 /** O que há para trazer, em números, e o que se faz com isso. Muda `project`; devolve o resumo. */
 function trazer(project, snapshot, ctx = {}) {
@@ -92,9 +121,8 @@ function trazer(project, snapshot, ctx = {}) {
   conta.pecas = novos.filter((b) => b.pai).length;
 
   for (const w of lista(snapshot.workflows)) {
-    const passos = lista(w.steps).map(passo).filter(Boolean).slice(0, 12);
-    if (passos.length < 2 || n().jornadas.some((j) => chave(j.titulo) === chave(w.title))) continue;
-    fazer('jornada_guardar', { titulo: texto(w.title, 160), quem: quemComeca(w.steps), passos });
+    if (lista(w.steps).filter((x) => texto(x)).length < 2 || n().jornadas.some((j) => chave(j.titulo) === chave(w.title))) continue;
+    fazer('jornada_guardar', { titulo: texto(w.title, 160), quem: quemComeca(w.steps), desenho: desenharFluxo(w) });
     conta.jornadas += 1;
   }
 
@@ -121,4 +149,4 @@ function trazer(project, snapshot, ctx = {}) {
   return { conta, deixados, aviso: partes.length ? `Trazido do repositório: ${partes.join(', ')}. Está tudo em rascunho.` : 'Já estava tudo nas páginas.' };
 }
 
-module.exports = { trazer, arquitecturas, passo };
+module.exports = { trazer, arquitecturas, completarJornadas };

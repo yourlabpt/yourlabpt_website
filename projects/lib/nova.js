@@ -15,6 +15,7 @@ const workItems = require('./work-items');
 
 const LIXO_DIAS = 30;
 const Archify = require('../public/archify-diagram');
+const { renomear } = require('../public/nova/jornada-quadro');
 const FORMAS = ['frontend', 'backend', 'database', 'messagebus', 'cloud', 'security'];
 const RELACOES = Archify.RELATIONS.map(([id]) => id);
 const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca', 'sistema'];
@@ -263,6 +264,7 @@ const OPS = {
   bloco_editar(n, a) {
     const b = achar(n.blocos, a.id, 'Bloco');
     const novo = normalizarBloco({ ...b, ...Object.fromEntries(['nome', 'frase', 'tipo', 'forma', 'tecnologia', 'grupo', 'ficheiros', 'x', 'y'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
+    for (const j of n.jornadas) renomear(j, b.nome, novo.nome);
     Object.assign(b, novo);
     const s = n.subs.find((x) => x.id === b.sub);
     if (s) { s.nome = b.nome; s.frase = b.frase; }
@@ -405,7 +407,9 @@ const OPS = {
   },
   pessoa_editar(n, a, ctx) {
     const p = achar(n.pessoas, a.id, 'Tipo de pessoa');
+    const era = p.nome;
     if (a.nome !== undefined) p.nome = texto(a.nome, 80) || p.nome;
+    for (const j of n.jornadas) renomear(j, era, p.nome);
     if (a.frase !== undefined) p.frase = texto(a.frase, 300);
     if (a.acessos) {
       const antes = JSON.stringify(p.acessos);

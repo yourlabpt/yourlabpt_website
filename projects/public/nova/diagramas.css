@@ -171,3 +171,13 @@ button.bx-link:not(:disabled):hover { background: var(--surface-2); }
 }
 
 /* «Novo diagrama»: the ten types, each as it looks. */
+.bx-sec .dgc-field .jq-texto{height:auto;min-height:72px;font-family:inherit;font-size:14px;white-space:pre-wrap}
+
+/* As ligações de um bloco: o que está ligado, o que se perdeu, o que talvez se ligue. */
+.lig{gap:12px}.lig>h3{font-size:15px}.lig-g{display:flex;flex-direction:column;gap:5px;min-width:0}.lig-g>h4{margin:0;font-size:13px;font-weight:600;color:var(--muted)}
+.lig-l{display:flex;align-items:stretch;gap:4px}.lig-l>:first-child{flex:1;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere}.lig-l>span{padding:4px 0;font-size:13px}
+.lig small{display:block;font-size:12px;font-weight:400;color:var(--muted)}.lig-l.perdido>span{color:var(--erro);font-weight:600}
+.lig-g>.talvez{display:flex;gap:6px;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;background:none;border:1px dashed var(--line-2)}
+[data-dica-passo][hidden]{display:none}
+.lig .ios-footnote{font-size:13px;line-height:1.45;color:var(--muted)}
+.dgc-info .ios-footnote{font-size:13px;line-height:1.45}.lig-l>.btn:first-child{display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
