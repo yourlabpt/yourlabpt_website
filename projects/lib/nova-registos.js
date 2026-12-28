@@ -32,7 +32,9 @@ module.exports = function registos(h) {
       // What the AI proposes for a canvas question, until a person says it is right, changes it or does not know.
       propostas: Object.fromEntries(Object.entries(n.propostas || {}).map(([sub, l]) => [texto(sub, 60), Object.fromEntries(Object.entries(l || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [texto(k, 40), texto(v)]))])),
       // Decisions with their options prepared, waiting for a person to choose one.
-      abertas: lista(n.abertas).map((d) => (d && texto(d.id) ? { id: texto(d.id, 60), sub: texto(d.sub, 60), titulo: texto(d.titulo, 200) || 'Sem nome', sinal: texto(d.sinal, 300), confirmar: lista(d.confirmar).map((x) => texto(x, 200)).filter(Boolean).slice(0, 6), opcoes: lista(d.opcoes).map((o) => (o && texto(o.nome) ? { nome: texto(o.nome, 160), ganha: texto(o.ganha, 600), custa: texto(o.custa, 600), quando: texto(o.quando, 400), recomendada: o.recomendada === true } : null)).filter(Boolean).slice(0, 4), em: texto(d.em, 40) } : null)).filter(Boolean),
+      abertas: lista(n.abertas).map((d) => (d && texto(d.id) ? { id: texto(d.id, 60), sub: texto(d.sub, 60), titulo: texto(d.titulo, 200) || 'Sem nome', sinal: texto(d.sinal, 300), confirmar: lista(d.confirmar).map((x) => texto(x, 200)).filter(Boolean).slice(0, 6), opcoes: lista(d.opcoes).map((o) => (o && texto(o.nome) ? { nome: texto(o.nome, 160), ganha: texto(o.ganha, 600), custa: texto(o.custa, 600), quando: texto(o.quando, 400), recomendada: o.recomendada === true, esperar: o.esperar === true, fontes: lista(o.fontes).filter((f) => /^https?:\/\//.test(f?.url || '')).slice(0, 4).map((f) => ({ titulo: texto(f.titulo, 200), url: texto(f.url, 600), data: texto(f.data, 40) })) } : null)).filter(Boolean).slice(0, 5),
+        // How sure the AI is, what is missing to be surer, what this serves, and what was asked or tried because of it.
+        certeza: ['alta', 'media', 'baixa'].includes(d.certeza) ? d.certeza : '', falta: texto(d.falta, 400), serve: texto(d.serve, 200), pesquisou: d.pesquisou === true, perguntas: lista(d.perguntas).map((x) => texto(x, 80)).filter(Boolean).slice(0, 12), tarefas: lista(d.tarefas).map((x) => texto(x, 80)).filter(Boolean).slice(0, 12), em: texto(d.em, 40) } : null)).filter(Boolean),
       sinais: {
         limites: { demoraMs: Math.max(0, numero(n.sinais?.limites?.demoraMs, 1000)), erros: Math.max(0, numero(n.sinais?.limites?.erros, 1)), disco: Math.max(0, numero(n.sinais?.limites?.disco, 80)) },
         pontos: lista(n.sinais?.pontos).map(ponto).filter(Boolean).slice(0, MAX_PONTOS),
@@ -154,10 +156,19 @@ module.exports = function registos(h) {
       return { aviso: '' };
     },
     decisao_abrir(n, a, ctx) {
-      const d = { id: novoId('dec'), sub: subValido(n, a.sub), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: a.sinal, confirmar: a.confirmar, opcoes: lista(a.opcoes), em: ctx.agora };
+      const d = { id: novoId('dec'), sub: subValido(n, a.sub), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: a.sinal, confirmar: a.confirmar, opcoes: lista(a.opcoes), certeza: a.certeza, falta: a.falta, serve: a.serve, pesquisou: a.pesquisou, perguntas: a.perguntas, tarefas: a.tarefas, em: ctx.agora };
       if (d.opcoes.length < 2) erro('Uma decisão precisa de duas opções.');
       n.abertas = [d, ...n.abertas.filter((x) => x.id !== a.id)];
       return { aviso: '', id: d.id };
+    },
+    /** The same decision after looking further: its options are new, its questions and tests stay. */
+    decisao_melhorar(n, a, ctx) {
+      const d = achar(n.abertas, a.id, 'Decisão');
+      if (a.opcoes !== undefined && lista(a.opcoes).length < 2) erro('Uma decisão precisa de duas opções.');
+      Object.assign(d, Object.fromEntries(['opcoes', 'sinal', 'confirmar', 'certeza', 'falta', 'serve', 'pesquisou'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])), { em: ctx.agora });
+      if (a.pergunta) d.perguntas = [...d.perguntas, a.pergunta];
+      if (a.tarefa) d.tarefas = [...d.tarefas, a.tarefa];
+      return { aviso: '' };
     },
     decisao_fechar(n, a) {
       n.abertas = n.abertas.filter((x) => x.id !== a.id);

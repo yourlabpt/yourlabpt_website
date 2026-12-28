@@ -15,11 +15,17 @@ const workItems = require('./work-items');
 
 const LIXO_DIAS = 30;
 const Archify = require('../public/archify-diagram');
+const C4 = require('../public/nova/c4');
+const Ideias = require('../public/nova/ideias');
+const PRONTO = require('./nova-pronto');
 const FORMAS = ['frontend', 'backend', 'database', 'messagebus', 'cloud', 'security'];
 const RELACOES = Archify.RELATIONS.map(([id]) => id);
 const TIPOS_BLOCO = ['aplicacao', 'gestao', 'base', 'pessoa', 'externo', 'peca', 'sistema'];
 const ESTADOS_CICLO = ['em_curso', 'fechado'];
 const TIPOS_CRITICA = ['mistura', 'circulo', 'direccao', 'falta', 'sozinho', 'nome'];
+const PAPEIS = C4.PAPEIS.map(([k]) => k);
+/** Short answers that are due at a moment of the project (lib/nova-pronto.js). */
+const PONTOS = ['comprar', 'seguranca', 'dados', 'limites'];
 const PROVAS = ['por_provar', 'provado', 'caiu', 'perguntar'];
 
 /** The canvas questions, in the order they are asked. `sub`: only what is different there. */
@@ -30,6 +36,7 @@ const CANVAS = {
     { id: 'canais', nome: 'Canais', pergunta: 'Como é que o descobrem?', exemplo: '«Vi o cartão de um colega e perguntei como o fez.»' },
     { id: 'relacao', nome: 'Relação', pergunta: 'Como começa, e porque fica?', exemplo: '«Se me esquecer dela uma semana, avisa-me do que perdi.»' },
     { id: 'receitas', nome: 'Receitas', pergunta: 'Quanto paga hoje para resolver isto?', exemplo: '«Pago a uma pessoa duas tardes por semana só para atender o telefone.» Conte dinheiro e tempo.' },
+    { id: 'sucesso', nome: 'Sucesso', pergunta: 'Como sabe que resultou?', exemplo: '«Cinco salões a pagar ao fim de três meses.» Dá para contar.', depois: true },
     { id: 'recursos', nome: 'Recursos', pergunta: 'O que já temos para isto?', exemplo: 'Uma aplicação que já existe, e duas noites por semana.', depois: true },
     { id: 'actividades', nome: 'Actividades', pergunta: 'O que temos de fazer sempre?', exemplo: 'Ouvir clientes, melhorar e apoiar quem usa.', depois: true },
     { id: 'parceiros', nome: 'Parceiros', pergunta: 'De quem dependemos?', exemplo: 'Quem cobra, quem entrega as mensagens, quem nos traz clientes.', depois: true },
@@ -71,6 +78,8 @@ function normalizarBloco(b) {
     forma: FORMAS.includes(b.forma) ? b.forma : '',
     tecnologia: texto(b.tecnologia, 80),
     grupo: texto(b.grupo, 60),
+    // De fora para dentro: ferramenta, tradutor, caso de uso, regra. Vazio: ninguém o disse.
+    papel: PAPEIS.includes(b.papel) ? b.papel : '',
     pai: texto(b.pai, 60),
     sub: texto(b.sub, 60),
     ficheiros: [...new Set(lista(b.ficheiros).map(caminho).filter(Boolean))].slice(0, 40),
@@ -129,15 +138,24 @@ function normalizar(raw) {
     revisoes: lista(n.revisoes).map((r) => (r && texto(r.id) ? { id: texto(r.id, 60), pagina: texto(r.pagina, 40), sub: texto(r.sub, 60), texto: texto(r.texto, 300), porque: texto(r.porque, 300), em: texto(r.em, 40) } : null)).filter(Boolean),
     ciclos: lista(n.ciclos).map((c) => (c && texto(c.id) ? {
       id: texto(c.id, 60), numero: Math.round(numero(c.numero, 1)), meta: texto(c.meta, 300), ate: texto(c.ate, 20), estado: ESTADOS_CICLO.includes(c.estado) ? c.estado : 'em_curso',
-      tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
+      tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), serve: texto(c.serve, 200), custou: texto(c.custou, 1000), cedo: texto(c.cedo, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
     } : null)).filter(Boolean),
     // Quando se trouxe para as páginas o que o repositório já tinha, ou se disse que não.
     trazido: texto(n.trazido, 40),
-    problemas: lista(n.problemas).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), titulo: texto(p.titulo, 200), detalhe: texto(p.detalhe), sub: texto(p.sub, 60), estado: p.estado === 'fechado' ? 'fechado' : 'aberto', licao: texto(p.licao, 1000), em: texto(p.em, 40) } : null)).filter(Boolean),
-    publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
+    problemas: lista(n.problemas).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), titulo: texto(p.titulo, 200), detalhe: texto(p.detalhe), sub: texto(p.sub, 60), estado: p.estado === 'fechado' ? 'fechado' : 'aberto', licao: texto(p.licao, 1000), falhou: ['regra', 'ferramenta'].includes(p.falhou) ? p.falhou : '', em: texto(p.em, 40) } : null)).filter(Boolean),
+    publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), porDecidir: texto(p.porDecidir, 600), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
     ordens: ordens.normalizar(n.ordens),
     alojamento: { sitio: texto(n.alojamento?.sitio, 200), custo: texto(n.alojamento?.custo, 100), teste: texto(n.alojamento?.teste, 300), producao: texto(n.alojamento?.producao, 300), motivo: texto(n.alojamento?.motivo, 600) },
-    adiadas: lista(n.adiadas).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), sinal: texto(a.sinal, 300), sub: texto(a.sub, 60), em: texto(a.em, 40) } : null)).filter(Boolean),
+    adiadas: lista(n.adiadas).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), sinal: texto(a.sinal, 300), sub: texto(a.sub, 60), perguntar: a.perguntar === true, caro: a.caro === true, em: texto(a.em, 40) } : null)).filter(Boolean),
+    // The few rules nothing may break. They go at the top of every request to the AI.
+    regras: lista(n.regras).map((r) => (r && texto(r.id) && texto(r.texto) ? { id: texto(r.id, 60), texto: texto(r.texto, 300), quem: texto(r.quem, 160), de: texto(r.de, 80), sub: texto(r.sub, 60), em: texto(r.em, 40) } : null)).filter(Boolean).slice(0, 60),
+    // What a requirement is and what it serves, by its id (or capability/id in the repository). The requirement itself is not changed.
+    rotulos: Object.fromEntries(Object.entries(n.rotulos || {}).map(([k, v]) => [texto(k, 200), { etiqueta: Ideias.ETIQUETAS.some((e) => e.id === v?.etiqueta) ? v.etiqueta : '', quem: texto(v?.quem, 160), serve: texto(v?.serve, 200) }]).filter(([k, v]) => k && (v.etiqueta || v.quem || v.serve))),
+    // The need of the business behind a task.
+    servem: Object.fromEntries(Object.entries(n.servem || {}).map(([k, v]) => [texto(k, 80), texto(v, 200)]).filter(([k, v]) => k && v)),
+    // Questions of the pages already answered, with the answer: they are not asked again.
+    respondidas: Object.fromEntries(Object.entries(n.respondidas || {}).filter(([k, v]) => texto(k) && v?.em).slice(-400).map(([k, v]) => [texto(k, 200), { resposta: texto(v.resposta, 600), em: texto(v.em, 40) }])),
+    pontos: Object.fromEntries(Object.entries(n.pontos || {}).filter(([k, v]) => PONTOS.includes(k) && texto(v?.texto)).map(([k, v]) => [k, { texto: texto(v.texto, 1000), em: texto(v.em, 40), por: texto(v.por, 80) }])),
     // Which subproject a task, requirement, document… belongs to. The item itself is not changed.
     etiquetas: Object.fromEntries(Object.entries(n.etiquetas || {}).filter(([k, v]) => texto(k) && subs.some((s) => s.id === v))),
     criticas: lista(n.criticas).map((c) => (c && texto(c.id) && texto(c.pergunta) ? {
@@ -203,7 +221,12 @@ const DO_PROJECTO = {
 const achar = (l, id, nome) => l.find((x) => x.id === id) || erro(`${nome} não encontrado.`);
 const subValido = (n, sub) => { if (sub && !n.subs.some((s) => s.id === sub)) erro('Subprojecto não encontrado.'); return sub || ''; };
 
-const ordens = require('./nova-ordens')({ texto, lista, novoId, erro, achar, get CONFIRMACOES() { return CONFIRMACOES; } });
+/** Real people come in with production: who sees what, and what is kept about them, is decided before — or a person says why not. */
+function pessoasReais(n, a, ctx) {
+  const falta = PRONTO.faltaParaPessoas(ctx.project, n);
+  if (falta.length && !texto(a.porDecidir)) erro(`Antes de entrarem pessoas reais, falta decidir: ${falta.map((x) => x.nome.toLowerCase()).join('; ')}. Decida em Publicar, ou diga porque publica assim mesmo.`);
+}
+const ordens = require('./nova-ordens')({ pessoasReais, texto, lista, novoId, erro, achar, get CONFIRMACOES() { return CONFIRMACOES; } });
 /** What a server reports: it happens while people work, so it never makes their next click fail. */
 const SEM_REV = new Set(['sinal_registar', 'ordem_levar', 'ordem_acabar']);
 const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
@@ -262,7 +285,7 @@ const OPS = {
   },
   bloco_editar(n, a) {
     const b = achar(n.blocos, a.id, 'Bloco');
-    const novo = normalizarBloco({ ...b, ...Object.fromEntries(['nome', 'frase', 'tipo', 'forma', 'tecnologia', 'grupo', 'ficheiros', 'x', 'y'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
+    const novo = normalizarBloco({ ...b, ...Object.fromEntries(['nome', 'frase', 'tipo', 'forma', 'tecnologia', 'grupo', 'papel', 'ficheiros', 'x', 'y'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
     Object.assign(b, novo);
     const s = n.subs.find((x) => x.id === b.sub);
     if (s) { s.nome = b.nome; s.frase = b.frase; }
@@ -296,6 +319,83 @@ const OPS = {
     Object.assign(l, normalizarLigacao({ ...l, ...Object.fromEntries(['frase', 'tipo', 'como', 'linha'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) }));
     return { aviso: '' };
   },
+  /**
+   * A translator between a rule and a tool. The arrows end up pointing at the rule: the
+   * translator knows both sides, and the rule knows nobody (Clean Architecture, p. 161).
+   */
+  tradutor_meter(n, a) {
+    const de = achar(n.blocos, a.de, 'Bloco');
+    const para = achar(n.blocos, a.para, 'Bloco');
+    const i = n.ligacoes.findIndex((l) => l.de === de.id && l.para === para.id);
+    if (i < 0) erro('Essa ligação já não existe.');
+    const antes = n.ligacoes[i];
+    const b = normalizarBloco({ id: novoId('blc'), nome: a.nome || `Tradutor de ${para.nome}`, frase: a.frase || `Fala com ${para.nome}, para «${de.nome}» não o conhecer.`, tipo: de.pai ? 'peca' : 'aplicacao', forma: 'backend', papel: 'tradutor', pai: de.pai, ...lugar(n, de.pai) });
+    n.blocos.push(b);
+    n.ligacoes.splice(i, 1, normalizarLigacao({ de: b.id, para: de.id, frase: 'cumpre o que a regra pede' }), normalizarLigacao({ ...antes, de: b.id, para: para.id }));
+    // On a board somebody arranged, it goes in the middle of the two.
+    const pos = n.quadros[de.pai || 'apps']?.pos;
+    if (pos?.[de.id] && pos?.[para.id]) pos[b.id] = [Math.round((pos[de.id][0] + pos[para.id][0]) / 2) + 24, Math.round((pos[de.id][1] + pos[para.id][1]) / 2)];
+    return { aviso: `«${b.nome}» fica entre os dois. Se ${para.nome} mudar, só ele muda.`, id: b.id };
+  },
+  ligacao_virar(n, a) {
+    const l = n.ligacoes.find((x) => x.de === a.de && x.para === a.para) || erro('Essa ligação já não existe.');
+    if (n.ligacoes.some((x) => x.de === l.para && x.para === l.de)) n.ligacoes = n.ligacoes.filter((x) => x !== l);
+    else Object.assign(l, { de: l.para, para: l.de });
+    return { aviso: 'A seta aponta agora para a regra.' };
+  },
+
+  // ---- as perguntas do livro, no sítio onde se decide (public/nova/ideias.js)
+  /** «Está certo assim, porque…», «Deixar assim», «É do programa»: said once, not asked again. */
+  pergunta_fechar(n, a, ctx) {
+    const chave = texto(a.chave, 200) || erro('Falta a pergunta.');
+    if (a.motivo && !texto(a.resposta)) erro('Diga porque está certo assim: é o que fica escrito para quem vier depois.');
+    n.respondidas[chave] = { resposta: texto(a.resposta, 600), em: ctx.agora };
+    return { aviso: a.motivo ? 'Guardado.' : '' };
+  },
+  regra_guardar(n, a, ctx) {
+    const t = texto(a.texto, 300) || erro('Escreva a regra, numa frase.');
+    const antes = a.id && achar(n.regras, a.id, 'Regra');
+    if (n.regras.some((r) => r !== antes && r.texto.toLowerCase() === t.toLowerCase())) erro('Essa regra já está escrita.');
+    const r = antes || { id: novoId('reg'), de: texto(a.de, 80), sub: subValido(n, a.sub) };
+    Object.assign(r, { texto: t, quem: a.quem !== undefined ? texto(a.quem, 160) : r.quem || '', em: ctx.agora });
+    if (!antes) n.regras.push(r);
+    if (a.chave) n.respondidas[texto(a.chave, 200)] = { resposta: 'É uma regra', em: ctx.agora };
+    if (antes) porRever(n, [['Requisitos', 'Os requisitos ainda cumprem esta regra?'], ['Trabalho', 'As tarefas por começar ainda a cumprem?']], `Mudou uma regra do projecto: ${t}`, ctx.agora, r.sub);
+    return { id: r.id, aviso: 'É uma regra do projecto. Vai no princípio de cada pedido à IA.' };
+  },
+  regra_apagar(n, a, ctx) {
+    const r = achar(n.regras, a.id, 'Regra');
+    n.regras = n.regras.filter((x) => x !== r);
+    return { aviso: 'Regra no lixo.', anular: paraLixo(n, 'regra', r.texto, r, ctx).id };
+  },
+  /** What a requirement is (business or engineering), who may ask to change it, and what it serves. */
+  rotulo_guardar(n, a) {
+    const chave = texto(a.chave, 200) || erro('Falta o requisito.');
+    // Its number or title changed in the repository: what was said of it, and what serves it, follows.
+    const antes = texto(a.antes, 200);
+    if (antes && antes !== chave && n.rotulos[antes]) {
+      n.rotulos[chave] = { ...n.rotulos[antes], ...n.rotulos[chave] };
+      delete n.rotulos[antes];
+      for (const x of Object.values(n.rotulos)) if (x.serve === antes) x.serve = chave;
+    }
+    const r = { etiqueta: '', quem: '', serve: '', ...n.rotulos[chave], ...Object.fromEntries(['etiqueta', 'quem', 'serve'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) };
+    if (r.etiqueta && !Ideias.ETIQUETAS.some((e) => e.id === r.etiqueta)) erro('Etiqueta desconhecida.');
+    n.rotulos[chave] = r;
+    return { aviso: '' };
+  },
+  servir(n, a) {
+    const id = texto(a.tarefa, 80) || erro('Falta a tarefa.');
+    if (texto(a.serve)) n.servem[id] = a.serve; else delete n.servem[id];
+    return { aviso: '' };
+  },
+  /** One of the short answers that are due at a moment: why not buy, who gets in, what is kept. */
+  ponto_guardar(n, a, ctx) {
+    if (!PONTOS.includes(a.id)) erro('Ponto desconhecido.');
+    const t = texto(a.texto, 1000);
+    if (t) n.pontos[a.id] = { texto: t, em: ctx.agora, por: ctx.nome }; else delete n.pontos[a.id];
+    return { aviso: 'Guardado.' };
+  },
+
   /**
    * What changed on the drawing board of one level, all at once: `criar`, `editar`, `apagar`
    * (blocks), `ligar` (new or changed), `desligar`, and where things sit. A block deleted
@@ -433,7 +533,8 @@ const OPS = {
   // ---- canvas, com versões
   canvas_responder(n, a, ctx) {
     const sub = subValido(n, a.sub);
-    const q = perguntasDe(ctx.project, sub).find((x) => x.id === a.bloco) || erro('Pergunta não encontrada.');
+    // The business model view asks the nine questions in every project, whatever its own questions are.
+    const q = [...perguntasDe(ctx.project, sub), ...(sub ? [] : CANVAS.interno)].find((x) => x.id === a.bloco) || erro('Pergunta não encontrada.');
     const c = n.canvas[sub] || (n.canvas[sub] = { emUso: null, rascunho: null, anteriores: [] });
     if (!c.rascunho) c.rascunho = { v: (c.emUso?.v || 0) + 1, respostas: JSON.parse(JSON.stringify(c.emUso?.respostas || {})), em: ctx.agora, por: ctx.nome, motivo: '' };
     const antes = c.rascunho.respostas[q.id] || {};
@@ -485,7 +586,7 @@ const OPS = {
   // ---- ciclos
   ciclo_criar(n, a, ctx) {
     if (n.ciclos.some((c) => c.estado === 'em_curso')) erro('Já há um ciclo em curso. Feche-o primeiro.');
-    const c = { id: novoId('cic'), numero: n.ciclos.length + 1, meta: texto(a.meta, 300) || erro('Escreva a meta: o que alguém poderá fazer no fim?'), ate: texto(a.ate, 20), estado: 'em_curso', tarefas: lista(a.tarefas).map((t) => texto(t, 80)), licao: '', cumprida: false, em: ctx.agora, fechadoEm: '' };
+    const c = { id: novoId('cic'), numero: n.ciclos.length + 1, meta: texto(a.meta, 300) || erro('Escreva a meta: o que alguém poderá fazer no fim?'), ate: texto(a.ate, 20), serve: texto(a.serve, 200), estado: 'em_curso', tarefas: lista(a.tarefas).map((t) => texto(t, 80)), licao: '', cumprida: false, em: ctx.agora, fechadoEm: '' };
     n.ciclos.unshift(c);
     return { aviso: `Ciclo ${c.numero} começado.`, id: c.id };
   },
@@ -493,6 +594,7 @@ const OPS = {
     const c = achar(n.ciclos, a.id, 'Ciclo');
     if (a.meta !== undefined) c.meta = texto(a.meta, 300) || c.meta;
     if (a.ate !== undefined) c.ate = texto(a.ate, 20);
+    if (a.serve !== undefined) c.serve = texto(a.serve, 200);
     if (a.tarefas) c.tarefas = [...new Set(lista(a.tarefas).map((t) => texto(t, 80)).filter(Boolean))];
     return { aviso: 'Guardado.' };
   },
@@ -500,16 +602,35 @@ const OPS = {
     const c = achar(n.ciclos, a.id, 'Ciclo');
     c.licao = texto(a.licao, 1000) || erro('O que aprendeu neste ciclo?');
     c.cumprida = a.cumprida === true || a.cumprida === 'sim';
+    c.custou = texto(a.custou, 1000);
+    c.cedo = texto(a.cedo, 1000);
     c.estado = 'fechado';
     c.fechadoEm = ctx.agora;
+    if (c.custou) porRever(n, [['Desenho', `Falta uma separação aqui? ${c.custou}`.slice(0, 280)]], `No ciclo ${c.numero}, isto custou mais do que devia.`, ctx.agora);
+    if (c.cedo) porRever(n, [['Decisões', `Volta a ficar em aberto? ${c.cedo}`.slice(0, 280)]], `No ciclo ${c.numero}, isto decidiu-se cedo demais.`, ctx.agora);
+    // The signals of what was postponed: the answers given here, and the rest asked in Hoje.
+    const acordou = new Set(lista(a.acordou));
+    const visto = new Set(lista(a.ainda));
+    for (const d of n.adiadas) d.perguntar = acordou.has(d.id) || (!visto.has(d.id) && !acordou.size && !visto.size);
     porRever(n, [['Canvas', `Muda alguma coisa? ${c.licao}`.slice(0, 280)]], `O ciclo ${c.numero} acabou.`, ctx.agora);
     return { aviso: `Ciclo ${c.numero} fechado. O que aprendeu está a rever no canvas.` };
   },
 
   // ---- decisões adiadas
   adiar(n, a, ctx) {
-    n.adiadas.unshift({ id: novoId('adi'), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: texto(a.sinal, 300) || erro('O que tem de acontecer para voltar a isto?'), sub: subValido(n, a.sub), em: ctx.agora });
+    n.adiadas.unshift({ id: novoId('adi'), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: texto(a.sinal, 300) || erro('O que tem de acontecer para voltar a isto?'), sub: subValido(n, a.sub), caro: a.caro === true || a.caro === 'sim', em: ctx.agora });
     return { aviso: 'Adiada, com um sinal.' };
+  },
+  /** «Ainda não»: the signal did not show up. It is asked again when a cycle closes or something fails. */
+  adiada_ainda(n, a) {
+    achar(n.adiadas, a.id, 'Decisão').perguntar = false;
+    return { aviso: 'Volto a perguntar quando fechar um ciclo, ou registar um problema.' };
+  },
+  /** Woken up and opened again: it leaves the ones that wait. */
+  adiada_acordar(n, a) {
+    const d = achar(n.adiadas, a.id, 'Decisão');
+    n.adiadas = n.adiadas.filter((x) => x !== d);
+    return { aviso: '' };
   },
   adiada_apagar(n, a, ctx) {
     const d = achar(n.adiadas, a.id, 'Decisão');
@@ -527,7 +648,8 @@ const OPS = {
     const ambiente = a.ambiente === 'producao' ? 'producao' : 'teste';
     const versao = texto(a.versao, 40) || erro('Que versão saiu?');
     if (ambiente === 'producao' && lista(a.confirmacoes).length < CONFIRMACOES.length) erro('Falta confirmar a lista antes de publicar.');
-    n.publicacoes.unshift({ id: novoId('pub'), versao, ambiente, notas: texto(a.notas), em: ctx.agora, por: ctx.nome, confirmacoes: lista(a.confirmacoes) });
+    if (ambiente === 'producao') pessoasReais(n, a, ctx);
+    n.publicacoes.unshift({ id: novoId('pub'), versao, ambiente, porDecidir: texto(a.porDecidir, 600), notas: texto(a.notas), em: ctx.agora, por: ctx.nome, confirmacoes: lista(a.confirmacoes) });
     return { aviso: `Versão ${versao} registada em ${ambiente === 'producao' ? 'produção' : 'teste'}.` };
   },
   publicacao_editar(n, a) {
@@ -537,11 +659,13 @@ const OPS = {
   },
   problema_criar(n, a, ctx) {
     n.problemas.unshift({ id: novoId('prb'), titulo: texto(a.titulo, 200) || erro('O que falhou?'), detalhe: texto(a.detalhe), sub: subValido(n, a.sub), estado: 'aberto', licao: '', em: ctx.agora });
+    for (const d of n.adiadas) d.perguntar = true;
     return { aviso: 'Problema registado.' };
   },
   problema_fechar(n, a) {
     const p = achar(n.problemas, a.id, 'Problema');
     p.licao = texto(a.licao, 1000) || erro('O que evita que se repita?');
+    p.falhou = a.falhou;
     p.estado = 'fechado';
     return { aviso: 'Fechado, com a lição guardada.' };
   },
@@ -600,7 +724,7 @@ const OPS = {
       if (!c || c.rascunho) erro('Já há outro rascunho.');
       c.rascunho = l.item;
     } else {
-      const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas', ...registos.LIXO }[l.tipo] || erro('Não sei repor este item.');
+      const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas', regra: 'regras', ...registos.LIXO }[l.tipo] || erro('Não sei repor este item.');
       n[onde].push(l.item);
     }
     n.lixo = n.lixo.filter((y) => y !== l);
@@ -622,7 +746,7 @@ function impressao(n, pai) {
   return crypto.createHash('sha1').update(dito).digest('hex').slice(0, 12);
 }
 
-const linhaDoBloco = (b) => `${b.id} · ${b.nome} (${b.tipo})${b.frase ? `: ${b.frase}` : ''}`;
+const linhaDoBloco = (b) => `${b.id} · ${b.nome} (${b.tipo}${b.papel ? `, ${C4.nomePapel(b.papel).toLowerCase()}` : ''})${b.frase ? `: ${b.frase}` : ''}`;
 /** One level of the drawing in words: the blocks, then who needs whom. */
 function nivelEmTexto(n, pai) {
   const b = n.blocos.filter((x) => x.pai === pai);
@@ -661,30 +785,48 @@ function paraCriticar(project, pai = '') {
   ].filter(Boolean).join('\n\n');
 }
 
+const NOME_PONTO = { comprar: 'Porque não uma ferramenta que já existe', seguranca: 'Quem entra, e quem vê o quê', dados: 'Que dados de pessoas se guardam', limites: 'Qualidades e limites' };
+/** What comes before everything else in a request: the rules nothing may break, the need behind the task, and what is still open. */
+function regrasParaIA(project, n, taskId, sub = '') {
+  const regras = PRONTO.regrasDe(project, n).filter((r) => !r.sub || !sub || r.sub === sub).map((r) => `- ${r.texto}`);
+  const falta = PRONTO.faltaParaPessoas(project, n);
+  const pontos = Object.entries(n.pontos).map(([k, v]) => `${NOME_PONTO[k]}: ${v.texto}`);
+  const r = {
+    ...(regras.length ? { regrasDoNegocio: `Estas regras são verdade sempre. Nada do que escrever as pode partir. Ponha-as num sítio que não conheça o ecrã, a base de dados nem serviços de fora, com testes que corram sem eles:\n${regras.join('\n')}` } : {}),
+    ...(n.servem[taskId] ? { serve: `Esta tarefa existe para: ${n.servem[taskId]}` } : {}),
+    ...(pontos.length ? { decidido: pontos.join('\n') } : {}),
+    ...(falta.length ? { aindaPorDecidir: `${falta.map((x) => x.nome).join('; ')}. Até lá, use só dados inventados e não ligue pessoas reais.` } : {}),
+  };
+  return regras.length || n.servem[taskId] || pontos.length || n.blocos.length ? r : null;
+}
+
 /**
  * The drawing beside a task, for the AI that writes the code (ler_tarefa). Two rules, as
  * decided: between applications it stops and asks; between the pieces of one it goes on and says so.
  */
 function desenhoDaTarefa(project, taskId) {
   const n = ler(project);
-  if (!n.blocos.length) return null;
   const sub = n.subs.find((s) => s.id === n.etiquetas[taskId]);
+  const primeiro = regrasParaIA(project, n, taskId, sub?.id || '');
+  if (!n.blocos.length) return primeiro;
   const bloco = sub && n.blocos.find((b) => b.sub === sub.id);
   const dentro = bloco && n.blocos.some((b) => b.pai === bloco.id);
   return {
+    ...primeiro,
     aplicacoes: nivelEmTexto(n, ''),
     ...(sub ? { subprojecto: { nome: sub.nome, faz: sub.frase, pasta: sub.pasta } } : {}),
     ...(dentro ? { pecas: nivelEmTexto(n, bloco.id) } : {}),
     ...(casa.regras ? { regrasDaCasa: casa.regras } : {}),
-    regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, pare e use perguntar_pessoa antes de escrever código. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
+    regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, pare e use perguntar_pessoa antes de escrever código. Uma regra do negócio nunca precisa de uma ferramenta: quem fala com a ferramenta é um tradutor. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
   };
 }
 
 /** The house: the rules every project starts from, and the canvas questions as this studio asks them. */
-const casa = { regras: '', perguntas: {}, ordem: {} };
+const casa = { regras: '', perguntas: {}, ordem: {}, livro: {} };
 function definirCasa(raw = {}) {
   casa.regras = texto(raw.regras, 6000);
   casa.perguntas = {};
+  casa.livro = Object.fromEntries(Ideias.IDEIAS.map((i) => [i.id, raw.livro?.[i.id]]).filter(([, v]) => v && (texto(v.pergunta) || texto(v.porque) || v.desligada === true)).map(([k, v]) => [k, { pergunta: texto(v.pergunta, 200), porque: texto(v.porque, 600), desligada: v.desligada === true }]));
   casa.ordem = Object.fromEntries(Object.keys(CANVAS).map((k) => [k, lista(raw.ordem?.[k]).map((id) => texto(id, 60)).filter((id) => CANVAS[k].some((q) => q.id === id))]));
   for (const grupo of Object.values(CANVAS)) {
     for (const q of grupo) {
@@ -696,7 +838,7 @@ function definirCasa(raw = {}) {
 }
 const naOrdem = (l) => { const o = Object.entries(CANVAS).find(([, g]) => g === l); const ids = casa.ordem[o?.[0]] || []; return ids.length ? [...l].sort((a, b) => (ids.indexOf(a.id) + 1 || 99) - (ids.indexOf(b.id) + 1 || 99)) : l; };
 const comCasa = (l) => naOrdem(l).map((q) => ({ ...q, ...(casa.perguntas[q.id] || {}) }));
-const verCasa = () => ({ regras: casa.regras, ordem: casa.ordem, perguntas: Object.fromEntries(Object.entries(CANVAS).map(([k, l]) => [k, comCasa(l).map((q) => ({ id: q.id, nome: q.nome, pergunta: q.pergunta, exemplo: q.exemplo, mudada: Boolean(casa.perguntas[q.id]) }))])) });
+const verCasa = () => ({ regras: casa.regras, ordem: casa.ordem, livro: casa.livro, perguntas: Object.fromEntries(Object.entries(CANVAS).map(([k, l]) => [k, comCasa(l).map((q) => ({ id: q.id, nome: q.nome, pergunta: q.pergunta, exemplo: q.exemplo, mudada: Boolean(casa.perguntas[q.id]) }))])) });
 
 /** A subproject leaves: its canvas, drawing, requirements and tasks go to a project of their own. */
 function separar(origem, destino, subId, { nome = '', agora = new Date().toISOString() } = {}) {
@@ -719,6 +861,10 @@ function separar(origem, destino, subId, { nome = '', agora = new Date().toISOSt
   const vao = tarefas.filter((t) => dele(t) && !t.forClaude && t.change?.status !== 'open');
   workItems.setWorkItems(destino, [...workItems.getWorkItems(destino), ...vao]);
   workItems.setWorkItems(origem, tarefas.filter((t) => !vao.includes(t)));
+  // The rules hold in both; what was said of a requirement goes with it.
+  para.regras = de.regras.filter((r) => !r.sub || r.sub === s.id).map((r) => ({ ...r, sub: '' }));
+  for (const r of lista(destino.requirements)) if (de.rotulos[r.id]) para.rotulos[r.id] = de.rotulos[r.id];
+  for (const t of vao) if (de.servem[t.id]) para.servem[t.id] = de.servem[t.id];
   const semSub = (l) => l.filter((x) => x.sub === s.id).map((x) => ({ ...x, sub: '' }));
   for (const k of ['jornadas', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
   // What it still uses from where it came: said in the new project, so nobody forgets it.
@@ -846,7 +992,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras }, lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub) }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: comCasa(CANVAS.interno).filter((q) => q.id !== 'sucesso') }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */
@@ -855,8 +1001,14 @@ function trocarIds(project, idMap) {
   const n = project.nova;
   const novo = (id) => idMap.get(id) || id;
   n.etiquetas = Object.fromEntries(Object.entries(n.etiquetas || {}).map(([id, sub]) => [novo(id), sub]));
+  n.rotulos = Object.fromEntries(Object.entries(n.rotulos || {}).map(([id, v]) => [novo(id), { ...v, serve: novo(v.serve) }]));
   for (const c of lista(n.conjuntos)) for (const r of lista(c.requisitos)) r.id = novo(r.id);
   for (const j of [...lista(n.jornadas), ...lista(n.conjuntos).flatMap((c) => lista(c.jornadas))]) for (const p of lista(j.desenho?.passos)) p.requisitos = lista(p.requisitos).map(novo);
 }
 
-module.exports = { trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
+/** The one list before code, for the pages and for the gate Claude meets. */
+const pronto = (project) => PRONTO.pronto(project, ler(project));
+
+const regrasDe = (project) => PRONTO.regrasDe(project, ler(project));
+
+module.exports = { pronto, regrasDe, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };

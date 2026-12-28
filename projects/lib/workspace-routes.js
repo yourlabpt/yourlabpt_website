@@ -860,17 +860,21 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   /**
-   * The readiness gate (plan I6): what the project still lacks before code, unless a person
-   * let this task build anyway — that override is a decision on the task, with its reason.
+   * The readiness gate (plan I6): what the project still lacks before the first cycle, unless a
+   * person let this task build anyway — that override is a decision on the task, with its reason.
+   * The list is the one the pages show (lib/nova-pronto.js): five points, wherever they were
+   * written. What waits comes in `waiting`, so nobody builds as if it were decided.
    */
   function buildGate(project, task) {
-    const { ready, missing } = ArtefactLine.readiness(project.workspace?.snapshot || null);
+    const { pronto: ready, agora, espera } = nova.pronto(project);
+    const missing = agora.filter((item) => !item.ok).map((item) => ({ id: item.id, label: item.nome, how: item.desc }));
     const override = (task?.updates || []).find((update) => update.decision?.gateOverride);
-    return { open: ready || Boolean(override), missing: ready ? [] : missing, override: override?.decision?.rationale || '' };
+    const waiting = espera.filter((item) => !item.ok).map((item) => ({ id: item.id, label: item.nome, when: item.sinal }));
+    return { open: ready || Boolean(override), missing, waiting, override: override?.decision?.rationale || '' };
   }
 
   function gateMessage(missing) {
-    return `Antes de construir código, o projecto ainda não decidiu: ${missing.map((item) => `${item.id} ${item.label}`).join('; ')}. Complete-os (Resumo → Pronto para construir), ou uma pessoa autoriza esta tarefa na plataforma («Enviar ao Claude Code» → «Construir mesmo assim») com a razão.`;
+    return `Antes de construir código, falta: ${missing.map((item) => `${item.label} (${item.how.replace(/\.$/, '')})`).join('; ')}. Resolva-o em Hoje, «Pronto para construir», ou uma pessoa autoriza esta tarefa na plataforma, com a razão.`;
   }
 
   /** Records «Construir mesmo assim»: an accepted decision of the person, never silent. */
@@ -1118,6 +1122,8 @@ function registerWorkspaceRoutes(app, deps) {
         decisions: promptPacks.acceptedDecisions(project.workspace?.snapshot),
         // What the project has not decided yet: no code while this is not empty (unless authorised).
         notReadyToBuild: buildGate(project, task).missing.map((item) => `${item.id} ${item.label}: ${item.how}`),
+        // Decided later on purpose. Code may start, but not as if these were settled: ask when the task needs one.
+        decidedLater: buildGate(project, task).waiting.map((item) => `${item.label}: ${item.when.charAt(0).toLowerCase()}${item.when.slice(1)}. Não a decida por si: se a tarefa precisar dela, pergunte.`),
         // The formats are the yourlab skills (yourlab-diagram, -spec, -adr, -phase, -project, -mockup); this is what they cannot know.
         rules: 'Formatos: as skills yourlab-* (e yourlab/GUIDE.md). Código só dentro de mayWriteIn. Ficheiros inteiros. Não mexa em meta.canvas. Antes de entregar, validar. Cada escolha que a tarefa não fixava vai em decisoes, com tipo; as de arquitectura viram ADR proposto (não escreva em yourlab/decisions/).',
         // The skills this task needs (docs/claude-skills-runtime-plan.md): loaded, or fetched with ler_skill.

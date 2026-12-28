@@ -51,6 +51,28 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 | Publicar | o que a plataforma confirmou, e o que só a pessoa pode confirmar |
 | Observar | o que está a subir, e a que página voltar em cada caso |
 
+### As perguntas do livro, no sítio onde se decide
+
+Vêm de «Clean Architecture» (Robert C. Martin). O texto de cada uma, com o porquê, um exemplo e a página do livro, está em `public/nova/ideias.js`; o que cada página mostra está em `public/nova/perguntas.js`. Três regras: uma pergunta de cada vez, pode sempre continuar-se, e o que se respondeu não volta (`nova.respondidas`). Ao lado de cada uma há «Porquê?», com um exemplo do próprio projecto quando ele já o tem.
+
+| Página | O que pergunta, ou mostra |
+| --- | --- |
+| Hoje | «Pronto para construir», só com o que falta; e a decisão adiada cujo sinal pode já ter aparecido (depois de fechar um ciclo ou de registar um problema) |
+| Canvas | quatro nomes por cima do quadro: Arquitectura (o quadro arc42, igual), Modelo de negócio, Regras do negócio, Decisões de engenharia. «Seria verdade sem computador?» faz de uma frase uma regra do projecto |
+| Requisitos | dois grupos, Negócio (regra, caso de uso, qualidade) e Engenharia (estrutura, código, paradigma, tecnologia). Um cartão do negócio que nomeia uma ferramenta propõe separar-se em dois. Quem pode pedir para mudar; e, na engenharia, que necessidade serve |
+| Desenho | o papel de cada bloco (regra, caso de uso, tradutor, ferramenta). Uma seta de uma regra para uma ferramenta leva um «!» e pergunta: tradutor no meio, virar, ou está certo porque |
+| Decisões | uma tabela (a favor, contra, de onde vem), «Esperar» sempre entre as opções, a certeza e o que falta saber, e quatro maneiras de descobrir: perguntar, pesquisar mais, experimentar as duas, usar uma peça a fingir |
+| Plano | o que a meta serve, as tarefas sem semana, e ao fechar: onde custou mais do que devia, o que se decidiu cedo demais, e o sinal de cada decisão adiada |
+| Trabalho | em cada tarefa: serve, não pode partir, a IA recebe. Na revisão: primeiro as regras, depois as escolhas da IA, só depois os ficheiros |
+| Publicar | o que falta decidir antes da primeira pessoa real. Publicar em produção sem isso pede uma razão, que fica na versão |
+| Observar | as rondas com a IA em cada ciclo, e o sinal que abre a decisão por trás dele |
+| Biblioteca | «Ideias do livro» |
+| Definições | as perguntas podem mudar-se ou desligar-se, em «Regras da casa e perguntas das páginas» |
+
+**Uma só lista antes do código.** `lib/nova-pronto.js` junta as doze decisões do repositório (`public/artefact-line.js`) e o que se escreveu nas páginas em cinco pontos para o primeiro ciclo, mais cinco que podem esperar, cada um com o seu sinal. As páginas e a porta que o Claude encontra (`buildGate`) lêem a mesma lista. «Construir mesmo assim», com a razão, continua. O que espera vai no contexto da tarefa como `decidedLater`: o Claude pergunta, não decide por si.
+
+**As regras vão primeiro.** `desenhoDaTarefa` põe no princípio do que a IA recebe as regras do negócio, o que a tarefa serve, o que já se decidiu e o que ainda está em aberto.
+
 ### O Quadro do Canvas
 
 Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guiado e Tudo, e a que abre quando o projecto já tem alguma coisa escrita. São as oito caixas do Architecture Inception Canvas (arc42).
@@ -152,6 +174,9 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 12. **O Canvas tem três vistas,** e não duas: o Quadro mostra o projecto inteiro, a pedido do Tulio (24-12-2026). As perguntas, a prova e as versões ficam como estavam. O texto das caixas está em `yourlab/canvas.md`, e não em `project.nova`, para o Claude Code o ler e corrigir na mesma alteração que o código.
 13. **Trabalho em três faixas, Decisões numa lista, e um «Pedir» no menu,** a pedido do Tulio (24-12-2026). No desenho, Trabalho era a lista da semana e Decisões mostrava uma pergunta de cada vez.
 14. **As jornadas são um diagrama,** a pedido do Tulio (28-12-2026). No desenho eram uma faixa de texto. Usam o quadro do Desenho (USE-01: nada de novo para desenhar), com uma raia por pessoa ou sistema. Cada passo diz quem, o que sente, que parte da aplicação ajuda e que requisitos nasceram dele. Guarda-se o desenho em `jornada.desenho`; as linhas «Quem: o que faz» lêem-se dele, e são o que o Canvas, as versões e a IA continuam a usar. Até 40 passos e 10 raias. Um passo é uma acção, numa frase curta, e nunca acaba a meio: o texto inteiro fica ao lado, em «Texto completo» (o bloco mostra ≡), e duas acções são dois passos. As jornadas que a importação cortava completam-se sozinhas, a partir do repositório, quando se abre o projecto. Mudar o desenho de uma jornada aprovada devolve-a a rascunho.
+15. **O código começa com cinco pontos, e não doze,** a pedido do Tulio (28-12-2026). Os outros não desapareceram: esperam, cada um com o momento em que têm de estar decididos.
+16. **As etiquetas e o que um requisito serve ficam em `project.nova.rotulos`,** ao lado do requisito e não no ficheiro do repositório: mudar uma etiqueta não faz um commit. Se o número ou o título mudar, vão atrás.
+17. **«Está a ficar mais caro mudar» compara rondas por pedido,** com o último ciclo contra os anteriores. Precisa de dois ciclos com mudanças da IA.
 
 ## Por decidir
 

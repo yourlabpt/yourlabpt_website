@@ -140,26 +140,46 @@ function novaDecisao({ titulo = '', contexto = '', decisao = '', custa = '', ver
     { id: 'titulo', nome: 'O que se decide, numa frase', valor: titulo, obrigatorio: true, ajuda: 'Exemplo: Guardar em SQLite' },
     { id: 'kind', nome: 'É sobre quê?', tipo: 'escolha', opcoes: TIPO_DECISAO },
     { id: 'contexto', nome: antes ? 'O que mudou desde a anterior?' : 'O que obriga a decidir, e que outras opções há?', tipo: 'texto', valor: contexto, obrigatorio: true },
+    ...(antes && pergunto('promessa') ? [{ id: 'promessa', nome: pergunta1('promessa'), tipo: 'texto', linhas: 2, ajuda: 'O que a antiga fazia, e a nova também tem de fazer.', porque: 'promessa' }] : []),
     { id: 'decisao', nome: 'O que decidiu, e porquê?', tipo: 'texto', valor: decisao, obrigatorio: true },
     { id: 'custa', nome: 'O que ganha, e o que fica mais difícil?', tipo: 'texto', valor: custa, obrigatorio: true },
     { id: 'verificar', nome: 'Como se confirma que o código a respeita?', valor: verificar, ajuda: 'Uma pessoa a rever, ou uma regra: boundary src/regras !-> src/dados' },
   ], async (v) => {
+    if (v.promessa) v.contexto = `${v.contexto}\n\nA promessa da anterior, que esta tem de cumprir: ${v.promessa}`;
     await escreverDecisao(v, antes);
     S.ecra = null;
     await ir({ pag: 'Decisões', vista: 'guiado' });
     avisar('Escrita. Falta aceitá-la.');
   }, { botao: 'Guardar como proposta', texto: 'Fica proposta. Só vale depois de a aceitar.' });
 }
-/** A IA prepara as opções; a pessoa escolhe e escreve o motivo. */
-const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [{ id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' }], (v) => abrirOpcoes(v.pergunta), { botao: 'Preparar opções', texto: 'A IA mostra duas ou três opções e o que cada uma custa. Não decide por si.' });
-async function abrirOpcoes(pergunta) {
-  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta } });
+/** A IA pesquisa e prepara as opções; a pessoa escolhe e escreve o motivo. Primeiro pergunta-se se é mesmo preciso já. */
+const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [
+  { id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' },
+  ...(pergunto('ciclo') ? [{ id: 'ciclo', nome: pergunta1('ciclo'), tipo: 'escolha', opcoes: [['sim', 'Sim, tem de ser decidido agora'], ['nao', 'Não, pode esperar por um sinal']], porque: 'ciclo' }] : []),
+  { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', quando: ['ciclo', 'nao'], ajuda: 'Exemplo: quando houver mais do que um salão' },
+  { id: 'serve', nome: 'Que necessidade serve?', tipo: 'escolha', opcoes: [['', 'Ainda não sei'], ...necessidades().map(([, t]) => [t, curto(t, 90)])] },
+], async (v) => {
+  if (v.ciclo !== 'nao') return abrirOpcoes(v.pergunta, { serve: v.serve });
+  if (!v.sinal) throw new Error('Diga o que tem de acontecer para voltar a isto.');
+  await mudar('adiar', { titulo: v.pergunta, sinal: v.sinal, sub: S.sub });
+  return undefined;
+}, { botao: 'Continuar', texto: 'A IA mostra duas ou três opções, o que cada uma ganha e custa, e a certeza que tem. Com a pesquisa ligada, a pergunta sai para a internet: não escreva nomes de clientes nem segredos.' });
+const pedirOpcoes = async (pergunta, mais = '') => {
+  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta, mais } });
   if (!r.opcoes.length) throw new Error('A IA não encontrou opções claras. Escreva a pergunta com mais contexto.');
-  await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar }, { calado: true });
-  Object.assign(S, { op: 0, dec: lista(N().abertas).find((d) => d.titulo === pergunta)?.id || '' });
+  return { opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar, certeza: r.certeza, falta: r.falta, pesquisou: r.pesquisou, inclina: r.inclina };
+};
+async function abrirOpcoes(pergunta, { serve = '', adiada = '' } = {}) {
+  const { inclina, ...o } = await pedirOpcoes(pergunta);
+  const r = await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, serve, ...o }, { calado: true });
+  // Só deixa de esperar quando já há com que decidir.
+  if (adiada) await mudar('adiada_acordar', { id: adiada }, { calado: true });
+  Object.assign(S, { op: 0, dec: r.id || '' });
   document.getElementById('janela').close();
   await ir({ pag: 'Decisões', vista: 'guiado' });
-  avisar(r.inclina || 'Compare as opções. A decisão e o motivo são seus.');
+  S.dec = r.id || '';
+  desenhar();
+  avisar(inclina || 'Compare as opções. A decisão e o motivo são seus.');
 }
 /** O mesmo, com o que a internet diz hoje: cada opção traz as páginas de onde veio. */
 const pesquisarOpcoes = (pergunta = '') => janela('Pesquisar opções actuais', [{ id: 'pergunta', nome: 'O que quer saber?', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: quanto custa um servidor pequeno na Europa' }], async (v) => {

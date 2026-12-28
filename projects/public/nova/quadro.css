@@ -105,3 +105,8 @@ dialog [hidden]{display:none}
 .tf-nova{display:flex;gap:8px}.tf-nova .i{flex:1;min-width:0}
 .dec-corpo{display:flex;flex-direction:column;gap:14px;padding:4px 0 22px}
 @media(max-width:1000px){.faixas{grid-template-columns:minmax(0,1fr);gap:28px}}
+
+/* O modelo de negócio: as nove perguntas, com o valor ao centro. */
+.cx-quadro.modelo{grid-template-columns:repeat(10,minmax(0,1fr));grid-template-areas:"par par act act val val rel rel cli cli" "par par rec rec val val can can cli cli" "cus cus cus cus cus ren ren ren ren ren"}
+@media(max-width:1100px){.cx-quadro.modelo{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"val val" "cli rel" "can par" "act rec" "cus ren"}}
+@media(max-width:620px){.cx-quadro.modelo{grid-template-columns:minmax(0,1fr);grid-template-areas:"val" "cli" "rel" "can" "par" "act" "rec" "cus" "ren"}}

@@ -150,3 +150,21 @@ details>.r:first-of-type{margin-top:2px}.dentro1 summary{font-weight:400}
 .so-tel{display:none}
 @media(max-width:1000px){.reqs{grid-template-columns:minmax(0,1fr)}.reqs.com-aberto .req-lista{display:none}.req-lista{position:static;max-height:none}.so-tel{display:inline-flex}.caso2 .entre{flex-wrap:wrap}.caso2 label{grid-template-columns:1fr;gap:2px}.caso2 label>span{padding:0}}
 @media(max-width:820px){.niveis{width:100%}.niveis button{flex:1 1 44%;padding:6px 10px}.niveis .aparte{margin:0}.mesa-c4{padding:14px}}
+
+/* As perguntas no sítio onde se decide (perguntas.js): etiquetas, avisos, a tabela das opções. */
+.etq{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--cinza);color:var(--texto);font-size:13px;font-weight:600;white-space:nowrap}
+.etq-negocio,.etq.p-regra,.etq.p-caso{background:var(--ouro-claro)}.etq-engenharia,.etq.p-tradutor{background:var(--cx-solucao,var(--trilho))}
+.req-item small .etq{margin-right:6px}
+.alerta{display:flex;flex-direction:column;gap:12px;width:100%;padding:18px 20px;border:2px solid var(--aviso);border-radius:12px;background:var(--aviso-fundo)}.alerta.calma{border-color:var(--ouro);background:var(--ouro-fraco)}.alerta .s,.alerta .k{background:var(--branco)}.faixas .alerta{padding:14px}
+.conta{font-weight:700}
+.porque{display:flex;flex-direction:column;gap:14px}.porque p{font-size:17px}.porque p.m{font-size:15px}
+.pq{margin-top:-8px}.pq summary{min-height:44px;font-size:15px;font-weight:400}.pq p{padding-bottom:8px;font-size:15px}.pq.pensar{margin:0;padding:2px 14px;border-radius:10px;background:var(--menu)}.pq.pensar summary{font-weight:600}
+.ideia{display:flex;flex-direction:column;gap:10px}
+.dec-corpo{display:flex;flex-direction:column;gap:16px;padding:0 0 18px}
+.tb-dec th,.tb-dec td{padding:12px 10px}.tb-dec thead th{background:var(--menu);font-size:14px}.tb-dec tbody th{width:26%;font-weight:400}.tb-dec tbody tr{cursor:pointer}.tb-dec tr.sel>*{background:var(--ouro-fraco)}.tb-dec tbody .m{display:inline-block}
+.escolha{display:flex;align-items:center;gap:10px;min-height:44px;padding:0;border:0;background:none;font-weight:700;text-align:left;cursor:pointer}.escolha::before{content:"";box-sizing:border-box;flex:0 0 auto;width:18px;height:18px;border:2px solid var(--borda);border-radius:50%}.escolha[aria-pressed=true]::before{border:6px solid var(--ouro-escuro)}
+.certeza{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;padding:14px 18px;border:2px solid var(--ouro);border-radius:12px;background:var(--ouro-fraco)}
+.porque-tf{display:flex;flex-direction:column;margin:0;width:100%;font-size:15px}.porque-tf dt{margin-top:8px;color:var(--claro);font-size:14px}.porque-tf dd{margin:0;overflow-wrap:anywhere}
+.ordem-rever{display:flex;flex-direction:column;gap:2px}.ordem-rever summary .e{margin-left:auto;padding-left:12px;font-size:15px;text-align:right}.ordem-rever details{border-bottom:1px solid var(--linha)}.ordem-rever details>p{padding:0 0 10px 20px}.ordem-rever .caixa{margin-bottom:10px}
+.papeis-leg{gap:8px}
+@media(max-width:700px){.tb-dec thead{display:none}.tb-dec,.tb-dec tbody,.tb-dec tr,.tb-dec th,.tb-dec td{display:block;width:100%!important}.tb-dec tbody tr{margin-bottom:12px;border:1px solid var(--linha);border-radius:12px;overflow:hidden}.tb-dec tbody th,.tb-dec tbody td{padding:8px 14px;border:0}.tb-dec td::before{content:attr(data-t);display:block;color:var(--claro);font-size:14px}}

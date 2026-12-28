@@ -11,6 +11,7 @@ function endereco() {
   if (S.pid) for (const k of ['pag', 'sub', 'tarefa', 'pai']) if (S[k] && !(k === 'pag' && S[k] === 'Hoje')) q.set(k, S[k]);
   if (S.pid && S.vista !== 'guiado') { q.set('vista', S.vista); if (S.vista === 'tudo' && S.tab[S.pag]) q.set('tab', S.tab[S.pag]); }
   if (S.pid && S.pag === 'Desenho' && S.lente !== 'apps') q.set('lente', S.lente);
+  if (S.pid && S.pag === 'Canvas' && S.vista === 'quadro' && S.cq) q.set('ver', S.cq);
   return `/projects${q.size ? `?${q}` : ''}`;
 }
 /** Os endereços da plataforma antiga, em mensagens e marcadores, abrem a página certa desta. */
@@ -27,13 +28,14 @@ function doEndereco() {
   const q = enderecoDeAntes(new URLSearchParams(window.location.search));
   const pid = q.get('projecto') || '';
   if (pid !== S.pid) limparProjecto();
-  Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null });
+  Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', cq: ['modelo', 'regras', 'eng'].includes(q.get('ver')) ? q.get('ver') : '', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null });
   if (q.get('tab')) S.tab[S.pag] = q.get('tab');
 }
 function limparProjecto() {
   esquecer(...DO_PROJECTO);
   Object.assign(S.d, { aberta: null, mudanca: null });
-  Object.assign(S, { sub: '', pai: '', sel: '', comp: null, pessoa: '', tarefa: '', lin: '', q: '', saltar: 0, comoCliente: false });
+  Object.assign(S, { sub: '', pai: '', sel: '', comp: null, pessoa: '', tarefa: '', lin: '', q: '', saltar: 0, comoCliente: false, cq: '', semana: '' });
+  S.d.prontoVelho = false;
 }
 
 /** Com que vista abre uma página: o quadro inteiro, quando a página o tem e já há o que lá pôr; senão, uma coisa de cada vez. */
@@ -48,7 +50,7 @@ function ir(p) {
   if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = p.pag || 'Hoje'; S.vista = 'guiado'; }
   S.busca = '';
   if ((p.pag && p.pag !== S.pag) || (p.sub !== undefined && p.sub !== S.sub) || p.tarefa !== undefined) Object.assign(S, { qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', explica: null, outraVersao: false });
-  if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: comeca(p.pag), sel: '', comp: null });
+  if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: comeca(p.pag), sel: '', comp: null, cq: '' });
   if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', comp: null, lin: '', saltar: 0, tarefa: '' });
   const { tab, ...resto } = p;
   Object.assign(S, resto);
@@ -73,9 +75,21 @@ async function carregar() {
   const precisa = [...p.fontes, ...t].filter((n) => S.user.role !== 'client' || ['projecto', 'nova'].includes(n));
   if (await ler(...precisa)) desenhar();
   if (S.user.role !== 'client' && porTrazer() && await ler('pasta')) desenhar();
+  contarPronto();
   if (S.tarefa && S.pag === 'Trabalho') await abrirTarefa();
   // O menu diz em todas as páginas o que a IA está a fazer.
   if (S.user.role !== 'client' && !ehCliente() && await ler('tarefas')) { refazerMenu(); vigiarPedidos(); }
+}
+
+/** O que falta para construir, contado outra vez, sem ninguém esperar por isso. */
+async function contarPronto() {
+  if (!S.d.prontoVelho || !S.d.nova || ehCliente()) return;
+  S.d.prontoVelho = false;
+  const pid = S.pid;
+  const nova = await FONTES.nova().catch(() => null);
+  if (!nova || pid !== S.pid || !S.d.nova || nova.rev < N().rev || JSON.stringify([nova.pronto, nova.regrasTodas]) === JSON.stringify([N().pronto, N().regrasTodas])) return;
+  S.d.nova = nova;
+  if (!aEscrever()) desenhar();
 }
 
 /** Os separadores que fazem sentido aqui: sem projecto, só os que valem para todos; num subprojecto, sem a lista deles. */

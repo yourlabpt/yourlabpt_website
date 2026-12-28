@@ -10,7 +10,7 @@ const S = {
   token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
   d: {}, // o que se leu deste projecto, por nome
   pai: '', sel: '', lente: 'apps', pessoa: '', comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
-  qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
+  qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', ped: null, explica: null, outraVersao: false, cq: '', semana: '', // onde vai cada página guiada
 };
 try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
 
@@ -60,7 +60,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
@@ -106,7 +106,12 @@ async function ler(...nomes) {
   }));
   return falta.length > 0;
 }
-const esquecer = (...nomes) => { for (const n of nomes) { delete S.d[n]; if (S.d.falhas) delete S.d.falhas[n]; } };
+const esquecer = (...nomes) => {
+  // O que falta para construir conta-se no servidor, com o projecto e o repositório: se um deles mudou, volta-se a contar.
+  if (S.d.nova && nomes.some((n) => ['projecto', 'pasta'].includes(n))) S.d.prontoVelho = true;
+  if (nomes.includes('nova')) S.d.prontoVelho = false;
+  for (const n of nomes) { delete S.d[n]; if (S.d.falhas) delete S.d.falhas[n]; }
+};
 
 /** Uma mudança no modelo novo. Se alguém escreveu entretanto, mostra o que lá está agora. */
 let filaMudar = Promise.resolve();
@@ -166,9 +171,12 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
         : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
         : c.tipo === 'ficheiro' ? `<input class="i" type="file" ${at} />`
           : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
+    // Uma pergunta para pensar, sem resposta obrigatória, e o porquê de um campo: abrem-se ali, para não se perder o que se escreveu.
+    const porque = c.porque && pergunto(c.porque) ? `<details class="pq"><summary>Porquê?</summary><p>${h(ideia(c.porque).porque)}</p></details>` : '';
+    if (c.tipo === 'ideia') return pergunto(c.id) ? `<details class="pq pensar"><summary>${h(ideia(c.id).pergunta)}</summary><p>${h(ideia(c.id).porque)}</p></details>` : '';
     const so = c.quando ? `data-quando="${h(c.quando.join('='))}"` : '';
     if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="campo" role="group" aria-label="${h(c.nome)}" ${so}>${h(c.nome)}${dentro}</div>`;
-    return `<label class="campo" ${so}>${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>`;
+    return `<label class="campo" ${so}>${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>${porque}`;
   };
   d.innerHTML = `<form><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}${campos.map(campo).join('')}<p class="erro" role="alert" hidden></p><div class="fila"><button class="p" type="submit">${h(botao)}</button><button class="s" type="button">Cancelar</button></div></form>`;
   const f = d.querySelector('form');

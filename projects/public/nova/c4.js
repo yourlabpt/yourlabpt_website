@@ -23,6 +23,20 @@
     { n: 3, lente: 'pecas', nome: 'Componentes', pergunta: 'De que partes é feito um contentor? Uma responsabilidade por parte.' },
     { n: 4, lente: 'codigo', nome: 'Código', pergunta: 'Que ficheiros e funções fazem um componente?' },
   ];
+  /** O papel de um bloco, de fora para dentro: as setas só podem apontar para dentro. */
+  const PAPEIS = [['ferramenta', 'Ferramenta', 'Vem de fora, e pode trocar-se'], ['tradutor', 'Tradutor', 'Fala entre o lado de dentro e o de fora'], ['caso', 'Caso de uso', 'Faz os passos de uma acção'], ['regra', 'Regra do negócio', 'Guarda o que tem de ser sempre verdade']];
+  const nomePapel = (p) => PAPEIS.find(([k]) => k === p)?.[1] || '';
+  const FORMA_PAPEL = { database: 'ferramenta', messagebus: 'ferramenta', cloud: 'ferramenta', frontend: 'tradutor' };
+  /** O que alguém disse; senão, o que o tipo do bloco já mostra. Vazio: ainda ninguém o disse. */
+  const papelDe = (b) => (!b || ['pessoa', 'sistema'].includes(b.tipo) ? '' : b.papel || (b.tipo === 'externo' ? 'ferramenta' : FORMA_PAPEL[formaDe(b)] || ''));
+  const dentro = (p) => PAPEIS.findIndex(([k]) => k === p);
+  const chaveSeta = (l) => `seta:${l.de}>${l.para}`;
+  /** As setas que apontam para fora: uma regra, ou um caso de uso, que precisa de uma ferramenta. */
+  function alertas(n) {
+    const por = new Map(n.blocos.map((b) => [b.id, b]));
+    return n.ligacoes.map((l) => ({ de: l.de, para: l.para, frase: l.frase || '', chave: chaveSeta(l), papelDe: papelDe(por.get(l.de)), papelPara: papelDe(por.get(l.para)) }))
+      .filter((l) => l.papelPara && dentro(l.papelDe) >= 2 && dentro(l.papelPara) < dentro(l.papelDe) && !n.respondidas?.[l.chave]);
+  }
   const nivelDe = ({ pai, lente }) => (pai ? 3 : NIVEIS.find((x) => x.lente === lente)?.n || 2);
 
   const formaDe = (b) => FORA[b.tipo] || b.forma || (/base de dados|\bsql|postgres|database/i.test(b.nome) ? 'database' : 'backend');
@@ -61,13 +75,17 @@
       const frase = acessos ? acessos[b.id] : b.frase || (dono(b) && `Em ${dono(b)}`);
       if (frase) c.sublabel = frase;
       if (b.tecnologia) c.tech = b.tecnologia;
+      // Só no ecrã: `ler` não olha para isto, e por isso não se guarda no desenho.
+      const papel = b.papel || (b.tipo === 'externo' && lente !== 'volta' ? 'ferramenta' : '');
+      if (papel && !acessos) { c.caption = [nomePapel(papel), b.tecnologia].filter(Boolean).join(', '); c.papel = papel; }
       if (b.ficheiros?.length) c.sources = b.ficheiros.map((path) => ({ path }));
       return c;
     });
+    const mal = new Set(alertas(n).map((l) => l.chave));
     const connections = n.ligacoes.filter((l) => por.has(l.de) && por.has(l.para)).map((l) => {
       const tipo = tipoDe(l, por.get(l.de), por.get(l.para));
       const linha = l.linha || (l.tipo ? '' : Archify().RELATIONS.find(([id]) => id === tipo)?.[2]);
-      return { from: l.de, to: l.para, label: Archify().writeRelation({ text: l.frase, kind: tipo, how: l.como }), ...(linha && linha !== 'default' ? { variant: linha } : {}) };
+      return { from: l.de, to: l.para, label: Archify().writeRelation({ text: l.frase, kind: tipo, how: l.como }), ...(linha && linha !== 'default' ? { variant: linha } : {}), ...(mal.has(chaveSeta(l)) ? { alerta: true } : {}) };
     });
     const grupos = new Map();
     for (const b of proprios) if (b.grupo) grupos.set(b.grupo, [...(grupos.get(b.grupo) || []), b.id]);
@@ -135,5 +153,5 @@
     return r;
   }
 
-  return { NIVEIS, TIPOS, DE_FORA, SISTEMA, nivelDe, formaDe, tipoDe, doNivel, paraQuadro, ler, mudancas };
+  return { PAPEIS, papelDe, nomePapel, alertas, chaveSeta, NIVEIS, TIPOS, DE_FORA, SISTEMA, nivelDe, formaDe, tipoDe, doNivel, paraQuadro, ler, mudancas };
 }));

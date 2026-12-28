@@ -28,13 +28,16 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
 | `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
+| `projects/public/nova/ideias.js` | As perguntas do livro: o texto, o porquê, a página; as ferramentas conhecidas e as etiquetas dos requisitos. Puro, também no servidor e nos testes |
+| `projects/public/nova/perguntas.js` | «Porquê?», «Pronto para construir», as decisões que voltam, as regras do projecto, as vistas do Canvas ao lado do quadro, o custo por ciclo |
+| `projects/lib/nova-pronto.js` | O que falta para construir, para as páginas e para a porta do Claude. Puro |
 | `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela de cada uma, o que uma mudança afecta (`lib/canvas-impact.js`) |
 | `projects/public/nova/caixa-pedido.js` | Pedir uma mudança numa caixa ou no canvas inteiro: quem faz (DeepInfra ou Claude no servidor), o antes e o depois, aprovar |
 | `projects/public/nova/pedir.js` | O «Pedir» do menu, que leva cada pedido ao seu lugar, e o que a IA está a fazer agora |
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
-| `projects/tests/nova.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro |
+| `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro |
 | `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
 
 ## Como acrescentar uma função
@@ -80,6 +83,9 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [ ] Publicar num servidor verdadeiro (ensaiado com comandos inventados)
 - [ ] Pesquisar com uma chave verdadeira da Tavily (ensaiado com respostas simuladas)
 
+- [x] As perguntas do livro em todas as páginas (28-12-2026), experimentadas numa cópia com respostas da IA simuladas
+- [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
+
 ## A seguir, por esta ordem
 
 1. O dono experimenta com um projecto real e confirma os desvios da `ESPECIFICACAO.md`.
@@ -104,6 +110,8 @@ Sem `KEEP_SERVER_DATA=1`, o script repõe os ficheiros de `projects/data` que es
 3. Abra `/projects`. Não há migração: `project.nova` nasce vazio na primeira mudança.
 
 Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `project.nova`.
+
+**Cuidado ao voltar a uma versão de antes de 28-12-2026:** ela não conhece as regras, as etiquetas, os papéis dos blocos nem a certeza das decisões, e a primeira mudança que lá se fizer num projecto apaga-os desse projecto. O resto fica.
 
 ## Defeitos da plataforma corrigidos pelo caminho
 

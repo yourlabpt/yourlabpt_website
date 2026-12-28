@@ -172,3 +172,19 @@ button.bx-link:not(:disabled):hover { background: var(--surface-2); }
 
 /* «Novo diagrama»: the ten types, each as it looks. */
 .bx-sec .dgc-field .jq-texto{height:auto;min-height:72px;font-family:inherit;font-size:14px;white-space:pre-wrap}
+
+/* O papel de cada bloco (nova/c4.js), e a seta que pergunta. */
+.dg .dg-node.p-regra .dg-box { fill: var(--ouro-fraco); }
+.dg .dg-node.p-ferramenta .dg-box { stroke-dasharray: 5 4; }
+.dg .dg-alerta { fill: var(--aviso); }
+.dg .dg-alerta-t { fill: var(--cartao); font: 700 13px Inter, system-ui, sans-serif; }
+.dg .dg-edge.is-alerta .dg-path { stroke: var(--aviso); stroke-width: 3; stroke-dasharray: none; }
+.dg .dg-edge.is-alerta .dg-words { fill: var(--aviso); font-weight: 700; }
+.papeis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.papeis .btn.tiny { min-height: 44px; }
+.papeis .btn.tiny[aria-pressed=true] { background: var(--ouro-claro); border-color: var(--ouro); font-weight: 700; }
+.dgc-side:has(.bx-papel) > * { order: 2; }
+.dgc-side:has(.bx-papel) > :first-child { order: 0; }
+.dgc-side > :has(> .bx-papel) { display: contents; }
+.dgc-side > :has(> .bx-papel) > * { order: 2; }
+.dgc-side > :has(> .bx-papel) > .bx-papel { order: 1; }

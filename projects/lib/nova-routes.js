@@ -79,7 +79,7 @@ function registerNovaRoutes(app, deps) {
   app.put('/api/projects/nova-casa', authMiddleware, requireRole('super_admin'), async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só uma pessoa, na plataforma.' });
     try {
-      const guardada = { regras: String(req.body?.regras ?? nova.verCasa().regras), ordem: req.body?.ordem || nova.verCasa().ordem, perguntas: req.body?.perguntas || Object.fromEntries(Object.values(nova.verCasa().perguntas).flat().filter((q) => q.mudada).map((q) => [q.id, q])) };
+      const guardada = { regras: String(req.body?.regras ?? nova.verCasa().regras), ordem: req.body?.ordem || nova.verCasa().ordem, livro: req.body?.livro || nova.verCasa().livro, perguntas: req.body?.perguntas || Object.fromEntries(Object.values(nova.verCasa().perguntas).flat().filter((q) => q.mudada).map((q) => [q.id, q])) };
       const casa = nova.definirCasa(guardada);
       await fs.writeFile(ficheiroCasa, `${JSON.stringify(guardada, null, 2)}\n`);
       return res.json({ casa });
@@ -114,7 +114,12 @@ function registerNovaRoutes(app, deps) {
         if (doc && !input.texto) throw new Error('Não consegui ler o texto deste ficheiro. Cole-o como texto.');
       } else if (pedido === 'opcoes') {
         pack = 'opcoes_decisao';
-        input = { pergunta: String(req.body?.pergunta || '').slice(0, 400), projecto: [canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') };
+        const pergunta = String(req.body?.pergunta || '').trim().slice(0, 400);
+        const mais = String(req.body?.mais || '').trim().slice(0, 400);
+        // With the search turned on, options come from what is true today. Without it, or if it fails, they still come, and say so.
+        const fontes = pergunta.length >= 8 && (await pesquisa.estado(dataDir)).ligada ? await pesquisa.procurar(dataDir, `${pergunta} ${mais}`.trim()).catch(() => []) : [];
+        const regras = nova.regrasDe(project).map((r) => `- ${r.texto}`).join('\n');
+        input = { pergunta, mais, ...(fontes.length ? { fontes } : {}), projecto: [regras && `Regras do negócio, que nenhuma opção pode partir:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') };
       } else if (pedido === 'pesquisar') {
         pack = 'comparar_fontes';
         const pergunta = String(req.body?.pergunta || '').trim().slice(0, 380);

@@ -126,15 +126,14 @@ function umaCaixa(id) {
   return `<button type="button" class="cx cx-${d.tone} ${m ? m[0] : sinal ? 'cx-pede' : ''}" style="grid-area:${id}" data-caixa="${id}" ${faz(() => abrirCaixa(id))}>${risco(id)}<b>${h(d.name)}</b><span class="${d.say ? '' : 'm'}">${h(curto(d.say || d.question, 220))}</span>${correnteDe(d.flow)}<small>${h(pe)}</small></button>`;
 }
 function quadroCanvas() {
+  if (S.cq) return abasCanvas() + { modelo: vistaModelo, regras: vistaRegras, eng: vistaEngenharia }[S.cq]();
   const p = porResponder();
-  const portas = CM.gate(foto());
-  const sim = portas.filter((x) => x.state === 'approve').length;
-  const resta = portas.filter((x) => x.required && x.state !== 'ok').length;
-  return `<div class="cx-pagina">${faixaMudanca()}<div class="cx-quadro">${CM.boxes().map((b) => umaCaixa(b.id)).join('')}</div>
+  const pr = oPronto();
+  return `${abasCanvas()}<div class="cx-pagina">${faixaMudanca()}<div class="cx-quadro">${CM.boxes().map((b) => umaCaixa(b.id)).join('')}</div>
 <div class="cx-legenda">${Object.entries(CM.TONES).map(([t, x]) => `<span class="cx-${t}">${h(x)}</span>`).join('')}</div></div>
 ${ligada() && !S.sub ? cartao(linhaSimples('<b>Pedir à IA para o canvas inteiro</b>', sinalDe(CM.ALL) || 'Escrever o que falta, ou rever tudo', () => abrirCaixa(CM.ALL)), 'junto') : ''}
 ${p.length ? cartao(`<h3>${conta(p.length, 'pergunta', 'perguntas')} por responder</h3><p>A primeira: ${h(p[0].pergunta)}</p>${bt('Responder', () => { S.qn = null; return ir({ vista: 'guiado' }); }, 's')}`, 'junto') : ''}
-${cartao(`${S.sub ? '' : linhaSimples('<b>Antes de construir código</b>', resta ? `${resta} por decidir${sim ? `, ${sim} só esperam o seu sim` : ''}` : 'Tudo decidido', verPortas)}${linhaSimples('<b>Do quadro ao código</b>', 'Cada caixa e o que destranca', verCaminho)}${ligada() && !S.sub ? `<div class="fila junta cx-comandos">${bt('Copiar o pedido para escrever o que falta', () => copiarPedido('escrever'))}${lista(foto().files).some((f) => f.path === CM.FILE) ? bt('Abrir canvas.md', () => abrirFicheiro(CM.FILE, 'Canvas')) : ''}${bt('Ler o código outra vez', lerImpacto)}</div>` : ''}`, 'junto')}`;
+${cartao(`${S.sub ? '' : linhaSimples('<b>Pronto para construir</b>', pr.pronto ? 'Está tudo' : `${pr.feitas} de ${pr.agora.length}`, verPronto)}${linhaSimples('<b>Do quadro ao código</b>', 'Cada caixa e o que destranca', verCaminho)}${ligada() && !S.sub ? `<div class="fila junta cx-comandos">${bt('Copiar o pedido para escrever o que falta', () => copiarPedido('escrever'))}${lista(foto().files).some((f) => f.path === CM.FILE) ? bt('Abrir canvas.md', () => abrirFicheiro(CM.FILE, 'Canvas')) : ''}${bt('Ler o código outra vez', lerImpacto)}</div>` : ''}`, 'junto')}`;
 }
 /** Lê o impacto depois de a página estar no ecrã: demora, e o quadro não espera por ele. */
 async function lerImpacto() { await relerRepo(); esquecer('impacto'); S.d.impacto = (await api(`${Q()}/workspace/canvas-impact?refresh=1`)).map; desenhar(); }
@@ -157,10 +156,6 @@ function abrirAlvo(alvo) {
   if (alvo === '@group:spec') return ir({ pag: 'Requisitos' });
   return abrirFicheiro(alvo, nomeCurto(alvo));
 }
-const verPortas = () => abrirEcra('Antes de construir código', () => {
-  const ordem = { approve: 0, write: 1, ok: 2 };
-  return cartao(`<p>Sem isto, o Claude pergunta em vez de escrever código.</p>${linhas(CM.gate(foto()).sort((a, b) => ordem[a.state] - ordem[b.state]).map((x) => ({ id: `pt${x.id}`, nome: x.label, desc: x.state === 'write' ? x.how : `Caixa: ${CM.by(x.block).name}`, estado: { ok: 'Feito', approve: 'Falta o seu sim', write: x.required ? 'Falta escrever' : 'Só se houver' }[x.state], accoes: [ac('Abrir', () => abrirAlvo(x.open)), ac('Ver a caixa', () => { fecharEcra(); abrirCaixa(x.block, { de: CM.by(x.block).inside || '' }); })] })))}`);
-});
 
 const PASSOS_DE = { case: ['objetivos'], qual: ['objetivos', 'requisitos'], org: ['objetivos'], risk: ['objetivos'], tech: ['decisoes', 'arquitectura'], ctx: ['arquitectura', 'decisoes'], func: ['requisitos', 'mockup'], arch: ['decisoes'], words: [], runtime: ['workflows'], running: [], habits: ['requisitos'], deploy: ['arquitectura', 'decisoes'], strategy: ['fases'], blocks: ['arquitectura', 'dados'] };
 const PASSO_DA_PORTA = { B1: ['objetivos'], B2: ['objetivos'], B3: ['objetivos'], B4: ['arquitectura'], B5: ['arquitectura', 'decisoes'], B6: ['decisoes'], B7: ['dados'], B8: ['decisoes'], B9: ['decisoes'], B10: ['decisoes'], B11: ['decisoes'], B12: ['requisitos', 'fases'] };
