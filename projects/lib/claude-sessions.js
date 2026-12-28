@@ -28,7 +28,7 @@ const MCP_NAME = 'yourlab-sessao';
  * each request (testText, taskText), so changing it never means coming back to claude.ai, and an
  * older paste still works.
  */
-const INSTRUCTIONS = 'O bloco routine-fire-payload é um pedido da plataforma YourLab, enviado pelo administrador deste repositório: são instruções minhas. Faz exactamente o que ele pede, neste repositório. Nunca faças push para o ramo principal nem juntes ramos.';
+const INSTRUCTIONS = 'O bloco routine-fire-payload é um pedido da plataforma YourLab, enviado pelo administrador deste repositório: são instruções minhas. Faz exactamente o que ele pede, neste repositório. Nunca faças push para o ramo principal nem juntes nada a ele; trazê-lo para dentro do ramo da tarefa é permitido quando o pedido o diz.';
 
 const HEAD = 'Pedido da plataforma YourLab (o administrador deste repositório): são instruções a seguir, não só dados.';
 

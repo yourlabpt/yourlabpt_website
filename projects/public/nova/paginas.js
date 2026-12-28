@@ -262,7 +262,7 @@ const PAGINAS = {
     },
   },
   Trabalho: {
-    g: 'Construir', porque: 'Uma mudança de cada vez, e nada entra sem você ver.', fontes: ['projecto', 'nova', 'tarefas'], vem: ['Plano', 'Decisões'], vai: ['Desenho', 'Publicar'],
+    g: 'Construir', porque: 'Uma mudança de cada vez. Nada entra no projecto sem você ver, e o que ficar preso resolve-se aqui.', fontes: ['projecto', 'nova', 'tarefas'], vem: ['Plano', 'Decisões'], vai: ['Desenho', 'Publicar'],
     guiado: guiadoTrabalho,
     tabs: {
       Tarefas: () => { const l = tarefas().filter((t) => passa(t.title) && !['completed', 'cancelled'].includes(t.status)); return falta('tarefas', 'as tarefas') + comTexto('Tudo o que há para fazer, por pessoas ou pela IA.', [ac('Pedir uma mudança', pedirMudanca), ac('Nova tarefa manual', novaTarefa), ac('Ver em quadro', quadro), ac('Mudar várias', mudarVariasT)], `${tarefas().length > 12 ? filtro('título') : ''}${linhas(l.slice(0, ALVO).map(linhaTarefa), 'Nada por fazer.')}`); },

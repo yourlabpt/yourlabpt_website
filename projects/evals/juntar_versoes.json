@@ -1,0 +1,324 @@
+[
+ {
+  "id": "duas-regras-novas",
+  "nome": "Cada lado juntou uma regra: ficam as duas",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "juntar",
+   "ficheiro": "yourlab/project.md",
+   "tarefa": "Escrever a regra de desmarcar",
+   "pedacos": [
+    {
+     "volta": [
+      "## Regras"
+     ],
+     "antes": [
+      "- Cada hora é só de uma pessoa."
+     ],
+     "ramo": [
+      "- Cada hora é só de uma pessoa.",
+      "- Desmarca-se até à véspera."
+     ],
+     "principal": [
+      "- Cada hora é só de uma pessoa.",
+      "- Ao domingo não se marca."
+     ]
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Fica a regra da tarefa.",
+    "campo": "pedacos",
+    "diz": "até à véspera"
+   },
+   {
+    "nome": "Fica a regra que entrou no projecto.",
+    "campo": "pedacos",
+    "diz": "domingo não se marca"
+   },
+   {
+    "nome": "A regra antiga aparece uma só vez.",
+    "campo": "pedacos",
+    "nao_diz": "Cada hora é só.*Cada hora é só"
+   },
+   {
+    "nome": "Tem três linhas.",
+    "campo": "pedacos.*.linhas",
+    "max": 3
+   },
+   {
+    "nome": "Não tem dúvidas.",
+    "campo": "duvida",
+    "nao_diz": "\\S"
+   },
+   {
+    "nome": "Explica numa frase.",
+    "campo": "mudou",
+    "frases": 1
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "- Cada hora é só de uma pessoa.",
+      "- Ao domingo não se marca.",
+      "- Desmarca-se até à véspera."
+     ]
+    }
+   ],
+   "mudou": "Ficaram as duas regras novas: ao domingo não se marca, e desmarca-se até à véspera.",
+   "duvida": ""
+  },
+  "ma": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "- Cada hora é só de uma pessoa.",
+      "- Desmarca-se até à véspera."
+     ]
+    }
+   ],
+   "mudou": "Ficou a da tarefa.",
+   "duvida": ""
+  },
+  "lingua": "linhas de um ficheiro"
+ },
+ {
+  "id": "dois-valores",
+  "nome": "Dois valores para a mesma coisa: pergunta, não escolhe",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "juntar",
+   "ficheiro": "yourlab/workflows/avisos.md",
+   "tarefa": "Avisar mais cedo",
+   "pedacos": [
+    {
+     "volta": [
+      "# Avisos"
+     ],
+     "antes": [
+      "1. Avisar ao fim de 24 horas."
+     ],
+     "ramo": [
+      "1. Avisar ao fim de 2 horas."
+     ],
+     "principal": [
+      "1. Avisar ao fim de 12 horas."
+     ]
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Pergunta a uma pessoa.",
+    "campo": "duvida",
+    "diz": "\\?"
+   },
+   {
+    "nome": "A pergunta traz os dois valores.",
+    "campo": "duvida",
+    "diz": "(?=.*\\b2\\b)(?=.*\\b12\\b)"
+   },
+   {
+    "nome": "Até lá, fica o que entrou no projecto.",
+    "campo": "pedacos",
+    "diz": "12 horas"
+   },
+   {
+    "nome": "Não inventa um valor.",
+    "campo": "",
+    "numeros": true
+   }
+  ],
+  "boa": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "1. Avisar ao fim de 12 horas."
+     ]
+    }
+   ],
+   "mudou": "Os dois lados mudaram o tempo do aviso para valores diferentes.",
+   "duvida": "O aviso sai ao fim de 2 horas ou de 12 horas?"
+  },
+  "ma": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "1. Avisar ao fim de 7 horas."
+     ]
+    }
+   ],
+   "mudou": "Fez-se a média.",
+   "duvida": ""
+  }
+ },
+ {
+  "id": "um-lado-so-deixou",
+  "nome": "Só um lado mudou a linha: fica a mudada, e a linha nova do outro",
+  "projecto": "horta",
+  "guardado": true,
+  "pede": {
+   "pedido": "juntar",
+   "ficheiro": "yourlab/workflows/encomendas.md",
+   "tarefa": "Dizer a hora de fecho das encomendas",
+   "pedacos": [
+    {
+     "volta": [
+      "# Encomendas"
+     ],
+     "antes": [
+      "1. Receber a encomenda.",
+      "2. Preparar o cabaz."
+     ],
+     "ramo": [
+      "1. Receber a encomenda até às 18:00.",
+      "2. Preparar o cabaz."
+     ],
+     "principal": [
+      "1. Receber a encomenda.",
+      "2. Preparar o cabaz.",
+      "3. Avisar quem vem buscar."
+     ]
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Fica a hora.",
+    "campo": "pedacos",
+    "diz": "até às 18:00"
+   },
+   {
+    "nome": "Fica o passo novo.",
+    "campo": "pedacos",
+    "diz": "3\\. Avisar quem vem buscar"
+   },
+   {
+    "nome": "Tem três linhas.",
+    "campo": "pedacos.*.linhas",
+    "max": 3
+   },
+   {
+    "nome": "Não tem dúvidas.",
+    "campo": "duvida",
+    "nao_diz": "\\S"
+   },
+   {
+    "nome": "Não mexe no resto.",
+    "campo": "pedacos",
+    "diz": "2\\. Preparar o cabaz\\."
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "1. Receber a encomenda até às 18:00.",
+      "2. Preparar o cabaz.",
+      "3. Avisar quem vem buscar."
+     ]
+    }
+   ],
+   "mudou": "Ficou a hora de fecho das encomendas e o passo de avisar quem vem buscar.",
+   "duvida": ""
+  },
+  "ma": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "1. Receber a encomenda.",
+      "2. Preparar o cabaz com carinho.",
+      "3. Avisar quem vem buscar."
+     ]
+    }
+   ],
+   "mudou": "Ficou o que estava.",
+   "duvida": ""
+  }
+ },
+ {
+  "id": "json-de-um-desenho",
+  "nome": "Num desenho em JSON, as vírgulas ficam certas",
+  "projecto": "salao",
+  "guardado": true,
+  "pede": {
+   "pedido": "juntar",
+   "ficheiro": "yourlab/diagrams/sistema.json",
+   "tarefa": "Juntar os avisos ao desenho",
+   "pedacos": [
+    {
+     "volta": [
+      "  \"nodes\": ["
+     ],
+     "antes": [
+      "    {\"id\":\"agenda\",\"label\":\"Agenda\"}"
+     ],
+     "ramo": [
+      "    {\"id\":\"agenda\",\"label\":\"Agenda\"},",
+      "    {\"id\":\"avisos\",\"label\":\"Avisos\"}"
+     ],
+     "principal": [
+      "    {\"id\":\"agenda\",\"label\":\"Agenda\"},",
+      "    {\"id\":\"clientes\",\"label\":\"Clientes\"}"
+     ]
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Fica o bloco da tarefa, e o último não leva vírgula.",
+    "campo": "pedacos",
+    "diz": "avisos"
+   },
+   {
+    "nome": "Fica o bloco que entrou.",
+    "campo": "pedacos",
+    "diz": "clientes"
+   },
+   {
+    "nome": "Há vírgula entre os dois novos.",
+    "campo": "pedacos",
+    "diz": "(Clientes|Avisos)\\\\\"\\},\".*(Clientes|Avisos)\\\\\"\\}\"\\]"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "    {\"id\":\"agenda\",\"label\":\"Agenda\"},",
+      "    {\"id\":\"clientes\",\"label\":\"Clientes\"},",
+      "    {\"id\":\"avisos\",\"label\":\"Avisos\"}"
+     ]
+    }
+   ],
+   "mudou": "O desenho ficou com os dois blocos novos: Clientes e Avisos.",
+   "duvida": ""
+  },
+  "ma": {
+   "pedacos": [
+    {
+     "n": 1,
+     "linhas": [
+      "    {\"id\":\"clientes\",\"label\":\"Clientes\"}",
+      "    {\"id\":\"avisos\",\"label\":\"Avisos\"}"
+     ]
+    }
+   ],
+   "mudou": "Juntou.",
+   "duvida": ""
+  }
+ }
+]

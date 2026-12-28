@@ -148,6 +148,11 @@ function normalizeChange(raw) {
     record: raw.record && typeof raw.record === 'object'
       ? { tests: ensureArray(raw.record.tests).map((entry) => textOr(entry)).filter(Boolean).slice(0, 12), noArtefacts: textOr(raw.record.noArtefacts) }
       : null,
+    // The last «Juntar» the repository refused, and how many times the AI was asked to unblock it.
+    tentativa: raw.tentativa && textOr(raw.tentativa.kind)
+      ? { kind: textOr(raw.tentativa.kind), message: textOr(raw.tentativa.message).slice(0, 600), files: ensureArray(raw.tentativa.files).map((entry) => textOr(entry)).filter(Boolean).slice(0, 40), sha: textOr(raw.tentativa.sha), at: textOr(raw.tentativa.at) }
+      : null,
+    desbloqueios: Math.max(0, Number(raw.desbloqueios) || 0),
     costUsd: Number(raw.costUsd) || 0,
     openedAt: textOr(raw.openedAt),
     roundAt: textOr(raw.roundAt),

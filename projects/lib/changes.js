@@ -22,7 +22,7 @@ const FALLBACK_IDENTITY = ['-c', 'user.name=YourLab Platform', '-c', 'user.email
 function git(root, args, { timeout = 60000 } = {}) {
   return new Promise((resolve) => {
     execFile('git', args, { cwd: root, timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-      resolve({ ok: !error, out: String(stdout || ''), err: String(stderr || error?.message || '').trim() });
+      resolve({ ok: !error, code: error ? error.code ?? -1 : 0, out: String(stdout || ''), err: String(stderr || error?.message || '').trim() });
     });
   });
 }
@@ -50,6 +50,62 @@ function localRoot(repository) {
 async function hasRemote(root) {
   return Boolean((await git(root, ['remote'])).out.trim());
 }
+
+/** A merge that did not happen, with a `kind` the review turns into a way out (lib/change-blocks.js). */
+const stop = (kind, message, more = {}) => Object.assign(new Error(message), { kind, ...more });
+
+/** What git or the provider refused, in one word. The order matters: «was modified, review and try again» is no review rule, and a protected branch also says 403. */
+function kindOf(message) {
+  const m = String(message || '');
+  if (/modified\. (review|try)|was modified|fetch first|non-fast-forward|cannot lock ref/i.test(m)) return 'mudou';
+  if (/out of date|not up.to.date|behind the base/i.test(m)) return 'atrasado';
+  if (/protected branch|GH006|review|status check|required|approv/i.test(m)) return 'protegido';
+  if (/conflict|not mergeable|cannot be merged/i.test(m)) return 'conflito';
+  if (/\b(401|403|404)\b|denied|authentication|could not read|permission/i.test(m)) return 'acesso';
+  if (/rede|respondeu a tempo|resolve host|unable to access|timed out|connection/i.test(m)) return 'rede';
+  return 'outro';
+}
+
+const exists = async (root, ref) => (await git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok;
+const within = async (root, a, b) => (await git(root, ['merge-base', '--is-ancestor', a, b])).ok;
+
+/**
+ * Where the main branch really is. A server's copy falls behind, or keeps commits it could not
+ * send: comparing or merging against it shows (or loses) other people's work.
+ */
+async function baseRef(root, base, { fetch = false } = {}) {
+  if (!(await hasRemote(root))) return base;
+  if (fetch) await git(root, ['fetch', '--quiet', 'origin', base]);
+  const remote = `origin/${base}`;
+  if (!(await exists(root, remote))) return base;
+  return (await exists(root, base)) && await within(root, remote, base) ? base : remote;
+}
+
+/** The Change's branch: ours, or the remote's when someone else pushed it or our copy lost it. */
+async function headRef(root, change, { fetch = false } = {}) {
+  const remote = `origin/${change.branch}`;
+  if (!(await hasRemote(root))) return change.branch;
+  const here = !change.adopted && await exists(root, `refs/heads/${change.branch}`);
+  if (here) return change.branch;
+  if (fetch) await git(root, ['fetch', '--quiet', 'origin', change.branch]);
+  return remote;
+}
+
+/** Work on a commit without touching the server's copy: a worktree of its own, gone at the end. */
+async function inWorktree(dataDir, root, ref, fn) {
+  const dir = path.join(dataDir, 'changes', `tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  await git(root, ['worktree', 'prune']);
+  const added = await git(root, ['worktree', 'add', '--quiet', '--detach', dir, ref]);
+  if (!added.ok) throw stop('outro', `Não foi possível abrir ${ref}: ${added.err.split('\n')[0]}`);
+  try { return await fn(dir); } finally {
+    await git(root, ['worktree', 'remove', '--force', dir]);
+    fs.rmSync(dir, { recursive: true, force: true });
+    await git(root, ['worktree', 'prune']);
+  }
+}
+const namesOf = (result) => [...new Set(result.out.split('\n').map((x) => x.trim()).filter(Boolean))];
+const unmerged = async (dir) => namesOf(await git(dir, ['-c', 'core.quotepath=off', 'diff', '--name-only', '--diff-filter=U']));
 
 /** The provider client, or null when none is configured (a local-only repository still works). */
 async function clientOf(remoteClient) {
@@ -144,7 +200,7 @@ async function adopt({ repository, task, branch, remoteClient }) {
     const head = (await hasRemote(root)) ? `origin/${branch}` : branch;
     const headSha = (await git(root, ['rev-parse', '--verify', head])).out.trim();
     if (!headSha) throw new Error(`O ramo ${branch} não existe no repositório.`);
-    const baseSha = (await git(root, ['merge-base', base, head])).out.trim();
+    const baseSha = (await git(root, ['merge-base', await baseRef(root, base, { fetch: true }), head])).out.trim();
     const names = (await git(root, ['diff', '--name-only', baseSha, headSha])).out.split('\n').filter(Boolean);
     return { branch, base, baseSha, headSha, source: 'local', pr: null, paths: names, adopted: true };
   }
@@ -161,9 +217,8 @@ async function adopt({ repository, task, branch, remoteClient }) {
 async function files({ dataDir, repository, change, remoteClient }) {
   const root = localRoot(repository);
   if (root) {
-    const head = change.adopted ? ((await hasRemote(root)) ? `origin/${change.branch}` : change.branch) : change.branch;
-    if (change.adopted && await hasRemote(root)) await git(root, ['fetch', '--quiet', 'origin', change.branch]);
-    const base = (await git(root, ['merge-base', change.base, head])).out.trim() || change.baseSha;
+    const head = await headRef(root, change, { fetch: true });
+    const base = (await git(root, ['merge-base', await baseRef(root, change.base, { fetch: true }), head])).out.trim() || change.baseSha;
     const names = (await git(root, ['diff', '--name-only', base, head])).out.split('\n').filter(Boolean);
     const show = async (ref, file) => { const result = await git(root, ['show', `${ref}:${file}`]); return result.ok ? result.out : ''; };
     return Promise.all(names.map(async (file) => ({ path: file, before: await show(base, file), after: await show(head, file) })));
@@ -228,36 +283,174 @@ async function cleanup({ dataDir, repository, change, remoteClient, keepRemote =
 }
 
 /**
- * Merges the Change into its base: through the PR when there is one (the provider keeps the
- * record and runs its rules), else with git on the working copy. Then the branch goes.
+ * Whether the Change still fits the main branch, asked before a person tries to merge it:
+ * { conflict: 'yes' | 'no' | 'unknown', files, merged }. `merged`: it is already in the main
+ * branch (someone merged it on the provider), so there is only a task to close here.
+ */
+async function situation({ repository, change, remoteClient }) {
+  const root = localRoot(repository);
+  let conflict = 'unknown';
+  let names = [];
+  let merged = false;
+  if (root) {
+    const base = await baseRef(root, change.base);
+    const head = await headRef(root, change);
+    const sha = (await git(root, ['rev-parse', '--verify', '--quiet', head])).out.trim();
+    // A branch with nothing of its own is also «inside» the main one: that is not a merge.
+    merged = Boolean(sha && change.baseSha && sha !== change.baseSha && await within(root, head, base));
+    // git 2.38 or newer; an older one leaves it unknown and the merge itself finds out.
+    const tried = await git(root, ['-c', 'core.quotepath=off', 'merge-tree', '--write-tree', '--name-only', '--no-messages', base, head]);
+    if (tried.ok) conflict = 'no';
+    else if (tried.code === 1 && /^[0-9a-f]{40,64}\n/.test(tried.out)) { conflict = 'yes'; names = namesOf({ out: tried.out.split('\n').slice(1).join('\n') }); }
+  }
+  if (change.pr && !merged) {
+    const client = await clientOf(remoteClient);
+    const seen = await client?.changeRequest?.(repository.owner, repository.name, change.pr.number).catch(() => null);
+    if (seen?.state === 'merged') merged = true;
+    if (conflict === 'unknown' && typeof seen?.mergeable === 'boolean') conflict = seen.mergeable ? 'no' : 'yes';
+  }
+  return merged ? { conflict: 'no', files: [], merged } : { conflict, files: names, merged };
+}
+
+/** The server's copy, brought to where the main branch now is. What it could not do comes back in words. */
+async function catchUp(root) {
+  const pulled = await gitLocal.pull(root);
+  if (pulled.ok) return '';
+  // Commits that never left this copy go on top; if they clash, everything stays as it was.
+  // One already half done is somebody's: not ours to finish or to undo.
+  const half = (await git(root, ['rev-parse', '--git-path', 'rebase-merge'])).out.trim();
+  if (fs.existsSync(path.resolve(root, half))) return `Juntada, mas a cópia do servidor tem um rebase a meio: ${pulled.message}.`;
+  const rebased = await git(root, [...await identity(root), 'pull', '--rebase', '--quiet']);
+  if (rebased.ok) return '';
+  await git(root, ['rebase', '--abort']);
+  return `Juntada, mas a cópia do servidor não ficou em dia: ${pulled.message}.`;
+}
+
+/** With git, away from the server's copy: a copy with loose files, or behind, never stops a merge. */
+async function mergeWithGit({ dataDir, root, change, message }) {
+  const remote = await hasRemote(root);
+  for (let attempt = 1; ; attempt += 1) {
+    const base = await baseRef(root, change.base, { fetch: true });
+    const head = await headRef(root, change, { fetch: true });
+    try {
+      const sha = await inWorktree(dataDir, root, base, async (dir) => {
+        const merged = await git(dir, [...await identity(root), 'merge', '--no-ff', '-m', message, head]);
+        if (!merged.ok) {
+          const names = await unmerged(dir);
+          if (names.length) throw stop('conflito', `O ramo ${change.branch} não junta sem conflitos com ${change.base}.`, { files: names });
+          throw stop('outro', `O git não juntou: ${merged.err.split('\n')[0]}`);
+        }
+        const now = (await git(dir, ['rev-parse', 'HEAD'])).out.trim();
+        if (remote) {
+          const push = await git(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${change.base}`]);
+          if (!push.ok) throw stop(/\[rejected\]/.test(push.err) ? 'mudou' : kindOf(push.err), `O repositório não aceitou: ${push.err.split('\n').find((line) => /error|fatal|remote:/i.test(line)) || push.err.split('\n')[0]}`);
+        }
+        return now;
+      });
+      if (remote) return { sha, aviso: await catchUp(root) };
+      const onBase = (await git(root, ['symbolic-ref', '--short', 'HEAD'])).out.trim() === change.base;
+      const moved = await git(root, onBase ? ['merge', '--ff-only', '--quiet', sha] : ['update-ref', `refs/heads/${change.base}`, sha]);
+      if (!moved.ok) throw stop('outro', `A cópia do servidor tem ficheiros por guardar que esta mudança também muda: ${moved.err.split('\n')[0]}`);
+      return { sha, aviso: '' };
+    } catch (error) {
+      // The main branch moved while we merged: once more, on top of what is there now.
+      if (error.kind !== 'mudou' || attempt > 2) throw error;
+    }
+  }
+}
+
+/** Through the pull/merge request: the provider keeps the record and runs its own rules. */
+async function mergeWithProvider({ client, repository, change, pr, message }) {
+  const methods = ['merge', 'squash', 'rebase'];
+  for (let attempt = 0, tries = 0; ; tries += 1) {
+    try { return await client.mergeChangeRequest(repository.owner, repository.name, pr.number, { message, method: methods[attempt] }); } catch (error) {
+      // «Merge commits are not allowed on this repository»: the next way it may allow.
+      if (/not allowed on this repository/i.test(error.message) && attempt < methods.length - 1) { attempt += 1; continue; }
+      const kind = kindOf(error.message);
+      if (kind === 'mudou' && tries < 2) { await new Promise((ok) => setTimeout(ok, 1200)); continue; }
+      if (kind === 'atrasado' && client.updateChangeRequest) {
+        await client.updateChangeRequest(repository.owner, repository.name, pr.number).catch(() => { throw stop('conflito', `O ramo ${change.branch} está atrás de ${change.base}, e não se actualiza sozinho.`); });
+        throw stop('actualizado', `O ramo estava atrás de ${change.base}. A plataforma pô-lo em dia, e o repositório está a repetir as suas verificações.`);
+      }
+      throw stop(kind, error.message);
+    }
+  }
+}
+
+/**
+ * Merges the Change into its base, then the branch goes. A refusal is an error with a `kind`,
+ * and leaves both branches as they were.
  */
 async function merge({ dataDir, repository, change, message, remoteClient }) {
   const root = localRoot(repository);
-  if (change.pr) {
-    const client = await clientOf(remoteClient);
-    if (!client) throw new Error('O fornecedor Git não está configurado: não é possível juntar o PR.');
-    await client.mergeChangeRequest(repository.owner, repository.name, change.pr.number, { message });
-    if (root) await gitLocal.pull(root);
-  } else if (root) {
-    const pulled = await gitLocal.pull(root);
-    if (!pulled.ok) throw new Error(`O repositório local não está actualizado: ${pulled.message}.`);
-    const head = change.adopted && await hasRemote(root) ? `origin/${change.branch}` : change.branch;
-    if (change.adopted && await hasRemote(root)) await git(root, ['fetch', '--quiet', 'origin', change.branch]);
-    const merged = await git(root, [...await identity(root), 'merge', '--no-ff', '-m', message, head]);
-    if (!merged.ok) {
-      await git(root, ['merge', '--abort']);
-      throw new Error(`O ramo ${change.branch} não junta sem conflitos com ${change.base}. Peça uma alteração para o pôr em dia.`);
+  const client = await clientOf(remoteClient);
+  let pr = client ? change.pr : null;
+  if (pr) {
+    const seen = await client.changeRequest?.(repository.owner, repository.name, pr.number).catch(() => null);
+    if (seen?.state === 'merged') {
+      const aviso = root ? await catchUp(root) : '';
+      await cleanup({ dataDir, repository, change, remoteClient });
+      return { sha: seen.sha || '', aviso };
     }
-    if (await hasRemote(root)) {
-      const push = await git(root, ['push', '--quiet']);
-      if (!push.ok) throw new Error(`Juntado localmente, mas o envio falhou: ${push.err.split('\n')[0]}`);
-    }
-  } else {
-    throw new Error('Sem cópia local nem PR: não há como juntar.');
+    // Closed by someone on the provider: the work is still on its branch.
+    if (seen?.state === 'closed') pr = null;
   }
-  const sha = root ? (await git(root, ['rev-parse', 'HEAD'])).out.trim() : '';
+  if (!pr && !root) {
+    if (!client) throw stop('acesso', 'A plataforma não tem acesso a este repositório: não há como juntar.');
+    pr = await client.createChangeRequest(repository.owner, repository.name, { title: message.slice(0, 120), body: '', head: change.branch, base: change.base }).catch((error) => { throw stop(kindOf(error.message), error.message); });
+  }
+  let sha = '';
+  let aviso = '';
+  if (pr) {
+    const done = await mergeWithProvider({ client, repository, change, pr, message });
+    if (root) aviso = await catchUp(root);
+    sha = root ? (await git(root, ['rev-parse', 'HEAD'])).out.trim() : String(done?.sha || '');
+  } else ({ sha, aviso } = await mergeWithGit({ dataDir, root, change, message }));
   await cleanup({ dataDir, repository, change, remoteClient });
-  return { sha };
+  return { sha, aviso };
+}
+
+/**
+ * The main branch, brought into the Change's own (never the other way round). `resolve` settles
+ * one conflicting file — `{ path, text }`, with git's marks in it — and returns the whole file.
+ * Anything it cannot settle throws, and the branch stays as it was.
+ */
+async function bringUp({ dataDir, repository, change, resolve }) {
+  const root = localRoot(repository);
+  if (!root) throw stop('conflito', 'Sem cópia do repositório no servidor, os conflitos resolvem-se no ramo.');
+  const remote = await hasRemote(root);
+  const base = await baseRef(root, change.base, { fetch: true });
+  const head = await headRef(root, change, { fetch: true });
+  return inWorktree(dataDir, root, head, async (dir) => {
+    const who = await identity(root);
+    const merged = await git(dir, [...who, '-c', 'merge.conflictStyle=diff3', 'merge', '--no-ff', '-m', `Trazer ${change.base} para o ramo da tarefa`, base]);
+    const names = merged.ok ? [] : await unmerged(dir);
+    if (!merged.ok && !names.length) throw stop('outro', `O git não juntou: ${merged.err.split('\n')[0]}`);
+    for (const name of names) {
+      const full = path.join(dir, name);
+      // Deleted on one side: whether it stays is not a matter of joining two texts.
+      const both = (await git(dir, ['cat-file', '-e', `:2:${name}`])).ok && (await git(dir, ['cat-file', '-e', `:3:${name}`])).ok;
+      if (!both || !fs.existsSync(full)) throw stop('conflito', `«${name}» foi apagado de um dos lados.`, { files: names });
+      fs.writeFileSync(full, await resolve({ path: name, text: fs.readFileSync(full, 'utf8') }));
+      await git(dir, ['add', '--', name]);
+    }
+    if (names.length) {
+      const commit = await git(dir, [...who, 'commit', '--quiet', '--no-edit']);
+      if (!commit.ok) throw stop('outro', `O commit falhou: ${commit.err.split('\n')[0]}`);
+    }
+    const sha = (await git(dir, ['rev-parse', 'HEAD'])).out.trim();
+    if (remote) {
+      const push = await git(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${change.branch}`]);
+      if (!push.ok) throw stop(kindOf(push.err), `O envio do ramo falhou: ${push.err.split('\n')[0]}`);
+      await git(root, ['fetch', '--quiet', 'origin', change.branch]);
+    }
+    if (await exists(root, `refs/heads/${change.branch}`)) {
+      const own = worktreeFor(dataDir, repository, change.branch);
+      if (fs.existsSync(path.join(own, '.git'))) await git(own, ['merge', '--ff-only', '--quiet', sha]);
+      else await git(root, ['update-ref', `refs/heads/${change.branch}`, sha]);
+    }
+    return { sha, files: names };
+  });
 }
 
 /** Rejects the Change: the PR is closed, the branch and its worktree go. */
@@ -280,4 +473,4 @@ async function readerFor({ dataDir, repository, change, remoteClient, createLoca
   return createRemoteReader(client, repository, change.branch);
 }
 
-module.exports = { withRound, between, branchFor, worktreeFor, write, adopt, files, ci, merge, discard, readerFor };
+module.exports = { withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor };

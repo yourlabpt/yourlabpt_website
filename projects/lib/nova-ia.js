@@ -11,7 +11,7 @@ const nova = require('./nova');
 
 const corta = (v, max) => String(v || '').trim().slice(0, max);
 const linhasDe = (l, fn, max = 80) => l.slice(0, max).map(fn).join('\n');
-const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa' };
+const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões' };
 
 /** The canvas answers in use or in draft; the project's own, and in the top one the business model's too. */
 function respostasDe(project, sub) {
@@ -83,6 +83,8 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     return { pack: 'preparar_pedido', input: { sub, texto: corta(body.texto, 1200), blocos: n.blocos.map((b) => b.id), projecto: [nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'explicar') return { pack: 'explicar', input: { sub, nome: String(body.nome || '').slice(0, 200), texto: String(body.texto || '').slice(0, 14000) } };
+  // Asked by the merge itself (lib/workspace-routes.js, «Desbloquear»), one file at a time.
+  if (pedido === 'juntar') return { pack: 'juntar_versoes', input: { sub, ficheiro: corta(body.ficheiro, 300), tarefa: corta(body.tarefa, 600), pedacos: (Array.isArray(body.pedacos) ? body.pedacos : []).map((p) => Object.fromEntries(['volta', 'antes', 'ramo', 'principal'].map((k) => [k, (Array.isArray(p?.[k]) ? p[k] : []).map(String)]))) } };
   if (pedido === 'melhorar') {
     const campos = (Array.isArray(body.campos) ? body.campos : []).slice(0, 10).map((c) => ({ id: String(c?.id || '').slice(0, 20), nome: String(c?.nome || '').slice(0, 200), ajuda: String(c?.ajuda || '').slice(0, 300), padrao: String(c?.padrao || ''), texto: corta(c?.texto, 3000) })).filter((c) => c.id && c.texto);
     return { pack: 'melhorar_texto', input: { sub, titulo: String(body.titulo || '').slice(0, 200), campos, texto: campos[0]?.texto || '', projecto: `${project.name}. ${project.description || ''}`.trim() } };

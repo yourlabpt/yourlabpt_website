@@ -72,8 +72,9 @@ Aqui só o que é deste projecto ou deste cliente e as skills não sabem.`,
     when: 'Quando carrega em «Pedir alteração»',
     body: `1. Continua no ramo de previousRound.branch. Não abras outro nem recomeces.
 2. Faz o que asked pede, todo, e nada além disso. Corrige também o que está em toFix.
-3. Se o pedido contraria uma decisão aceite, usa perguntar_pessoa com motivo contraria_decisao. Se só contraria um critério da tarefa, segue o pedido, que é mais recente, e di-lo em decisoes.
-4. No resumo, responde ao pedido ponto por ponto.`,
+3. Se o pedido fala de conflitos com o ramo principal, traz o principal para dentro deste ramo (merge, nunca rebase nem push forçado), guarda o que os dois lados queriam e corre os testes.
+4. Se o pedido contraria uma decisão aceite, usa perguntar_pessoa com motivo contraria_decisao. Se só contraria um critério da tarefa, segue o pedido, que é mais recente, e di-lo em decisoes.
+5. No resumo, responde ao pedido ponto por ponto.`,
   },
   'claude-resposta': {
     label: 'Continuar depois de uma resposta',

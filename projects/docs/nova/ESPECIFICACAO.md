@@ -47,7 +47,7 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 | Desenho | a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo |
 | Decisões | uma lista do que falta decidir; cada uma abre ali mesmo, com as opções e a recomendada; ao decidir pede-se o motivo |
 | Plano | a meta da semana |
-| Trabalho | três faixas: À sua espera, A IA está a fazer, Por fazer; uma mudança tem três passos: Pedir, Construir, Rever |
+| Trabalho | em cima, o próximo passo, um só; por baixo, três faixas: Precisa de si, A IA está a fazer, A seguir. Cada cartão diz numa frase em que ponto está e tem um botão. Uma mudança tem três passos: Pedir, Construir, Rever |
 | Publicar | o que a plataforma confirmou, e o que só a pessoa pode confirmar |
 | Observar | o que está a subir, e a que página voltar em cada caso |
 
@@ -167,6 +167,28 @@ O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «p
 - **Correr os casos de teste da IA na hora:** correm no repositório das instruções.
 - **Comparar modelos de IA:** a página mostra o custo, não a qualidade de cada um.
 - **Pausar uma sessão na nuvem:** só se pára em claude.ai. As do servidor pausam-se aqui.
+
+### Uma mudança presa tem sempre uma saída
+
+Regra: nenhum estado de uma tarefa deixa a pessoa sem um botão que a faça andar. Um botão desligado com uma explicação ao lado não chega.
+
+| O que prende | Quem resolve | O botão |
+| --- | --- | --- |
+| O projecto mudou no mesmo sítio (conflito) | a IA | Resolver com a IA |
+| Uma verificação falha, faltam documentos, os testes do repositório falharam, uma escolha foi rejeitada | a IA | Resolver com a IA, tudo de uma vez |
+| Escolhas da IA por ler | a pessoa | Aceitar ou Rejeitar, ali mesmo |
+| Os testes do repositório ainda correm | o tempo | a página actualiza-se sozinha; Ver outra vez |
+| Não muda nada | a pessoa | fechar a tarefa, ou pedir outra mudança |
+| Já foi juntada no repositório | a pessoa | Fechar a tarefa |
+| O repositório recusou: ramo protegido, chave sem licença, sem rede, outra razão | depende | Tentar juntar outra vez, com o que fazer antes |
+| A IA parou, não começou ou não está ligada | a pessoa | Começar outra vez, Ligar o Claude, ou copiar o pedido |
+
+- O servidor diz o que prende, em `blocks` (`lib/change-blocks.js`): cada coisa traz o nome, a frase e quem a resolve. A página só desenha. Uma razão nova junta-se lá, e um teste recusa a que não disser quem resolve.
+- Os conflitos vêem-se antes de carregar em «Juntar» (`situation` em `lib/changes.js`). O Claude também os sabe ao entregar, em `missing`, e resolve-os logo.
+- «Resolver com a IA» (`change/desbloquear`): se o conflito é só em documentos, a IA rápida junta as duas versões na hora (`juntar_versoes`), e recebe só os pedaços em causa, nunca o ficheiro inteiro. Se tiver dúvidas, ou se houver código, vai para o Claude, no mesmo ramo, com o pedido já escrito. A IA nunca junta: quem junta é uma pessoa.
+- Uma recusa fica guardada na mudança (`change.tentativa`) enquanto o ramo for o mesmo.
+- Junta-se numa cópia à parte, a partir do ramo principal que está no repositório. Ficheiros soltos ou uma cópia atrasada no servidor já não impedem.
+- «Começar de novo» rejeita a mudança e repete o pedido a partir do projecto de hoje. Passa a botão visível quando a IA já tentou duas vezes.
 
 ## Níveis do desenho
 

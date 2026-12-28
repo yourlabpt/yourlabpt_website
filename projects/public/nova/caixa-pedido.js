@@ -136,6 +136,8 @@ const decidir = (id, aviso, fn, ...reler) => async () => {
   if (feito) dizer(feito);
 };
 const aprovar = (id, t) => decidir(id, 'A juntar ao projecto…', async () => { await api(`${W(t)}/change/merge`, { method: 'POST', body: {} }); return 'Aprovado. O canvas já mostra o texto novo.'; }, 'pasta', 'decisoes', 'projecto');
+/** O que prende a aprovação e a IA sabe resolver, pedido de uma vez. */
+const desbloquear = (id, t) => decidir(id, 'A IA está a resolver…', async () => { const r = await api(`${W(t)}/change/desbloquear`, { method: 'POST', body: {} }); if (r.run?.error) throw new Error(r.run.error); return r.resolvido ? 'Resolvido. Veja como ficou, e aprove.' : r.run ? 'Enviado ao Claude. Volta para aqui quando acabar.' : 'Ficou na fila da IA. Falta começar, em Trabalho.'; });
 const fecharPedido = (t) => api(T(t), { method: 'PATCH', body: { status: 'cancelled' } });
 const recusar = (id, t) => decidir(id, 'A deitar fora…', async () => { await api(`${W(t)}/change/reject`, { method: 'POST', body: { reason: 'Recusada no quadro do Canvas.' } }); await fecharPedido(t); return 'Recusado. O canvas fica como estava.'; });
 const desistir = (id, t) => decidir(id, 'A parar…', async () => { if (t.forClaude) await api(`${W(t)}/claude`, { method: 'DELETE' }); if (t.change?.status === 'open') { await api(`${W(t)}/change/reject`, { method: 'POST', body: { reason: 'Parada no quadro do Canvas.' } }); } await fecharPedido(t); return 'Parado. O canvas fica como estava.'; });
@@ -187,8 +189,9 @@ function painelPedido(id, faltas = 0) {
   }
   const rv = lida?.rv;
   if (!rv) return `<div class="cx-pedido"><h3>À espera do seu sim</h3>${lida?.erro ? `<p class="erro">${h(lida.erro)}</p>${btCx('Ler outra vez', () => { delete PX.lidas[t.id]; pintarCaixa(); }, 's')}` : '<p>A ler o antes e o depois…</p>'}</div>`;
-  const trava = rv.gate.reasons;
-  return `<div class="cx-pedido cx-rever"><h3>Fica bem assim?${rv.change.round > 1 ? ` Versão ${rv.change.round}` : ''}</h3>${dito}${antesEDepois(rv)}${trava.length ? `<p class="erro">${trava.map(h).join(' ')}</p>${btCx('Abrir a tarefa', sair1(() => ir({ pag: 'Trabalho', tarefa: t.id })), 'elo')}` : ''}${erro}${e.outra ? `${campo('O que falta mudar?', 'A primeira frase ainda está comprida.')}${escolherMotor(id)}${botaoEnviar(id, 'Pedir outra versão')}` : `<div class="fila">${btCx('Aprovar', aprovar(id, t), 'p', rv.gate.canMerge ? '' : 'disabled')}${btCx('Pedir outra versão', () => { e.outra = true; e.texto = ''; pintarCaixa(); document.getElementById('cxPedido')?.focus(); }, 's')}${btCx('Recusar', recusar(id, t), 's')}</div>`}</div>`;
+  const presos = lista(rv.blocks);
+  const daIa = presos.some((b) => b.who === 'ia');
+  return `<div class="cx-pedido cx-rever"><h3>Fica bem assim?${rv.change.round > 1 ? ` Versão ${rv.change.round}` : ''}</h3>${dito}${antesEDepois(rv)}${presos.length ? `<div class="cx-presa">${presos.map((b) => `<p><b>${h(b.title)}.</b> ${h(b.text)}</p>`).join('')}${btCx('Ver tudo o que a prende', sair1(() => ir({ pag: 'Trabalho', tarefa: t.id })), 'elo')}</div>` : ''}${erro}${e.outra ? `${campo('O que falta mudar?', 'A primeira frase ainda está comprida.')}${escolherMotor(id)}${botaoEnviar(id, 'Pedir outra versão')}` : `<div class="fila">${daIa ? btCx('Resolver com a IA', desbloquear(id, t), 'p') : rv.gate.canMerge ? btCx(presos.length ? 'Tentar aprovar outra vez' : 'Aprovar', aprovar(id, t), 'p') : btCx('Tratar do que falta', sair1(() => ir({ pag: 'Trabalho', tarefa: t.id })), 'p')}${btCx('Pedir outra versão', () => { e.outra = true; e.texto = ''; pintarCaixa(); document.getElementById('cxPedido')?.focus(); }, 's')}${btCx('Recusar', recusar(id, t), 's')}</div>`}</div>`;
 }
 
 document.addEventListener('input', (ev) => {

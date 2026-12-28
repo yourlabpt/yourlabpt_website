@@ -154,6 +154,7 @@ function knownPaths(snapshot) {
 const Padroes = require('../public/nova/padroes');
 const Ideias = require('../public/nova/ideias');
 const { desenhar, melhorarMetodo } = require('./packs-desenho');
+const { juntarVersoes } = require('./packs-juntar');
 const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
 const Guia = require('../public/nova/guia');
 
@@ -824,6 +825,7 @@ PACKS.canvas_inteiro = canvasInteiro;
 PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;
+PACKS.juntar_versoes = juntarVersoes;
 PACKS.melhorar_metodo = melhorarMetodo;
 
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */

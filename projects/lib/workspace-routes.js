@@ -39,6 +39,9 @@ const yourlabSkills = require('./yourlab-skills');
 const evalCases = require('./eval-cases');
 const aiCases = require('./ai-cases');
 const packEvals = require('./pack-evals');
+const { blocksOf, askFor, forAi } = require('./change-blocks');
+const juntar = require('./packs-juntar');
+const novaIA = require('./nova-ia');
 const PerguntaIA = require('../public/nova/pergunta-ia');
 const accessKeys = require('./access-keys');
 const gitSettings = require('./git-provider-settings');
@@ -1088,7 +1091,11 @@ function registerWorkspaceRoutes(app, deps) {
     const project = await loadProject(projectId);
     const task = workItems.findWorkItem(project, taskId);
     const changed = await changes.files({ dataDir, repository, change: task.change, remoteClient }).catch(() => null);
-    return changed ? traceOf(project, task, changed).results.filter((entry) => entry.level === 'error').map((entry) => entry.message) : [];
+    const missing = changed ? traceOf(project, task, changed).results.filter((entry) => entry.level === 'error').map((entry) => entry.message) : [];
+    // Told while Claude is still there to settle it, not when a person tries to merge.
+    const { conflict, files } = await changes.situation({ repository, change: task.change, remoteClient }).catch(() => ({}));
+    if (conflict === 'yes') missing.push(`O ramo tem conflitos com ${task.change.base}${files.length ? ` em ${files.join(', ')}` : ''}: traz o ${task.change.base} para dentro deste ramo (git fetch origin; git merge origin/${task.change.base}), guarda o que os dois lados queriam, corre os testes e conclui de novo.`);
+    return missing;
   }
 
   /** Everything needed to do a task elsewhere (Claude, through the MCP): read here, as «Resolver com IA» reads it. */
@@ -1310,8 +1317,10 @@ function registerWorkspaceRoutes(app, deps) {
     // The next round runs where the last one did: its clone and its conversation are there.
     const last = (workItems.findWorkItem(project, taskId)?.runs || []).slice(-1)[0];
     const wanted = req.body?.onde === 'local' || last?.mode === 'local';
-    const onde = wanted && await localReady() ? 'local' : '';
-    if (!onde && !(await sessionStatus(project.id)).ready) return null;
+    const cloud = (await sessionStatus(project.id)).ready;
+    // Not linked to the cloud, but the server has Claude: there, instead of a queue nobody opens.
+    const onde = (wanted || !cloud) && await localReady() ? 'local' : '';
+    if (!onde && !cloud) return null;
     return openSession(project, taskId, req.auth.user.id, reason, onde);
   }
 
@@ -2037,23 +2046,19 @@ function registerWorkspaceRoutes(app, deps) {
       packages: await fitness.packagesWith(mainReader),
       exists: fitness.existsWith(reader),
     });
-    const refusals = checks.errors;
     const trace = change.status === 'open' ? traceOf(project, task, changed) : { results: [], ran: [] };
     Object.assign(checks, fitness.summarise([...checks.results, ...trace.results], [...checks.ran, ...trace.ran]));
     const ci = change.status === 'open' ? await changes.ci({ repository, change, remoteClient }) : { state: 'none', url: '' };
     const pending = taskDecisions.filter((entry) => entry.status === 'proposed');
     const rejected = taskDecisions.filter((entry) => entry.status === 'rejected' && entry.adr && (!change.roundAt || entry.at >= change.roundAt));
-    const reasons = [];
-    if (change.status !== 'open') reasons.push(change.status === 'merged' ? 'Já foi juntada.' : 'Foi rejeitada.');
-    if (change.status === 'open' && change.request) reasons.push('Pediu uma alteração: espere pela próxima ronda, ou tire a tarefa da fila.');
-    if (!changed.length) reasons.push('A alteração não muda nada em relação ao ramo principal.');
-    if (refusals) reasons.push(`${refusals === 1 ? 'Uma verificação falha' : `${refusals} verificações falham`}.`);
-    if (checks.errors > refusals) reasons.push('Falta o que a regra-mestra pede: o trabalho tem de trazer os seus artefactos (veja as verificações).');
-    if (ci.state === 'failure') reasons.push('O CI falhou.');
+    const where = change.status === 'open' ? await changes.situation({ repository, change, remoteClient }).catch(() => ({})) : {};
     // Text alone cannot break the code: it does not wait for the code's tests. A CI that failed still says so.
-    if (ci.state === 'pending' && changed.some((file) => !workspaceFormat.isWritablePath(file.path))) reasons.push('O CI ainda está a correr.');
-    if (pending.length) reasons.push(`${pending.length === 1 ? 'Uma decisão espera' : `${pending.length} decisões esperam`} que alguém a${pending.length > 1 ? 's' : ''} aceite ou rejeite.`);
-    for (const entry of rejected) reasons.push(`A decisão «${entry.proposal}» foi rejeitada: peça uma alteração sem ela.`);
+    const blocks = blocksOf({
+      change, changed: changed.length, errors: checks.results.filter((entry) => entry.level === 'error'), ci,
+      waitsForCi: changed.some((file) => !workspaceFormat.isWritablePath(file.path)),
+      pending: pending.length, rejected: rejected.map((entry) => entry.proposal), situation: where, repositoryUrl: repository?.url || '',
+    });
+    const reasons = blocks.filter((entry) => entry.stops).map((entry) => entry.reason);
     return {
       change,
       files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after), ...(file.path === CANVAS_FILE ? { before: file.before, after: file.after } : {}) })),
@@ -2063,6 +2068,9 @@ function registerWorkspaceRoutes(app, deps) {
       tests: change.record?.tests?.length ? change.record.tests : workspaceFormat.readWorkspace(changed.filter((file) => file.after && workspaceFormat.kindOf(file.path) === 'session').map((file) => ({ path: file.path, content: file.after }))).sessions.find((entry) => entry.task === task.id)?.tests || [],
       decisions: { pending: pending.length, rejected: rejected.map((entry) => entry.proposal) },
       gate: { canMerge: !reasons.length, reasons },
+      // Each thing in the way, with who can move it; and what the AI would be asked, to read before sending.
+      blocks,
+      ask: change.status === 'open' ? askFor(blocks, change) : '',
     };
   }
 
@@ -2104,13 +2112,92 @@ function registerWorkspaceRoutes(app, deps) {
       if (!review.gate.canMerge) return res.status(409).json({ message: `Ainda não se junta: ${review.gate.reasons.join(' ')}`, review });
       const repository = gitRepositories.normalizeProjectRepository(project.repository);
       const who = req.auth.user.name || req.auth.user.email || '';
-      const merged = await changes.merge({ dataDir, repository, change: task.change, message: `Juntar: ${task.title} (aprovado por ${who})`.slice(0, 160), remoteClient });
+      let merged;
+      try {
+        merged = await changes.merge({ dataDir, repository, change: task.change, message: `Juntar: ${task.title} (aprovado por ${who})`.slice(0, 160), remoteClient });
+      } catch (error) {
+        // Kept on the Change: the page says why, and what to do, for as long as the branch is this one.
+        await saveChange(project.id, task.id, { tentativa: { kind: error.kind || 'outro', message: error.message, files: error.files || [], sha: task.change.headSha, at: new Date().toISOString() } });
+        const now = workItems.findWorkItem(await loadProject(project.id), task.id);
+        return res.status(409).json({ message: `Não se juntou: ${error.message}`, review: await changeReview(project, now).catch(() => null) });
+      }
       const now = new Date().toISOString();
-      await saveChange(project.id, task.id, { status: 'merged', closedAt: now, closedBy: req.auth.user.id, mergedSha: merged.sha });
+      await saveChange(project.id, task.id, { status: 'merged', tentativa: null, closedAt: now, closedBy: req.auth.user.id, mergedSha: merged.sha });
       const saved = await noteOnTask(project.id, task.id, req.auth.user.id, `Juntada a ${task.change.base} por ${who} (${task.change.round} ronda${task.change.round > 1 ? 's' : ''}).`, 'completed');
       forgetCode(project.id);
       const workspace = await readAndStore(project.id, repository, req.auth.user.id, () => ({ action: 'change_merged', details: { workItemId: task.id, branch: task.change.branch, sha: merged.sha } }));
-      return res.json({ task: saved, workspace: forViewer(workspace, req.auth.user) });
+      return res.json({ task: saved, workspace: forViewer(workspace, req.auth.user), aviso: merged.aviso || '' });
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** Back to Claude on the same branch, with what to do. The run, or null when no session could be opened. */
+  async function anotherRound(req, project, task, request, note, patch = {}) {
+    const pile = await setForClaude(project.id, task.id, req.auth.user.id, true, { note, patch: (item) => ({ change: { ...item.change, ...patch, request } }) });
+    const run = await resumeWith(req, project, task.id, 'revise');
+    return { queued: pile, run, task: workItems.findWorkItem(await loadProject(project.id), task.id) };
+  }
+
+  /**
+   * Conflicts only in documents: the small AI settles the pieces that clash, and the main branch
+   * comes into the task's. Throws when it is not sure, and then it is Claude's: nothing was changed.
+   */
+  async function settleDocuments(project, task, repository) {
+    const said = [];
+    const done = await changes.bringUp({
+      dataDir, repository, change: task.change,
+      resolve: async ({ path: file, text }) => {
+        const parts = juntar.separar(text);
+        const { input } = novaIA.montar(project, { pedido: 'juntar', ficheiro: file, tarefa: task.title, pedacos: juntar.conflitos(parts) });
+        const outcome = await runPack('juntar_versoes', { projectId: project.id, project, snapshot: project.workspace?.snapshot || null, input });
+        if (outcome.error) throw new Error(outcome.error);
+        const { result } = outcome;
+        if (result.duvida || result.mau) throw new Error(result.duvida || result.mau);
+        const whole = juntar.compor(parts, result.pedacos.map((piece) => piece.linhas));
+        if (file.endsWith('.json')) JSON.parse(whole);
+        said.push(result.mudou);
+        return whole;
+      },
+    });
+    return { ...done, said: said.filter(Boolean) };
+  }
+
+  /**
+   * «Resolver com a IA»: whatever the AI can move out of the way, asked in one go. Documents that
+   * clash are settled at once by the small AI; the rest goes to Claude, on the same branch, with the
+   * request already written. It never merges: the person reads the result and does it.
+   */
+  app.post('/api/projects/:projectId/work-items/:workItemId/change/desbloquear', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Pedir isto é de uma pessoa.' });
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      if (task?.change?.status !== 'open') return res.status(409).json({ message: 'Não há alteração aberta nesta tarefa.' });
+      if (taskState.activeRun(task) || opening.has(task.id)) return res.status(409).json({ message: 'A IA já está a tratar desta mudança: espere que acabe, ou tire a tarefa da fila.' });
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      if (!repository) return noRepository(res);
+      const note = String(req.body?.note || '').trim().slice(0, 1500);
+      const review = await changeReview(project, task);
+      const mine = forAi(review.blocks);
+      if (!mine.length && !note) return res.status(409).json({ message: 'Já não há nada que a IA tenha de resolver.', review });
+      let tried = '';
+      const [only] = mine;
+      if (mine.length === 1 && only.kind === 'conflito' && !note && typeof runPack === 'function' && only.files.length && only.files.every((file) => workspaceFormat.isWritablePath(file))) {
+        try {
+          const done = await settleDocuments(project, task, repository);
+          const now = new Date().toISOString();
+          const round = task.change.round + 1;
+          await saveChange(project.id, task.id, { headSha: done.sha, round, roundAt: task.change.roundAt, tentativa: null, desbloqueios: (task.change.desbloqueios || 0) + 1, rounds: changes.withRound(task.change, { round, sha: done.sha, at: now }) });
+          await noteOnTask(project.id, task.id, req.auth.user.id, `A IA juntou as duas versões de ${done.files.join(', ')}. ${done.said.join(' ')}`.trim());
+          const after = await loadProject(project.id);
+          const fresh = workItems.findWorkItem(after, task.id);
+          return res.json({ resolvido: true, disse: done.said, task: fresh, review: await changeReview(after, fresh) });
+        } catch (error) { tried = error.message; }
+      }
+      const request = askFor(mine, task.change, [note, tried && `A IA rápida já tentou juntar as duas versões e parou: ${tried}`].filter(Boolean).join('\n'));
+      const sent = await anotherRound(req, project, task, request, `Pedido à IA, para se poder juntar: ${mine.map((block) => block.title).join('; ') || note}.`, { tentativa: null, desbloqueios: (task.change.desbloqueios || 0) + 1 });
+      return res.json({ ...sent, pedido: request });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -2127,9 +2214,7 @@ function registerWorkspaceRoutes(app, deps) {
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (task?.change?.status !== 'open') return res.status(409).json({ message: 'Não há alteração aberta nesta tarefa.' });
     if (taskState.activeRun(task) || opening.has(task.id)) return res.status(409).json({ message: 'O Claude já está a fazer a alteração que pediu: espere pela ronda, ou tire a tarefa da fila.' });
-    const pile = await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: `Alteração pedida (depois da ronda ${task.change.round}): ${note}`, patch: (item) => ({ change: { ...item.change, request: note } }) });
-    const run = await resumeWith(req, req.loadedProject, task.id, 'revise');
-    return res.json({ queued: pile, run, task: workItems.findWorkItem(await loadProject(req.loadedProject.id), task.id) });
+    return res.json(await anotherRound(req, req.loadedProject, task, note, `Alteração pedida (depois da ronda ${task.change.round}): ${note}`));
   });
 
   /** «Rejeitar»: the branch and its PR go; the task is ready again, with the reason kept. */

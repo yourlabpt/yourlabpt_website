@@ -38,7 +38,7 @@ const { createGitProviderClient } = require('../lib/git-provider-client');
 const ID = { 'user.name': 't', 'user.email': 't@example.test' };
 function git(root, args) { return execFileSync('git', ['-c', `user.name=${ID['user.name']}`, '-c', `user.email=${ID['user.email']}`, ...args], { cwd: root, encoding: 'utf8' }).trim(); }
 
-async function server(t) {
+async function server(t, { runPack } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'change-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const origin = path.join(tmp, 'origin.git');
@@ -81,6 +81,7 @@ async function server(t) {
     runnerExec: (command, args, options) => (command === 'docker' ? Promise.resolve('') : claudeRunner.run(command, args, options)),
     runnerCloneUrl: () => origin,
     runnerGitToken: async () => '',
+    runPack,
     dataDir,
   });
   const listener = app.listen(0);
@@ -849,4 +850,206 @@ test('a canvas change: which AI can do it, the server used without setting up th
   res = await call('POST', `/work-items/${id}/change/merge`);
   assert.equal(res.status, 200, res.body.message);
   assert.match(git(origin, ['show', `main:${file}`]), /Oferecer cupões/);
+});
+
+const changes = require('../lib/changes');
+const juntar = require('../lib/packs-juntar');
+const { blocksOf, askFor } = require('../lib/change-blocks');
+
+/** Someone else's work, straight on the main branch of the repository, from another clone. */
+function pushToMain(origin, dir, files) {
+  const other = path.join(dir, `other-${Math.random().toString(36).slice(2)}`);
+  execFileSync('git', ['clone', '-q', origin, other], { stdio: 'ignore' });
+  for (const [file, content] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(other, file)), { recursive: true }); fs.writeFileSync(path.join(other, file), content); }
+  git(other, ['add', '-A']);
+  git(other, ['commit', '-qm', 'someone else']);
+  git(other, ['push', '-q', 'origin', 'main']);
+  return other;
+}
+const propose = (call, task, files) => call('POST', `/work-items/${task}/resolve/apply`, { files: Object.entries(files).map(([file, content]) => ({ path: file, content })) });
+const CUPOES = 'yourlab/workflows/cupoes.md';
+const WITH_CODE = { [CUPOES]: '# Cupões\n- Código: src/coupons\n1. Validar o cupão, com oito letras.\n' };
+
+test('a conflict in code is seen before anyone clicks, and one request sends it to Claude with what to do', async (t) => {
+  const { root, origin, call, task } = await server(t);
+  assert.equal((await propose(call, 'witem_aaa111', { 'src/coupons/index.js': 'module.exports = { valid: 8 };\n', ...WITH_CODE })).status, 200);
+  pushToMain(origin, path.dirname(root), { 'src/coupons/index.js': 'module.exports = { expires: true };\n' });
+
+  let res = await call('GET', '/work-items/witem_aaa111/change');
+  assert.equal(res.body.gate.canMerge, false);
+  const block = res.body.blocks.find((entry) => entry.kind === 'conflito');
+  assert.deepEqual([block.who, block.files], ['ia', ['src/coupons/index.js']]);
+  assert.match(res.body.ask, /git merge origin\/main/);
+  assert.match(res.body.ask, /src\/coupons\/index\.js/);
+
+  const refused = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(refused.status, 409);
+  assert.ok(refused.body.review.blocks.length, 'a refusal always comes with its way out');
+
+  res = await call('POST', '/work-items/witem_aaa111/change/desbloquear', { note: 'O prazo é o mais importante.' });
+  assert.equal(res.status, 200, res.body.message);
+  const after = task('witem_aaa111');
+  assert.equal(after.forClaude, true);
+  assert.match(after.change.request, /git merge origin\/main[\s\S]*A pessoa acrescentou: O prazo é o mais importante\./);
+  assert.equal(after.change.desbloqueios, 1);
+  // What Claude reads says the same.
+  const context = await call('GET', '/work-items/witem_aaa111/context');
+  assert.match(context.body.previousRound.asked, /git merge origin\/main/);
+});
+
+test('Claude is told about a conflict when it delivers, not a person when they merge', async (t) => {
+  const { root, origin, call } = await server(t);
+  const other = pushToMain(origin, path.dirname(root), {  'README.md': 'x\n' });
+  git(other, ['checkout', '-q', '-b', 'claude/x']);
+  fs.writeFileSync(path.join(other, 'src/coupons/index.js'), 'module.exports = { a: 1 };\n');
+  git(other, ['commit', '-qam', 'work']);
+  git(other, ['push', '-q', 'origin', 'claude/x']);
+  pushToMain(origin, path.dirname(root), { 'src/coupons/index.js': 'module.exports = { b: 2 };\n' });
+  let res = await call('POST', '/work-items/witem_aaa111/done', { summary: 'feito', branch: 'claude/x' });
+  assert.ok(res.body.missing.some((line) => /conflitos com main em src\/coupons\/index\.js/.test(line)), JSON.stringify(res.body.missing));
+  // It brings main in and delivers again: the conflict is gone, and only its own files are shown.
+  git(other, ['fetch', '-q', 'origin']);
+  try { git(other, ['merge', 'origin/main']); } catch { /* the conflict */ }
+  fs.writeFileSync(path.join(other, 'src/coupons/index.js'), 'module.exports = { a: 1, b: 2 };\n');
+  git(other, ['commit', '-qam', 'main brought in']);
+  git(other, ['push', '-q', 'origin', 'claude/x']);
+  res = await call('POST', '/work-items/witem_aaa111/done', { summary: 'feito', branch: 'claude/x' });
+  assert.equal(res.body.missing.some((line) => /conflitos/.test(line)), false);
+  const review = await call('GET', '/work-items/witem_aaa111/change');
+  assert.deepEqual(review.body.files.map((file) => file.path), ['src/coupons/index.js']);
+  assert.equal(review.body.blocks.some((entry) => entry.kind === 'conflito'), false);
+});
+
+test('two versions of a document are joined at once by the small AI, and a person still merges', async (t) => {
+  const asked = [];
+  let duvida = '';
+  const runPack = async (id, { input }) => {
+    asked.push({ id, input });
+    const linhas = [...input.pedacos[0].principal, ...input.pedacos[0].ramo.filter((line) => !input.pedacos[0].principal.includes(line))];
+    return { result: juntar.juntarVersoes.validate({ pedacos: [{ n: 1, linhas }], mudou: 'Ficaram os dois passos novos.', duvida }, { input }).result };
+  };
+  const { root, origin, call, originHas, task } = await server(t, { runPack });
+  const doc = (step) => `# Cupões\n- Código: src/coupons\n1. Validar o cupão.\n2. ${step}\n`;
+  await propose(call, 'witem_aaa111', { [CUPOES]: doc('Recusar um cupão gasto.') });
+  pushToMain(origin, path.dirname(root), { [CUPOES]: doc('Avisar quem o deu.') });
+
+  const mainBefore = originHas('main');
+  let res = await call('POST', '/work-items/witem_aaa111/change/desbloquear', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual([res.body.resolvido, res.body.disse], [true, ['Ficaram os dois passos novos.']]);
+  assert.equal(asked[0].id, 'juntar_versoes');
+  assert.equal(JSON.stringify(asked[0].input).includes('Código: src/coupons'), true, 'the lines above, to place the piece');
+  assert.equal(originHas('main'), mainBefore, 'nothing enters the project by itself');
+  assert.equal(task('witem_aaa111').status, 'waiting_review');
+  assert.equal(res.body.review.gate.canMerge, true, res.body.review.gate.reasons.join(' '));
+
+  res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  const merged = git(origin, ['show', `main:${CUPOES}`]);
+  assert.match(merged, /Avisar quem o deu\.[\s\S]*Recusar um cupão gasto\./);
+  assert.doesNotMatch(merged, /<<<<|>>>>|\|\|\|\|/);
+
+  // Not sure: nothing is written, and Claude gets it, with what the small one said.
+  duvida = 'O passo 2 é avisar ou recusar?';
+  await propose(call, 'witem_bbb222', { [CUPOES]: `${merged}\n`.replace('Avisar quem o deu.', 'Avisar a loja.') });
+  const branchBefore = originHas('yourlab/t-bbb222');
+  pushToMain(origin, path.dirname(root), { [CUPOES]: `${merged}\n`.replace('Avisar quem o deu.', 'Avisar o cliente.') });
+  res = await call('POST', '/work-items/witem_bbb222/change/desbloquear', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(res.body.resolvido, undefined);
+  assert.equal(originHas('yourlab/t-bbb222'), branchBefore);
+  assert.match(task('witem_bbb222').change.request, /avisar ou recusar\?/);
+});
+
+test('a server copy with loose files, or that went its own way, does not stop a merge', async (t) => {
+  const { root, origin, call, originHas } = await server(t);
+  await propose(call, 'witem_aaa111', WITH_CODE);
+  pushToMain(origin, path.dirname(root), { 'README.md': 'novo\n' });
+  // A commit that never left the server, and a file nobody saved.
+  fs.writeFileSync(path.join(root, 'solto.txt'), 'commit por enviar\n');
+  git(root, ['add', 'solto.txt']);
+  git(root, ['commit', '-qm', 'por enviar']);
+  fs.writeFileSync(path.join(root, 'src/db/pool.js'), 'a meio\n');
+  const res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.match(git(origin, ['show', `main:${CUPOES}`]), /com oito letras/);
+  assert.equal(originHas('yourlab/t-aaa111'), '');
+  assert.equal(fs.readFileSync(path.join(root, 'src/db/pool.js'), 'utf8'), 'a meio\n', 'what was loose stays as it was');
+  assert.match(res.body.aviso, /não ficou em dia/);
+  assert.equal(fs.readdirSync(path.join(path.dirname(root), 'data', 'changes')).some((name) => name.startsWith('tmp-')), false);
+});
+
+test('a merge the repository refuses is kept, said, and can be tried again', async (t) => {
+  const { origin, call, task } = await server(t);
+  await propose(call, 'witem_aaa111', WITH_CODE);
+  const hook = path.join(origin, 'hooks', 'pre-receive');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\necho "error: GH006: Protected branch update failed" >&2\nexit 1\n', { mode: 0o755 });
+  let res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 409);
+  assert.equal(task('witem_aaa111').status, 'waiting_review');
+  const [first] = res.body.review.blocks;
+  assert.deepEqual([first.kind, first.who, first.stops, res.body.review.gate.canMerge], ['juntar-protegido', 'pessoa', false, true]);
+  // Still there when the page is opened again.
+  assert.equal((await call('GET', '/work-items/witem_aaa111/change')).body.blocks[0].kind, 'juntar-protegido');
+  fs.rmSync(hook);
+  res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(task('witem_aaa111').change.tentativa, null);
+});
+
+test('merged by hand on the repository: the task only has to be closed', async (t) => {
+  const { root, origin, call, task } = await server(t);
+  await propose(call, 'witem_aaa111', { 'src/coupons/validate.js': 'module.exports = 1;\n', ...WITH_CODE });
+  const other = pushToMain(origin, path.dirname(root), { 'README.md': 'x\n' });
+  git(other, ['merge', '-q', '-m', 'by hand', 'origin/yourlab/t-aaa111']);
+  git(other, ['push', '-q', 'origin', 'main']);
+  let res = await call('GET', '/work-items/witem_aaa111/change');
+  assert.deepEqual([res.body.gate.canMerge, res.body.blocks.map((entry) => entry.kind)], [true, ['juntada-fora']]);
+  res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(task('witem_aaa111').status, 'completed');
+});
+
+test('through the provider: another way to merge, a closed request, a branch behind, and a request it cannot take', async () => {
+  const change = { branch: 'b', base: 'main', pr: { number: 7 }, headSha: 'x', adopted: true };
+  const repository = { owner: 'o', name: 'x', defaultBranch: 'main' };
+  const said = [];
+  const run = (over) => changes.merge({ dataDir: os.tmpdir(), repository, change, message: 'm', remoteClient: async () => ({ deleteBranch: async () => {}, changeRequest: async () => ({ state: 'open' }), ...over }) });
+  const fails = (text) => async () => { throw new Error(text); };
+  const kind = (over) => run(over).then(() => 'ok', (error) => error.kind);
+  await run({ mergeChangeRequest: async (o, n, number, { method }) => { said.push(method); if (method === 'merge') throw new Error('GitHub: Merge commits are not allowed on this repository.'); return { sha: 's' }; } });
+  assert.deepEqual(said, ['merge', 'squash']);
+  assert.equal(await kind({ mergeChangeRequest: fails('GitHub: Pull Request is not mergeable') }), 'conflito');
+  assert.equal(await kind({ mergeChangeRequest: fails('GitHub: At least 1 approving review is required by reviewers with write access.') }), 'protegido');
+  assert.equal(await kind({ mergeChangeRequest: fails('Sem permissao (403): Resource not accessible by personal access token') }), 'acesso');
+  assert.equal(await kind({ mergeChangeRequest: fails('GitHub: Head branch is out of date'), updateChangeRequest: async () => ({}) }), 'actualizado');
+  assert.equal(await kind({ mergeChangeRequest: fails('O fornecedor Git nao respondeu a tempo.') }), 'rede');
+  assert.equal((await run({ changeRequest: async () => ({ state: 'merged', sha: 'feito' }) })).sha, 'feito');
+  let tries = 0;
+  await run({ mergeChangeRequest: async () => { tries += 1; if (tries === 1) throw new Error('GitHub: Base branch was modified. Review and try the merge again.'); return {}; } });
+  assert.equal(tries, 2);
+  let opened = 0;
+  await run({ changeRequest: async () => ({ state: 'closed' }), createChangeRequest: async () => { opened += 1; return { number: 9 }; }, mergeChangeRequest: async (o, n, number) => { assert.equal(number, 9); return {}; } });
+  assert.equal(opened, 1);
+});
+
+test('nothing in the way is a dead end: each block says who moves it, and what the AI takes has a request', () => {
+  const change = { status: 'open', branch: 'b', base: 'main', headSha: 's', roundAt: '' };
+  const facts = [
+    { changed: 0 }, { changed: 1, situation: { conflict: 'yes', files: [] } }, { changed: 1, errors: [{ id: 'boundary', file: 'a.js', message: 'x' }] },
+    { changed: 1, errors: [{ id: 'trace', message: 'falta o desenho' }] }, { changed: 1, ci: { state: 'failure', url: 'u' } }, { changed: 1, ci: { state: 'pending' }, waitsForCi: true },
+    { changed: 1, pending: 2 }, { changed: 1, rejected: ['Usar X'] },
+    ...['conflito', 'protegido', 'acesso', 'rede', 'mudou', 'actualizado', 'outro', 'nunca visto'].map((kind) => ({ changed: 1, change: { ...change, tentativa: { kind, message: 'm', sha: 's' } } })),
+  ];
+  for (const fact of facts) {
+    const blocks = blocksOf({ change, ...fact });
+    assert.equal(blocks.length, 1, JSON.stringify(fact));
+    const [block] = blocks;
+    assert.ok(['ia', 'pessoa', 'esperar', 'definicoes', 'tentar'].includes(block.who), block.kind);
+    assert.ok(block.title && block.text, block.kind);
+    if (block.who === 'ia') assert.ok(askFor(blocks, change).length > 60, block.kind);
+  }
+  // A refused try is forgotten as soon as the branch is another one.
+  assert.deepEqual(blocksOf({ changed: 1, change: { ...change, headSha: 'novo', tentativa: { kind: 'rede', sha: 's' } } }), []);
 });

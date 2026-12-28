@@ -52,7 +52,7 @@ async function esperar(id) {
     await new Promise((ok) => setTimeout(ok, i < 20 ? 1500 : 4000));
     const j = await api(`/jobs/${encodeURIComponent(id)}`);
     if (j?.status !== 'done') continue;
-    if (j.httpStatus >= 400) throw new Error(j.body?.message || `Erro ${j.httpStatus}`);
+    if (j.httpStatus >= 400) throw Object.assign(new Error(j.body?.message || `Erro ${j.httpStatus}`), { status: j.httpStatus, dados: j.body });
     return j.body;
   }
   throw new Error('O pedido demorou demasiado. Tente de novo.');
