@@ -4,7 +4,7 @@
  * mudança) e os da plataforma. O que se escreve fica em rascunho neste ecrã até se guardar.
  */
 /* eslint-disable no-unused-vars, no-undef */
-const R1 = { abertos: {}, chave: '', como: '', tipo: '', rasc: {}, vista: '' };
+const R1 = { abertos: {}, chave: '', como: '', tipo: '', rasc: {}, rot: {}, vista: '' };
 
 const SIGLA = { functional: 'FR', non_functional: 'NFR', stakeholder: 'STK', test_case: 'TC', out_of_scope: 'Fora', undefined: '?' };
 const NOME_TIPO = Object.fromEntries(TIPO_REQUISITO);
@@ -26,8 +26,11 @@ function todosRequisitos() {
 }
 const nomeCapacidade = (c) => { const t = String(c || '').replace(/-/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 const fasesReq = () => new Map([...doProjecto('phases'), ...lista(foto().phases)].map((f) => [f.id || f.file, f.name || f.title]));
-const COMO = [['capacidade', 'Funcionalidade'], ['tipo', 'Tipo'], ['modulo', 'Parte do sistema'], ['prioridade', 'Prioridade'], ['fase', 'Fase'], ['estado', 'Estado']];
+const COMO = [['etiqueta', 'Negócio e engenharia'], ['capacidade', 'Funcionalidade'], ['tipo', 'Tipo'], ['modulo', 'Parte do sistema'], ['prioridade', 'Prioridade'], ['fase', 'Fase'], ['estado', 'Estado']];
+/** Quatro perguntas diferentes: o que faz, quão bem, como se constrói, e com que ferramentas. */
+const GRUPO_REQ = { regra: 'Do negócio', caso: 'Do negócio', qualidade: 'Promessas: quão bem funciona', estrutura: 'De engenharia', codigo: 'De engenharia', paradigma: 'De engenharia', tecnologia: 'De tecnologia' };
 function grupoDe(r, como) {
+  if (como === 'etiqueta') return ['test_case', 'out_of_scope'].includes(r.type) ? 'Testes, e o que fica de fora' : GRUPO_REQ[etiquetaReq(r).id];
   if (como === 'tipo') return NOME_TIPO[r.type] || 'Sem tipo';
   if (como === 'modulo') return [r.module, r.submodule].filter(Boolean).join(', ') || 'Sem parte dita';
   if (como === 'prioridade') return PRIORIDADE.find(([k]) => k === r.priority)?.[1] || 'Sem prioridade';
@@ -49,13 +52,21 @@ function abertoReq(l) {
   if (R1.chave === NOVO) return R1.novo;
   return l.find((r) => r.chave === R1.chave) || null;
 }
-const sujos = () => Object.keys(R1.rasc).filter((k) => k.startsWith(`${S.pid}|`)).length;
+/** A etiqueta, quem pode pedir e o que serve: ficam ao lado do requisito, e guardam-se com ele. */
+const rascRot = (r) => R1.rot[`${S.pid}|${r.chave}`] || null;
+const rotAgora = (r) => ({ ...rotuloDe(r.chave), ...rascRot(r) });
+const largarRot = (r) => { delete R1.rot[`${S.pid}|${r.chave}`]; };
+const porRot = (r, v) => { const g = rotuloDe(r.chave); const x = Object.fromEntries(Object.entries({ ...rascRot(r), ...v }).filter(([k, t]) => t !== (g[k] || ''))); if (Object.keys(x).length) R1.rot[`${S.pid}|${r.chave}`] = x; else largarRot(r); };
+const mudouReq = (r) => r.chave === NOVO || Boolean(rascunhoReq(r) || rascRot(r));
+const sujos = () => new Set([...Object.keys(R1.rasc), ...Object.keys(R1.rot)].filter((k) => k.startsWith(`${S.pid}|`))).size;
 
-function novoRequisitoAqui(capability = '') {
+function novoRequisitoAqui(capability = '', antes = {}, rotulo = null) {
   const repo = Boolean(ligada()) && lista(foto().requirements).length > 0;
   const cap = capability || lista(foto().requirements)[0]?.capability || '';
-  R1.novo = { repo, chave: NOVO, capability: repo ? cap : '', type: 'functional', priority: 'medium', module: '', title: '', shall: '', scenarios: repo ? [{ title: '', when: '', then: '' }] : [] };
+  R1.novo = { repo, chave: NOVO, capability: repo ? cap : '', type: 'functional', priority: 'medium', module: '', title: '', shall: '', scenarios: repo ? [{ title: '', when: '', then: '' }] : [], ...antes };
   delete R1.rasc[`${S.pid}|${NOVO}`];
+  delete R1.rot[`${S.pid}|${NOVO}`];
+  if (rotulo) R1.rot[`${S.pid}|${NOVO}`] = rotulo;
   R1.chave = NOVO;
   desenhar();
   document.querySelector('[data-rq=title]')?.focus();
@@ -65,6 +76,10 @@ async function guardarRequisito(r) {
   const v = rascunhoReq(r) || soCampos(r);
   if (!v.title.trim()) throw new Error('Falta o título: o que se consegue fazer.');
   let chave;
+  const rot = rascRot(r);
+  // Mudar o número ou o título muda a chave: o que se disse dele vai atrás.
+  const guardarRot = async (nova) => { const antes = r.chave !== NOVO && nova !== r.chave && N().rotulos?.[r.chave] ? r.chave : ''; if (nova && (rot || antes)) await mudar('rotulo_guardar', { chave: nova, ...rot, ...(antes ? { antes } : {}) }, { calado: true, quieto: true }); largarRot(r); };
+  if (r.chave !== NOVO && !rascunhoReq(r)) { await guardarRot(r.chave); avisar('Guardado.'); return carregar(); }
   if (r.repo) {
     const path = r.chave === NOVO ? `openspec/specs/${r.capability}/spec.md` : ficheiroDe(r);
     const f = await lerFicheiro(path);
@@ -77,21 +92,60 @@ async function guardarRequisito(r) {
     delete R1.rasc[`${S.pid}|${r.chave}`];
     R1.chave = chave;
     const feito = await gravarFicheiro(path, content, f.sha);
+    await guardarRot(chave);
     depoisDeGuardar(path, feito);
   } else {
     const antes = new Set(doProjecto('requirements').map((x) => x.id));
     const corpo = { ...v, relatedRequirementIds: v.relatedRequirementIds.split(/[\s,;]+/).filter(Boolean) };
     if (r.chave === NOVO) delete corpo.status; else delete corpo.type;
-    if (corpo.status === 'approved' && r.status !== 'approved' && faltamPartes({ ...r, ...corpo })) throw new Error('Para aprovar, falta poder testá-lo: quando acontece, o que faz, quanto, porquê e como se testa.');
+    if (corpo.status === 'approved' && r.status !== 'approved' && faltamPartes({ ...r, ...corpo })) throw new Error('Para aprovar, falta poder testá-lo: quando acontece, o que faz, quanto, porquê e como se testa, sem abrir o ecrã.');
     const x = await api(`${P()}/requirements${r.chave === NOVO ? '' : `/${encodeURIComponent(r.id)}`}`, { method: r.chave === NOVO ? 'POST' : 'PATCH', body: corpo });
     chave = r.chave === NOVO ? lista(x?.project?.requirements).find((y) => !antes.has(y.id))?.id || '' : r.id;
     if (r.chave === NOVO && S.sub && chave) await mudar('etiquetar', { ids: [chave], sub: S.sub }, { calado: true });
     delete R1.rasc[`${S.pid}|${r.chave}`];
+    await guardarRot(chave);
     R1.chave = chave;
     esquecer('projecto', 'historico');
     avisar('Guardado.');
     await carregar();
   }
+  return undefined;
+}
+/** Um cartão do negócio que fala de uma ferramenta são dois: a necessidade fica, a ferramenta pode trocar-se. */
+const externosDoDesenho = () => N().blocos.filter((b) => b.tipo === 'externo').map((b) => b.nome);
+const ferramentaEm = (r, v) => (r.chave !== NOVO && pergunto('ferramenta') && !respondida1(`ferr:${r.chave}`) && Ideias.ETIQUETAS.find((e) => e.id === (rotAgora(r).etiqueta || etiquetaReq(r).id))?.grupo === 'negocio' && !['test_case', 'out_of_scope'].includes(r.type) ? Ideias.ferramentasEm(`${v.title} ${v.shall}`, externosDoDesenho())[0] : '') || '';
+function separarEmDois(r, v, ferr) {
+  if (rascunhoReq(r)) throw new Error('Guarde primeiro o que escreveu.');
+  janela('Separar em dois', [
+    { id: 'negocio', nome: 'Fica no negócio: o que a pessoa precisa', valor: Ideias.semFerramenta(v.title, ferr) || v.title, obrigatorio: true, ajuda: 'Sem nomes de ferramentas.' },
+    { id: 'tecnica', nome: 'Vai para a engenharia: a ferramenta', valor: `Usar ${ferr}`, obrigatorio: true, ajuda: 'Pode mudar-se mais tarde, sem mexer no primeiro.' },
+  ], async (x) => {
+    porRascunhoReq(r, { ...soCampos(r), title: x.negocio, ...(r.repo ? {} : { shall: Ideias.semFerramenta(v.shall, ferr) }) });
+    await guardarRequisito(r);
+    const chave = R1.chave;
+    const serve = { etiqueta: 'tecnologia', serve: chave };
+    if (r.repo) {
+      document.getElementById('janela').close();
+      novoRequisitoAqui(r.capability, { title: x.tecnica, type: 'non_functional' }, serve);
+      return avisar('O primeiro já está guardado. Acabe de escrever o segundo, e guarde.');
+    }
+    const antes = new Set(doProjecto('requirements').map((y) => y.id));
+    const f = await api(`${P()}/requirements`, { method: 'POST', body: { title: x.tecnica, type: 'non_functional', priority: v.priority || 'medium', module: 'Integrations', rationale: `Serve: ${x.negocio}` } });
+    const novo = lista(f?.project?.requirements).find((y) => !antes.has(y.id));
+    if (novo) await mudar('rotulo_guardar', { chave: novo.id, ...serve }, { calado: true, quieto: true });
+    if (novo && S.sub) await mudar('etiquetar', { ids: [novo.id], sub: S.sub }, { calado: true, quieto: true });
+    esquecer('projecto', 'historico');
+    await carregar();
+    return avisar('São dois. Trocar a ferramenta já não mexe no que o negócio precisa.');
+  }, { botao: 'Separar em dois' });
+}
+/** Uma pergunta de cada vez, em cima do formulário: a ferramenta primeiro, depois a regra. */
+function perguntaDoReq(r, v) {
+  const ferr = ferramentaEm(r, v);
+  if (ferr) return `<div class="alerta" role="status"><h3>Isto fala de uma ferramenta: ${h(ferr)}.</h3><p>Separamos em dois? O que a pessoa precisa fica no negócio. A ferramenta vai para a engenharia, e pode trocar-se.</p><div class="fila">${bt('Separar em dois', () => separarEmDois(r, v, ferr), 'p')}${bt('Deixar assim', () => mudar('pergunta_fechar', { chave: `ferr:${r.chave}`, resposta: 'Deixar assim' }), 's')}${pq('ferramenta')}</div></div>`;
+  const chave = `regra:${r.title.slice(0, 120)}`;
+  if (r.chave === NOVO || !pergunto('regra') || rotAgora(r).etiqueta || r.type === 'test_case' || !Ideias.pareceRegra(r.title) || respondida1(chave)) return '';
+  return `<div class="alerta calma" role="status"><h3>${h(pergunta1('regra'))}</h3><p>«${h(r.title)}» parece uma regra do negócio.</p><div class="fila">${bt('É uma regra', () => mudar('rotulo_guardar', { chave: r.chave, etiqueta: 'regra' }), 'p')}${bt('É do programa', () => mudar('pergunta_fechar', { chave, resposta: 'É do programa' }), 's')}${pq('regra')}</div></div>`;
 }
 const apagarRequisito = (r) => (r.repo
   ? confirmar(`Apagar «${curto(r.title, 80)}»?`, `Sai de ${ficheiroDe(r)}. A versão anterior fica no histórico do repositório.`, async () => {
@@ -99,6 +153,7 @@ const apagarRequisito = (r) => (r.repo
     const f = await lerFicheiro(path);
     const { content } = await api(`${Q()}/workspace/spec-edit`, { method: 'POST', body: { path, content: f.content, key: r.id || r.title, remove: true } });
     porRascunhoReq(r, null);
+    largarRot(r);
     R1.chave = '';
     await gravarFicheiro(path, content, f.sha);
   })
@@ -126,11 +181,17 @@ function faltaNoRequisito(r, v) {
 function formularioReq(r, l) {
   const v = rascunhoReq(r) || soCampos(r);
   const novo = r.chave === NOVO;
-  const mudou = novo || Boolean(rascunhoReq(r));
+  const mudou = mudouReq(r);
+  const rot = rotAgora(r);
+  const etq = Ideias.ETIQUETAS.find((e) => e.id === rot.etiqueta) || etiquetaReq(novo ? { ...r, ...v } : r);
+  const negocio = etq.grupo === 'negocio';
+  const teste = ['test_case', 'out_of_scope'].includes(r.type);
   const at = (k) => `data-rq="${k}"`;
   const texto = (k, nome, { linhas = 2, dica = '' } = {}) => `<label class="campo">${nome}<textarea class="i" rows="${linhas}" ${at(k)} placeholder="${h(dica)}">${h(v[k])}</textarea></label>`;
   const linha1 = (k, nome, dica = '', extra = '') => `<label class="campo">${nome}<input class="i" ${at(k)} value="${h(v[k])}" placeholder="${h(dica)}" ${extra} /></label>`;
   const escolha = (k, nome, op) => `<label class="campo">${nome}<select ${at(k)}>${(op.some(([x]) => x === v[k]) ? op : [[v[k], v[k] || 'Por dizer'], ...op]).map(([x, n]) => `<option value="${h(x)}" ${x === v[k] ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></label>`;
+  const parte = r.repo ? linha1('module', 'Parte do sistema', 'Backend', 'list="req-modulos"') : escolha('module', 'Parte do sistema', PARTES_SISTEMA.map(([k]) => [k, k]));
+  const tipo = r.repo || novo ? escolha('type', 'Tipo', TIPO_REQUISITO) : `<div class="campo">Tipo<span class="i lido1">${h(NOME_TIPO[r.type] || r.type)}</span></div>`;
   const i = l.findIndex((x) => x.chave === r.chave);
   const forma = FORMAS_FRASE.find(([k]) => k === (v.earsPattern || '')) || FORMAS_FRASE[0];
   const falta = faltaNoRequisito(r, v);
@@ -140,17 +201,25 @@ function formularioReq(r, l) {
   const testes = r.repo || novo ? [] : testesDe(r);
   return `<section class="b req-form" data-req="${h(r.chave)}"><div class="fila entre"><span class="fila junta"><button type="button" class="k so-tel" ${faz(() => { R1.chave = ''; desenhar(); })}>‹ Lista</button><span class="sigla">${h(novo ? 'Novo' : r.id || SIGLA[r.type] || '')}</span><span class="m">${h(r.repo ? nomeCapacidade(r.capability) : 'Na plataforma')}</span></span><span class="fila junta">${novo ? '' : `${bt('‹', () => abrirReq(l[i - 1]), 'k', `aria-label="Anterior" ${i > 0 ? '' : 'disabled'}`)}${bt('›', () => abrirReq(l[i + 1]), 'k', `aria-label="Seguinte" ${i >= 0 && i < l.length - 1 ? '' : 'disabled'}`)}`}</span></div>
 ${novo && r.repo ? `<label class="campo">Em que funcionalidade?<select data-rq-cap>${lista(foto().requirements).map((s) => `<option value="${h(s.capability)}" ${s.capability === r.capability ? 'selected' : ''}>${h(nomeCapacidade(s.capability))}</option>`).join('')}</select></label>` : ''}
-${linha1('title', 'O que se consegue fazer', 'Comece por um verbo')}
-<div class="req-linha">${r.repo || novo ? escolha('type', 'Tipo', TIPO_REQUISITO) : `<div class="campo">Tipo<span class="i lido1">${h(NOME_TIPO[r.type] || r.type)}</span></div>`}${escolha('priority', 'Prioridade', PRIORIDADE)}${r.repo ? linha1('module', 'Parte do sistema', 'Backend', 'list="req-modulos"') : escolha('module', 'Parte do sistema', PARTES_SISTEMA.map(([k]) => [k, k]))}${r.repo ? linha1('id', 'Número', 'FR-12') : novo ? '' : escolha('status', 'Estado', ESTADO_REQ)}</div>
+${linha1('title', negocio ? 'O que se consegue fazer' : 'O que se decide', negocio ? 'Comece por um verbo' : 'As regras não conhecem o ecrã')}
+${novo ? '' : perguntaDoReq(r, v)}
+<div class="req-linha">${teste ? '' : `<label class="campo">Etiqueta<select data-rot="etiqueta">${Object.entries(Ideias.GRUPOS).map(([g, n]) => `<optgroup label="${n}">${Ideias.ETIQUETAS.filter((e) => e.grupo === g).map((e) => `<option value="${e.id}" ${e.id === etq.id ? 'selected' : ''}>${h(e.nome)}</option>`).join('')}</optgroup>`).join('')}</select></label>`}${escolha('priority', 'Prioridade', PRIORIDADE)}${negocio ? '' : parte}${r.repo ? linha1('id', 'Número', 'FR-12') : novo ? '' : escolha('status', 'Estado', ESTADO_REQ)}</div>
 ${r.repo ? `<datalist id="req-modulos">${[...new Set(l.map((x) => x.module).filter(Boolean))].map((m) => `<option value="${h(m)}"></option>`).join('')}</datalist>` : ''}
+${teste ? '' : `<p class="m">${h(etq.diz)}</p>${negocio
+    ? `<label class="campo">${h(pergunta1('quem'))}<input class="i" data-rot="quem" value="${h(rot.quem)}" placeholder="a dona do salão" /></label><p class="m" data-quem ${Ideias.maisDeUma(rot.quem) ? '' : 'hidden'}>Mais do que uma pessoa? Então é melhor ter dois cartões: cada um muda por causa de uma só.</p>`
+    : `<label class="campo">${h(pergunta1('serve'))}<select data-rot="serve"><option value="">Ainda não sei</option>${necessidades().filter(([k]) => k !== r.chave).map(([k, t]) => `<option value="${h(k)}" ${k === rot.serve ? 'selected' : ''}>${h(curto(t, 90))}</option>`).join('')}</select></label>${rot.serve ? '' : '<p class="m">Nada técnico devia existir sem motivo.</p>'}`}<div>${pq(negocio ? 'quem' : 'serve')}</div>`}
 <fieldset><legend>A frase</legend>${r.repo ? '' : escolha('earsPattern', 'Como está escrito', FORMAS_FRASE.map(([k, n]) => [k, n]))}${!r.repo && forma[2] ? linha1('condition', forma[2], 'a recepção confirma uma reserva') : ''}${texto('shall', r.repo ? 'O sistema SHALL…' : 'O que faz o sistema', { linhas: 3, dica: r.repo ? 'A Digitu SHALL …' : 'avisar o consultor no telemóvel' }).replace('A Digitu SHALL …', 'O sistema SHALL …')}<p class="frase" data-frase ${r.repo && fraseBoa(v) ? 'hidden' : ''}>${h(fraseDe(r, v))}</p>${texto('rationale', 'Porque é preciso', { linhas: 2 })}</fieldset>
-${r.repo ? `<fieldset><legend>Os casos que dizem quando está certo</legend><div data-casos-req>${v.scenarios.map(caso).join('') || '<p class="m">Ainda não há casos.</p>'}</div><div>${bt('Juntar um caso', () => { const n = { ...v, ...(rascunhoReq(r) || {}) }; porRascunhoReq(r, { ...n, scenarios: [...n.scenarios, { title: '', when: '', then: '' }] }); desenhar(); [...document.querySelectorAll('[data-rc=title]')].pop()?.focus(); }, 's')}</div></fieldset>`
-    : `<fieldset><legend>Como se sabe que está feito</legend><div class="req-linha">${linha1('measure', 'Quanto, ou em quanto tempo', 'ao fim de duas horas')}${linha1('verification', 'Como se testa', 'escrever pelo chat e esperar pelo aviso')}</div>${testes.length ? `<p class="m">${testes.map((t) => `${h(t.title)}: ${t.status === 'validated' ? 'passa' : 'por confirmar'}`).join('. ')}</p>` : ''}</fieldset>
-<details ${v.need || v.notes || v.relatedRequirementIds || v.submodule ? 'open' : ''}><summary>Mais: necessidade, área, fase, relações e notas</summary><div class="dentro-req">${texto('need', 'A necessidade de quem pede')}<div class="req-linha">${linha1('submodule', 'Área', 'entradas, pagamentos')}${escolha('phase', 'Fase', [['Backlog', 'Sem fase'], ...[...fasesReq().values()].filter(Boolean).map((n) => [n, n])])}</div>${linha1('relatedRequirementIds', 'Depende de, ou relaciona-se com', 'FR-03, FR-07')}${texto('notes', 'Notas')}</div></details>`}
+${r.repo ? `<fieldset><legend>Os casos que dizem quando está certo</legend>${negocio && pergunto('semecra') ? `<p class="m">${h(pergunta1('semecra'))} Um caso que teste a regra, e não o botão. ${pq('semecra')}</p>` : ''}<div data-casos-req>${v.scenarios.map(caso).join('') || '<p class="m">Ainda não há casos.</p>'}</div><div>${bt('Juntar um caso', () => { const n = { ...v, ...(rascunhoReq(r) || {}) }; porRascunhoReq(r, { ...n, scenarios: [...n.scenarios, { title: '', when: '', then: '' }] }); desenhar(); [...document.querySelectorAll('[data-rc=title]')].pop()?.focus(); }, 's')}</div></fieldset><details><summary>Mais: o tipo no ficheiro</summary><div class="req-linha">${tipo}</div></details>`
+    : `<fieldset><legend>Como se sabe que está feito</legend><div class="req-linha">${linha1('measure', 'Quanto, ou em quanto tempo', 'ao fim de duas horas')}${linha1('verification', negocio ? 'Como se testa, sem abrir o ecrã?' : 'Como se testa', 'desmarcar uma hora cria um aviso')}</div>${negocio ? `<div>${pq('semecra')}</div>` : ''}${testes.length ? `<p class="m">${testes.map((t) => `${h(t.title)}: ${t.status === 'validated' ? 'passa' : 'por confirmar'}`).join('. ')}</p>` : ''}</fieldset>
+<details ${v.need || v.notes || v.relatedRequirementIds || v.submodule ? 'open' : ''}><summary>Mais: tipo, necessidade, área, fase, relações e notas</summary><div class="dentro-req">${texto('need', 'A necessidade de quem pede')}<div class="req-linha">${tipo}${linha1('submodule', 'Área', 'entradas, pagamentos')}${escolha('phase', 'Fase', [['Backlog', 'Sem fase'], ...[...fasesReq().values()].filter(Boolean).map((n) => [n, n])])}</div>${linha1('relatedRequirementIds', 'Depende de, ou relaciona-se com', 'FR-03, FR-07')}${texto('notes', 'Notas')}</div></details>`}
 <p class="req-falta" data-falta ${falta ? '' : 'hidden'}>${h(falta)}</p>
-<div class="req-pe"><div class="fila junta"><button type="button" class="p" data-guardar-req ${faz(() => guardarRequisito(r))} ${mudou ? '' : 'disabled'}>${r.repo ? 'Guardar no repositório' : 'Guardar'}</button>${bt(novo ? 'Cancelar' : 'Deitar fora', () => { porRascunhoReq(r, null); delete R1.rasc[`${S.pid}|${r.chave}`]; if (novo) R1.chave = ''; desenhar(); }, 's', `data-largar-req ${mudou ? '' : 'disabled'}`)}<span class="m" data-sujo role="status">${mudou && !novo ? 'Por guardar' : ''}</span></div>${novo ? '' : `<div class="fila junta">${!r.repo && !APROVADO.has(r.status) ? bt('Aprovar', () => { if (rascunhoReq(r)) throw new Error('Guarde primeiro o que escreveu.'); return aprovarRequisito(r); }) : ''}${bt('Criar tarefa', () => tarefaDe(r).fn())}${r.repo ? bt('Abrir o ficheiro', () => abrirFicheiro(ficheiroDe(r), nomeCapacidade(r.capability))) : bt('Ver testes', () => verTestes(r))}${bt('Apagar', () => apagarRequisito(r), 'k perigo')}</div>`}</div>
+<div class="req-pe"><div class="fila junta"><button type="button" class="p" data-guardar-req ${faz(() => guardarRequisito(r))} ${mudou ? '' : 'disabled'}>${r.repo ? 'Guardar no repositório' : 'Guardar'}</button>${btMelhorar(() => camposDoReq(r, v), () => `Requisito: ${document.querySelector('[data-rq=title]')?.value || ''}`)}${bt(novo ? 'Cancelar' : 'Deitar fora', () => { porRascunhoReq(r, null); largarRot(r); delete R1.rasc[`${S.pid}|${r.chave}`]; if (novo) R1.chave = ''; desenhar(); }, 's', `data-largar-req ${mudou ? '' : 'disabled'}`)}<span class="m" data-sujo role="status">${mudou && !novo ? 'Por guardar' : ''}</span></div>${novo ? '' : `<div class="fila junta">${!r.repo && !APROVADO.has(r.status) ? bt('Aprovar', () => { if (rascunhoReq(r)) throw new Error('Guarde primeiro o que escreveu.'); return aprovarRequisito(r); }) : ''}${bt('Criar tarefa', () => tarefaDe(r).fn())}${r.repo ? bt('Abrir o ficheiro', () => abrirFicheiro(ficheiroDe(r), nomeCapacidade(r.capability))) : bt('Ver testes', () => verTestes(r))}${bt('Apagar', () => apagarRequisito(r), 'k perigo')}</div>`}</div>
 ${ligadas.length ? `<p class="m">Tarefas ligadas: ${ligadas.slice(0, 6).map((t) => elo(t.title, () => ir({ pag: 'Trabalho', tarefa: t.id }))).join(' ')}</p>` : ''}</section>`;
 }
+/** Os textos do formulário, cada um com a forma que se consegue testar. */
+const camposDoReq = (r, v) => [['title', 'O que se consegue fazer', 'titulo'], ['condition', 'O que a faz acontecer', 'acontece'], ['shall', 'O que faz o sistema', r.repo ? 'shall' : 'faz'], ['rationale', 'Porque é preciso', 'razao'], ['measure', 'Quanto, ou em quanto tempo', 'medida'], ['verification', 'Como se testa', 'teste']]
+  // Uma regra e uma escolha técnica são frases, e não acções de alguém.
+  .map(([k, nome, padrao]) => ({ sel: `.req-form [data-rq=${k}]`, nome, padrao: k === 'title' && ['regra', 'estrutura', 'codigo', 'paradigma', 'tecnologia'].includes(rotAgora(r).etiqueta) ? 'regra' : padrao }));
 function abrirReq(r) {
   if (!r) return;
   R1.chave = r.chave;
@@ -163,17 +232,20 @@ function abrirReq(r) {
 function editorRequisitos() {
   const todos = todosRequisitos();
   if (!todos.length && R1.chave !== NOVO) return cartao(`<h2>Ainda não há requisitos</h2><p>Um requisito diz uma coisa que o sistema faz, e como se sabe que está certa.</p><div class="fila">${bt('Escrever o primeiro', () => novoRequisitoAqui(), 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('requisitos'), 's')}${bt('Importar de um texto', importarTexto('requisito'), 's')}</div>`);
-  const como = R1.como || (todos.some((r) => r.repo) ? 'capacidade' : 'tipo');
+  const como = R1.como || 'etiqueta';
   const l = todos.filter((r) => (!R1.tipo || r.type === R1.tipo) && passa(r.id, r.title, r.shall, r.description, r.capability));
   const grupos = new Map();
   for (const r of l) { const k = grupoDe(r, como); grupos.set(k, [...(grupos.get(k) || []), r]); }
-  const arrumados = [...grupos].sort((a, b) => a[0].localeCompare(b[0], 'pt'));
+  const ordemG = [...new Set(Object.values(GRUPO_REQ))];
+  const arrumados = [...grupos].sort((a, b) => (como === 'etiqueta' ? (ordemG.indexOf(a[0]) + 1 || 9) - (ordemG.indexOf(b[0]) + 1 || 9) : a[0].localeCompare(b[0], 'pt')));
+  // Dentro de cada grupo, primeiro as regras: é o que menos muda.
+  if (como === 'etiqueta') for (const [, x] of arrumados) x.sort((a, b) => Ideias.ETIQUETAS.indexOf(etiquetaReq(a)) - Ideias.ETIQUETAS.indexOf(etiquetaReq(b)));
   const naOrdem = arrumados.flatMap(([, x]) => x);
   let r = abertoReq(todos);
   const largo = window.matchMedia('(min-width: 1001px)').matches;
   // Num ecrã largo há sempre um aberto; num telemóvel começa-se pela lista.
   if (!r && largo && naOrdem[0]) { r = naOrdem[0]; R1.chave = r.chave; }
-  const item = (x) => { const n = lista(x.scenarios).length; const inteiro = !faltaNoRequisito(x, soCampos(x)); return `<button type="button" class="req-item" ${r?.chave === x.chave ? 'aria-current="true"' : ''} ${faz(() => abrirReq(x))}><span class="sigla">${h(x.id || SIGLA[x.type] || '')}</span><span><b>${h(rascunhoReq(x)?.title || x.title)}</b><small>${[x.module, PRIORIDADE.find(([k]) => k === x.priority)?.[1], x.repo ? conta(n, 'caso', 'casos') : ESTADO_REQ.find(([k]) => k === (x.status || 'draft'))?.[1]].filter(Boolean).map(h).join(' · ')}</small></span>${rascunhoReq(x) ? '<i class="ponto" title="Por guardar"></i>' : inteiro ? '' : '<i class="ponto falta" title="Falta com que se testa"></i>'}</button>`; };
+  const item = (x) => { const n = lista(x.scenarios).length; const inteiro = !faltaNoRequisito(x, soCampos(x)); return `<button type="button" class="req-item" ${r?.chave === x.chave ? 'aria-current="true"' : ''} ${faz(() => abrirReq(x))}><span class="sigla">${h(x.id || SIGLA[x.type] || '')}</span><span><b>${h(rascunhoReq(x)?.title || x.title)}</b><small>${como === 'etiqueta' && !['test_case', 'out_of_scope'].includes(x.type) ? etiqueta(etiquetaReq(x).id) : ''}${[como === 'etiqueta' ? '' : x.module, PRIORIDADE.find(([k]) => k === x.priority)?.[1], x.repo ? conta(n, 'caso', 'casos') : ESTADO_REQ.find(([k]) => k === (x.status || 'draft'))?.[1]].filter(Boolean).map(h).join(' · ')}</small></span>${rascunhoReq(x) || rascRot(x) ? '<i class="ponto" title="Por guardar"></i>' : inteiro ? '' : '<i class="ponto falta" title="Falta com que se testa"></i>'}</button>`; };
   const abertoG = (k) => { const e = R1.abertos[`${como}|${k}`]; return e !== undefined ? e : Boolean(S.q) || arrumados.length < 3 || grupos.get(k).some((x) => x.chave === r?.chave); };
   const tipos = [...new Set(todos.map((x) => x.type))];
   const cap = r && r.repo ? r.capability : '';
@@ -181,14 +253,22 @@ function editorRequisitos() {
 <input class="i" type="search" data-m="q" value="${h(S.q || '')}" placeholder="Procurar por número, título ou texto" aria-label="Procurar requisitos" />
 <div class="req-linha"><label class="campo">Arrumar por<select data-rq-como>${COMO.map(([k, n]) => `<option value="${k}" ${k === como ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${tipos.length > 1 ? `<label class="campo">Tipo<select data-rq-tipo><option value="">Todos</option>${tipos.map((t) => `<option value="${h(t)}" ${t === R1.tipo ? 'selected' : ''}>${h(NOME_TIPO[t] || t)}</option>`).join('')}</select></label>` : ''}</div>
 <p class="m">${conta(l.length, 'requisito', 'requisitos')}${sujos() ? `, ${sujos()} por guardar` : ''}</p>
+${aprovaveis().length ? bt(`Aprovar ${aprovaveis().length === 1 ? 'o que já se pode testar' : `os ${aprovaveis().length} que já se podem testar`}`, aprovarOsQueConferem, 's') : ''}
 <div class="req-grupos">${arrumados.map(([k, x]) => `<div><button type="button" class="req-grupo" aria-expanded="${abertoG(k)}" ${faz(() => { R1.abertos[`${como}|${k}`] = !abertoG(k); desenhar(); })}><span>${h(k)}</span><small>${x.length}</small></button>${abertoG(k) ? x.map(item).join('') : ''}</div>`).join('') || (todos.length ? '<p class="m">Nenhum com essa palavra.</p>' : '')}</div></aside>${r ? formularioReq(r, naOrdem) : ''}</div>`;
 }
 
-/** Requisitos, em Guiado: o editor, e as jornadas de onde eles vêm. */
+/** Os da plataforma em rascunho a que não falta nada: dizem quando, o que faz, quanto, porquê e como se testa. */
+const aprovaveis = () => requisitos().filter((r) => r.source !== 'openspec' && r.type === 'functional' && !APROVADO.has(r.status) && !faltamPartes(r));
+/** Lêem-se todos na mesma janela, e só depois se diz que sim. */
+const aprovarOsQueConferem = () => { const l = aprovaveis(); janela(l.length === 1 ? 'Aprovar este requisito?' : `Aprovar estes ${l.length} requisitos?`, [], async () => { for (const r of l) await api(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: { status: 'approved' } }); esquecer('projecto', 'historico'); await carregar(); avisar(l.length === 1 ? 'Aprovado.' : 'Aprovados.'); }, { botao: l.length === 1 ? 'Aprovar' : 'Aprovar todos', texto: 'Todos dizem quando acontecem, o que fazem e como se testam. Leia-os: aprovar é dizer que é mesmo isto.' }); document.querySelector('#janela header')?.insertAdjacentHTML('beforeend', filas(l.map((r) => `<b>${h(r.title)}.</b> ${h(textoRequisito(r) || '')}`))); };
+
+/** Requisitos, em Guiado: a lista que se lê, o editor para os escrever, e as jornadas de onde vêm. */
 function requisitosGuiado() {
   if (S.d.pasta === undefined && S.d.projecto?.workspace !== null && !(S.d.falhas || {}).pasta) return cartao('<p>A ler os requisitos…</p>');
-  const vista = R1.vista || (todosRequisitos().length ? 'req' : 'jor');
-  return `<nav class="abas" aria-label="O que ver">${[['jor', 'Jornadas'], ['req', 'Requisitos']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${faz(async () => { await largarJornada(); R1.vista = k; desenhar(); })}>${t}</button>`).join('')}</nav>${vista === 'req' ? editorRequisitos() : jornadasNoQuadro()}`;
+  const vista = R1.vista || (todosRequisitos().length ? 'lista' : 'jor');
+  const troca = (k) => faz(async () => { await largarJornada(); R1.vista = k; desenhar(); });
+  if (vista === 'req') return `<div>${bt('‹ Ver a lista', async () => { R1.vista = 'lista'; desenhar(); })}</div>${editorRequisitos()}`;
+  return `<nav class="abas" aria-label="O que ver">${[['lista', 'Requisitos'], ['jor', 'Jornadas']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${troca(k)}>${t}</button>`).join('')}</nav>${vista === 'lista' ? listaRequisitos() : jornadasNoQuadro()}`;
 }
 
 // Escrever não volta a desenhar a página: só a frase, o que falta e os botões.
@@ -198,13 +278,19 @@ function escreverReq(ev) {
   const r = abertoReq(todosRequisitos());
   if (!r) return;
   const v = JSON.parse(JSON.stringify(rascunhoReq(r) || soCampos(r)));
-  const { rq, rc } = ev.target.dataset;
-  if (rq) v[rq] = ev.target.value;
+  const { rq, rc, rot } = ev.target.dataset;
+  if (rot) {
+    porRot(r, { [rot]: ev.target.value });
+    // Num requisito novo, a etiqueta já diz o tipo.
+    if (rot === 'etiqueta' && r.chave === NOVO) porRascunhoReq(r, { ...v, type: ev.target.value === 'qualidade' || !['regra', 'caso'].includes(ev.target.value) ? 'non_functional' : 'functional' });
+    if (rot !== 'quem') { if (ev.type === 'change') { desenhar(); document.querySelector(`[data-rot=${rot}]`)?.focus(); } return; }
+    casa.querySelector('[data-quem]').hidden = !Ideias.maisDeUma(ev.target.value);
+  } else if (rq) v[rq] = ev.target.value;
   else if (rc) v.scenarios[Number(ev.target.closest('[data-caso]').dataset.caso)][rc] = ev.target.value;
   else return;
-  porRascunhoReq(r, v);
+  if (!rot) porRascunhoReq(r, v);
   if (rq === 'earsPattern' && ev.type === 'change') { desenhar(); document.querySelector('[data-rq=condition]')?.focus(); return; }
-  const mudou = r.chave === NOVO || Boolean(rascunhoReq(r));
+  const mudou = mudouReq(r);
   Object.assign(casa.querySelector('[data-frase]'), { textContent: fraseDe(r, v), hidden: r.repo && fraseBoa(v) });
   const falta = faltaNoRequisito(r, v);
   Object.assign(casa.querySelector('[data-falta]'), { textContent: falta, hidden: !falta });
@@ -236,4 +322,4 @@ document.addEventListener('keydown', (ev) => {
   ev.preventDefault();
   document.querySelector('[data-guardar-req]:not(:disabled)')?.click();
 });
-window.addEventListener('beforeunload', (ev) => { if (Object.keys(R1.rasc).length || mesaAberta?.relogio) ev.preventDefault(); });
+window.addEventListener('beforeunload', (ev) => { if (Object.keys(R1.rasc).length || Object.keys(R1.rot).length || mesaAberta?.relogio) ev.preventDefault(); });

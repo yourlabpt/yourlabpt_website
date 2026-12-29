@@ -11,6 +11,12 @@ const loop = require('./orchestration-loop');
 const workItems = require('./work-items');
 const gitRepositories = require('./git-repositories');
 const agentPersonas = require('./agent-personas');
+const nova = require('./nova');
+const comercial = require('./nova-comercial');
+
+/** The two every project is born with. They are the house's starting points, and wait for nobody (public/nova/guiado.js, daCasa1). */
+const DA_CASA = /^(Monólito modular, SQLite até medir|Porque não uma ferramenta que já existe\?)$/;
+const { eDeModelo } = require('../public/nova/construcao');
 
 // An Execução in one of these is stopped and will not move without a person.
 const STOPPED_STATUSES = new Set(['halted', 'paused_budget']);
@@ -40,6 +46,26 @@ function personaLabel(personaId) {
   const id = textOr(personaId);
   if (!id) return '';
   return agentPersonas.listPersonas().find((persona) => persona.id === id)?.label || id;
+}
+
+/** What is live: the last version recorded, or what the address answered when it was opened. Null when nobody said. */
+function noArDe(project) {
+  const n = project.nova || {};
+  const pub = (n.publicacoes || []).find((p) => p.ambiente === 'producao');
+  const visto = (n.sinais?.pontos || []).find((p) => p.ambiente !== 'teste' && (p.codigo || p.erro));
+  const fora = textOr(n.alojamento?.programa);
+  return pub || visto || fora ? { versao: pub?.versao || '', em: pub?.em || '', fora, respondeu: visto ? !visto.erro && visto.codigo < 500 : null, vistoEm: visto?.em || '' } : null;
+}
+
+/** The canvas asks a person something: the same rule as the project's own page (public/nova/paginas.js, aEspera). */
+function canvasPorResponder(project) {
+  const n = project.nova || {};
+  // An empty project does not start by a questionnaire: it starts by telling what one wants.
+  const vazio = !(n.blocos || []).length && !(project.requirements || []).length && !Object.values((n.canvas?.['']?.emUso || n.canvas?.['']?.rascunho)?.respostas || {}).some((x) => textOr(x?.texto));
+  if (vazio || textOr(n.ideia) || (n.construcao?.tarefas || []).length || (n.pacote?.itens || []).some((i) => i.estado === 'novo')) return false;
+  const c = n.canvas?.[''] || {};
+  const r = (c.rascunho || c.emUso)?.respostas || {};
+  return nova.perguntasDe(project, '').some((q) => !q.depois && !textOr(r[q.id]?.texto) && r[q.id]?.prova !== 'perguntar');
 }
 
 /** The first delivery stage not yet approved — where the project actually stands. */
@@ -78,8 +104,49 @@ function summarizeProject(project) {
   const stopped = execucao && STOPPED_STATUSES.has(execucao.status) ? execucao : null;
   if (stopped) failed += 1;
 
+  // The building, piece by piece: what «Hoje» of all the projects says about each one.
+  const c = project.nova?.construcao || {};
+  const pecas = (Array.isArray(c.tarefas) ? c.tarefas : []).map((id) => items.find((item) => item.id === id)).filter((item) => item && item.status !== 'cancelled');
+  const construir = pecas.length ? { estado: textOr(c.estado, 'parada'), feitas: pecas.filter((item) => item.status === 'completed').length, total: pecas.length, motivo: c.estado === 'ligada' ? '' : textOr(c.motivo) } : null;
+
+  // What waits for a person, by kind, counted from the same records the project's own pages read.
+  // Decisions written in the repository count too: the last reading of it is in the project.
+  // What was put off until tomorrow does not count until then (nova.adiamentos).
+  const lista = (v) => (Array.isArray(v) ? v : []);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const espera = (id) => !(project.nova?.adiamentos?.[`e:${id}`] > hoje);
+  const porEstado = (...estados) => items.filter((item) => estados.includes(item.status) && espera(item.id)).length;
+  const adrs = lista(project.workspace?.snapshot?.decisions).filter((d) => d.status === 'proposed' && !DA_CASA.test(textOr(d.title)) && !items.some((item) => item.id === d.task && item.change?.status === 'open') && espera(d.file)).length;
+  const daIA = items.filter((item) => item.change?.status !== 'open').flatMap((item) => lista(item.updates)).filter((u) => u.decision?.status === 'proposed' && u.decision.proposal && espera(u.id)).length;
+  const esperam = {
+    rever: porEstado('waiting_review'),
+    responder: porEstado('waiting_input'),
+    paradas: porEstado('failed', 'blocked'),
+    decidir: lista(project.nova?.abertas).filter((d) => espera(d.id)).length + adrs + daIA,
+    // Payments of the accepted proposal that can be asked for: the phase they were waiting for is closed.
+    receber: comercial.pagamentos(project.nova?.comercial, comercial.fasesDe(project)).filter((m) => m.estado === 'por_pedir' && espera(`pg${m.id}`)).length,
+    problemas: lista(project.nova?.problemas).filter((p) => p.estado === 'aberto' && espera(p.id)).length,
+    revisoes: lista(project.nova?.revisoes).filter((r) => espera(r.id)).length,
+    ecras: lista(project.mockupSessions).filter((m) => { const ultima = lista(m.iterations).at(-1); return m.status !== 'discarded' && ultima && ultima.id !== m.approvedIterationId && ultima.verdict !== 'changes' && espera(`ec${m.id}`); }).length,
+    canvas: canvasPorResponder(project) && espera('canvas') ? 1 : 0,
+  };
+  const vivas = items.filter((item) => !['completed', 'cancelled'].includes(item.status));
+  const respostas = project.nova?.canvas?.['']?.emUso?.respostas || project.nova?.canvas?.['']?.rascunho?.respostas || {};
+  const comecado = Boolean(textOr(project.nova?.ideia) || Object.values(respostas).some((r) => textOr(r?.texto)) || lista(project.nova?.blocos).length || lista(project.requirements).length || items.length);
+
   return {
     projectId: project.id,
+    construir,
+    esperam,
+    comecado,
+    // What runs for real people, as far as the platform was told or saw by itself.
+    noAr: noArDe(project),
+    produtos: lista(project.nova?.subs).filter((s) => !s.arquivado).map((s) => ({ id: s.id, nome: s.nome })),
+    // Whole phases that came with the project: they are not work anybody asked for.
+    deModelo: vivas.filter(eDeModelo).length,
+    porFazer: vivas.length,
+    aCorrer: items.filter((item) => item.status === 'in_progress' && item.forClaude).length,
+    porRever: project.nova?.pacote?.estado === 'pronto' ? 'A IA escreveu o projecto e espera que o leia' : project.nova?.pecas ? 'As peças esperam pelo seu sim' : '',
     name: textOr(project.name),
     clientName: textOr(project.clientName),
     status: textOr(project.status, 'active'),

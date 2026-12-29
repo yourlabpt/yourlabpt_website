@@ -45,7 +45,7 @@ function lerMarkdown(t) {
   }).join('');
 }
 
-const doRepo = () => falta('pasta', 'o repositório') || (S.d.pasta && !S.d.pasta.workspace?.snapshot ? cartao(`<h3>O repositório ainda não foi lido</h3><p>${S.d.projecto?.repository?.name ? 'Leia-o para ver o que lá está.' : 'Ligue um repositório em Definições.'}</p>${S.d.projecto?.repository?.name ? bt('Ler o repositório', relerRepo, 's') : bt('Abrir Definições', () => ir({ pag: 'Definições' }), 's')}`) : '');
+const doRepo = () => falta('pasta', 'o repositório') || (S.d.pasta && !S.d.pasta.workspace?.snapshot ? cartao(`<h3>O repositório ainda não foi lido</h3><p>${S.d.projecto?.repository?.name ? 'Leia-o para ver o que lá está.' : 'Ligue um repositório em Definições.'}</p>${S.d.projecto?.repository?.name ? bt('Ler o repositório', relerRepo, 's') : bt('Abrir Definições', () => ir({ pag: 'Definições', tab: 'Projecto' }), 's')}`) : '');
 const foto = () => S.d.pasta?.workspace?.snapshot || {};
 const relerRepo = () => pedir(`${Q()}/workspace/sync`, { method: 'POST', body: {} }, 'Repositório lido.', 'pasta', 'projecto', 'decisoes');
 const lerFicheiro = (path) => api(`${Q()}/workspace/file?path=${encodeURIComponent(path)}`);
@@ -98,7 +98,7 @@ async function abrirFicheiro(path, nome = '') {
     if (e.ed) return cartaoEditar();
     const rascunho = lerRascunho(path);
     return (rascunho !== null && !diagrama ? cartao(`<h3>Tem um rascunho por guardar</h3><div class="fila">${bt('Continuar', () => editar(rascunho), 'p')}${bt('Deitar fora', () => { porRascunho(path, null); desenhar(); }, 's')}</div>`, 'laranja') : '') + cartao(`<p class="m">${h(path)}${v ? `. Versão ${v.version} aprovada por ${h(v.by)}` : ''}</p><div class="fila">${diagrama || viraDiagrama(path) ? bt(diagrama ? (rascunho !== null ? 'Continuar o desenho' : 'Desenhar à mão') : 'Passar a diagrama', desenharMao, 'p') : ''}${bt(diagrama ? 'Editar o texto' : 'Editar', () => editar(), diagrama || viraDiagrama(path) ? 's' : 'p')}${ecraMockup ? bt('Ver todos os ecrãs', () => verEcrasRepo(path.split('/').pop()), 's') : ''}${bt('Dizer a mudança à IA', pedirIA, 's')}${/decisions\//.test(path) ? '' : bt('Aprovar', async () => { await pedir(`${Q()}/workspace/approve`, { method: 'POST', body: { path } }, 'Aprovado. A IA só o muda se você deixar.', 'pasta'); await reler(); }, 's')}${bt('Descarregar', () => guardarNoAparelho(path.split('/').pop(), e.f.content), 's')}</div>`)
-      + (e.prop ? cartao(`<h3>A IA propõe: ${h(e.prop.resumo || '')}</h3>${lista(e.prop.findings).length ? `<p class="m">${e.prop.findings.map(h).join(' ')}</p>` : ''}${verDif(difLinhas(e.f.content, e.prop.content))}<div class="fila">${bt('Guardar esta versão', () => guardar(e.prop.content), 'p')}${bt('Mudar antes de guardar', () => editar(e.prop.content), 's')}${bt('Descartar', () => { respostaIA(e.prop, false); e.prop = null; desenhar(); }, 's')}</div>`, 'ouro') : '')
+      + (e.prop ? cartao(`<h3>A IA propõe: ${h(e.prop.resumo || '')}</h3>${lista(e.prop.findings).length ? `<p class="m">${e.prop.findings.map(h).join(' ')}</p>` : ''}${verDif(difLinhas(e.f.content, e.prop.content))}<div class="fila">${bt('Guardar esta versão', () => guardar(e.prop.content), 'p')}${bt('Mudar antes de guardar', () => editar(e.prop.content), 's')}${bt('Descartar', () => { respostaIA(e.prop, false); e.prop = null; desenhar(); }, 's')}</div>`, 'foco') : '')
       + (e.quadro ? '<div data-quadro></div>' : /\.(json|mmd)$/.test(path) ? cartao(`<p class="m">${h(e.erroQuadro || 'A desenhar…')}</p>`) :  ecraMockup ? cartao(`<iframe class="desenhado" ${e.vista ? '' : 'sandbox=""'} title="${h(titulo)}" ${e.vista ? `src="${h(e.vista)}"` : `srcdoc="${h(e.f.content)}"`}></iframe>`) : cartao(lerMarkdown(e.f.content)))
       + (e.f.view?.piece?.requirements ? cartao(`<h3>Os requisitos deste ficheiro</h3>${bt('Novo requisito', () => formRequisito(path, e.f), 's')}${linhas(e.f.view.piece.requirements.map((q, i) => ({ id: `rq${i}`, nome: q.title, desc: q.shall, estado: `${lista(q.scenarios).length} ${lista(q.scenarios).length === 1 ? 'caso' : 'casos'}`, accoes: [ac('Editar', () => formRequisito(path, e.f, q))] })))}`) : '')
       + (e.f.view?.findings?.length ? cartao(`<h3>A rever no texto</h3>${e.f.view.findings.map((x) => `<p class="m">Linha ${x.line}: ${h(x.message)}</p>`).join('')}`, 'laranja') : '')
@@ -140,26 +140,47 @@ function novaDecisao({ titulo = '', contexto = '', decisao = '', custa = '', ver
     { id: 'titulo', nome: 'O que se decide, numa frase', valor: titulo, obrigatorio: true, ajuda: 'Exemplo: Guardar em SQLite' },
     { id: 'kind', nome: 'É sobre quê?', tipo: 'escolha', opcoes: TIPO_DECISAO },
     { id: 'contexto', nome: antes ? 'O que mudou desde a anterior?' : 'O que obriga a decidir, e que outras opções há?', tipo: 'texto', valor: contexto, obrigatorio: true },
+    ...(antes && pergunto('promessa') ? [{ id: 'promessa', nome: pergunta1('promessa'), tipo: 'texto', linhas: 2, ajuda: 'O que a antiga fazia, e a nova também tem de fazer.', porque: 'promessa' }] : []),
     { id: 'decisao', nome: 'O que decidiu, e porquê?', tipo: 'texto', valor: decisao, obrigatorio: true },
     { id: 'custa', nome: 'O que ganha, e o que fica mais difícil?', tipo: 'texto', valor: custa, obrigatorio: true },
     { id: 'verificar', nome: 'Como se confirma que o código a respeita?', valor: verificar, ajuda: 'Uma pessoa a rever, ou uma regra: boundary src/regras !-> src/dados' },
   ], async (v) => {
+    if (v.promessa) v.contexto = `${v.contexto}\n\nA promessa da anterior, que esta tem de cumprir: ${v.promessa}`;
     await escreverDecisao(v, antes);
     S.ecra = null;
     await ir({ pag: 'Decisões', vista: 'guiado' });
     avisar('Escrita. Falta aceitá-la.');
   }, { botao: 'Guardar como proposta', texto: 'Fica proposta. Só vale depois de a aceitar.' });
 }
-/** A IA prepara as opções; a pessoa escolhe e escreve o motivo. */
-const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [{ id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' }], (v) => abrirOpcoes(v.pergunta), { botao: 'Preparar opções', texto: 'A IA mostra duas ou três opções e o que cada uma custa. Não decide por si.' });
-async function abrirOpcoes(pergunta) {
-  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta } });
+/** A IA pesquisa e prepara as opções; a pessoa escolhe e escreve o motivo. Primeiro pergunta-se se é mesmo preciso já. */
+const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [
+  { id: 'pergunta', nome: 'O que tem de decidir? Escreva-o como pergunta', padrao: 'pergunta', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: Como evitar duas marcações à mesma hora?' },
+  ...(pergunto('ciclo') ? [{ id: 'ciclo', nome: pergunta1('ciclo'), tipo: 'escolha', opcoes: [['sim', 'Sim, tem de ser decidido agora'], ['nao', 'Não, pode esperar por um sinal']], porque: 'ciclo' }] : []),
+  { id: 'sinal', nome: 'O que tem de acontecer para voltar a isto?', padrao: 'sinal', quando: ['ciclo', 'nao'], ajuda: 'Exemplo: quando houver mais do que um salão' },
+  { id: 'serve', nome: 'Que necessidade serve?', tipo: 'escolha', opcoes: [['', 'Ainda não sei'], ...necessidades().map(([, t]) => [t, curto(t, 90)])] },
+], async (v) => {
+  if (v.ciclo !== 'nao') return abrirOpcoes(v.pergunta, { serve: v.serve });
+  if (!v.sinal) throw new Error('Diga o que tem de acontecer para voltar a isto.');
+  await mudar('adiar', { titulo: v.pergunta, sinal: v.sinal, sub: S.sub });
+  return undefined;
+}, { botao: 'Continuar', texto: 'A IA mostra duas ou três opções, o que cada uma ganha e custa, e a certeza que tem. Com a pesquisa ligada, a pergunta sai para a internet: não escreva nomes de clientes nem segredos.' });
+const pedirOpcoes = async (pergunta, mais = '') => {
+  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta, mais } });
   if (!r.opcoes.length) throw new Error('A IA não encontrou opções claras. Escreva a pergunta com mais contexto.');
-  await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar }, { calado: true });
-  Object.assign(S, { op: 0, dec: lista(N().abertas).find((d) => d.titulo === pergunta)?.id || '' });
+  return { opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar, certeza: r.certeza, falta: r.falta, pesquisou: r.pesquisou, inclina: r.inclina, runId: r.runId };
+};
+async function abrirOpcoes(pergunta, { serve = '', adiada = '' } = {}) {
+  const { inclina, ...o } = await pedirOpcoes(pergunta);
+  const r = await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, serve, ...o }, { calado: true });
+  (S.runDec = S.runDec || {})[r.id] = o.runId;
+  // Só deixa de esperar quando já há com que decidir.
+  if (adiada) await mudar('adiada_acordar', { id: adiada }, { calado: true });
+  Object.assign(S, { op: 0, dec: r.id || '' });
   document.getElementById('janela').close();
   await ir({ pag: 'Decisões', vista: 'guiado' });
-  avisar(r.inclina || 'Compare as opções. A decisão e o motivo são seus.');
+  S.dec = r.id || '';
+  desenhar();
+  avisar(inclina || 'Compare as opções. A decisão e o motivo são seus.');
 }
 /** O mesmo, com o que a internet diz hoje: cada opção traz as páginas de onde veio. */
 const pesquisarOpcoes = (pergunta = '') => janela('Pesquisar opções actuais', [{ id: 'pergunta', nome: 'O que quer saber?', valor: pergunta, obrigatorio: true, ajuda: 'Exemplo: quanto custa um servidor pequeno na Europa' }], async (v) => {
@@ -175,7 +196,7 @@ async function explicar(nome, texto) {
   avisar('A IA está a ler…');
   const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'explicar', nome, texto } });
   const antes = S.ecra;
-  abrirEcra(nome, () => cartao(`<p>${h(r.ideia)}</p>${r.exemplo ? `<p><b>Por exemplo.</b> ${h(r.exemplo)}</p>` : ''}${r.cuidado ? `<p><b>Cuidado.</b> ${h(r.cuidado)}</p>` : ''}`) + (r.pergunta ? cartao(`<h3>Percebeu? Responda para si</h3><p>${h(r.pergunta)}</p>`, 'ouro') : '') + (antes ? bt('Voltar ao código', () => { S.ecra = antes; desenhar(); }, 's') : ''));
+  abrirEcra(nome, () => cartao(`<p>${h(r.ideia)}</p>${r.exemplo ? `<p><b>Por exemplo.</b> ${h(r.exemplo)}</p>` : ''}${r.cuidado ? `<p><b>Cuidado.</b> ${h(r.cuidado)}</p>` : ''}${naoServe(r, null, 'Não percebi') ? `<div class="fila">${bt('Percebi', () => { respostaIA(r, true); avisar('Boa.'); }, 's')}${naoServe(r, null, 'Não percebi')}</div>` : ''}`) + (r.pergunta ? cartao(`<h3>Percebeu? Responda para si</h3><p>${h(r.pergunta)}</p>`, 'foco') : '') + (antes ? bt('Voltar ao código', () => { S.ecra = antes; desenhar(); }, 's') : ''));
 }
 const exportarDecisoes = () => guardarNoAparelho(`Decisões ${S.d.projecto.name}.md`, `# Decisões, ${S.d.projecto.name}\n\n${lista(S.d.decisoes?.adrs).map((a) => `## ${a.number}. ${a.title}\n\nEstado: ${a.status}\n\n${a.context || ''}\n\n${a.decision || ''}\n\n${a.consequences || ''}`).join('\n\n')}\n`);
 

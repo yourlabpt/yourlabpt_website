@@ -261,12 +261,16 @@ function registerMockupRoutes(app, deps) {
         if (repository) {
           const html = await mockupSessions.loadIterationHtml(blobDeps, req.params.projectId, approvedId);
           if (html) {
-            await workspaceIo.writeFiles(dataDir, repository, [{ path: workspaceIo.MOCKUP_ENTRY, content: html }], 'mockup aprovado');
+            const ha = async (file) => Boolean((await workspaceIo.readFile(dataDir, repository, file).catch(() => '')).trim());
+            const destino = await mockupSessions.approvedFile(view, workspaceIo.MOCKUP_ENTRY, ha);
+            await workspaceIo.writeFiles(dataDir, repository, [{ path: destino, content: html }], `ecrã aprovado: ${view.title || 'sem nome'}`.slice(0, 120));
+            await updateStore(async (store) => { const alvo = store.projects.find((entry) => entry.id === req.params.projectId); mockupSessions.writeSessions(alvo, mockupSessions.listSessions(alvo).map((x) => (x.id === view.id ? { ...x, approvedPath: destino } : x))); });
+            view = { ...view, approvedPath: destino };
             await workspaceIo.syncProject({ dataDir, updateStore, appendActivity }, req.params.projectId, repository, req.auth.user.id, () => ({
               action: 'workspace_file_saved',
-              details: { path: workspaceIo.MOCKUP_ENTRY, source: 'mockup_approved' },
+              details: { path: destino, source: 'mockup_approved' },
             }));
-            writtenTo = workspaceIo.MOCKUP_ENTRY;
+            writtenTo = destino;
           }
         }
       }

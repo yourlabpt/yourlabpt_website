@@ -90,3 +90,39 @@ test('a partner manages the projects they create, and only those', async (t) => 
   assert.equal((await call(ana.token, 'GET', own)).status, 403);
   assert.equal((await call(ana.token, 'PATCH', own, { name: 'Não' })).status, 403);
 });
+
+test('an archived person cannot get in and is in no list; an archived project is out of the way; both come back', async (t) => {
+  const platformDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arquivo-'));
+  const app = express();
+  app.use(express.json());
+  registerRequirementsPlatform(app, { platformDir });
+  const server = app.listen(0);
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const call = async (token, method, route, body) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/projects${route}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  };
+  const login = (email) => call('', 'POST', '/auth/login', { email, password: 'test-only-password' });
+  const { token: admin, user: eu } = (await login('admin@test.local')).body;
+  await call(admin, 'POST', '/users', { name: 'ana', role: 'partner', email: 'ana@test.local', password: 'test-only-password' });
+  const ana = (await login('ana@test.local')).body;
+  const { project } = (await call(ana.token, 'POST', '/projects', { name: 'Da Ana' })).body;
+  const nomes = async (q = '') => (await call(admin, 'GET', `/users${q}`)).body.users.map((u) => u.name);
+
+  assert.equal((await call(ana.token, 'PATCH', `/users/${ana.user.id}`, { archived: true })).status, 403);
+  assert.equal((await call(admin, 'PATCH', `/users/${eu.id}`, { archived: true })).status, 400, 'nobody shuts themselves out');
+  assert.equal((await call(admin, 'PATCH', `/users/${ana.user.id}`, { archived: true })).status, 200);
+  assert.equal((await call(ana.token, 'GET', '/projects')).status, 401, 'the open session ends at once');
+  assert.equal((await login('ana@test.local')).status, 401);
+  assert.deepEqual([(await nomes()).includes('ana'), await nomes('?arquivo=1')], [false, ['ana']]);
+  assert.equal((await call(admin, 'POST', `/projects/${project.id}/members`, { email: 'ana@test.local', role: 'client' })).status, 400);
+  await call(admin, 'PATCH', `/users/${ana.user.id}`, { archived: false });
+  const outra = (await login('ana@test.local')).body.token;
+
+  const lista = async (q = '') => (await call(outra, 'GET', `/projects${q}`)).body.projects.map((p) => p.status);
+  assert.equal((await call(outra, 'POST', `/${project.id}/nova/estado`, { estado: 'arquivado' })).status, 200);
+  assert.deepEqual([await lista(), await lista('?lixo=1'), (await call(outra, 'GET', '/resume')).body.projects.length], [[], ['arquivado'], 0]);
+  assert.equal((await call(outra, 'GET', `/projects/${project.id}`)).status, 200, 'it can still be read');
+  await call(outra, 'POST', `/${project.id}/nova/estado`, { estado: 'active' });
+  assert.deepEqual(await lista(), ['active']);
+});

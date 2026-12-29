@@ -18,6 +18,8 @@ const fs = require('fs/promises');
 const path = require('path');
 const promptRegistry = require('./prompt-registry');
 const claudePrompts = require('./claude-prompts');
+const Guia = require('../public/nova/guia');
+const Principios = require('../public/nova/principios');
 
 // Not editable: the platform refuses to merge without it (lib/trace.js), so Claude is always told.
 const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo. No fim, concluir_tarefa diz os testes e, se nenhum artefacto mudou, porquê. Não escreva registos de sessão em ficheiros. Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.';
@@ -64,11 +66,14 @@ const decisionsArg = {
     properties: {
       decisao: { type: 'string' },
       porque: { type: 'string' },
+      para_quem: { type: 'string', enum: ['tecnica', 'pessoa'], description: 'pessoa: só se o dono do negócio nota a diferença ou tem de responder por ela (dinheiro, dados de pessoas, quem entra, uma parte a fingir, um facto que só ele sabe, algo diferente do que pediu). tecnica: tudo o resto (bibliotecas, nomes, pastas, formatos): entra com a mudança, e ninguém é interrompido.' },
+      assunto: { type: 'string', enum: ['seguranca', 'pessoas', 'dinheiro', 'fingir', 'facto', 'mudou'], description: 'Com para_quem=pessoa: o que está em causa.' },
+      simples: { type: 'string', description: 'Com para_quem=pessoa: a mesma escolha dita ao dono do negócio, sem palavras técnicas, e o que muda para ele. Exemplo: «Os avisos ainda não saem. Falta escolher por onde se enviam.»' },
       afecta: { type: 'array', items: { type: 'string' } },
       tipo: {
         type: 'string',
         enum: ['structure', 'characteristics', 'dependencies', 'interfaces', 'construction', 'design'],
-        description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras viram um ADR proposto, que uma pessoa decide.',
+        description: 'structure: muda as peças ou como se ligam · characteristics: mexe numa característica de project.md · dependencies: acrescenta ou troca uma dependência · interfaces: muda um contrato que outros usam · construction: escolhe plataforma, framework ou ferramenta · design: o resto (um nome, um campo). As cinco primeiras ficam também escritas em yourlab/decisions/.',
       },
       seguranca: { type: 'boolean', description: 'true se toca em autenticação, permissões, segredos ou dados pessoais (vira ADR proposto).' },
     },
@@ -171,9 +176,15 @@ const TOOLS = [
     annotations: { destructiveHint: false, idempotentHint: true },
   },
   {
+    name: 'ler_guia',
+    description: 'O guia da plataforma: o que é cada artefacto, porque existe, como se lê, como se faz, com um exemplo bom e um mau. Sem `artefacto`, a lista de todos. Leia o de um artefacto antes de o escrever.',
+    inputSchema: { type: 'object', properties: { artefacto: { type: 'string', enum: Guia.ARTEFACTOS.map((a) => a.id) } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'perguntar_pessoa',
-    description: 'Quando a tarefa não diz algo que muda o resultado e não é seu decidir: uma pergunta, clara, com as opções e a que recomenda. A tarefa sai da fila à espera da resposta e volta com ela. Não pergunte o que o repositório responde.',
-    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, pergunta: { type: 'string' } }, required: ['projeto', 'tarefa', 'pergunta'] },
+    description: 'O último recurso: pára a tarefa até uma pessoa responder. Só em três casos (`motivo`): fazer a tarefa contraria uma decisão aceite; o passo não se desfaz (apaga dados, gasta dinheiro, chega a pessoas de fora); falta um acesso e nada mais se pode fazer. Tudo o resto não se pergunta: lê-se no repositório, ou decide-se pelo mais simples que se possa desfazer, diz-se em `decisoes` e continua-se. Uma tarefa vaga, sem critérios ou sem pasta não é motivo para parar. O que só o cliente sabe vai em abrir_questao, sem parar.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, tarefa: taskArg, pergunta: { type: 'string', description: 'Uma só pergunta, em palavras simples, até duas frases. As opções não vão aqui.' }, opcoes: { type: 'array', items: { type: 'string' }, description: 'Duas a quatro respostas possíveis, uma frase cada. A pessoa escolhe com um toque.' }, recomendada: { type: 'integer', description: 'O número da opção que recomenda, a começar em 1.' }, motivo: { type: 'string', enum: ['contraria_decisao', 'irreversivel', 'sem_acesso'] } }, required: ['projeto', 'tarefa', 'pergunta', 'opcoes', 'motivo'] },
     annotations: { destructiveHint: false },
   },
   {
@@ -249,7 +260,7 @@ const TOOLS = [
   },
   {
     name: 'abrir_questao',
-    description: 'Uma questão para o cliente ou a equipa, na lista de questões do projecto (não numa tarefa): o que falta saber para decidir requisitos ou âmbito. Diga porque importa.',
+    description: 'Uma questão para o cliente ou a equipa, na lista de questões do projecto (não numa tarefa): o que falta saber para decidir requisitos ou âmbito. Diga porque importa. Não pára a tarefa: deixe o facto «por definir» e continue.',
     inputSchema: { type: 'object', properties: { projeto: projectArg, questao: { type: 'string' } }, required: ['projeto', 'questao'] },
     annotations: { destructiveHint: false },
   },
@@ -283,7 +294,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
   }
 
   const enc = encodeURIComponent;
-  const decisionsFrom = (args) => (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true }));
+  const decisionsFrom = (args) => (Array.isArray(args.decisoes) ? args.decisoes : []).map((entry) => ({ decision: entry?.decisao, why: entry?.porque, affects: entry?.afecta, kind: entry?.tipo, security: entry?.seguranca === true, precisa: entry?.para_quem === 'pessoa' ? entry?.assunto || 'facto' : entry?.para_quem === 'tecnica' ? 'tecnica' : '', simples: entry?.simples }));
   const ruleNext = (missing) => (missing?.length ? { missing, next: 'Regra-mestra por cumprir: escreva o que falta no mesmo ramo. Sem isso não se junta.' } : { missing: [] });
   const handlers = {
     async listar_projectos(req) {
@@ -374,9 +385,13 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
       const { connection } = await callApi(req, 'POST', `/${enc(id)}/claude-sessions/confirm`, { code: args.codigo, repository: args.repositorio, skills: args.skills ?? null });
       return { ...connection, next: 'O teste acabou. Termine aqui.' };
     },
+    async ler_guia(req, args) {
+      if (args.artefacto && !Guia.de(args.artefacto)) throw new Error('Esse artefacto não existe. Chame ler_guia sem artefacto para ver a lista.');
+      return args.artefacto ? { guia: Guia.paraIA([args.artefacto]), principio: Principios.paraIA([Guia.de(args.artefacto).pag]) } : { principios: Principios.paraCodigo(), artefactos: Guia.indice(), ordem: Guia.PASSOS.map((p, i) => `${i + 1}. ${p.nome}: ${p.texto}`).join('\n') };
+    },
     async perguntar_pessoa(req, args) {
       const id = await projectId(req, args.projeto);
-      const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/question`, { question: args.pergunta });
+      const { task } = await callApi(req, 'POST', `/${enc(id)}/work-items/${enc(args.tarefa)}/question`, { question: args.pergunta, options: args.opcoes, recommended: args.recomendada, reason: args.motivo });
       return { taskStatus: task?.status || '', next: 'Passe à tarefa seguinte da fila: esta volta com a resposta.' };
     },
     async ler_ficheiro(req, args) {

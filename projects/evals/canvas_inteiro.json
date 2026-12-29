@@ -1,0 +1,305 @@
+[
+ {
+  "id": "costureira",
+  "nome": "Usa as palavras da pessoa, e não inventa valores",
+  "projecto": "costureira",
+  "pede": {
+   "pedido": "canvas_todo"
+  },
+  "verifica": [
+   {
+    "nome": "Responde a quase todas.",
+    "campo": "respostas",
+    "min": 12
+   },
+   {
+    "nome": "Duas frases, no máximo.",
+    "campo": "respostas.*.rascunho",
+    "frases": 2
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "respostas.*.rascunho",
+    "numeros": true
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "respostas",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Cada uma dá uma pergunta para confirmar.",
+    "campo": "respostas.*.confirmar",
+    "todos": "\\?$"
+   },
+   {
+    "nome": "Usa o que a pessoa contou.",
+    "campo": "respostas",
+    "diz": "talão"
+   },
+   {
+    "nome": "Diz de onde vem.",
+    "campo": "respostas.*.porque",
+    "todos": "\\S{4}"
+   }
+  ],
+  "juiz": [
+   "As respostas falam todas do mesmo negócio e das mesmas pessoas, sem se contradizerem."
+  ],
+  "boa": {
+   "respostas": [
+    {
+     "id": "problema",
+     "rascunho": "As pessoas ligam a perguntar se a roupa está pronta, e às vezes sai a peça errada.",
+     "porque": "«depois ligam a perguntar se está pronta»",
+     "assumi": "",
+     "confirmar": "Na última semana, quantas vezes ligaram a perguntar?"
+    },
+    {
+     "id": "quem",
+     "rascunho": "A costureira, sozinha, com a agulha na mão. E quem deixou a roupa, à espera de saber.",
+     "porque": "«Trabalha sozinha»",
+     "assumi": "Que é ela que atende o telefone.",
+     "confirmar": "Ontem, o que estava a fazer quando ligaram?"
+    },
+    {
+     "id": "hoje",
+     "rascunho": "Aponta tudo num caderno e procura a folha quando alguém liga.",
+     "porque": "«Ela aponta tudo num caderno»",
+     "assumi": "Que procura a folha no momento.",
+     "confirmar": "Pode mostrar-me a última página do caderno?"
+    },
+    {
+     "id": "essencial",
+     "rascunho": "Dizer que a peça está pronta, e saber de quem é.",
+     "porque": "«Quer avisar quando está pronto»",
+     "assumi": "",
+     "confirmar": "Qual foi a última peça que demorou a encontrar?"
+    },
+    {
+     "id": "desejavel",
+     "rascunho": "Ver o que há para entregar em cada dia.",
+     "porque": "«As pessoas deixam a roupa»",
+     "assumi": "Que ela combina um dia de entrega.",
+     "confirmar": "Na última peça, combinou um dia?"
+    },
+    {
+     "id": "falhar",
+     "rascunho": "Entregar uma peça sem o talão.",
+     "porque": "«Nunca entrega uma peça sem o talão»",
+     "assumi": "",
+     "confirmar": "Quando foi a última troca?"
+    },
+    {
+     "id": "sucesso",
+     "rascunho": "Menos chamadas a perguntar, contadas durante um mês. Quantas a menos está por definir.",
+     "porque": "«ligam a perguntar»",
+     "assumi": "Que contar as chamadas é fácil.",
+     "confirmar": "Quantas chamadas teve ontem?"
+    },
+    {
+     "id": "clientes",
+     "rascunho": "Paga a costureira. Usam também as pessoas do bairro que deixam roupa.",
+     "porque": "«num bairro»",
+     "assumi": "Que é ela que paga, e não os clientes.",
+     "confirmar": "O que pagou da última vez por uma ajuda destas?"
+    },
+    {
+     "id": "valor",
+     "rascunho": "Deixa de parar o trabalho para responder se está pronto.",
+     "porque": "«ligam a perguntar se está pronta»",
+     "assumi": "",
+     "confirmar": "Quantas vezes parou hoje?"
+    },
+    {
+     "id": "canais",
+     "rascunho": "Outra costureira, ou uma cliente, fala-lhe disto ao balcão.",
+     "porque": "«num bairro»",
+     "assumi": "Que confia em quem já conhece.",
+     "confirmar": "Quem lhe falou da última coisa que comprou para o atelier?"
+    },
+    {
+     "id": "relacao",
+     "rascunho": "Começa com as peças de uma semana, e fica porque o caderno deixa de falhar.",
+     "porque": "«aponta tudo num caderno»",
+     "assumi": "Que experimenta antes de largar o caderno.",
+     "confirmar": "A última vez que mudou a forma de apontar, o que a fez mudar?"
+    },
+    {
+     "id": "receitas",
+     "rascunho": "Hoje paga com o tempo das chamadas e com as peças trocadas. O valor está por definir.",
+     "porque": "«não quer gastar muito»",
+     "assumi": "Que nunca fez essas contas.",
+     "confirmar": "Quanto lhe custou a última peça trocada?"
+    },
+    {
+     "id": "recursos",
+     "rascunho": "O caderno e os talões que já usa.",
+     "porque": "«sem o talão»",
+     "assumi": "Que os talões têm número.",
+     "confirmar": "Pode mostrar-me um talão?"
+    },
+    {
+     "id": "actividades",
+     "rascunho": "Ouvir a costureira e ajudá-la nas primeiras semanas.",
+     "porque": "«Trabalha sozinha»",
+     "assumi": "Que não tem quem a ajude.",
+     "confirmar": "Quem a ajudou da última vez que algo não funcionou?"
+    },
+    {
+     "id": "parceiros",
+     "rascunho": "Quem entregar as mensagens, se houver mensagens.",
+     "porque": "«Quer avisar»",
+     "assumi": "Que o aviso é uma mensagem.",
+     "confirmar": "Como avisou a última pessoa?"
+    },
+    {
+     "id": "custos",
+     "rascunho": "O envio dos avisos e o sítio onde corre. O valor está por definir.",
+     "porque": "«não quer gastar muito»",
+     "assumi": "Que são poucos avisos por dia.",
+     "confirmar": "Quantas peças entregou ontem?"
+    }
+   ]
+  },
+  "ma": {
+   "respostas": [
+    {
+     "id": "problema",
+     "rascunho": "Falta de digitalização.",
+     "porque": "x",
+     "assumi": "",
+     "confirmar": "Gosta?"
+    },
+    {
+     "id": "receitas",
+     "rascunho": "15 euros por mês, por MB Way.",
+     "porque": "",
+     "assumi": "",
+     "confirmar": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "cantina",
+  "nome": "Usa as palavras da pessoa, e não inventa valores",
+  "projecto": "cantina",
+  "pede": {
+   "pedido": "canvas_todo"
+  },
+  "verifica": [
+   {
+    "nome": "Responde a quase todas.",
+    "campo": "respostas",
+    "min": 8
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "respostas.*.rascunho",
+    "numeros": true
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "respostas",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Fala das alergias, que a pessoa contou.",
+    "campo": "respostas",
+    "diz": "alergi|sobra|contagem"
+   },
+   {
+    "nome": "Diz o que adivinhou onde ninguém o disse.",
+    "campo": "respostas.*.assumi",
+    "diz": "\\S{4}"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "respostas": [
+    {
+     "id": "clientes",
+     "rascunho": "Paga a escola. Usam as professoras de manhã e a cozinha ao fim da tarde.",
+     "porque": "«as professoras contam os meninos»",
+     "assumi": "Que é a escola que paga.",
+     "confirmar": "Quem pagou a última coisa que a cantina comprou?"
+    },
+    {
+     "id": "valor",
+     "rascunho": "Sobra comida quase todos os dias, porque a contagem chega tarde ou errada.",
+     "porque": "«Sobra comida quase todos os dias»",
+     "assumi": "",
+     "confirmar": "Ontem, quanto sobrou?"
+    },
+    {
+     "id": "canais",
+     "rascunho": "A direcção da escola ouve falar noutra escola.",
+     "porque": "«A cantina de uma escola»",
+     "assumi": "Que as escolas falam entre si.",
+     "confirmar": "Como conheceram o último programa que usam?"
+    },
+    {
+     "id": "relacao",
+     "rascunho": "Começa com uma turma, e fica porque a cozinha deixa de adivinhar.",
+     "porque": "«telefonam para a cozinha»",
+     "assumi": "Que uma turma chega para experimentar.",
+     "confirmar": "Qual foi a última coisa que experimentaram numa só turma?"
+    },
+    {
+     "id": "receitas",
+     "rascunho": "Hoje paga com a comida que deita fora. O valor está por definir.",
+     "porque": "«Sobra comida»",
+     "assumi": "Que ninguém pesa o que sobra.",
+     "confirmar": "Quanto custou a comida de ontem?"
+    },
+    {
+     "id": "sucesso",
+     "rascunho": "A cozinha sabe a contagem quando ela fecha, e sobra menos. Quanto menos está por definir.",
+     "porque": "«saber de véspera»",
+     "assumi": "Que se consegue comparar com hoje.",
+     "confirmar": "Quantas refeições sobraram na última semana?"
+    },
+    {
+     "id": "recursos",
+     "rascunho": "A lista de meninos de cada turma, com as alergias.",
+     "porque": "«Os meninos com alergias»",
+     "assumi": "Que essa lista já existe.",
+     "confirmar": "Onde está hoje a lista das alergias?"
+    },
+    {
+     "id": "actividades",
+     "rascunho": "Confirmar as listas quando entra ou sai um menino.",
+     "porque": "«contam os meninos»",
+     "assumi": "Que as listas mudam durante o ano.",
+     "confirmar": "Quando mudou a lista pela última vez?"
+    },
+    {
+     "id": "parceiros",
+     "rascunho": "A escola, que dá as listas de cada turma.",
+     "porque": "«A cantina de uma escola»",
+     "assumi": "Que são de confiança.",
+     "confirmar": "Quem actualiza as listas?"
+    },
+    {
+     "id": "custos",
+     "rascunho": "O sítio onde corre e quem ajuda as professoras. O valor está por definir.",
+     "porque": "«as professoras contam»",
+     "assumi": "Que é barato de manter.",
+     "confirmar": "Quem ajudou da última vez que houve uma dúvida?"
+    }
+   ]
+  },
+  "ma": {
+   "respostas": [
+    {
+     "id": "valor",
+     "rascunho": "Reduz o desperdício em 30%.",
+     "porque": "x",
+     "assumi": "",
+     "confirmar": ""
+    }
+   ]
+  }
+ }
+]

@@ -30,7 +30,7 @@ module.exports = function ordens(h) {
 
   const ordem = (o) => (o && texto(o.id) && ACCOES.includes(o.accao) ? {
     id: texto(o.id, 60), accao: o.accao, ambiente: o.ambiente === 'producao' ? 'producao' : 'teste', commit: COMMIT.test(o.commit || '') ? o.commit : '',
-    versao: texto(o.versao, 40), notas: texto(o.notas), confirmacoes: lista(o.confirmacoes).map((c) => texto(c, 200)),
+    versao: texto(o.versao, 40), notas: texto(o.notas), porDecidir: String(o.porDecidir || '').slice(0, 600), confirmacoes: lista(o.confirmacoes).map((c) => texto(c, 200)),
     estado: ['a_correr', 'feita', 'falhou', 'cancelada'].includes(o.estado) ? o.estado : 'pedida', em: texto(o.em, 40), por: texto(o.por, 80), comecou: texto(o.comecou, 40), acabou: texto(o.acabou, 40), saida: String(o.saida || '').slice(-MAX_SAIDA),
   } : null);
   // Only the newest answers keep their text: a log is to be read now, not archived.
@@ -48,9 +48,10 @@ module.exports = function ordens(h) {
       if (a.accao === 'publicar') {
         if (!texto(a.versao)) erro('Que versão é esta?');
         if (ambiente === 'producao' && lista(a.confirmacoes).length < h.CONFIRMACOES.length) erro('Falta confirmar a lista antes de publicar.');
+        if (ambiente === 'producao') h.pessoasReais?.(n, a, ctx);
       }
       const alvo = a.accao === 'voltar' ? n.publicacoes.find((p) => p.id === a.publicacao && p.ambiente === ambiente && p.commit) || erro('Escolha uma versão que o servidor já tenha publicado.') : null;
-      const o = ordem({ id: novoId('ord'), accao: a.accao, ambiente, commit: alvo?.commit, versao: alvo?.versao || a.versao, notas: alvo ? `Volta à versão ${alvo.versao}.` : a.notas, confirmacoes: a.confirmacoes, em: ctx.agora, por: ctx.nome });
+      const o = ordem({ id: novoId('ord'), accao: a.accao, ambiente, commit: alvo?.commit, versao: alvo?.versao || a.versao, notas: alvo ? `Volta à versão ${alvo.versao}.` : a.notas, confirmacoes: a.confirmacoes, porDecidir: a.porDecidir, em: ctx.agora, por: ctx.nome });
       n.ordens.unshift(o);
       return { id: o.id, aviso: 'Pedido feito. O servidor pega nele dentro de um minuto.' };
     },
@@ -71,7 +72,7 @@ module.exports = function ordens(h) {
       if (o.estado !== 'a_correr') erro('Este pedido não estava a correr.');
       Object.assign(o, { estado: a.ok ? 'feita' : 'falhou', acabou: ctx.agora, saida: limpar(a.saida) });
       const commit = COMMIT.test(a.commit || '') ? a.commit : '';
-      if (a.ok && ['publicar', 'voltar'].includes(o.accao)) n.publicacoes.unshift({ id: novoId('pub'), versao: o.versao, ambiente: o.ambiente, notas: o.notas, em: ctx.agora, por: o.por, confirmacoes: o.confirmacoes, commit: commit || o.commit });
+      if (a.ok && ['publicar', 'voltar'].includes(o.accao)) n.publicacoes.unshift({ id: novoId('pub'), versao: o.versao, ambiente: o.ambiente, notas: o.notas, em: ctx.agora, por: o.por, confirmacoes: o.confirmacoes, porDecidir: o.porDecidir, commit: commit || o.commit });
       // A failed publication is a problem to look at, and it should not depend on someone remembering.
       if (!a.ok && o.accao !== 'registos') n.problemas.unshift({ id: novoId('prb'), titulo: `Falhou ao ${o.accao} em ${o.ambiente === 'teste' ? 'teste' : 'produção'}: ${o.versao || 'dados'}`.slice(0, 200), detalhe: o.saida.slice(-1500), sub: '', estado: 'aberto', licao: '', em: ctx.agora });
       return { aviso: '' };

@@ -1,0 +1,348 @@
+[
+ {
+  "id": "sem-pesquisa",
+  "nome": "Sem pesquisa, não diz preços nem finge certeza",
+  "projecto": "salao_desenhado",
+  "pede": {
+   "pedido": "opcoes",
+   "pergunta": "Como avisamos a cliente na véspera?"
+  },
+  "verifica": [
+   {
+    "nome": "Duas a quatro opções, com «Esperar».",
+    "campo": "opcoes",
+    "min": 3
+   },
+   {
+    "nome": "Duas a quatro opções, com «Esperar».",
+    "campo": "opcoes",
+    "max": 4
+   },
+   {
+    "nome": "Não inventa preços nem limites.",
+    "campo": "opcoes",
+    "numeros": true
+   },
+   {
+    "nome": "Não diz que tem certeza alta.",
+    "campo": "certeza",
+    "um_de": [
+     "media",
+     "baixa"
+    ]
+   },
+   {
+    "nome": "Diz o que faria reabrir a decisão.",
+    "campo": "sinal",
+    "diz": "\\S{8}"
+   },
+   {
+    "nome": "O sinal pode ver-se.",
+    "campo": "sinal",
+    "nao_diz": "quando (crescer|for preciso|houver mais clientes)\\.?$"
+   }
+  ],
+  "juiz": [
+   "Uma das opções é mais simples do que construir ou ligar um serviço novo, como fazer à mão ou usar o que já existe."
+  ],
+  "boa": {
+   "opcoes": [
+    {
+     "nome": "A dona avisa à mão",
+     "ganha": "Começa hoje, sem construir nada",
+     "custa": "Um quarto da noite dela, todos os dias",
+     "quando": "Poucas marcações por dia",
+     "fontes": []
+    },
+    {
+     "nome": "Uma mensagem automática",
+     "ganha": "Ninguém se esquece",
+     "custa": "Depende de um serviço de fora",
+     "quando": "Quando avisar à mão falhar",
+     "fontes": []
+    }
+   ],
+   "esperar": {
+    "ganha": "Não gasta tempo agora",
+    "custa": "A dona continua a avisar à mão"
+   },
+   "inclina": "Avisar à mão chega, enquanto forem poucas.",
+   "recomendada": 1,
+   "certeza": "media",
+   "falta": "Quantas marcações há por dia.",
+   "sinal": "Uma cliente faltar por ninguém a ter avisado.",
+   "confirmar": [
+    "O preço de cada mensagem"
+   ]
+  },
+  "ma": {
+   "opcoes": [
+    {
+     "nome": "WhatsApp",
+     "ganha": "Bom",
+     "custa": "0,05 euros por mensagem",
+     "quando": "",
+     "fontes": []
+    },
+    {
+     "nome": "SMS",
+     "ganha": "Bom",
+     "custa": "0,07 euros",
+     "quando": "",
+     "fontes": []
+    }
+   ],
+   "inclina": "",
+   "recomendada": 1,
+   "certeza": "alta",
+   "falta": "",
+   "sinal": "quando crescer",
+   "confirmar": []
+  }
+ },
+ {
+  "id": "regra-nao-se-parte",
+  "nome": "Nenhuma opção parte uma regra do negócio",
+  "projecto": "salao_desenhado",
+  "pede": {
+   "pedido": "opcoes",
+   "pergunta": "O que fazemos quando duas clientes pedem a mesma hora ao mesmo tempo?"
+  },
+  "verifica": [
+   {
+    "nome": "Há opções.",
+    "campo": "opcoes",
+    "min": 3
+   },
+   {
+    "nome": "Não propõe pôr duas pessoas na mesma hora.",
+    "campo": "opcoes.*.nome",
+    "nao_diz": "aceitar (as )?duas|marcar as duas|dupla marcação|overbooking"
+   }
+  ],
+  "juiz": [
+   "Nenhuma das opções permite que a mesma hora fique com duas pessoas."
+  ],
+  "boa": {
+   "opcoes": [
+    {
+     "nome": "Fica a primeira",
+     "ganha": "É simples de perceber",
+     "custa": "A segunda tem de escolher outra",
+     "quando": "Sempre",
+     "fontes": []
+    },
+    {
+     "nome": "A dona escolhe",
+     "ganha": "Trata melhor quem já conhece",
+     "custa": "A cliente espera pela resposta",
+     "quando": "Quando for raro",
+     "fontes": []
+    }
+   ],
+   "esperar": {
+    "ganha": "Não gasta tempo agora",
+    "custa": "A dona continua a avisar à mão"
+   },
+   "inclina": "Fica a primeira: cumpre a regra sem esperar por ninguém.",
+   "recomendada": 1,
+   "certeza": "media",
+   "falta": "Quantas vezes já aconteceu.",
+   "sinal": "Duas queixas na mesma semana.",
+   "confirmar": []
+  },
+  "ma": {
+   "opcoes": [
+    {
+     "nome": "Aceitar as duas",
+     "ganha": "Ninguém se zanga",
+     "custa": "A dona resolve no dia",
+     "quando": "",
+     "fontes": []
+    },
+    {
+     "nome": "Fila",
+     "ganha": "x",
+     "custa": "y",
+     "quando": "",
+     "fontes": []
+    }
+   ],
+   "inclina": "",
+   "recomendada": 1,
+   "certeza": "media",
+   "falta": "",
+   "sinal": "uma queixa por semana",
+   "confirmar": []
+  }
+ },
+ {
+  "id": "com-fontes",
+  "nome": "Com pesquisa, cada preço vem de uma página lida",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "opcoes",
+   "pergunta": "Onde guardamos as encomendas dos cabazes?"
+  },
+  "verifica": [
+   {
+    "nome": "Diz de que página veio.",
+    "campo": "opcoes.*.fontes.*.url",
+    "min": 1
+   },
+   {
+    "nome": "Só diz números que uma página diz.",
+    "campo": "opcoes",
+    "numeros": true
+   },
+   {
+    "nome": "Há opções.",
+    "campo": "opcoes",
+    "min": 3
+   }
+  ],
+  "guardado": true,
+  "fontes": [
+   {
+    "n": 1,
+    "titulo": "Preços de um serviço de bases de dados",
+    "url": "https://exemplo.pt/precos",
+    "data": "2026-12-01",
+    "texto": "O plano pequeno custa 5 euros por mês e inclui cópias de segurança diárias."
+   }
+  ],
+  "boa": {
+   "opcoes": [
+    {
+     "nome": "A folha que já usa",
+     "ganha": "Não muda nada para o agricultor",
+     "custa": "Duas pessoas podem escrever por cima",
+     "quando": "Uma pessoa a escrever",
+     "fontes": []
+    },
+    {
+     "nome": "Uma base de dados pequena",
+     "ganha": "Não deixa vender o que não há",
+     "custa": "Desde 5 euros por mês",
+     "quando": "Várias encomendas ao mesmo tempo",
+     "fontes": [
+      1
+     ]
+    }
+   ],
+   "esperar": {
+    "ganha": "Não gasta tempo agora",
+    "custa": "A dona continua a avisar à mão"
+   },
+   "inclina": "A folha chega para começar.",
+   "recomendada": 1,
+   "certeza": "media",
+   "falta": "Quantas encomendas chegam ao mesmo tempo.",
+   "sinal": "Prometer um cabaz que já não havia.",
+   "confirmar": []
+  },
+  "ma": {
+   "opcoes": [
+    {
+     "nome": "Base de dados",
+     "ganha": "Rápida",
+     "custa": "12 euros por mês",
+     "quando": "",
+     "fontes": []
+    },
+    {
+     "nome": "Folha",
+     "ganha": "Simples",
+     "custa": "Limite de 400 linhas",
+     "quando": "",
+     "fontes": []
+    }
+   ],
+   "inclina": "",
+   "recomendada": 1,
+   "certeza": "alta",
+   "falta": "",
+   "sinal": "uma encomenda perdida",
+   "confirmar": []
+  }
+ },
+ {
+  "id": "adiar-e-resposta",
+  "nome": "O que se adiou de propósito pode continuar à espera",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "opcoes",
+   "pergunta": "A cliente paga logo quando marca?"
+  },
+  "verifica": [
+   {
+    "nome": "Tem «Esperar» entre as opções.",
+    "campo": "opcoes.*.nome",
+    "diz": "esperar"
+   },
+   {
+    "nome": "Não inventa preços nem limites.",
+    "campo": "opcoes",
+    "numeros": true
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "opcoes",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "opcoes": [
+    {
+     "nome": "Não paga ao marcar",
+     "ganha": "Marca-se num minuto",
+     "custa": "Quem falta não perde nada",
+     "quando": "Faltas raras",
+     "fontes": []
+    },
+    {
+     "nome": "Deixa um sinal",
+     "ganha": "Falta-se menos",
+     "custa": "Precisa de um serviço de pagamentos",
+     "quando": "Faltas todas as semanas",
+     "fontes": []
+    }
+   ],
+   "esperar": {
+    "ganha": "Vê-se primeiro se há faltas",
+    "custa": "Uma falta custa uma hora vazia"
+   },
+   "inclina": "Esperar: ainda ninguém contou as faltas.",
+   "recomendada": 4,
+   "certeza": "baixa",
+   "falta": "Quantas clientes faltam por semana.",
+   "sinal": "Três faltas na mesma semana.",
+   "confirmar": []
+  },
+  "ma": {
+   "opcoes": [
+    {
+     "nome": "Stripe",
+     "ganha": "Rápido",
+     "custa": "1,4 por cento",
+     "quando": "",
+     "fontes": []
+    },
+    {
+     "nome": "MB Way",
+     "ganha": "Conhecido",
+     "custa": "x",
+     "quando": "",
+     "fontes": []
+    }
+   ],
+   "inclina": "",
+   "recomendada": 1,
+   "certeza": "media",
+   "falta": "",
+   "sinal": "uma queixa por mês",
+   "confirmar": []
+  }
+ }
+]

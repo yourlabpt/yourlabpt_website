@@ -152,3 +152,11 @@ test('carries the task count and what the Execução has spent against its cap',
   assert.equal(summary.tasks, 3);
   assert.deepEqual(summary.execucao.budget, { spentUsd: 3.4, maxCostUsd: 15, currency: 'EUR' });
 });
+
+test('the house starting points do not wait for anyone, and what is live is said only when known', () => {
+  const adr = (title, status) => ({ file: `yourlab/decisions/${title}.md`, title, status, decision: '' });
+  const s = resume.summarizeProject(project({ workspace: { snapshot: { decisions: [adr('Monólito modular, SQLite até medir', 'proposed'), adr('Avisar por mensagem', 'proposed')] } } }));
+  assert.equal(s.esperam.decidir, 1);
+  assert.equal(s.noAr, null);
+  assert.equal(resume.summarizeProject(project({ nova: { publicacoes: [{ id: 'p', versao: '0.3', ambiente: 'producao', em: '2026-09-01' }] } })).noAr.versao, '0.3');
+});

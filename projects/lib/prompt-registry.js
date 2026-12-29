@@ -24,9 +24,9 @@ function filePath(dataDir) { return path.join(dataDir, FILE_NAME); }
 async function read(dataDir) {
   try {
     const raw = JSON.parse(await fs.readFile(filePath(dataDir), 'utf8'));
-    return { packs: raw.packs && typeof raw.packs === 'object' ? raw.packs : {}, runs: Array.isArray(raw.runs) ? raw.runs : [] };
+    return { packs: raw.packs && typeof raw.packs === 'object' ? raw.packs : {}, runs: Array.isArray(raw.runs) ? raw.runs : [], evals: raw.evals && typeof raw.evals === 'object' ? raw.evals : {} };
   } catch (error) {
-    if (error.code === 'ENOENT') return { packs: {}, runs: [] };
+    if (error.code === 'ENOENT') return { packs: {}, runs: [], evals: {} };
     throw error;
   }
 }
@@ -53,15 +53,16 @@ async function activeMethod(dataDir, packId, baseBody) {
   return version ? { version: version.id, body: version.body } : { version: 'base', body: baseBody };
 }
 
-async function saveVersion(dataDir, packId, { body, note = '' }, actorUserId = '') {
+/** A person's version goes into use at once. One the AI wrote (`draft`) waits until a person puts it in use. */
+async function saveVersion(dataDir, packId, { body, note = '', draft = false }, actorUserId = '') {
   const clean = String(body || '').trim();
   if (clean.length < 20) throw new Error('O método precisa de pelo menos uma frase completa.');
   if (clean.length > MAX_BODY) throw new Error('Método grande de mais.');
   return update(dataDir, (registry) => {
     const entry = registry.packs[packId] || { active: 'base', versions: [] };
     const id = `v${entry.versions.length + 1}`;
-    entry.versions.push({ id, body: clean, note: String(note).trim().slice(0, 300), createdAt: new Date().toISOString(), createdBy: actorUserId, from: entry.active });
-    entry.active = id;
+    entry.versions.push({ id, body: clean, note: String(note).trim().slice(0, 300), createdAt: new Date().toISOString(), createdBy: actorUserId, from: entry.active, ...(draft ? { byAi: true } : {}) });
+    if (!draft) entry.active = id;
     registry.packs[packId] = entry;
     return id;
   });
@@ -110,6 +111,18 @@ async function recordOutcome(dataDir, runId, outcome, projectId = '') {
   });
 }
 
+/** What the cases said of one version (lib/pack-evals.js): the last time it was tried, per version. */
+async function saveEval(dataDir, packId, version, result) {
+  return update(dataDir, (registry) => {
+    const all = registry.evals[packId] || (registry.evals[packId] = {});
+    all[version] = result;
+    // Old versions keep their score; only what is no longer a version goes.
+    const known = new Set(['base', ...(registry.packs[packId]?.versions || []).map((v) => v.id)]);
+    for (const id of Object.keys(all)) if (!known.has(id)) delete all[id];
+    return result;
+  });
+}
+
 /** What a project's AI calls cost this calendar month (UTC), in dollars. */
 async function spentThisMonth(dataDir, projectId, now = new Date()) {
   if (!projectId) return 0;
@@ -139,4 +152,4 @@ function statsFor(registry, packId) {
   return out;
 }
 
-module.exports = { FILE_NAME, read, activeMethod, saveVersion, activate, recordRun, recordOutcome, statsFor, spentThisMonth };
+module.exports = { FILE_NAME, read, activeMethod, saveVersion, activate, recordRun, recordOutcome, saveEval, statsFor, spentThisMonth };

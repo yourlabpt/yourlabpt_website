@@ -148,7 +148,7 @@ test('ADRs through the platform: starter pair, a superseding one, rulings, and t
   assert.match(read(four), /status: proposta\nkind: construção[\s\S]*author: IA[\s\S]*task: witem_1[\s\S]*Usar zod para validar o cupão — já está no projecto/);
   const linked = () => store.projects[0].workItems[0].updates.find((entry) => entry.id === updateId).decision;
   assert.equal(linked().adr, '0004');
-  assert.throws(() => workItems.decideWorkItemUpdate(store.projects[0].workItems[0], updateId, { accepted: true }), /é o ADR 0004/);
+  assert.throws(() => workItems.decideWorkItemUpdate(store.projects[0].workItems[0], updateId, { accepted: true }), /\(0004\): decida-a na página da peça/);
   res = await call('POST', '/workspace/decisions/rule', { path: four, accepted: false });
   assert.equal(res.status, 200, res.body.message);
   assert.deepEqual([linked().status, linked().decidedBy], ['rejected', 'u1']);

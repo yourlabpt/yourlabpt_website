@@ -298,40 +298,38 @@ function registerGitRoutes(app, deps) {
     }
   });
 
+  /** Makes the project's repository and ties it. When the name is taken, the next one free: «padaria», «padaria-2». */
+  async function criarRepositorio(project, user, { owner, name, description, visibility } = {}) {
+    const settings = await gitSettings.readGitProviderSettings(dataDir);
+    const client = await clientFromSettings();
+    const base = text(name) || gitRepositories.suggestRepositoryName(project.name, settings.repositoryPrefix);
+    const pedir = (nome) => client.createRepository({
+      owner: text(owner, settings.defaultOwner), name: nome,
+      description: text(description, text(project.description).slice(0, 200)),
+      visibility: text(visibility, settings.defaultVisibility), autoInit: true,
+    });
+    let remote = null;
+    for (let n = 1; !remote; n += 1) {
+      try { remote = await pedir(n === 1 ? base : `${base}-${n}`); } catch (error) { if (text(name) || n >= 5 || !/exist|taken|422/i.test(error.message)) throw error; }
+    }
+    const repository = gitRepositories.buildProjectRepository(remote, { createdByPlatform: true, actorUserId: user?.id || '' });
+    await updateStore(async (store) => {
+      const target = store.projects.find((entry) => entry.id === project.id);
+      if (!target) throw new Error('Projeto nao encontrado.');
+      target.repository = repository;
+      target.updatedAt = new Date().toISOString();
+      appendActivity(store, { projectId: target.id, actorUserId: user.id, action: 'repository_created', details: { fullName: repository.fullName, url: repository.url } });
+    });
+    return repository;
+  }
+
   // Provision a new repository for a project that does not have one.
   app.post('/api/projects/:projectId/repository/create', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {
     try {
-      const project = req.loadedProject;
-      if (gitRepositories.normalizeProjectRepository(project.repository)) {
+      if (gitRepositories.normalizeProjectRepository(req.loadedProject.repository)) {
         return res.status(409).json({ message: 'Este projecto ja tem um repositorio ligado.' });
       }
-      const settings = await gitSettings.readGitProviderSettings(dataDir);
-      const client = await clientFromSettings();
-      const remote = await client.createRepository({
-        owner: text(req.body?.owner, settings.defaultOwner),
-        name: text(req.body?.name)
-          || gitRepositories.suggestRepositoryName(project.name, settings.repositoryPrefix),
-        description: text(req.body?.description, text(project.description).slice(0, 200)),
-        visibility: text(req.body?.visibility, settings.defaultVisibility),
-        autoInit: true,
-      });
-      const repository = gitRepositories.buildProjectRepository(remote, {
-        createdByPlatform: true,
-        actorUserId: req.auth?.user?.id || '',
-      });
-      await updateStore(async (store) => {
-        const target = store.projects.find((entry) => entry.id === req.params.projectId);
-        if (!target) throw new Error('Projeto nao encontrado.');
-        target.repository = repository;
-        target.updatedAt = new Date().toISOString();
-        appendActivity(store, {
-          projectId: target.id,
-          actorUserId: req.auth.user.id,
-          action: 'repository_created',
-          details: { fullName: repository.fullName, url: repository.url },
-        });
-      });
-      return res.status(201).json({ repository });
+      return res.status(201).json({ repository: await criarRepositorio(req.loadedProject, req.auth.user, req.body || {}) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -387,6 +385,8 @@ function registerGitRoutes(app, deps) {
       return res.status(400).json({ message: error.message });
     }
   });
+
+  return { criarRepositorio };
 }
 
 module.exports = { registerGitRoutes };

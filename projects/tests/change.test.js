@@ -38,7 +38,7 @@ const { createGitProviderClient } = require('../lib/git-provider-client');
 const ID = { 'user.name': 't', 'user.email': 't@example.test' };
 function git(root, args) { return execFileSync('git', ['-c', `user.name=${ID['user.name']}`, '-c', `user.email=${ID['user.email']}`, ...args], { cwd: root, encoding: 'utf8' }).trim(); }
 
-async function server(t) {
+async function server(t, { runPack } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'change-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const origin = path.join(tmp, 'origin.git');
@@ -81,6 +81,7 @@ async function server(t) {
     runnerExec: (command, args, options) => (command === 'docker' ? Promise.resolve('') : claudeRunner.run(command, args, options)),
     runnerCloneUrl: () => origin,
     runnerGitToken: async () => '',
+    runPack,
     dataDir,
   });
   const listener = app.listen(0);
@@ -112,11 +113,12 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.notEqual(originHas('main'), mainBefore);
   assert.deepEqual(git(root, ['show', '--name-only', '--format=', 'origin/main']).split('\n'), ['yourlab/decisions/0001-usar-a-sibs-para-validar.md']);
 
-  // The review: what changed, and why it may not merge yet — two decisions wait.
+  // The review: what changed. Both choices are an engineer's: listed, and accepted by whoever merges.
   res = await call('GET', '/work-items/witem_aaa111/change');
   assert.deepEqual(res.body.files.map((file) => [file.path, file.status]), [['src/coupons/validate.js', 'novo']]);
   assert.equal(res.body.gate.canMerge, false);
-  assert.match(res.body.gate.reasons.join(' '), /2 decisões esperam/);
+  assert.doesNotMatch(res.body.gate.reasons.join(' '), /decis/);
+  assert.deepEqual([res.body.decisions.pending, res.body.decisions.tecnicas.length], [0, 2]);
   assert.equal(res.body.ci.state, 'none');
 
   // A second round lands on the same branch and reads from it.
@@ -136,10 +138,6 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.match(mudou.diff, /- module\.exports = \(code\) => code\.length === 8/);
   assert.equal((await call('GET', '/work-items/witem_aaa111/change/rounds?de=1&ate=9')).status, 404);
 
-  // Rule the decisions: the ADR in Decisões, the design one on the task.
-  assert.equal((await call('POST', '/workspace/decisions/rule', { path: 'yourlab/decisions/0001-usar-a-sibs-para-validar.md', accepted: true })).status, 200);
-  const design = task('witem_aaa111').updates.find((update) => update.decision?.proposal === 'Chamar validate ao ficheiro');
-  Object.assign(design.decision, { status: 'accepted', decidedBy: 'u1' });
   res = await call('GET', '/work-items/witem_aaa111/change');
   assert.deepEqual(res.body.gate, { canMerge: true, reasons: [] });
 
@@ -155,7 +153,10 @@ test('the AI writes to a branch; main stays as it was until a person merges', as
   assert.match(fs.readFileSync(path.join(root, 'src/coupons/validate.js'), 'utf8'), /\[A-Z0-9\]\{8\}/);
   assert.equal(git(root, ['show', 'origin/main:src/coupons/validate.js']), 'module.exports = (code) => /^[A-Z0-9]{8}$/.test(code);');
   assert.equal(originHas('yourlab/t-aaa111'), '');
-  assert.match(git(root, ['log', '-1', '--format=%s', 'origin/main']), /^Juntar: Validar cupão \(aprovado por Rui\)/);
+  assert.match(git(root, ['log', '--format=%s', 'origin/main']), /Juntar: Validar cupão \(aprovado por Rui\)/);
+  // Merging was the yes: the choices are ruled with the name of who merged, in the repository too.
+  assert.ok(task('witem_aaa111').updates.filter((update) => update.decision).every((update) => update.decision.status === 'accepted'));
+  assert.match(git(root, ['show', 'origin/main:yourlab/decisions/0001-usar-a-sibs-para-validar.md']), /status: aceite[\s\S]*approved_by: Rui/);
 });
 
 test('a rule accepted after the Change opened blocks the merge; rejecting closes it with the reason', async (t) => {
@@ -197,7 +198,12 @@ test('a running CI holds code back, never a change that is only text; a failed o
   assert.match(await why('witem_aaa111'), /O CI falhou/);
   assert.equal((await call('POST', '/work-items/witem_bbb222/change/merge')).status, 409);
   changes.ci = async () => ({ state: 'pending', url: '' });
-  const merged = await call('POST', '/work-items/witem_aaa111/change/merge');
+  // Approving is for what was on the screen: another content on the branch is refused, and the new one is read.
+  const seen = (await call('GET', '/work-items/witem_aaa111/change')).body.versao;
+  assert.match(seen, /^[0-9a-f]{20}$/);
+  const other = await call('POST', '/work-items/witem_aaa111/change/merge', { versao: '0'.repeat(20) });
+  assert.deepEqual([other.status, other.body.outraVersao, other.body.review.versao], [409, true, seen]);
+  const merged = await call('POST', '/work-items/witem_aaa111/change/merge', { versao: seen });
   assert.equal(merged.status, 200, merged.body.message);
 });
 
@@ -330,7 +336,13 @@ test('a change asked for goes back to Claude with the note; a question waits for
   await call('POST', `/work-items/${id}/claude`, {});
   assert.equal((await call('POST', `/work-items/${id}/claude/start`)).body.task.status, 'in_progress');
 
-  let res = await call('POST', `/work-items/${id}/question`, { question: 'Maiúsculas contam?' });
+  asKey(true);
+  let res = await call('POST', `/work-items/${id}/question`, { question: 'A tarefa é vaga. Que resultado quer?' });
+  assert.equal(res.status, 409, 'a vague task is not a reason to stop');
+  assert.match(res.body.message, /Não pare por isto.*decisoes.*abrir_questao/);
+  assert.notEqual(task(id).status, 'waiting_input');
+  asKey(false);
+  res = await call('POST', `/work-items/${id}/question`, { question: 'Maiúsculas contam?' });
   assert.deepEqual([res.body.task.status, res.body.task.forClaude], ['waiting_input', false]);
   assert.equal((await call('POST', `/work-items/${id}/question`, { question: 'Outra?' })).status, 409, 'one at a time');
   asKey(true);
@@ -355,6 +367,28 @@ test('a change asked for goes back to Claude with the note; a question waits for
   assert.deepEqual([task(id).status, task(id).change.request], ['waiting_review', ''], 'out of the queue, the request is withdrawn');
   await call('POST', `/work-items/${id}/resolve/apply`, { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 2;\n' }] });
   assert.deepEqual([task(id).change.round, task(id).change.request], [2, ''], 'the next round answers it');
+});
+
+test('Claude stops only with a reason, its options are apart from the text, and «decide» is final', async (t) => {
+  const { call, asKey, task } = await server(t);
+  const id = 'witem_aaa111';
+  await call('POST', `/work-items/${id}/claude`, {});
+  await call('POST', `/work-items/${id}/claude/start`);
+  asKey(true);
+  let res = await call('POST', `/work-items/${id}/question`, { question: 'O ADR 2 diz que não se apagam clientes. O que faço?', options: ['Arquivar em vez de apagar', 'Mudar a decisão'], recommended: 1, reason: 'contraria_decisao' });
+  assert.equal(res.status, 200);
+  const [asked] = task(id).questions;
+  assert.deepEqual([asked.options, asked.recommended, asked.reason], [['Arquivar em vez de apagar', 'Mudar a decisão'], 1, 'contraria_decisao']);
+  asKey(false);
+  const PerguntaIA = require('../public/nova/pergunta-ia');
+  assert.equal((await call('POST', `/work-items/${id}/answer`, { answer: PerguntaIA.SEGUE })).status, 200);
+  asKey(true);
+  res = await call('POST', `/work-items/${id}/question`, { question: 'E agora?', reason: 'irreversivel' });
+  assert.equal(res.status, 409, 'told to decide, it does not ask again');
+  // What was typed as one long text comes out as a short question and options to click.
+  const p = PerguntaIA.separar('A tarefa não tem critérios. Que resultado quer? A) Rever as specs. B) Escrever uma nova. Recomendo B, porque é mais curto.');
+  assert.deepEqual([p.pergunta, p.contexto, p.opcoes, p.recomendada, p.nota], ['Que resultado quer?', 'A tarefa não tem critérios.', ['Rever as specs.', 'Escrever uma nova.'], 1, 'Recomendo B, porque é mais curto.']);
+  assert.deepEqual(PerguntaIA.separar('O plano B) falhou. Continuo?').opcoes, []);
 });
 
 test('what the rule reads: a new file no block points at, a new table nobody drew, an older branch\'s session file', () => {
@@ -599,7 +633,7 @@ test('a session that started and then says nothing for 45 minutes shows as stopp
 
 test('the server stream becomes lines a person reads; its own MCP calls are left to it', () => {
   const tool = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
-  assert.deepEqual(claudeRunner.progressOf(tool('Bash', { command: 'npm test\nmore' })), { step: 'a correr um comando', note: 'npm test' });
+  assert.deepEqual(claudeRunner.progressOf(tool('Bash', { command: 'npm test\nmore' })), { step: 'a experimentar se funciona', note: '' });
   assert.deepEqual(claudeRunner.progressOf(tool('Edit', { file_path: '/work/src/a.js' })), { step: 'a escrever', note: 'src/a.js' });
   assert.equal(claudeRunner.progressOf(tool('mcp__yourlab-sessao__ler_tarefa', {})), null);
   assert.equal(claudeRunner.progressOf({ type: 'assistant', message: { content: [{ type: 'text', text: 'olá' }] } }), null);
@@ -821,4 +855,352 @@ test('a canvas change: which AI can do it, the server used without setting up th
   res = await call('POST', `/work-items/${id}/change/merge`);
   assert.equal(res.status, 200, res.body.message);
   assert.match(git(origin, ['show', `main:${file}`]), /Oferecer cupões/);
+});
+
+const changes = require('../lib/changes');
+const juntar = require('../lib/packs-juntar');
+const { blocksOf, askFor } = require('../lib/change-blocks');
+
+/** Someone else's work, straight on the main branch of the repository, from another clone. */
+function pushToMain(origin, dir, files) {
+  const other = path.join(dir, `other-${Math.random().toString(36).slice(2)}`);
+  execFileSync('git', ['clone', '-q', origin, other], { stdio: 'ignore' });
+  for (const [file, content] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(other, file)), { recursive: true }); fs.writeFileSync(path.join(other, file), content); }
+  git(other, ['add', '-A']);
+  git(other, ['commit', '-qm', 'someone else']);
+  git(other, ['push', '-q', 'origin', 'main']);
+  return other;
+}
+const propose = (call, task, files) => call('POST', `/work-items/${task}/resolve/apply`, { files: Object.entries(files).map(([file, content]) => ({ path: file, content })) });
+const CUPOES = 'yourlab/workflows/cupoes.md';
+const WITH_CODE = { [CUPOES]: '# Cupões\n- Código: src/coupons\n1. Validar o cupão, com oito letras.\n' };
+
+test('a conflict in code is seen before anyone clicks, and one request sends it to Claude with what to do', async (t) => {
+  const { root, origin, call, task } = await server(t);
+  assert.equal((await propose(call, 'witem_aaa111', { 'src/coupons/index.js': 'module.exports = { valid: 8 };\n', ...WITH_CODE })).status, 200);
+  pushToMain(origin, path.dirname(root), { 'src/coupons/index.js': 'module.exports = { expires: true };\n' });
+
+  let res = await call('GET', '/work-items/witem_aaa111/change');
+  assert.equal(res.body.gate.canMerge, false);
+  const block = res.body.blocks.find((entry) => entry.kind === 'conflito');
+  assert.deepEqual([block.who, block.files], ['ia', ['src/coupons/index.js']]);
+  assert.match(res.body.ask, /git merge origin\/main/);
+  assert.match(res.body.ask, /src\/coupons\/index\.js/);
+
+  const refused = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(refused.status, 409);
+  assert.ok(refused.body.review.blocks.length, 'a refusal always comes with its way out');
+
+  res = await call('POST', '/work-items/witem_aaa111/change/desbloquear', { note: 'O prazo é o mais importante.' });
+  assert.equal(res.status, 200, res.body.message);
+  const after = task('witem_aaa111');
+  assert.equal(after.forClaude, true);
+  assert.match(after.change.request, /git merge origin\/main[\s\S]*A pessoa acrescentou: O prazo é o mais importante\./);
+  assert.equal(after.change.desbloqueios, 1);
+  // What Claude reads says the same.
+  const context = await call('GET', '/work-items/witem_aaa111/context');
+  assert.match(context.body.previousRound.asked, /git merge origin\/main/);
+});
+
+test('Claude is told about a conflict when it delivers, not a person when they merge', async (t) => {
+  const { root, origin, call } = await server(t);
+  const other = pushToMain(origin, path.dirname(root), {  'README.md': 'x\n' });
+  git(other, ['checkout', '-q', '-b', 'claude/x']);
+  fs.writeFileSync(path.join(other, 'src/coupons/index.js'), 'module.exports = { a: 1 };\n');
+  git(other, ['commit', '-qam', 'work']);
+  git(other, ['push', '-q', 'origin', 'claude/x']);
+  pushToMain(origin, path.dirname(root), { 'src/coupons/index.js': 'module.exports = { b: 2 };\n' });
+  let res = await call('POST', '/work-items/witem_aaa111/done', { summary: 'feito', branch: 'claude/x' });
+  assert.ok(res.body.missing.some((line) => /conflitos com main em src\/coupons\/index\.js/.test(line)), JSON.stringify(res.body.missing));
+  // It brings main in and delivers again: the conflict is gone, and only its own files are shown.
+  git(other, ['fetch', '-q', 'origin']);
+  try { git(other, ['merge', 'origin/main']); } catch { /* the conflict */ }
+  fs.writeFileSync(path.join(other, 'src/coupons/index.js'), 'module.exports = { a: 1, b: 2 };\n');
+  git(other, ['commit', '-qam', 'main brought in']);
+  git(other, ['push', '-q', 'origin', 'claude/x']);
+  res = await call('POST', '/work-items/witem_aaa111/done', { summary: 'feito', branch: 'claude/x' });
+  assert.equal(res.body.missing.some((line) => /conflitos/.test(line)), false);
+  const review = await call('GET', '/work-items/witem_aaa111/change');
+  assert.deepEqual(review.body.files.map((file) => file.path), ['src/coupons/index.js']);
+  assert.equal(review.body.blocks.some((entry) => entry.kind === 'conflito'), false);
+});
+
+test('two versions of a document are joined at once by the small AI, and a person still merges', async (t) => {
+  const asked = [];
+  let duvida = '';
+  const runPack = async (id, { input }) => {
+    asked.push({ id, input });
+    const linhas = [...input.pedacos[0].principal, ...input.pedacos[0].ramo.filter((line) => !input.pedacos[0].principal.includes(line))];
+    return { result: juntar.juntarVersoes.validate({ pedacos: [{ n: 1, linhas }], mudou: 'Ficaram os dois passos novos.', duvida }, { input }).result };
+  };
+  const { root, origin, call, originHas, task } = await server(t, { runPack });
+  const doc = (step) => `# Cupões\n- Código: src/coupons\n1. Validar o cupão.\n2. ${step}\n`;
+  await propose(call, 'witem_aaa111', { [CUPOES]: doc('Recusar um cupão gasto.') });
+  pushToMain(origin, path.dirname(root), { [CUPOES]: doc('Avisar quem o deu.') });
+
+  const mainBefore = originHas('main');
+  let res = await call('POST', '/work-items/witem_aaa111/change/desbloquear', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual([res.body.resolvido, res.body.disse], [true, ['Ficaram os dois passos novos.']]);
+  assert.equal(asked[0].id, 'juntar_versoes');
+  assert.equal(JSON.stringify(asked[0].input).includes('Código: src/coupons'), true, 'the lines above, to place the piece');
+  assert.equal(originHas('main'), mainBefore, 'nothing enters the project by itself');
+  assert.equal(task('witem_aaa111').status, 'waiting_review');
+  assert.equal(res.body.review.gate.canMerge, true, res.body.review.gate.reasons.join(' '));
+
+  res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  const merged = git(origin, ['show', `main:${CUPOES}`]);
+  assert.match(merged, /Avisar quem o deu\.[\s\S]*Recusar um cupão gasto\./);
+  assert.doesNotMatch(merged, /<<<<|>>>>|\|\|\|\|/);
+
+  // Not sure: nothing is written, and Claude gets it, with what the small one said.
+  duvida = 'O passo 2 é avisar ou recusar?';
+  await propose(call, 'witem_bbb222', { [CUPOES]: `${merged}\n`.replace('Avisar quem o deu.', 'Avisar a loja.') });
+  const branchBefore = originHas('yourlab/t-bbb222');
+  pushToMain(origin, path.dirname(root), { [CUPOES]: `${merged}\n`.replace('Avisar quem o deu.', 'Avisar o cliente.') });
+  res = await call('POST', '/work-items/witem_bbb222/change/desbloquear', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(res.body.resolvido, undefined);
+  assert.equal(originHas('yourlab/t-bbb222'), branchBefore);
+  assert.match(task('witem_bbb222').change.request, /avisar ou recusar\?/);
+});
+
+test('a server copy with loose files, or that went its own way, does not stop a merge', async (t) => {
+  const { root, origin, call, originHas } = await server(t);
+  await propose(call, 'witem_aaa111', WITH_CODE);
+  pushToMain(origin, path.dirname(root), { 'README.md': 'novo\n' });
+  // A commit that never left the server, and a file nobody saved.
+  fs.writeFileSync(path.join(root, 'solto.txt'), 'commit por enviar\n');
+  git(root, ['add', 'solto.txt']);
+  git(root, ['commit', '-qm', 'por enviar']);
+  fs.writeFileSync(path.join(root, 'src/db/pool.js'), 'a meio\n');
+  const res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.match(git(origin, ['show', `main:${CUPOES}`]), /com oito letras/);
+  assert.equal(originHas('yourlab/t-aaa111'), '');
+  assert.equal(fs.readFileSync(path.join(root, 'src/db/pool.js'), 'utf8'), 'a meio\n', 'what was loose stays as it was');
+  assert.match(res.body.aviso, /não ficou em dia/);
+  assert.equal(fs.readdirSync(path.join(path.dirname(root), 'data', 'changes')).some((name) => name.startsWith('tmp-')), false);
+});
+
+test('a merge the repository refuses is kept, said, and can be tried again', async (t) => {
+  const { origin, call, task } = await server(t);
+  await propose(call, 'witem_aaa111', WITH_CODE);
+  const hook = path.join(origin, 'hooks', 'pre-receive');
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, '#!/bin/sh\necho "error: GH006: Protected branch update failed" >&2\nexit 1\n', { mode: 0o755 });
+  let res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 409);
+  assert.equal(task('witem_aaa111').status, 'waiting_review');
+  const [first] = res.body.review.blocks;
+  assert.deepEqual([first.kind, first.who, first.stops, res.body.review.gate.canMerge], ['juntar-protegido', 'pessoa', false, true]);
+  // Still there when the page is opened again.
+  assert.equal((await call('GET', '/work-items/witem_aaa111/change')).body.blocks[0].kind, 'juntar-protegido');
+  fs.rmSync(hook);
+  res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(task('witem_aaa111').change.tentativa, null);
+});
+
+test('merged by hand on the repository: the task only has to be closed', async (t) => {
+  const { root, origin, call, task } = await server(t);
+  await propose(call, 'witem_aaa111', { 'src/coupons/validate.js': 'module.exports = 1;\n', ...WITH_CODE });
+  const other = pushToMain(origin, path.dirname(root), { 'README.md': 'x\n' });
+  git(other, ['merge', '-q', '-m', 'by hand', 'origin/yourlab/t-aaa111']);
+  git(other, ['push', '-q', 'origin', 'main']);
+  let res = await call('GET', '/work-items/witem_aaa111/change');
+  assert.deepEqual([res.body.gate.canMerge, res.body.blocks.map((entry) => entry.kind)], [true, ['juntada-fora']]);
+  res = await call('POST', '/work-items/witem_aaa111/change/merge', {});
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(task('witem_aaa111').status, 'completed');
+});
+
+test('through the provider: another way to merge, a closed request, a branch behind, and a request it cannot take', async () => {
+  const change = { branch: 'b', base: 'main', pr: { number: 7 }, headSha: 'x', adopted: true };
+  const repository = { owner: 'o', name: 'x', defaultBranch: 'main' };
+  const said = [];
+  const run = (over) => changes.merge({ dataDir: os.tmpdir(), repository, change, message: 'm', remoteClient: async () => ({ deleteBranch: async () => {}, changeRequest: async () => ({ state: 'open' }), ...over }) });
+  const fails = (text) => async () => { throw new Error(text); };
+  const kind = (over) => run(over).then(() => 'ok', (error) => error.kind);
+  await run({ mergeChangeRequest: async (o, n, number, { method }) => { said.push(method); if (method === 'merge') throw new Error('GitHub: Merge commits are not allowed on this repository.'); return { sha: 's' }; } });
+  assert.deepEqual(said, ['merge', 'squash']);
+  assert.equal(await kind({ mergeChangeRequest: fails('GitHub: Pull Request is not mergeable') }), 'conflito');
+  assert.equal(await kind({ mergeChangeRequest: fails('GitHub: At least 1 approving review is required by reviewers with write access.') }), 'protegido');
+  assert.equal(await kind({ mergeChangeRequest: fails('Sem permissao (403): Resource not accessible by personal access token') }), 'acesso');
+  assert.equal(await kind({ mergeChangeRequest: fails('GitHub: Head branch is out of date'), updateChangeRequest: async () => ({}) }), 'actualizado');
+  assert.equal(await kind({ mergeChangeRequest: fails('O fornecedor Git nao respondeu a tempo.') }), 'rede');
+  assert.equal((await run({ changeRequest: async () => ({ state: 'merged', sha: 'feito' }) })).sha, 'feito');
+  let tries = 0;
+  await run({ mergeChangeRequest: async () => { tries += 1; if (tries === 1) throw new Error('GitHub: Base branch was modified. Review and try the merge again.'); return {}; } });
+  assert.equal(tries, 2);
+  let opened = 0;
+  await run({ changeRequest: async () => ({ state: 'closed' }), createChangeRequest: async () => { opened += 1; return { number: 9 }; }, mergeChangeRequest: async (o, n, number) => { assert.equal(number, 9); return {}; } });
+  assert.equal(opened, 1);
+});
+
+test('nothing in the way is a dead end: each block says who moves it, and what the AI takes has a request', () => {
+  const change = { status: 'open', branch: 'b', base: 'main', headSha: 's', roundAt: '' };
+  const facts = [
+    { changed: 0 }, { changed: 1, situation: { conflict: 'yes', files: [] } }, { changed: 1, errors: [{ id: 'boundary', file: 'a.js', message: 'x' }] },
+    { changed: 1, errors: [{ id: 'trace', message: 'falta o desenho' }] }, { changed: 1, ci: { state: 'failure', url: 'u' } }, { changed: 1, ci: { state: 'pending' }, waitsForCi: true },
+    { changed: 1, pending: 2 }, { changed: 1, rejected: ['Usar X'] },
+    ...['conflito', 'protegido', 'acesso', 'rede', 'mudou', 'actualizado', 'outro', 'nunca visto'].map((kind) => ({ changed: 1, change: { ...change, tentativa: { kind, message: 'm', sha: 's' } } })),
+  ];
+  for (const fact of facts) {
+    const blocks = blocksOf({ change, ...fact });
+    assert.equal(blocks.length, 1, JSON.stringify(fact));
+    const [block] = blocks;
+    assert.ok(['ia', 'pessoa', 'esperar', 'definicoes', 'tentar'].includes(block.who), block.kind);
+    assert.ok(block.title && block.text, block.kind);
+    if (block.who === 'ia') assert.ok(askFor(blocks, change).length > 60, block.kind);
+  }
+  // A refused try is forgotten as soon as the branch is another one.
+  assert.deepEqual(blocksOf({ changed: 1, change: { ...change, headSha: 'novo', tentativa: { kind: 'rede', sha: 's' } } }), []);
+});
+
+const nova = require('../lib/nova');
+const until = async (what, ms = 20000) => { const end = Date.now() + ms; for (;;) { const v = await what(); if (v) return v; if (Date.now() > end) throw new Error('never happened'); await new Promise((ok) => setTimeout(ok, 60)); } };
+
+test('building goes on by itself: one piece, its review, the next one; and it says why when it cannot', async (t) => {
+  const { fired, store, call, task, as, asKey, origin, root, write, answerWith } = await server(t);
+  const project = store.projects[0];
+  const build = () => nova.ler(project).construcao;
+  const [a, b] = ['witem_aaa111', 'witem_bbb222'];
+  project.workItems = project.workItems.map((item) => (item.id === b ? { ...item, dependencyTaskIds: [a] } : item));
+  // Nothing linked: said before anything starts.
+  let res = await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b], motivo: 'É um ensaio.' });
+  assert.deepEqual([res.status, res.body.falta], [409, 'claude']);
+  await call('PUT', '/claude-sessions', { url: FIRE, token: TOKEN });
+  asKey(true); assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a] })).status, 403); asKey(false);
+  as('partner'); assert.equal((await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a] })).status, 403); as('super_admin');
+
+  const before = fired.length;
+  res = await call('POST', '/nova/construcao', { accao: 'comecar', tarefas: [a, b] });
+  assert.match(build().porque, /ainda por dizer/, 'what is not decided is kept, and nobody has to write why');
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(fired.length, before + 1, 'one session, for the first piece');
+  assert.equal(task(a).forClaude, true);
+  assert.equal(task(b).forClaude, false);
+
+  // It delivers without its document: the building asks for it before any person looks.
+  const ramo = (files) => { git(root, ['fetch', '-q', 'origin']); try { git(root, ['checkout', '-q', '-B', 'claude/a', 'origin/claude/a']); } catch { git(root, ['checkout', '-q', '-B', 'claude/a', 'origin/main']); } for (const [f, c] of Object.entries(files)) write(f, c); git(root, ['add', '-A']); git(root, ['commit', '-qm', 'x']); git(root, ['push', '-q', 'origin', 'claude/a']); git(root, ['checkout', '-q', 'main']); };
+  ramo({ 'src/coupons/validate.js': 'module.exports = (c) => c.length === 8;\n' });
+  await call('POST', `/work-items/${a}/done`, { summary: 'feito', branch: 'claude/a' });
+  await until(() => task(a).change?.request);
+  assert.match(task(a).change.request, /Faltam estes artefactos/);
+  await until(() => fired.length === before + 2);
+  assert.equal(task(b).forClaude, false, 'what depends on it waits');
+
+  // Now whole: it waits for the person, and only the person merges.
+  ramo({ 'src/coupons/validate.test.js': 'require("node:assert").ok(true);\n', [CUPOES]: '# Cupões\n- Código: src/coupons\n1. Validar o cupão, com oito letras.\n' });
+  await call('POST', `/work-items/${a}/done`, { summary: 'feito', branch: 'claude/a', tests: 'node --test: 1 passou' });
+  await new Promise((ok) => setTimeout(ok, 1500));
+  const review = await call('GET', `/work-items/${a}/change`);
+  assert.equal(review.body.gate.canMerge, true, review.body.gate.reasons.join(' '));
+  assert.equal(task(a).status, 'waiting_review');
+  assert.equal(task(b).forClaude, false);
+  answerWith(() => new Response(JSON.stringify({ error: { message: 'x' } }), { status: 429 }));
+  res = await call('POST', `/work-items/${a}/change/merge`, {});
+  assert.equal(res.status, 200, res.body.message);
+  // The next one starts by itself; the session does not open, and the building says so and stops.
+  await until(() => build().estado === 'parada');
+  assert.match(build().motivo, /Limite de sessões/);
+  await until(() => task(b).runs.length === 1);
+});
+
+test('the application of a change opens from its branch, with a ticket, and never as the platform', async (t) => {
+  const { base, call, origin, root } = await server(t);
+  const other = pushToMain(origin, path.dirname(root), { 'README.md': 'x\n' });
+  git(other, ['checkout', '-q', '-b', 'claude/ver']);
+  fs.mkdirSync(path.join(other, 'public'));
+  fs.writeFileSync(path.join(other, 'public/index.html'), '<!doctype html><html><head></head><body><h1>Cupões</h1><img src="/logo.png"></body></html>');
+  fs.writeFileSync(path.join(other, 'public/.env'), 'SEGREDO=1');
+  git(other, ['add', '-A']);
+  git(other, ['commit', '-qm', 'page']);
+  git(other, ['push', '-q', 'origin', 'claude/ver']);
+  await call('POST', '/work-items/witem_aaa111/done', { summary: 'feito', branch: 'claude/ver' });
+  let res = await call('POST', '/ver', { tarefa: 'witem_aaa111' });
+  assert.equal(res.status, 200, res.body.message);
+  const at = `${new URL(base).origin}${res.body.url}`;
+  const page = await fetch(at);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /^sandbox (?!.*allow-same-origin)/);
+  assert.match(await page.text(), /<h1>Cupões<\/h1><img src="\/api\/projects\/p1\/ver\/[\w-]+\/logo\.png">/);
+  assert.equal((await fetch(`${at}.env`)).status, 404);
+  assert.equal((await fetch(at, { method: 'POST' })).status, 405);
+  assert.equal((await fetch(at.replace(/ver\/[\w-]+/, 'ver/inventado'))).status, 403);
+  // The main branch has no page yet: said in words.
+  res = await call('POST', '/ver', {});
+  assert.deepEqual([res.status, res.body.semPagina], [409, true]);
+});
+
+test('saying no to a choice sends the piece back with what the person wants, in one act, ADR or not', async (t) => {
+  const { call, task, asKey, root } = await server(t);
+  const id = 'witem_aaa111';
+  let res = await call('POST', `/work-items/${id}/resolve/apply`, {
+    files: [{ path: 'src/coupons/validate.js', content: 'module.exports = () => true;\n' }],
+    decisions: [{ decision: 'O aviso por SMS é simulado', kind: 'interfaces' }, { decision: 'O preço mostra-se sem IVA', kind: 'design', precisa: 'dinheiro', simples: 'Os preços aparecem sem IVA.' }, { decision: 'Usar CommonJS', kind: 'construction' }],
+  });
+  assert.equal(res.status, 200, res.body.message);
+  const de = (texto) => task(id).updates.find((u) => u.decision?.proposal === texto);
+  const [sms, iva, cjs] = ['O aviso por SMS é simulado', 'O preço mostra-se sem IVA', 'Usar CommonJS'].map(de);
+  assert.ok(sms.decision.adr && cjs.decision.adr && !iva.decision.adr);
+  let { decisions } = (await call('GET', `/work-items/${id}/change`)).body;
+  assert.deepEqual([decisions.pending, decisions.tecnicas, decisions.porque[iva.id]], [2, [cjs.id], 'Pode custar dinheiro']);
+  asKey(true); assert.equal((await call('POST', `/work-items/${id}/escolhas`, { ids: [sms.id], accepted: true })).status, 403); asKey(false);
+
+  // Yes to one that is also an ADR: here, and in the repository, at once.
+  res = await call('POST', `/work-items/${id}/escolhas`, { ids: [sms.id], accepted: true });
+  assert.equal(res.status, 200, res.body.message);
+  assert.equal(de('O aviso por SMS é simulado').decision.status, 'accepted');
+  assert.match(git(root, ['show', `origin/main:yourlab/decisions/${git(root, ['ls-tree', '--name-only', 'origin/main:yourlab/decisions']).split('\n').find((f) => f.startsWith(sms.decision.adr))}`]), /status: aceite/);
+
+  // No needs a what-instead, and blocks the merge until the AI did it.
+  assert.equal((await call('POST', `/work-items/${id}/escolhas`, { ids: [iva.id], accepted: false })).status, 400);
+  res = await call('POST', `/work-items/${id}/escolhas`, { ids: [iva.id], accepted: false, motivo: 'Quero ver o preço com IVA.' });
+  assert.equal(res.status, 200, res.body.message);
+  assert.match(task(id).change.request, /não quer isto: «O preço mostra-se sem IVA»[\s\S]*Quero ver o preço com IVA/);
+  assert.equal((await call('POST', `/work-items/${id}/change/merge`)).status, 409);
+  const { naoQuer } = (await call('GET', '/work-items/witem_bbb222/context')).body;
+  assert.match(naoQuer.join(' '), /com IVA/, 'the next pieces know it too');
+});
+
+test('a piece nobody wants leaves with its branch, and what came after it goes on', async (t) => {
+  const { store, call, task, originHas } = await server(t);
+  const [project] = store.projects;
+  project.workItems = project.workItems.map((item) => (item.id === 'witem_bbb222' ? { ...item, dependencyTaskIds: ['witem_aaa111'] } : item));
+  project.nova = nova.normalizar({ construcao: { estado: 'parada', tarefas: ['witem_aaa111', 'witem_bbb222'] }, cobertura: [{ frase: 'Os cupões têm oito letras.', tarefas: ['witem_aaa111'] }] });
+  await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'src/coupons/validate.js', content: 'module.exports = 1;\n' }] });
+  assert.ok(originHas('yourlab/t-aaa111'));
+  const res = await call('POST', '/work-items/witem_aaa111/largar', { reason: 'Afinal não há cupões.' });
+  assert.equal(res.status, 200, res.body.message);
+  assert.deepEqual([task('witem_aaa111').status, originHas('yourlab/t-aaa111'), task('witem_bbb222').dependencyTaskIds], ['cancelled', '', []]);
+  const n = nova.ler(project);
+  assert.deepEqual([n.construcao.tarefas, n.cobertura[0].fica], [['witem_bbb222'], 'depois']);
+});
+
+test('a question about git never reaches a person; an address to show the application is made and closed by one', async (t) => {
+  const { base, call, asKey, origin, root, store } = await server(t);
+  asKey(true);
+  const git1 = await call('POST', '/work-items/witem_aaa111/question', { question: 'O ramo tem conflitos com main. Posso fazer git merge?', reason: 'sem_acesso' });
+  assert.deepEqual([git1.status, /não sabe responder a isto/.test(git1.body.message)], [409, true]);
+  assert.equal((await call('POST', '/montra', {})).status, 403);
+  asKey(false);
+  const other = pushToMain(origin, path.dirname(root), { 'public/index.html': '<!doctype html><html><head></head><body><h1>Loja</h1></body></html>' });
+  assert.ok(other);
+  git(root, ['fetch', '-q', 'origin']);
+  const { url } = (await call('POST', '/montra', {})).body;
+  const at = `${new URL(base).origin}${url}`;
+  assert.match(await (await fetch(at)).text(), /sandbox/);
+  const page = await fetch(`${at}app/`);
+  assert.match(page.headers.get('content-security-policy'), /^sandbox (?!.*allow-same-origin)/);
+  assert.match(await page.text(), /<h1>Loja/);
+  store.projects[0].status = 'arquivado';
+  assert.equal((await fetch(at)).status, 404, 'archived: nobody sees it from outside');
+  store.projects[0].status = 'active';
+  await call('POST', '/montra', { ligar: false });
+  assert.equal((await fetch(at)).status, 404);
+  const zip = await fetch(`${base}/descarregar`);
+  assert.deepEqual([zip.status, zip.headers.get('content-type')], [200, 'application/zip']);
 });

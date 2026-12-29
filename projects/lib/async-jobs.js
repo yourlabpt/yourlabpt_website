@@ -14,8 +14,13 @@ const crypto = require('crypto');
 const SLOW = [
   /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
   /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
-  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia)$/,
+  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia|pecas)$/,
+  // A whole exam, or a method rewritten and tried twice (lib/pack-evals.js).
+  /^\/api\/projects\/prompt-packs\/[^/]+\/(avaliar|melhorar)$/,
   /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/resolve$/,
+  // A merge talks to the repository, and to the AI when two versions have to become one.
+  /^\/api\/projects\/[^/]+\/work-items\/[^/]+\/(change\/(merge|desbloquear)|escolhas|largar)$/,
+  /^\/api\/projects\/[^/]+\/nova\/construcao$/,
   /^\/api\/projects\/[^/]+\/mockups(\/[^/]+\/iterate)?$/,
   // «Vista Archify»: drawn on demand, one at a time, so it can wait for its turn.
   /^\/api\/projects\/[^/]+\/archify\/render$/,

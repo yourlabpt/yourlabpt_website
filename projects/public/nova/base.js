@@ -10,7 +10,7 @@ const S = {
   token: '', user: null, projectos: [], pid: '', sub: '', pag: 'Hoje', vista: 'guiado', tab: {}, lin: '', busca: '',
   d: {}, // o que se leu deste projecto, por nome
   pai: '', sel: '', lente: 'apps', pessoa: '', comp: null, ecra: null, q: null, saltar: 0, tarefa: '', novo: null,
-  qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', ped: null, explica: null, outraVersao: false, // onde vai cada página guiada
+  qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', ped: null, explica: null, outraVersao: false, cq: '', semana: '', // onde vai cada página guiada
 };
 try { S.token = localStorage.getItem(CHAVE) || ''; } catch { /* sem armazenamento */ }
 
@@ -52,7 +52,7 @@ async function esperar(id) {
     await new Promise((ok) => setTimeout(ok, i < 20 ? 1500 : 4000));
     const j = await api(`/jobs/${encodeURIComponent(id)}`);
     if (j?.status !== 'done') continue;
-    if (j.httpStatus >= 400) throw new Error(j.body?.message || `Erro ${j.httpStatus}`);
+    if (j.httpStatus >= 400) throw Object.assign(new Error(j.body?.message || `Erro ${j.httpStatus}`), { status: j.httpStatus, dados: j.body });
     return j.body;
   }
   throw new Error('O pedido demorou demasiado. Tente de novo.');
@@ -60,12 +60,13 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], perguntas: { projecto: [], sub: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ecras: {}, vistorias: {}, fases: [], pagamentos: [], diferencas: [], comercial: { propostas: {} }, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
   nova: () => api(`${Q()}/nova`).then((r) => r.nova),
-  tarefas: () => api(`${P()}/work-items`).then((r) => r.workItems),
+  // Também as feitas: contam-se nas peças e na meta da semana. O registo de cada pedido à IA não é uma tarefa.
+  tarefas: () => api(`${P()}/work-items?showCompleted=true&limit=500`).then((r) => r.workItems.filter((t) => !(t.aiRun && ['completed', 'cancelled'].includes(t.status)))),
   requisitos: () => api(`${P()}/requirements?limit=500`).then((r) => r.requirements),
   decisoes: () => api(`${Q()}/decisions-log`),
   pasta: () => api(`${Q()}/workspace`),
@@ -75,6 +76,7 @@ const FONTES = {
   intencao: () => api(`${Q()}/intake`),
   temas: () => api(`${Q()}/epics`),
   servidor: () => api(`${Q()}/nova/ordens`),
+  propostas: () => api(`${P()}/proposals`),
   mockups: () => api(`${Q()}/mockups`).then((r) => r.sessions),
   sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
   deriva: () => api(`${Q()}/workspace/drift`),
@@ -88,9 +90,10 @@ const FONTES = {
   pesquisa: () => api('/nova-pesquisa'),
   personas: () => api('/agent-platform/personas'),
   ferramentas: () => api('/mcp-tools').then((r) => r.tools),
+  casa: () => api('/nova-casa').then((r) => r.casa),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor', 'propostas'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {
@@ -106,7 +109,12 @@ async function ler(...nomes) {
   }));
   return falta.length > 0;
 }
-const esquecer = (...nomes) => { for (const n of nomes) { delete S.d[n]; if (S.d.falhas) delete S.d.falhas[n]; } };
+const esquecer = (...nomes) => {
+  // O que falta para construir conta-se no servidor, com o projecto e o repositório: se um deles mudou, volta-se a contar.
+  if (S.d.nova && nomes.some((n) => ['projecto', 'pasta'].includes(n))) S.d.prontoVelho = true;
+  if (nomes.includes('nova')) S.d.prontoVelho = false;
+  for (const n of nomes) { delete S.d[n]; if (S.d.falhas) delete S.d.falhas[n]; }
+};
 
 /** Uma mudança no modelo novo. Se alguém escreveu entretanto, mostra o que lá está agora. */
 let filaMudar = Promise.resolve();
@@ -156,25 +164,55 @@ async function correr(fn, ev) {
  * `fim` recebe os valores; se falhar, a janela fica aberta com o motivo.
  */
 const linhaCaso = (c = {}) => `<div class="caso"><input class="i" aria-label="Nome do caso" placeholder="Nome" value="${h(c.title)}" /><input class="i" aria-label="Quando acontece" placeholder="Quando…" value="${h(c.when)}" /><input class="i" aria-label="O que se vê" placeholder="Então…" value="${h(c.then)}" /><button type="button" class="k" data-menos-caso aria-label="Retirar este caso">×</button></div>`;
-function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false } = {}) {
+/** O que se escreveu e ainda não seguiu: fica neste aparelho até seguir. Uma página que fecha não o leva. */
+const RASC = 'nova_rascunho:';
+const rascunhoLocal = (k) => { try { return JSON.parse(localStorage.getItem(RASC + k) || 'null') || {}; } catch { return {}; } };
+const guardarRascunho = (k, v) => { try { if (v && Object.values(v).some(Boolean)) localStorage.setItem(RASC + k, JSON.stringify(v)); else localStorage.removeItem(RASC + k); } catch { /* sem armazenamento */ } };
+/** `rascunho`: o nome com que se guarda o que se vai escrevendo. */
+function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = false, rascunho = '' } = {}) {
+  if (rascunho) { const tinha = rascunhoLocal(rascunho); campos = campos.map((c) => (tinha[c.id] && c.tipo !== 'password' ? { ...c, valor: tinha[c.id] } : c)); }
   const d = document.getElementById('janela');
+  const padrao = (c) => Padroes.doCampo(c);
+  const arrumar = podeMelhorar() ? campos.filter(padrao) : [];
   const campo = (c) => {
     const at = `name="${h(c.id)}" ${c.obrigatorio ? 'required' : ''}`;
-    const dentro = c.tipo === 'texto' ? `<textarea ${at} rows="${c.linhas || 4}">${h(c.valor)}</textarea>`
+    // Uma frase escreve-se num campo que cresce com ela; «Enter» guarda, como numa linha só.
+    const frase = padrao(c) && !c.tipo;
+    const dentro = frase ? `<textarea ${at} rows="2" data-frase>${h(c.valor)}</textarea>`
+      : c.tipo === 'texto' ? `<textarea ${at} rows="${Math.max(3, c.linhas || 5)}">${h(c.valor)}</textarea>`
       : c.tipo === 'escolha' ? `<select ${at}>${c.opcoes.map(([v, n]) => `<option value="${h(v)}" ${String(v) === String(c.valor ?? '') ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>`
         : c.tipo === 'cartoes' ? `<div class="cx-motores">${c.opcoes.map(([v, n, x, parado]) => `<label class="${parado ? 'cx-parado' : ''}"><input type="radio" name="${h(c.id)}" value="${h(v)}" ${v === c.valor && !parado ? 'checked' : ''} ${parado ? 'disabled' : ''} /><span><b>${h(n)}</b><span>${h(x)}</span></span></label>`).join('')}</div>`
         : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
         : c.tipo === 'ficheiro' ? `<input class="i" type="file" ${at} />`
           : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
+    // Uma pergunta para pensar, sem resposta obrigatória, e o porquê de um campo: abrem-se ali, para não se perder o que se escreveu.
+    const porque = c.porque && pergunto(c.porque) ? `<details class="pq"><summary>Porquê?</summary><p>${h(ideia(c.porque).porque)}</p></details>` : '';
+    if (c.tipo === 'ideia') return pergunto(c.id) ? `<div class="casa inteira"><details class="pq pensar"><summary>${h(ideia(c.id).pergunta)}</summary><p>${h(ideia(c.id).porque)}</p></details></div>` : '';
     const so = c.quando ? `data-quando="${h(c.quando.join('='))}"` : '';
-    if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="campo" role="group" aria-label="${h(c.nome)}" ${so}>${h(c.nome)}${dentro}</div>`;
-    return `<label class="campo" ${so}>${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>`;
+    const inteira = frase || ['texto', 'casos', 'cartoes', 'ficheiro'].includes(c.tipo) ? 'inteira' : '';
+    if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="casa inteira" ${so}><div class="campo" role="group" aria-label="${h(c.nome)}">${h(c.nome)}${dentro}</div></div>`;
+    return `<div class="casa ${inteira}" ${so}><label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>${porque}</div>`;
   };
-  d.innerHTML = `<form><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}${campos.map(campo).join('')}<p class="erro" role="alert" hidden></p><div class="fila"><button class="p" type="submit">${h(botao)}</button><button class="s" type="button">Cancelar</button></div></form>`;
+  const escreve = campos.some((c) => padrao(c) || c.tipo === 'texto');
+  d.className = escreve ? 'larga' : '';
+  d.innerHTML = `<form><header><h2>${h(titulo)}</h2>${texto ? `<p>${h(texto)}</p>` : ''}</header><div class="campos">${campos.map(campo).join('')}</div><footer><p class="erro" role="alert" hidden></p>${arrumar.length ? '<p class="m">Escreva como lhe sair. A IA arruma a frase, e você confirma antes de guardar.</p>' : ''}<div class="fila"><button class="p" type="submit">${h(botao)}</button>${arrumar.length ? '<button class="s melhorar" type="button">Melhorar com a IA</button>' : ''}<button class="s largar" type="button">Cancelar</button></div></footer></form>`;
   const f = d.querySelector('form');
-  f.querySelector('.s').onclick = () => d.close();
+  const er = f.querySelector('.erro');
+  const dizerErro = (t) => { er.textContent = t; er.hidden = !t; };
+  f.querySelector('.largar').onclick = () => d.close();
+  f.querySelector('.melhorar')?.addEventListener('click', async (ev) => {
+    dizerErro('');
+    try { await melhorarTextos(arrumar.map((c) => ({ el: f.elements[c.id], nome: c.nome, ajuda: c.ajuda, padrao: padrao(c) })).filter((c) => c.el && !c.el.closest('[hidden]')), titulo, ev.currentTarget); } catch (e) { dizerErro(e.message); }
+  });
+  // «Esc» fecha sem perguntar só quando não há nada escrito a perder.
+  const escrito = () => JSON.stringify([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x : x.name]));
+  const inicio = escrito();
+  let avisado = false;
+  d.oncancel = (ev) => { if (escreve && !rascunho && !avisado && escrito() !== inicio) { ev.preventDefault(); avisado = true; dizerErro('Tem texto por guardar. Carregue outra vez em Esc para sair sem o guardar.'); } };
+  f.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.target.matches('textarea') && (ev.ctrlKey || ev.metaKey || (ev.target.matches('[data-frase]') && !ev.shiftKey))) { ev.preventDefault(); f.requestSubmit(); } });
   // Um campo que só faz sentido com certa escolha aparece com ela.
   const acertar = () => { for (const x of f.querySelectorAll('[data-quando]')) { const [k, v] = x.dataset.quando.split('='); x.hidden = new FormData(f).get(k) !== v; } };
+  if (rascunho) f.addEventListener('input', () => guardarRascunho(rascunho, Object.fromEntries([...new FormData(f)].filter(([k, x]) => typeof x === 'string' && f.elements[k]?.matches?.('textarea,input:not([type=password])')))));
   f.addEventListener('change', acertar);
   acertar();
   f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
@@ -182,18 +220,21 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     const b = f.querySelector('.p');
-    const er = f.querySelector('.erro');
     b.disabled = true;
-    er.hidden = true;
+    dizerErro('');
     try {
       const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x.trim() : x]));
+      for (const el of f.querySelectorAll('[data-frase]')) if (typeof v[el.name] === 'string') v[el.name] = v[el.name].replace(/\s*\n\s*/g, ' ');
       for (const casa of f.querySelectorAll('[data-casos]')) v[casa.dataset.casos] = [...casa.querySelectorAll('.caso')].map((x) => { const [title, when, then] = [...x.querySelectorAll('input')].map((y) => y.value.trim()); return { title, when, then }; }).filter((x) => x.title || x.when || x.then);
       const r = await fim(v);
-      if (r !== false) d.close();
-    } catch (e) { er.textContent = e.message; er.hidden = false; }
+      if (rascunho) guardarRascunho(rascunho, null);
+      if (r !== false && f.isConnected) d.close();
+    } catch (e) { dizerErro(e.message); }
     b.disabled = false;
   };
   if (!d.open) d.showModal();
+  // O cursor vai para o primeiro campo, e não para a zona que desliza.
+  if (escreve) f.querySelector('.campos textarea, .campos input:not([type=radio]), .campos select')?.focus();
 }
 const confirmar = (titulo, texto, fim, botao = 'Apagar') => janela(titulo, [], fim, { botao, texto, perigo: true });
 
@@ -214,6 +255,9 @@ function linha(x) {
   const dentro = `<span><b>${h(x.nome)}</b>${x.desc ? `<br><span class="m">${h(curto(x.desc))}</span>` : ''}</span><span class="fim">${estado(x.estado)}${de ? `${x.estado ? '<br>' : ''}<span class="m">${h(de)}</span>` : ''}</span>`;
   // Sem nada para fazer nem para ler, uma linha não finge que abre.
   if (!lista(x.accoes).some(Boolean) && !x.corpo) return `<div class="linha"><div class="r">${dentro}</div></div>`;
+  // Com uma só coisa para fazer, um toque chega. Apagar e retirar continuam a mostrar primeiro o botão.
+  const [so, outra] = lista(x.accoes).filter(Boolean);
+  if (so && !outra && !x.corpo && !x.abrir && !/^(Apagar|Retirar|Rejeitar|Revogar|Tirar|Marcar)/.test(so.nome)) return typeof so.fn === 'string' ? `<div class="linha"><a class="r" href="${h(so.fn)}" target="_blank" rel="noopener">${dentro}</a></div>` : `<div class="linha"><button type="button" class="r um" aria-label="${h(`${so.nome}: ${x.nome}`)}" ${faz(so.fn)}>${dentro}</button></div>`;
   return `<div class="linha"><button type="button" class="r" aria-expanded="${aberta}" ${faz(() => { S.lin = aberta ? '' : x.id; if (!aberta && x.abrir) x.abrir(); desenhar(); })}>${dentro}</button>${aberta ? `${x.corpo ? `<div class="accoes">${x.corpo()}</div>` : ''}<div class="accoes">${lista(x.accoes).filter(Boolean).map((a) => bt(a.nome, a.fn, /^(Apagar|Retirar|Rejeitar|Revogar)/.test(a.nome) ? 'k perigo' : 'k', a.dica ? `title="${h(a.dica)}"` : '')).join('')}</div>` : ''}</div>`;
 }
 const linhas = (l, vazio = 'Ainda não há nada aqui.') => `<div class="w">${l.length ? l.sort((a, b) => (S.sub ? Number(b.sub === S.sub) - Number(a.sub === S.sub) : 0)).map(linha).join('') : `<p class="m">${h(vazio)}</p>`}</div>`;

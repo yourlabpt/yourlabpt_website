@@ -85,6 +85,11 @@ function normalizeDecision(raw) {
     // The kind the AI gave it (fosa ch19 p.304), and the ADR it became, when it became one.
     kind: textOr(raw.kind),
     adr: textOr(raw.adr),
+    // Who has to look at it (lib/escolhas.js), the same choice in plain words, and what the person wanted instead.
+    precisa: textOr(raw.precisa),
+    simples: textOr(raw.simples).slice(0, 400),
+    motivo: textOr(raw.motivo).slice(0, 1000),
+    ...(raw.security === true ? { security: true } : {}),
     // A person let this task build code before the project was ready (the gate, plan I6).
     gateOverride: raw.gateOverride === true,
   };
@@ -93,7 +98,7 @@ function normalizeDecision(raw) {
 /** What Claude asked about this task and what a person answered, oldest first. */
 function normalizeQuestions(raw) {
   return ensureArray(raw).map((entry) => ({
-    question: textOr(entry?.question), askedAt: textOr(entry?.askedAt), answer: textOr(entry?.answer), answeredAt: textOr(entry?.answeredAt), answeredBy: textOr(entry?.answeredBy),
+    question: textOr(entry?.question), options: ensureArray(entry?.options).map((option) => String(option || '').trim().slice(0, 400)).filter(Boolean).slice(0, 6), recommended: Math.max(0, Math.round(Number(entry?.recommended) || 0)), reason: textOr(entry?.reason), askedAt: textOr(entry?.askedAt), answer: textOr(entry?.answer), answeredAt: textOr(entry?.answeredAt), answeredBy: textOr(entry?.answeredBy),
   })).filter((entry) => entry.question).slice(-20);
 }
 
@@ -148,6 +153,11 @@ function normalizeChange(raw) {
     record: raw.record && typeof raw.record === 'object'
       ? { tests: ensureArray(raw.record.tests).map((entry) => textOr(entry)).filter(Boolean).slice(0, 12), noArtefacts: textOr(raw.record.noArtefacts) }
       : null,
+    // The last «Juntar» the repository refused, and how many times the AI was asked to unblock it.
+    tentativa: raw.tentativa && textOr(raw.tentativa.kind)
+      ? { kind: textOr(raw.tentativa.kind), message: textOr(raw.tentativa.message).slice(0, 600), files: ensureArray(raw.tentativa.files).map((entry) => textOr(entry)).filter(Boolean).slice(0, 40), sha: textOr(raw.tentativa.sha), at: textOr(raw.tentativa.at) }
+      : null,
+    desbloqueios: Math.max(0, Number(raw.desbloqueios) || 0),
     costUsd: Number(raw.costUsd) || 0,
     openedAt: textOr(raw.openedAt),
     roundAt: textOr(raw.roundAt),
@@ -774,8 +784,12 @@ function toSlimCard(item) {
   // Enough of the Change and the questions for the card's state (public/task-state.js).
   card.change = item.change ? { status: item.change.status, request: item.change.request, round: item.change.round } : null;
   card.runs = normalizeRuns(item.runs).slice(-1);
+  // Sessions since it last delivered (public/nova/construcao.js): the card only carries the last one.
+  card.quantasSessoes = normalizeRuns(item.runs).filter((run) => !run.paused && (!item.change?.roundAt || run.at > item.change.roundAt)).length;
   // The canvas box this task was asked from (public/nova/caixa-pedido.js).
   card.canvasBox = ensureArray(item.sourceRefs).find((ref) => ref.type === 'canvas')?.id || '';
+  // The record of an AI call, not something to do: the pages leave it out.
+  card.aiRun = ensureArray(item.sourceRefs).some((ref) => ref.type === 'ai_run' || ref.type === 'ai_step');
   card.askedByClaude = Boolean(taskState.openQuestion(item));
   card.linkedRequirementCount = ensureArray(item.linkedRequirementIds).length;
   card.dependencyTaskIds = normalizeDependencyIds(item.dependencyTaskIds);
@@ -968,7 +982,7 @@ function patchWorkItemUpdate(item, id, bodyMarkdown, options = {}) {
  * Rules on a proposed decision. This is the moment the human keeps control of the
  * chain: nothing a persona proposes about an earlier phase counts until it is accepted.
  */
-function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, viaAdr = false } = {}) {
+function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, viaAdr = false, motivo = '' } = {}) {
   const now = nowIso ? nowIso() : new Date().toISOString();
   let found = null;
   const updates = ensureArray(item.updates).map((entry) => {
@@ -978,7 +992,7 @@ function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, vi
       throw new Error('Esta decisao ja foi decidida.');
     }
     // Once it is an ADR, it is ruled there (and this one with it).
-    if (entry.decision.adr && !viaAdr) throw new Error(`Esta decisão é o ADR ${entry.decision.adr}: decida-a lá.`);
+    if (entry.decision.adr && !viaAdr) throw new Error(`Esta escolha está também escrita no repositório (${entry.decision.adr}): decida-a na página da peça.`);
     found = {
       ...entry,
       updatedAt: now,
@@ -988,6 +1002,7 @@ function decideWorkItemUpdate(item, id, { accepted, actorUserId = '', nowIso, vi
         status: accepted === false ? 'rejected' : 'accepted',
         decidedBy: textOr(actorUserId),
         decidedAt: now,
+        motivo: textOr(motivo).slice(0, 1000),
       },
     };
     return found;

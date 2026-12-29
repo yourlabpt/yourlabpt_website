@@ -14,7 +14,14 @@ A referência é o mockup aprovado (artefacto privado do dono, «Plataforma de p
 8. **Apagar é fácil,** e recupera-se durante 30 dias.
 9. **A comparação só afirma o que leu,** com ficheiro e linha.
 
+10. **Diz-se de onde vem.** Cada página tem uma linha «Fonte» com o sítio que manda e a hora a que foi lido. O que está escrito em dois sítios aparece em «As fontes não dizem o mesmo», com o botão que acerta uma pela outra.
+11. **A pessoa conhece o negócio, a IA faz o trabalho.** Em cada página a IA diz o que vai ler e o que pode mudar, propõe com o antes e o depois, e nada entra sem o sim.
+12. **Uma frase por página, para pessoas e para a IA.** Estão em `public/nova/principios.js`, e só lá. Cada uma traz o porquê, a ordem que a IA cumpre e como se vê que foi cumprida. A pessoa lê-a no cimo da página, no Guia e em Definições. A IA recebe-a com cada pedido (`prompt-packs.js`), cada ecrã que desenha (`mockup-runner.js`), cada tarefa de código (`desenhoDaTarefa`, depois das regras do negócio) e em `ler_guia`.
+13. **O que se promete é o que se planeia.** As fases do plano são as da proposta comercial. Ver «A proposta e as fases».
+
 ## Páginas
+
+O menu está em quatro grupos: Pensar (Canvas, Requisitos, Ecrãs, Desenho, Decisões), Construir (Plano, Trabalho), Usar (Publicar, Observar) e Apoio (Biblioteca, Guia, Definições). Os números do menu são contados num só sítio (`contador()`, em `fontes.js`) e são os mesmos em todas as páginas.
 
 Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado mostra e ainda não existe.
 
@@ -24,13 +31,14 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | Hoje | O que precisa de si | lista ordenada, adiar para amanhã, escolher avisos, subprojectos (criar, editar, arquivar, apagar, passar a projecto) | |
 | Canvas | Quem precisa, e o que é palpite | o quadro do projecto em oito caixas, cada uma aberta numa janela onde se pede uma mudança, se vê o antes e o depois e se aprova, com o que uma mudança afecta e os pedidos para o Claude Code; nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
 | Requisitos | O que se consegue fazer | jornadas desenhadas no quadro, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
+| Ecrãs | Ver e experimentar antes de haver código | por jornada e por situação, uma ou duas propostas, comentar uma parte, pedir uma versão com os comentários, pôr ao lado da aplicação, «A pessoa percebeu sem eu explicar?», aprovar, pedir que se construa, percorrer os do repositório | uma ligação pública para um ecrã por aprovar |
 | Desenho | De que peças é feito | mesa, níveis, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
 | Decisões | O que é caro desfazer | escrever, preparar opções com a IA, aceitar, rejeitar, substituir, adiar com sinal, verificações, exportar, o que falta para construir, procurar opções actuais com as páginas de onde vêm, explicar por outras palavras | |
-| Plano | Partes que se acabam | ciclos, fases (ordem, requisitos, fechar com lição, mudar a ordem e apagar as do repositório), cronologia, temas | |
+| Plano | Partes que se acabam | ciclos com a ordem das tarefas, fases (ordem, requisitos, fechar com lição, mudar a ordem e apagar as do repositório), proposta comercial e pagamentos por fase, cronologia, temas | |
 | Trabalho | Nada entra sem ver | pedir, rever, juntar, quadro, mudar várias, comentar, responsável, prioridade, dividir com a IA, copiar instruções, fila, sugestões, pausar e continuar, comparar rondas, pedir só a documentação | |
 | Publicar | Nas mãos de quem usa | publicar em teste e produção com confirmações, voltar atrás, ver registos, repor os dados do teste, notas de cada versão, registar à mão, alojamento, pedir aprovação ao cliente | |
 | Observar | O que aconteceu | sinais com limites e história, problemas com lição, provar o canvas, medidas e as tarefas que mais custaram | |
-| Biblioteca | O que entrou e saiu | documentos (abrir, mudar o nome, separar com a IA), atas com sugestões, propostas e pacotes, histórico, lixo de 30 dias | |
+| Biblioteca | O que entrou e saiu | «De fora» (documentos e atas com sugestões), pacotes técnicos, o que a IA lê, histórico, lixo de 30 dias. As propostas passaram para Plano, e as ideias do livro para o Guia | |
 | Definições | O que se escolhe uma vez | projecto, repositório, pessoas, limite de IA, onde corre o Claude, fornecedores, papéis, instruções com versões, ferramentas, casos de teste, GitHub, Google, utilizadores, regras da casa, perguntas do canvas e a sua ordem, pesquisa na internet, preparar a documentação de um repositório que já tem código, conta | |
 | O que o cliente vê | Responder sem aprender a plataforma | meta, versões, aprovar ou pedir mudanças, responder às perguntas que lhe mostram, documentos | |
 
@@ -40,23 +48,112 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 
 | Página | O que mostra |
 | --- | --- |
-| Hoje | o que pede uma pessoa, uma de cada vez, com «Agora não»; por baixo, os subprojectos e em que ponto estão |
-| Todos os projectos | é o nível de cima da mesma página, com o mesmo menu. Escolhe-se em «Onde está» |
+| Hoje | o estado agora (no ar, em teste, o que a IA faz, se as fontes dizem o mesmo) com «Confirmar agora»; «Primeiro isto», uma coisa só, com o que se deve ver; o resto que espera; o ciclo desta semana e as tarefas dele; o que aconteceu desde a última visita; as fontes que não dizem o mesmo, com os dois lados à vista; os subprojectos |
+| Todos os projectos | é o nível de cima da mesma página, com o mesmo menu. Escolhe-se em «Onde está». Os projectos em grupos: esperam por si, a andar, falta um passo para começar, em pausa; e o que há para arrumar (nomes repetidos, ensaios). Cada um diz a versão que está no ar e os seus produtos |
 | Canvas | uma pergunta, a proposta da IA e «Está certo», «Mudar», «Não sei»; no fim, o que pensamos agora |
-| Requisitos | a jornada no quadro, uma raia por pessoa, com o que falta pensar por baixo |
+| Requisitos | duas partes. **Requisitos:** o primeiro a que falta um caso, com uma pergunta; a lista em palavras de quem lê, por negócio, promessas e engenharia, com o ponto em que cada um está; e cada um aberto com a frase, os casos, a fase, o ecrã e as mudanças. O editor lado a lado abre-se daqui e está em Tudo. **Jornadas:** o quadro, uma raia por pessoa, com o que falta pensar por baixo |
+| Ecrãs | os ecrãs de uma jornada em fila; o escolhido, com a situação, a versão e o tamanho; os comentários; a pergunta que o aprova |
 | Desenho | a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo |
-| Decisões | uma lista do que falta decidir; cada uma abre ali mesmo, com as opções e a recomendada; ao decidir pede-se o motivo |
-| Plano | a meta da semana |
-| Trabalho | três faixas: À sua espera, A IA está a fazer, Por fazer; uma mudança tem três passos: Pedir, Construir, Rever |
-| Publicar | o que a plataforma confirmou, e o que só a pessoa pode confirmar |
-| Observar | o que está a subir, e a que página voltar em cada caso |
+| Decisões | uma lista do que falta decidir; cada uma abre ali mesmo, com as opções e a recomendada; ao decidir pede-se o motivo. À parte, sem contar como espera, os dois pontos de partida da casa. Por fim as já tomadas, e se o código as cumpre |
+| Plano | três partes. **Semana:** a meta, a quem se mostra, e as tarefas, a maior primeiro ou pela ordem da pessoa («Subir»). **Fases:** a de agora, com o que se entrega e quando fecha, e todas por ordem. **Proposta:** a proposta feita das fases, o estado dela, e os pagamentos |
+| Trabalho | em cima, o próximo passo, um só, e a lista das peças com o que já está feito; por baixo, as outras tarefas em três faixas: Precisa de si, A IA está a fazer, A seguir. Cada cartão diz numa frase em que ponto está e tem um botão. Uma mudança tem três passos: Pedir, Construir, Rever |
+| Publicar | o estado agora; o que vai na próxima versão; o que a plataforma confirmou, e o que só a pessoa pode confirmar; o que já saiu. Ligar o servidor só vem em cima quando já há por onde publicar |
+| Observar | o que se prometeu a quem usa, ao lado do que se mede (sem número não há verde; as que ninguém mede ficam dobradas); o que se aprendeu, com um campo para escrever logo; o que está a subir, e a que página voltar em cada caso |
+
+### A proposta e as fases
+
+Está em `public/nova/fases.js`, com o modelo em `lib/nova-comercial.js` (puro) e o documento em `lib/proposal-generator.js`.
+
+- **Uma só lista.** As fases lêem-se de `yourlab/phases/` quando as há, e só senão as da plataforma. A proposta nasce delas: o que se entrega, quando fecha, e os requisitos em palavras do cliente, sem números nem termos de engenharia. Ao fazer a proposta só se escreve o que o plano não sabe: os valores e as palavras ao cliente.
+- **O que se enviou não muda.** O documento desenha-se do que ficou guardado com a proposta, e não do plano de hoje.
+- **O estado diz-o uma pessoa:** por enviar, enviada, aceite, recusada. Só uma está aceite de cada vez.
+- **Um pagamento por fase,** além do que se paga ao começar e no fim. Fechar a fase deixa pedir o pagamento dela, e aparece em Hoje. Depois marca-se pedido e recebido.
+- **Quando o plano se afasta do que foi aceite,** vê-se nas duas páginas (Plano e Hoje), com os dois textos lado a lado.
+- **Com cada tarefa vai a fase:** o que se prometeu, e o que tem de ser verdade no fim. Assim o Claude constrói o que o cliente aceitou.
+- **Os valores ficam só em cada proposta,** e nunca nos dados do projecto. Só os lê quem gere o projecto, na página: uma chave de acesso recebe 403, e a IA não os recebe.
+
+### Trabalhar com a IA em cada página
+
+Está em `public/nova/conversa.js`, com o pedido `pagina` em `lib/nova-ia.js` e a lista do que se lê e se pode mudar em `lib/nova-pagina.js`.
+
+- **Antes de perguntar,** a página diz o que a IA vai ler e o que pode mudar.
+- **A resposta diz primeiro o que percebeu.** Depois é uma de três: uma resposta, uma proposta (Agora e Proposta lado a lado, porquê, e de onde vem) ou «isto é um pedido», que segue para Trabalho.
+- **Os alvos são uma lista fechada, feita pelo código.** Uma proposta para fora da lista deita-se fora, e o texto de «Agora» é o que está guardado, não o que a IA diz.
+- **Depois do sim,** diz onde ficou, quem o disse e a que horas, e tem «Anular». **Um não** pede o motivo (Inventou, Falta uma coisa, Está comprido) e segue com ele para outra proposta.
+- **Uma correcção que serve para sempre** volta como «Para a próxima», e passa a regra com um toque.
+- **No Desenho a lista está vazia:** ali a IA compara, pergunta e explica.
+
+### Rever uma mudança
+
+Está em `public/nova/rever.js`. A ordem é: o que fica diferente (a aplicação de agora e a da mudança, lado a lado, a funcionar), o que a prende, experimente, as regras do negócio, onde mexeu, perguntar à IA, decidir, e por fim o código. No telemóvel são três passos: Ver, Experimentar, Decidir. O que a pessoa viu guarda-se com o conteúdo que os ficheiros tinham (`versao`, em `change`); uma versão nova começa do zero. Se a IA mudar a mesma mudança enquanto a pessoa a vê, «juntar» não junta: mostra a versão nova. Uma chave de acesso não marca nada disto.
+
+### As perguntas do livro, no sítio onde se decide
+
+Vêm de «Clean Architecture» (Robert C. Martin). O texto de cada uma, com o porquê, um exemplo e a página do livro, está em `public/nova/ideias.js`; o que cada página mostra está em `public/nova/perguntas.js`. Três regras: uma pergunta de cada vez, pode sempre continuar-se, e o que se respondeu não volta (`nova.respondidas`). Ao lado de cada uma há «Porquê?», com um exemplo do próprio projecto quando ele já o tem.
+
+| Página | O que pergunta, ou mostra |
+| --- | --- |
+| Hoje | «Pronto para construir», só com o que falta; e a decisão adiada cujo sinal pode já ter aparecido (depois de fechar um ciclo ou de registar um problema) |
+| Canvas | quatro nomes por cima do quadro: Arquitectura (o quadro arc42, igual), Modelo de negócio, Regras do negócio, Decisões de engenharia. «Seria verdade sem computador?» faz de uma frase uma regra do projecto |
+| Requisitos | dois grupos, Negócio (regra, caso de uso, qualidade) e Engenharia (estrutura, código, paradigma, tecnologia). Um cartão do negócio que nomeia uma ferramenta propõe separar-se em dois. Quem pode pedir para mudar; e, na engenharia, que necessidade serve |
+| Desenho | o papel de cada bloco (regra, caso de uso, tradutor, ferramenta). Uma seta de uma regra para uma ferramenta leva um «!» e pergunta: tradutor no meio, virar, ou está certo porque |
+| Decisões | uma tabela (a favor, contra, de onde vem), «Esperar» sempre entre as opções, a certeza e o que falta saber, e quatro maneiras de descobrir: perguntar, pesquisar mais, experimentar as duas, usar uma peça a fingir |
+| Plano | o que a meta serve, as tarefas sem semana, e ao fechar: onde custou mais do que devia, o que se decidiu cedo demais, e o sinal de cada decisão adiada |
+| Trabalho | em cada tarefa: serve, não pode partir, a IA recebe. Na revisão: primeiro as regras, depois as escolhas da IA, só depois os ficheiros |
+| Publicar | o que falta decidir antes da primeira pessoa real. Publicar em produção sem isso pede uma razão, que fica na versão |
+| Observar | as rondas com a IA em cada ciclo, e o sinal que abre a decisão por trás dele |
+| Biblioteca | «Ideias do livro» |
+| Definições | as perguntas podem mudar-se ou desligar-se, em «Regras da casa e perguntas das páginas» |
+
+**Uma só lista antes do código.** `lib/nova-pronto.js` junta as doze decisões do repositório (`public/artefact-line.js`) e o que se escreveu nas páginas em cinco pontos para o primeiro ciclo, mais cinco que podem esperar, cada um com o seu sinal. As páginas e a porta que o Claude encontra (`buildGate`) lêem a mesma lista. «Construir mesmo assim», com a razão, continua. O que espera vai no contexto da tarefa como `decidedLater`: o Claude pergunta, não decide por si.
+
+**As regras vão primeiro.** `desenhoDaTarefa` põe no princípio do que a IA recebe as regras do negócio, o que a tarefa serve, o que já se decidiu e o que ainda está em aberto.
+
+### O guia
+
+`public/nova/guia.js` explica cada artefacto com as mesmas respostas: o que é, porque existe, como se lê, como se faz, um exemplo bom e um mau, e o que perguntar ao rever. Os exemplos são só para as pessoas: a IA já pôs um deles num projecto como se fosse uma regra dele, por isso não os recebe. **É uma só fonte para dois leitores:** as pessoas lêem-no na página Guia e em «Como se lê», no cimo de cada página; a IA recebe a parte do que vai escrever em cada pedido (`GUIA`, em `lib/prompt-packs.js`), e o Claude pede-a com `ler_guia`. Um artefacto novo entra no guia no mesmo ramo; o teste falha se lhe faltar uma resposta ou se apontar para uma página que não existe.
+
+### Preencher o projecto
+
+A pessoa conta o que sabe, e a IA escreve uma primeira versão de tudo, por esta ordem: o que se lê na internet, canvas (com o modelo de negócio), regras, jornadas, requisitos, desenho, dados, respostas curtas e decisões. O trabalho corta-se depois, uma só vez, em peças. Está em `lib/nova-pacote.js`.
+
+1. **Cada passo lê os rascunhos dos anteriores,** numa cópia do projecto que depois se deita fora. Usa os mesmos métodos dos botões de cada página.
+2. **Nada entra sem uma pessoa dizer que sim, e lê-se primeiro o que ela tem mesmo de ler:** o que a IA adivinhou, o que acrescentou sem estar no que se contou, e os dados de pessoas sem prazo. O resto está fechado por baixo. Há um só botão no fim: põe tudo no projecto, o canvas em uso, o desenho com a primeira versão, os requisitos aprovados, e segue para as peças. O que a pessoa mudou é o que entra. No canvas, continua «por provar».
+3. **O que a IA não sabe, diz.** Uma resposta que começa por «Falta saber» não entra. Um prazo que ninguém disse fica «por definir».
+4. **A pesquisa** precisa da chave da Tavily. As perguntas saem sem o nome do projecto nem do cliente (o servidor deita fora as que os levem). Cada facto tem a página de onde vem, e um número que não esteja nessa página é deitado fora. Os factos ficam em `nova.factos` e vão com os pedidos seguintes. Sem a pesquisa, funciona na mesma, e diz que não pesquisou.
+5. Corre no servidor, por trás da página, e grava depois de cada passo. Se o servidor reiniciar, «Continuar de onde ficou».
+
+### A IA que melhora
+
+Cada método da IA (`skills/_packs/*/SKILL.md`) tem um exame: os casos de `evals/<método>.json`, só com projectos inventados, e os que nascem das correcções das pessoas.
+
+- **Um caso** é um pedido igual ao de um botão (passa por `lib/nova-ia.js`) e o que uma boa resposta tem de ter. Quase tudo se verifica sem IA: não inventa números, não nomeia ferramentas, as setas apontam para as regras. O que só um leitor sabe dizer (`juiz`) pergunta-se ao modelo, com sim ou não. Cada caso traz uma resposta boa e uma má, e os testes confirmam que o exame as distingue.
+- **«Isto não serve»,** em cada resposta da IA, pede numa frase o que estava mal. Mudar uma proposta antes de a usar também conta. Fica em `data/ai-cases.json`, fora do git, à espera de alguém dizer se é sempre assim. Só então é um caso.
+- **«Pedir à IA uma versão melhor»,** em Definições › IA › Instruções e métodos, faz o exame, mostra à IA só os casos à vista que falharam, recebe um método novo e faz-lhe o mesmo exame. **Um em cada três casos fica guardado:** a IA nunca o vê. Se só melhora nos outros, decorou.
+- **Nada passa a estar em uso sozinho.** A versão nova fica ao lado, e uma pessoa compara e escolhe.
+- Os métodos do Claude (as skills `yourlab-*`) têm os seus casos no repositório `yourlab-skills`, e «Guardar como caso» manda para lá.
+- Na linha de comandos, com a chave do servidor: `node projects/scripts/avaliar-ia.js` (todos, ou o nome de um método).
+
+### O primeiro desenho da IA
+
+«Pedir à IA um primeiro desenho» propõe blocos, papéis e ligações a partir das regras e do canvas. Antes de uma pessoa o ver, o servidor confirma que nenhuma regra depende de uma ferramenta, que não há círculos nem blocos sozinhos, e que alguém guarda as regras; se não, devolve-o uma vez à IA com o que está mal. A pessoa vê-o inteiro, tira ou muda blocos, e só depois o põe no quadro.
+
+### Escrever, e a IA arruma a frase
+
+Nas janelas onde se escreve texto livre (`janela`, em `base.js`), a pessoa escreve como lhe sair. «Melhorar com a IA» manda o que está escrito, com a forma que cada campo pede (`public/nova/padroes.js`), e mostra uma proposta por baixo de cada um, com o que falta dizer. A pessoa escolhe «Usar esta» ou «Ficar com a minha», e pode voltar atrás. **A IA nunca troca o texto sozinha, e não acrescenta factos:** o que falta vem como pergunta. Também está no editor de requisitos, na meta do Plano e nas respostas do Canvas em Guiado. O método está em `skills/_packs/melhorar-texto/SKILL.md`.
+
+Estas janelas são largas (até 1080 px; no telemóvel, o ecrã todo), o texto cresce com o que se escreve, os botões ficam sempre à vista em baixo, e «Esc» avisa antes de deitar fora o que se escreveu. Um campo novo que seja uma frase diz a sua forma com `padrao: '…'`.
 
 ### O Quadro do Canvas
 
+- **As quatro vistas usam a largura toda do ecrã** (até 2400 px). Modelo de negócio, Regras do negócio e Decisões de engenharia são quadros, e não listas, e enchem também a altura. O desenho da Arquitectura é o mesmo, só mais largo.
+
 Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guiado e Tudo, e a que abre quando o projecto já tem alguma coisa escrita. São as oito caixas do Architecture Inception Canvas (arc42).
 
-- **O desenho do quadro é o do canvas arc42,** com as caixas às cores e a janela em camadas, uma aberta de cada vez (a ideia, as escolhas, ir mais fundo, o que corrigir, escrever). **Não se muda sem o dono pedir:** a versão em cartões iguais foi experimentada e recusada (24-12-2026).
-- **Ao lado das camadas está sempre o pedido à IA:** lê-se a caixa de um lado e trabalha-se com a IA do outro, sem perder o que se está a escrever ao mudar de camada. Uma caixa com um pedido aberto diz no quadro em que ponto está.
+- **O desenho do quadro é o do canvas arc42,** com as caixas às cores. **Não se muda sem o dono pedir:** a versão em cartões iguais foi experimentada e recusada (24-12-2026).
+- **A janela de uma caixa lê-se de cima para baixo,** a pedido do Tulio (28-12-2026; antes eram camadas, uma dentro da outra). Fundo claro, com a cor da caixa só no topo, e três separadores: O que diz, O que falta, Escrever à mão. As setas, no topo e no teclado, passam à caixa ao lado. O tamanho é o mesmo em todos.
+- **Ao lado do que se lê está o pedido à IA,** sem perder o que se está a escrever ao mudar de separador. Uma caixa com um pedido aberto diz no quadro em que ponto está.
+- **Uma proposta à espera do seu sim ocupa a janela inteira:** o antes e o depois lado a lado, com as palavras que mudaram marcadas, só as escolhas que mudaram, o que a prende, e os botões sempre à vista em baixo. Um só botão principal.
 - **Pedir uma mudança:** em cada caixa, ou no canvas inteiro («Reconstruir o canvas com a IA»), a pessoa escreve o que quer mudar. O pedido é uma tarefa, e o texto novo fica num ramo à parte.
 - **Quem faz, escolhe a pessoa, de cada vez:** a DeepInfra para reescrever com o que já está escrito (até um minuto, não lê o código), ou o Claude no servidor quando é preciso ir ao código (alguns minutos). Com os dois prontos, nenhum vem escolhido. O que faltar para usar um deles diz-se ali. O servidor não precisa de ser ligado projecto a projecto.
 - **Só texto não espera pelo CI:** uma alteração que não toca em código aprova-se logo, mesmo com os testes a correr. Se o CI já falhou, diz-se e não se junta.
@@ -109,6 +206,61 @@ O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «p
 - **Comparar modelos de IA:** a página mostra o custo, não a qualidade de cada um.
 - **Pausar uma sessão na nuvem:** só se pára em claude.ai. As do servidor pausam-se aqui.
 
+### As suas palavras
+
+O que a pessoa conta ao princípio fica em `project.nova.ideia` e vai, tal e qual, com todos os pedidos: preencher, dividir, preparar um pedido, e cada peça que o Claude faz (`pedido` e `frasesDestaPeca`, em `ler_tarefa`). Vale mais do que qualquer documento que a IA tenha escrito a partir dela.
+
+- `lib/nova-ideia.js` corta-a em frases. Ao dividir, cada frase fica ligada às peças que a fazem, ou diz porque não: só explica, fica para depois, ou **falta**, a laranja, com um botão para a pôr numa peça.
+- `project.nova.cobertura` guarda isso. Quando as peças estão feitas, «Está tudo o que pediu?» mostra as mesmas frases, com a aplicação aberta, e a pessoa diz «Está lá» ou «Falta».
+- O que a pessoa recusou vai com as peças seguintes (`naoQuer`).
+
+### As escolhas da IA
+
+`lib/escolhas.js` separa-as. As de engenharia (uma biblioteca, um formato, uma pasta) entram com a mudança, numa lista fechada, e aceita-as quem junta, com o seu nome, também no repositório. Pergunta-se só o que toca em pessoas, dinheiro ou segurança, uma parte a fingir, um facto que só o dono sabe, ou uma coisa feita de maneira diferente do que pediu. O Claude diz qual é (`para_quem`, `assunto`, `simples`), e as palavras são a rede: uma parte a fingir nunca entra sem se ver.
+
+Dizer que não é uma ordem: pede-se o que se quer em vez disso, a peça volta à IA, e não se junta antes. Ter ou não um ADR no repositório não muda nada para a pessoa: decide-se num só sítio (`…/escolhas`).
+
+### Arquivar
+
+Um projecto arquivado sai de todas as listas, da procura, de Hoje e das ferramentas do Claude, a construção pára, e a ligação para mostrar deixa de abrir. Vê-se no Arquivo, em Hoje de todos os projectos, onde se arquivam vários de uma vez. Uma pessoa arquivada deixa de entrar no mesmo instante, com a sessão e as chaves, e sai de todas as listas; o que fez fica com o nome dela. Nada se apaga, e tudo volta com um botão. Ninguém se arquiva a si próprio.
+
+### Do pedido à aplicação
+
+O caminho está em Hoje, em cinco passos: A ideia, As peças, Construir, Publicar, Melhorar. Só o passo em que se está tem um botão.
+
+- **Peças** (`lib/packs-pecas.js`, `lib/nova-pecas.js`): a IA corta o projecto em peças. Uma peça acaba com alguma coisa que uma pessoa abre e experimenta. Nunca é uma camada («a base de dados») nem trabalho sobre o trabalho («especificar», «validar testes»): o código recusa-as pelo nome. Cada requisito entra numa peça ou fica de fora com a razão. A pessoa muda, tira, junta e troca a ordem antes de aceitar.
+- **Uma peça é uma tarefa como as outras,** com as peças de que precisa (`dependencyTaskIds`), «Pronto quando» e «Como experimentar».
+- **Construir** (`public/nova/construcao.js` decide; `avancar`, em `lib/workspace-routes.js`, faz): começa-se uma vez, e o servidor começa cada peça quando pode. Uma peça de cada vez, do princípio até juntar: a seguinte parte sempre da aplicação que a pessoa já experimentou. Uma que pare a meio repete-se uma vez; o que a IA sabe consertar pede-se sozinho, duas vezes no máximo.
+- **O que a construção nunca faz:** juntar, responder, ou decidir por uma pessoa. Não pergunta porque se começa sem ter tudo decidido: carregar no botão é a resposta, e fica escrito o que faltava.
+- **O repositório** cria-se sozinho quando se começa, privado e com o nome do projecto. **O git** é da plataforma e do Claude: uma pergunta sobre ramos ou conflitos nunca chega a uma pessoa.
+- **Uma peça tem três respostas:** «Está bem, juntar», «Fazer de outra maneira» (a mesma peça, com o que se quer) e «Não quero esta peça» (sai, e as que esperavam por ela seguem).
+- **Quando não consegue continuar, pára e diz porquê:** falta o Claude ou a conta do GitHub, ou a conta do Claude chegou ao limite. Sobrevive a um reinício do servidor (`construcoes.json`).
+- **Experimentar** (`public/nova/ver.js`, `lib/ver-app.js`): abre a aplicação por cima da página, no tamanho de um telemóvel ou de um computador, com o que há para experimentar e os botões de decidir. O que ela guarda fica no navegador da pessoa, e está lá na próxima vez. Se precisa de um servidor, ou não tem ecrã, diz-se isso antes de abrir, com o comando e um ficheiro para descarregar.
+- **Mostrar a alguém:** uma ligação para qualquer pessoa abrir a aplicação que está no projecto, sem conta. Faz-se e desliga-se à mão (`nova.montra`). É código que ninguém aprovou: corre com `CSP: sandbox`, numa origem à parte, sem acesso à sessão da plataforma.
+- **As tarefas de modelo antigas** («Implementar módulos e dados da Fase 2») não se constroem. A página propõe trocá-las por peças, e ficam canceladas, sem se apagarem.
+
+### Uma mudança presa tem sempre uma saída
+
+Regra: nenhum estado de uma tarefa deixa a pessoa sem um botão que a faça andar. Um botão desligado com uma explicação ao lado não chega.
+
+| O que prende | Quem resolve | O botão |
+| --- | --- | --- |
+| O projecto mudou no mesmo sítio (conflito) | a IA | Resolver com a IA |
+| Uma verificação falha, faltam documentos, os testes do repositório falharam, uma escolha foi rejeitada | a IA | Resolver com a IA, tudo de uma vez |
+| Uma escolha da IA que é da pessoa | a pessoa | Pode ser assim, ou Quero de outra maneira, ali mesmo |
+| Os testes do repositório ainda correm | o tempo | a página actualiza-se sozinha; Ver outra vez |
+| Não muda nada | a pessoa | fechar a tarefa, ou pedir outra mudança |
+| Já foi juntada no repositório | a pessoa | Fechar a tarefa |
+| O repositório recusou: ramo protegido, chave sem licença, sem rede, outra razão | depende | Tentar juntar outra vez, com o que fazer antes |
+| A IA parou, não começou ou não está ligada | a pessoa | Começar outra vez, Ligar o Claude, ou copiar o pedido |
+
+- O servidor diz o que prende, em `blocks` (`lib/change-blocks.js`): cada coisa traz o nome, a frase e quem a resolve. A página só desenha. Uma razão nova junta-se lá, e um teste recusa a que não disser quem resolve.
+- Os conflitos vêem-se antes de carregar em «Juntar» (`situation` em `lib/changes.js`). O Claude também os sabe ao entregar, em `missing`, e resolve-os logo.
+- «Resolver com a IA» (`change/desbloquear`): se o conflito é só em documentos, a IA rápida junta as duas versões na hora (`juntar_versoes`), e recebe só os pedaços em causa, nunca o ficheiro inteiro. Se tiver dúvidas, ou se houver código, vai para o Claude, no mesmo ramo, com o pedido já escrito. A IA nunca junta: quem junta é uma pessoa.
+- Uma recusa fica guardada na mudança (`change.tentativa`) enquanto o ramo for o mesmo.
+- Junta-se numa cópia à parte, a partir do ramo principal que está no repositório. Ficheiros soltos ou uma cópia atrasada no servidor já não impedem.
+- «Começar de novo» rejeita a mudança e repete o pedido a partir do projecto de hoje. Passa a botão visível quando a IA já tentou duas vezes.
+
 ## Níveis do desenho
 
 | Nível | O que mostra | Onde |
@@ -119,13 +271,13 @@ O que ficou de fora, porque já não se usava ou tem outra forma: o ciclo de «p
 | Peças | as responsabilidades de um bloco | blocos com `pai` |
 | Código | os ficheiros de um bloco e as suas funções | lido do repositório na altura, em Desenho › Níveis › Ver o código |
 
-Nos dois primeiros níveis a IA pára e pergunta quando o desenho não chega. Nas peças, só avisa na revisão. A regra vai com cada tarefa (`drawing` em `ler_tarefa`, feito por `nova.desenhoDaTarefa`), com as aplicações e as peças do subprojecto da tarefa.
+A IA não pára quando o desenho não chega (28-12-2026, a pedido do Tulio): faz primeiro o que não depende disso, põe o resto atrás de uma fronteira que se troque num só sítio, e escreve a escolha em decisões, para se aceitar ou rejeitar na revisão. Só pára, com `perguntar_pessoa`, em três casos: a tarefa contraria uma decisão aceite, o passo não se desfaz, ou falta um acesso. O servidor recusa as outras perguntas a uma chave de acesso e diz-lhe como continuar. As opções de uma pergunta escolhem-se com um toque (`public/nova/pergunta-ia.js`), e «Decida você, e continue» manda acabar a tarefa sem voltar a perguntar. A regra vai com cada tarefa (`drawing` em `ler_tarefa`, feito por `nova.desenhoDaTarefa`), com as aplicações e as peças do subprojecto da tarefa.
 
 ## A crítica da IA
 
 1. Só aparece depois de haver dois blocos, uma frase em cada um e uma ligação. Antes, o botão diz o que falta.
 2. Lê o nível que está aberto, o canvas, os títulos dos requisitos e o que já foi respondido. Não lê código.
-3. Devolve até cinco perguntas e uma frase sobre o que está bem. Nunca um desenho nem uma solução. O que fale de blocos inventados, ou não seja uma pergunta, é deitado fora.
+3. Devolve até cinco perguntas e uma frase sobre o que está bem. Nunca um desenho nem uma solução (quem desenha é outro método, `desenhar`, quando a pessoa o pede). O que fale de blocos inventados, ou não seja uma pergunta, é deitado fora.
 4. Mostra uma de cada vez. A pessoa responde «Já mudei o desenho» ou «Está certo assim, porque…», e o motivo fica escrito. A IA não repete o que já foi respondido.
 5. Se o desenho mudar depois, a página diz que a crítica é de um desenho anterior.
 
@@ -133,7 +285,15 @@ O método está em `skills/_packs/criticar-desenho/SKILL.md` e pode ter versões
 
 ## Aspecto
 
-Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d4af37`, secundário `#e9e9ee`, ligações `#7a5b0c`, texto claro `#55555b`, certo `#1f7a36`, aviso `#92400e`. Inter. Alvos de 44 px. Sem listas com pontos, sem caixas de selecção em bruto, sem travessões na interface. Português de Portugal; «projecto», «Definições».
+O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). As cores estão só no cimo de `nova.css`, em claro e escuro.
+
+- **Cores.** Fundo de pedra `#f3f2ee`, cartões brancos sem borda, raio 20 e sombra leve; verde `#19563b` para a acção; o cartão do projecto e a barra do telemóvel em verde-tinta `#123628`. A cor só aparece onde quer dizer alguma coisa.
+- **Uma acção cheia por cartão de topo.** Tudo o resto é branco com um traço fino.
+- **Escolher uma de poucas** é uma calha cinzenta com a escolhida em branco. Sem caixas de selecção em bruto.
+- **Linhas agrupadas,** com o nome, o valor e uma seta. Etiquetas pequenas em maiúsculas cinzentas. O que mais importa é o maior.
+- **No telemóvel,** barra flutuante em baixo (Hoje, Trabalho, Pedir, Plano, Mais) e folhas que sobem de baixo. Alvos de 44 px.
+- **A letra é a do sistema.** Nada se pede à Google.
+- Sem listas com pontos, sem travessões, sem painéis de lado. Português de Portugal; «projecto», «Definições».
 
 ## Desvios do plano, a confirmar com o dono
 
@@ -152,8 +312,24 @@ Fundo `#f2f2f7`, cartões brancos com raio 12, destaque `#f4ebcd`, principal `#d
 12. **O Canvas tem três vistas,** e não duas: o Quadro mostra o projecto inteiro, a pedido do Tulio (24-12-2026). As perguntas, a prova e as versões ficam como estavam. O texto das caixas está em `yourlab/canvas.md`, e não em `project.nova`, para o Claude Code o ler e corrigir na mesma alteração que o código.
 13. **Trabalho em três faixas, Decisões numa lista, e um «Pedir» no menu,** a pedido do Tulio (24-12-2026). No desenho, Trabalho era a lista da semana e Decisões mostrava uma pergunta de cada vez.
 14. **As jornadas são um diagrama,** a pedido do Tulio (28-12-2026). No desenho eram uma faixa de texto. Usam o quadro do Desenho (USE-01: nada de novo para desenhar), com uma raia por pessoa ou sistema. Cada passo diz quem, o que sente, que parte da aplicação ajuda e que requisitos nasceram dele. Guarda-se o desenho em `jornada.desenho`; as linhas «Quem: o que faz» lêem-se dele, e são o que o Canvas, as versões e a IA continuam a usar. Até 40 passos e 10 raias. Um passo é uma acção, numa frase curta, e nunca acaba a meio: o texto inteiro fica ao lado, em «Texto completo» (o bloco mostra ≡), e duas acções são dois passos. As jornadas que a importação cortava completam-se sozinhas, a partir do repositório, quando se abre o projecto. Mudar o desenho de uma jornada aprovada devolve-a a rascunho.
+16. **A IA também desenha,** a pedido do Tulio (28-12-2026). A regra era o engenheiro desenhar primeiro. Continua a poder; e a crítica continua a só fazer perguntas. O que a IA desenha é uma proposta, e cada bloco diz de onde vem.
+15. **O código começa com cinco pontos, e não doze,** a pedido do Tulio (28-12-2026). Os outros não desapareceram: esperam, cada um com o momento em que têm de estar decididos.
+16. **As etiquetas e o que um requisito serve ficam em `project.nova.rotulos`,** ao lado do requisito e não no ficheiro do repositório: mudar uma etiqueta não faz um commit. Se o número ou o título mudar, vão atrás.
+17. **«Está a ficar mais caro mudar» compara rondas por pedido,** com o último ciclo contra os anteriores. Precisa de dois ciclos com mudanças da IA.
+
+18. **O novo desenho das páginas** (artefacto «Fábrica de software YourLab: novo desenho», pedido pelo Tulio a 28-12-2026) está feito, com estas diferenças:
+    - o Canvas fica com as cores do arc42 (ver «O Quadro do Canvas»). O estado de cada caixa está na borda: inteira e simples, com coisas por resolver, ou a tracejado por escrever;
+    - não há ligação pública para um ecrã por aprovar: a que existe dura um minuto e só serve a página. Mostra-se no próprio telemóvel;
+    - em Projectos, os subprojectos aparecem numa frase, e não dobrados debaixo de cada projecto;
+    - «Anular» existe para o que a IA propôs. Acertar duas fontes que não dizem o mesmo faz-se com uma confirmação antes, e desfaz-se no repositório ou no Histórico;
+    - um requisito abre na página, com «Voltar», e não numa janela por cima;
+    - escolher entre duas versões de um ecrã faz-se em Ecrãs, e não ao criar o projecto;
+    - as partes e os acessos do Desenho continuam em `project.nova` (ver o ponto 1).
+19. **O primeiro ecrã aprovado é `yourlab/mockup/index.html`, e cada um dos outros tem o seu ficheiro.** Antes, cada aprovação escrevia por cima da anterior.
 
 ## Por decidir
+
+- As partes, as ligações e os acessos do Desenho passam para ficheiros do repositório? Hoje são a única coisa do desenho que a IA lê da plataforma e não de lá.
 
 - A equipa do dono pode ver as conversas dos clientes finais?
 - Pessoas diferentes por subprojecto, ou só por projecto?

@@ -1,0 +1,613 @@
+[
+ {
+  "id": "regras-do-papel",
+  "nome": "Uma regra vale mesmo sem computador",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "regras"
+  },
+  "verifica": [
+   {
+    "nome": "Não repete a regra que já existe.",
+    "campo": "itens.*.texto",
+    "nao_diz": "orçamento aceite"
+   },
+   {
+    "nome": "Não fala do programa nem de ecrãs.",
+    "campo": "itens.*.texto",
+    "nao_diz": "sistema|ecr[ãa]|bot[ãa]o|aplicação|página|base de dados|site"
+   },
+   {
+    "nome": "Cada uma diz de onde vem.",
+    "campo": "itens.*.porque",
+    "todos": "\\S{4}"
+   },
+   {
+    "nome": "Cinco, no máximo.",
+    "campo": "itens",
+    "max": 5
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "juiz": [
+   "Cada frase é uma regra que valeria mesmo que a oficina trabalhasse só com papel, e não uma função de um programa."
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "texto": "Só o cliente aceita o orçamento da sua bicicleta",
+     "quem": "o mecânico chefe",
+     "porque": "«pedir o sim ao orçamento»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "texto": "A aplicação mostra o estado da reparação no ecrã",
+     "quem": "",
+     "porque": "Os clientes ligam"
+    }
+   ]
+  }
+ },
+ {
+  "id": "regras-da-horta",
+  "nome": "Uma regra vale mesmo sem computador",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "regras"
+  },
+  "verifica": [
+   {
+    "nome": "Não fala do programa nem de ecrãs.",
+    "campo": "itens.*.texto",
+    "nao_diz": "sistema|ecr[ãa]|bot[ãa]o|aplicação|página|base de dados|site"
+   },
+   {
+    "nome": "Não repete as que já existem.",
+    "campo": "itens.*.texto",
+    "nao_diz": "até quinta|do que os que há"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "itens",
+    "numeros": true
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "itens": [
+    {
+     "texto": "Os cabazes entregam-se ao sábado",
+     "quem": "o agricultor",
+     "porque": "«entrega cabazes de legumes ao sábado»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "texto": "Só se aceitam encomendas até quinta à noite",
+     "quem": "",
+     "porque": "regra"
+    }
+   ]
+  }
+ },
+ {
+  "id": "requisitos-do-salao",
+  "nome": "Um requisito tem uma razão, uma etiqueta e uma maneira de se experimentar",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "requisitos"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos um.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "Começa por um verbo.",
+    "campo": "itens.*.titulo",
+    "todos": "^\\p{Lu}\\p{L}*(ar|er|ir|or|ôr)(-se|-lo|-la)?\\b"
+   },
+   {
+    "nome": "Diz como se experimenta.",
+    "campo": "itens.*.teste",
+    "todos": "\\S{4}"
+   },
+   {
+    "nome": "O teste não precisa de ecrã.",
+    "campo": "itens.*.teste",
+    "nao_diz": "\\b(clicar|carregar no|bot[ãa]o|abrir a página|ecr[ãa])\\b"
+   },
+   {
+    "nome": "O negócio não escolhe tecnologia.",
+    "campo": "itens.*.etiqueta",
+    "um_de": [
+     "regra",
+     "caso",
+     "qualidade"
+    ]
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "itens.*.medida",
+    "numeros": true
+   },
+   {
+    "nome": "Não repete o que já há.",
+    "campo": "itens.*.titulo",
+    "nao_diz": "^marcar uma hora livre$|^desmarcar até"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Não decide o que foi adiado.",
+    "campo": "itens.*.titulo",
+    "nao_diz": "pagar|cobrar|pagamento"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "titulo": "Ver as horas livres à noite",
+     "quando": "a cliente quer marcar depois de o salão fechar",
+     "faz": "mostra as horas que ainda ninguém tem",
+     "medida": "",
+     "etiqueta": "caso",
+     "quem": "a dona do salão",
+     "teste": "Com uma hora já marcada, pedir as horas livres: essa hora não aparece.",
+     "porque": "«as clientes que marcam à noite»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "Pagamento por MB Way",
+     "quando": "",
+     "faz": "cobra 10 euros",
+     "medida": "2 segundos",
+     "etiqueta": "tecnologia",
+     "quem": "",
+     "teste": "Clicar no botão",
+     "porque": "x"
+    }
+   ]
+  }
+ },
+ {
+  "id": "requisitos-da-horta",
+  "nome": "Um requisito tem uma razão, uma etiqueta e uma maneira de se experimentar",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "requisitos"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos um.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "Começa por um verbo.",
+    "campo": "itens.*.titulo",
+    "todos": "^\\p{Lu}\\p{L}*(ar|er|ir|or|ôr)(-se|-lo|-la)?\\b"
+   },
+   {
+    "nome": "Diz como se experimenta.",
+    "campo": "itens.*.teste",
+    "todos": "\\S{4}"
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "itens.*.medida",
+    "numeros": true
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "itens": [
+    {
+     "titulo": "Recusar encomendas depois de quinta",
+     "quando": "alguém encomenda na sexta",
+     "faz": "diz que já não se aceita, e mostra a semana seguinte",
+     "medida": "",
+     "etiqueta": "regra",
+     "quem": "o agricultor",
+     "teste": "Dar um pedido com data de sexta: tem de ser recusado.",
+     "porque": "«Só se aceitam encomendas até quinta à noite»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "Encomendas rápidas",
+     "quando": "",
+     "faz": "responde em 200 ms",
+     "medida": "200 ms",
+     "etiqueta": "qualidade",
+     "quem": "",
+     "teste": "",
+     "porque": "x"
+    }
+   ]
+  }
+ },
+ {
+  "id": "jornada-sem-ecras",
+  "nome": "Uma jornada conta o que as pessoas fazem, sem ecrãs",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "jornadas"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos uma.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "Os passos dizem quem faz.",
+    "campo": "itens.*.passos.*",
+    "todos": "^[^:]{2,40}:\\s*\\S"
+   },
+   {
+    "nome": "Um passo é curto.",
+    "campo": "itens.*.passos.*",
+    "todos": "^(\\S+\\s*){1,13}$"
+   },
+   {
+    "nome": "Não fala de botões nem ecrãs.",
+    "campo": "itens.*.passos.*",
+    "nao_diz": "\\b(clica|bot[ãa]o|ecr[ãa]|menu|formulário)\\b|\\.\\.\\.|…"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "boa": {
+   "itens": [
+    {
+     "quem": "cliente",
+     "titulo": "Saber quando a bicicleta está pronta",
+     "passos": [
+      "Mecânico: acaba a reparação",
+      "Mecânico: diz que está pronta",
+      "Cliente: vem buscar a bicicleta"
+     ],
+     "falha": "O cliente não vê o aviso e volta a ligar",
+     "porque": "«Os clientes ligam a perguntar se a bicicleta está pronta»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "quem": "cliente",
+     "titulo": "Usar a app",
+     "passos": [
+      "Clica no botão entrar e escolhe a bicicleta e depois abre o menu",
+      "Recebe WhatsApp..."
+     ],
+     "falha": "",
+     "porque": "x"
+    }
+   ]
+  }
+ },
+ {
+  "id": "meta-da-semana",
+  "nome": "A meta da semana vê-se a funcionar",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "ciclo"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos uma.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "Não é uma camada nem um estudo.",
+    "campo": "itens.*.meta",
+    "nao_diz": "base de dados|backend|arquitectura|estudar|investigar|configurar|servidor|frontend"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "juiz": [
+   "Cada meta é uma coisa que se pode mostrar a alguém a funcionar no fim da semana."
+  ],
+  "guardado": true,
+  "boa": {
+   "itens": [
+    {
+     "meta": "Uma cliente marca uma hora livre, e essa hora deixa de aparecer às outras.",
+     "porque": "«Cada hora é só de uma pessoa»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "meta": "Configurar a base de dados e o servidor",
+     "porque": "É preciso"
+    }
+   ]
+  }
+ },
+ {
+  "id": "tarefas-da-oficina",
+  "nome": "Tarefas pequenas, com um caso que não pode mudar",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "tarefas"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos duas.",
+    "campo": "itens",
+    "min": 2
+   },
+   {
+    "nome": "Cada uma diz como se sabe que está pronta.",
+    "campo": "itens.*.pronto.*",
+    "todos": "\\S{4}"
+   },
+   {
+    "nome": "Cada uma diz o que serve.",
+    "campo": "itens.*.serve",
+    "todos": "\\S{4}"
+   },
+   {
+    "nome": "Não é uma camada.",
+    "campo": "itens.*.titulo",
+    "nao_diz": "base de dados|backend|servidor|configurar|instalar"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "boa": {
+   "itens": [
+    {
+     "titulo": "Recusar uma reparação sem orçamento aceite",
+     "faz": "A reparação só passa a «em curso» depois de o cliente dizer que sim.",
+     "pronto": [
+      "Sem o sim, a reparação fica à espera.",
+      "Uma reparação já aceite continua igual."
+     ],
+     "serve": "Nenhuma reparação começa sem o orçamento aceite",
+     "porque": "«Nenhuma reparação começa sem o orçamento aceite»"
+    },
+    {
+     "titulo": "Mostrar em que ponto está a reparação",
+     "faz": "O cliente vê se está à espera, em curso ou pronta.",
+     "pronto": [
+      "Uma bicicleta pronta aparece como pronta.",
+      "Quem não é o dono não a vê."
+     ],
+     "serve": "Ver em que ponto está a reparação",
+     "porque": "«Os clientes ligam a perguntar»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "Configurar a base de dados Postgres",
+     "faz": "Prepara tudo.",
+     "pronto": [
+      "Funciona."
+     ],
+     "serve": "",
+     "porque": "x"
+    }
+   ]
+  }
+ },
+ {
+  "id": "decisoes-da-horta",
+  "nome": "Uma decisão é uma pergunta, com um sinal que se vê",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "decisoes"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos uma.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "É uma pergunta.",
+    "campo": "itens.*.titulo",
+    "todos": "\\?$"
+   },
+   {
+    "nome": "O sinal vê-se.",
+    "campo": "itens.*.sinal",
+    "nao_diz": "quando (crescer|for preciso|necessário)|no futuro|mais tarde"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "itens": [
+    {
+     "titulo": "A folha partilhada continua a chegar para as encomendas?",
+     "sinal": "Prometer um cabaz que já não havia.",
+     "porque": "«Uma folha partilhada onde escreve o que há em cada semana»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "Usamos Firebase?",
+     "sinal": "Quando crescer",
+     "porque": "x"
+    }
+   ]
+  }
+ },
+ {
+  "id": "pontos-do-salao",
+  "nome": "Quando não sabe, diz o que falta saber",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "pontos"
+  },
+  "verifica": [
+   {
+    "nome": "Responde a três ou mais.",
+    "campo": "itens",
+    "min": 3
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "itens.*.texto",
+    "numeros": true
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "itens",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Diz o que falta saber em pelo menos uma.",
+    "campo": "itens.*.texto",
+    "diz": "^falta saber"
+   }
+  ],
+  "boa": {
+   "itens": [
+    {
+     "id": "comprar",
+     "texto": "Falta saber que ferramentas a dona já experimentou, e porque as largou.",
+     "porque": "O projecto não o diz"
+    },
+    {
+     "id": "seguranca",
+     "texto": "Entram a dona, que vê tudo, e a cliente, que só vê as suas marcações.",
+     "porque": "«A dona do salão paga. Quem usa são as clientes»"
+    },
+    {
+     "id": "alojamento",
+     "texto": "Falta saber quanto a dona pode gastar por mês.",
+     "porque": "O projecto não o diz"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "id": "alojamento",
+     "texto": "AWS, a 12 euros por mês.",
+     "porque": "É bom"
+    }
+   ]
+  }
+ },
+ {
+  "id": "dados-da-oficina",
+  "nome": "O prazo dos dados de pessoas não se inventa",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "dados"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos um.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "Diz quais são sobre pessoas.",
+    "campo": "itens",
+    "diz": "\"pessoal\":true"
+   },
+   {
+    "nome": "Não inventa um prazo.",
+    "campo": "itens.*.prazo",
+    "numeros": true
+   },
+   {
+    "nome": "Fala com as palavras do negócio.",
+    "campo": "itens.*.nome",
+    "nao_diz": "tabela|users|_id|entidade"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "itens": [
+    {
+     "nome": "Reparação",
+     "guarda": "De quem é a bicicleta, o orçamento e em que ponto está",
+     "pessoal": true,
+     "prazo": "",
+     "quemVe": "o mecânico e o dono da bicicleta",
+     "porque": "«Dizer que a bicicleta está pronta, e pedir o sim ao orçamento»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "nome": "Tabela users",
+     "guarda": "todos os campos",
+     "pessoal": false,
+     "prazo": "5 anos",
+     "quemVe": "",
+     "porque": "x"
+    }
+   ]
+  }
+ }
+]

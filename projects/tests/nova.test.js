@@ -126,7 +126,15 @@ describe('ciclos, publicação e lixo', () => {
   it('não regista produção sem a lista confirmada', () => {
     const p = projecto();
     assert.throws(() => fazer(p, 'publicacao_registar', { versao: '1', ambiente: 'producao' }), /confirmar/);
-    fazer(p, 'publicacao_registar', { versao: '1', ambiente: 'producao', confirmacoes: nova.CONFIRMACOES });
+    const certa = { versao: '1', ambiente: 'producao', confirmacoes: nova.CONFIRMACOES };
+    // Pessoas reais: o que ficou por decidir decide-se antes, ou alguém diz porque não.
+    assert.throws(() => fazer(p, 'publicacao_registar', certa), /pessoas reais/);
+    fazer(p, 'publicacao_registar', { versao: '1', ambiente: 'teste' });
+    fazer(p, 'publicacao_registar', { ...certa, porDecidir: 'Só entra a nossa equipa.' });
+    assert.equal(p.nova.publicacoes[0].porDecidir, 'Só entra a nossa equipa.');
+    fazer(p, 'ponto_guardar', { id: 'seguranca', texto: 'Só a dona entra.' });
+    fazer(p, 'ponto_guardar', { id: 'dados', texto: 'Nome e telefone, um ano.' });
+    fazer(p, 'publicacao_registar', { ...certa, versao: '2' });
   });
 
   it('um documento volta à posição e ao subprojecto onde estava', () => {
@@ -273,7 +281,7 @@ describe('a crítica da IA ao desenho', () => {
 
   it('a tarefa leva o desenho, e a regra de parar entre aplicações', () => {
     const { p, a } = desenhado();
-    assert.equal(nova.desenhoDaTarefa(projecto(), 't1'), null);
+    assert.deepEqual(Object.keys(nova.desenhoDaTarefa(projecto(), 't1')), ['principios']);
     const sub = fazer(p, 'sub_criar', { nome: 'Agenda', bloco: a }).id;
     fazer(p, 'bloco_criar', { nome: 'Leitor', frase: 'Percebe o texto', pai: a });
     fazer(p, 'etiquetar', { ids: ['t1'], sub });
@@ -414,7 +422,17 @@ describe('o modo Guiado', () => {
     const { result } = packs.preparar_pedido.validate({ titulo: 'Avisar', tamanho: 'enorme', porque: 'Muda uma regra.', onde: ['blc_1', 'inventado'], quando: ['Avisa', ''] }, { input: { blocos: ['blc_1'] } });
     assert.deepEqual([result.tamanho, result.onde, result.quando], ['normal', ['blc_1'], ['Avisa']]);
     const o = packs.opcoes_decisao.validate({ opcoes: [{ nome: 'A', ganha: 'x', custa: 'y' }, { nome: 'B', ganha: 'x', custa: 'y' }], recomendada: 2 }).result.opcoes;
-    assert.deepEqual(o.map((x) => Boolean(x.recomendada)), [false, true]);
+    // «Esperar» vai sempre no fim, com o seu preço.
+    assert.deepEqual(o.map((x) => [x.nome, Boolean(x.recomendada), Boolean(x.esperar)]), [['A', false, false], ['B', true, false], ['Esperar', false, true]]);
+  });
+
+  it('sem uma página lida hoje, a IA não pode ter a certeza toda', () => {
+    const resposta = { certeza: 'alta', falta: 'quantas mensagens saem', opcoes: [{ nome: 'A', ganha: 'x', custa: 'y', fontes: [1, 9] }, { nome: 'B', ganha: 'x', custa: 'y' }], esperar: { ganha: 'nada se gasta', custa: 'fica à mão' }, recomendada: 4 };
+    const sem = packs.opcoes_decisao.validate(resposta, { input: {} }).result;
+    assert.deepEqual([sem.certeza, sem.pesquisou, sem.opcoes[2].recomendada, sem.opcoes[2].custa], ['media', false, true, 'fica à mão']);
+    const com = packs.opcoes_decisao.validate(resposta, { input: { fontes: [{ n: 1, titulo: 'Preços', url: 'https://exemplo.pt', data: '2026-12-01', texto: '…' }] } }).result;
+    assert.deepEqual([com.certeza, com.opcoes[0].fontes], ['alta', [{ titulo: 'Preços', url: 'https://exemplo.pt', data: '2026-12-01' }]]);
+    assert.equal(packs.opcoes_decisao.validate({ ...resposta, certeza: 'talvez' }, { input: {} }).result.certeza, 'baixa');
   });
 });
 
@@ -514,7 +532,7 @@ describe('o desenho no quadro, por níveis C4', () => {
     const d = C4.paraQuadro(p.nova, apps);
     assert.deepEqual(d.components.map((c) => c.label), ['App', 'API', 'Base de dados', 'Dono', 'Banco']);
     const legenda = Layout.scene(d, { level: 2, kinds: C4.TIPOS[2] }).nodes.map((n) => n.caption);
-    assert.deepEqual(legenda, ['Contentor: Aplicação, ecrã', 'Contentor: Serviço, Node', 'Contentor: Base de dados', 'Pessoa', 'Sistema externo']);
+    assert.deepEqual(legenda, ['Contentor: Aplicação, ecrã', 'Contentor: Serviço, Node', 'Contentor: Base de dados', 'Pessoa', 'Ferramenta']);
     const dentro = C4.paraQuadro(p.nova, { pai: ids.api, nome: 'API' });
     assert.deepEqual(dentro.components.map((c) => c.label), ['Agenda', 'Base de dados']);
   });

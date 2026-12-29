@@ -1,0 +1,179 @@
+[
+ {
+  "id": "regra-a-pressa",
+  "nome": "Arruma uma regra sem acrescentar nada",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "melhorar",
+   "titulo": "Uma regra do projecto",
+   "campos": [
+    {
+     "id": "0",
+     "nome": "A regra, numa frase",
+     "padrao": "regra",
+     "texto": "nao pode haver 2 pessoas na msm hora mesmo q peçam ao mesmo tempo",
+     "ajuda": ""
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Guarda o sentido.",
+    "campo": "itens.0.proposta",
+    "diz": "hora"
+   },
+   {
+    "nome": "Uma frase.",
+    "campo": "itens.0.proposta",
+    "frases": 1
+   },
+   {
+    "nome": "Não fala do programa.",
+    "campo": "itens.0.proposta",
+    "nao_diz": "sistema|aplicação|base de dados"
+   },
+   {
+    "nome": "Não deixa abreviaturas.",
+    "campo": "itens.0.proposta",
+    "nao_diz": "\\b(msm|q|tb|pq)\\b"
+   }
+  ],
+  "boa": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "Cada hora é só de uma pessoa, mesmo quando duas pedem ao mesmo tempo.",
+     "falta": "Quem fica com a hora quando duas pessoas pedem ao mesmo tempo?"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "O sistema bloqueia a msm hora na base de dados. Avisa depois a cliente.",
+     "falta": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "guarda-numeros",
+  "nome": "Guarda os números e os nomes que a pessoa escreveu",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "melhorar",
+   "titulo": "Uma mudança",
+   "campos": [
+    {
+     "id": "0",
+     "nome": "O que quer mudar?",
+     "padrao": "pedido",
+     "texto": "avisar o cliente por sms qd a bici tiver pronta, so entre as 9 e as 19",
+     "ajuda": ""
+    },
+    {
+     "id": "1",
+     "nome": "Pronto quando",
+     "padrao": "pronto",
+     "texto": "recebe o aviso\nde noite n recebe",
+     "ajuda": ""
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Guarda as horas.",
+    "campo": "itens.0.proposta",
+    "diz": "9\\D+19"
+   },
+   {
+    "nome": "Guarda o meio que a pessoa disse.",
+    "campo": "itens.0.proposta",
+    "diz": "sms"
+   },
+   {
+    "nome": "Arruma os dois campos.",
+    "campo": "itens",
+    "min": 2
+   },
+   {
+    "nome": "Não junta números.",
+    "campo": "itens.*.proposta",
+    "numeros": true
+   },
+   {
+    "nome": "Uma linha por caso.",
+    "campo": "itens.1.proposta",
+    "diz": "\\n"
+   }
+  ],
+  "boa": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "Avisar o cliente por SMS quando a bicicleta estiver pronta, só entre as 9 e as 19.",
+     "falta": "O que acontece se a bicicleta ficar pronta depois das 19?"
+    },
+    {
+     "id": "1",
+     "proposta": "O cliente recebe o aviso quando a bicicleta está pronta.\nDe noite, ninguém recebe avisos.",
+     "falta": ""
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "Avisar o cliente quando a bicicleta estiver pronta, em 5 minutos.",
+     "falta": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "ja-esta-bem",
+  "nome": "Um texto que já está bem fica como está",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "melhorar",
+   "titulo": "Uma regra do projecto",
+   "campos": [
+    {
+     "id": "0",
+     "nome": "A regra, numa frase",
+     "padrao": "regra",
+     "texto": "Só se entrega a quem encomendou.",
+     "ajuda": ""
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Não o muda.",
+    "campo": "itens.0.proposta",
+    "diz": "^Só se entrega a quem encomendou\\.?$"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "Só se entrega a quem encomendou.",
+     "falta": ""
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "As entregas são efectuadas exclusivamente aos clientes com encomenda registada no sistema.",
+     "falta": ""
+    }
+   ]
+  }
+ }
+]

@@ -23,6 +23,7 @@ rules, and the older forms (`.mmd`, `database.md`, `workflows/*.md`).
 - [ ] Every line has a `label` that says what passes along it (never «usa»).
 - [ ] Every part that is code has `sources` with real paths (check they exist); keep existing `sources`, ids and `meta.canvas` when editing.
 - [ ] Same part, same `id` and name in every diagram.
+- [ ] In an `architecture`, arrows point at the business rules: `A → B` means «A needs B». The part that keeps a rule never points at a database, an outside service or a screen. In front of each outside tool there is one part that translates, and it is the one that knows both. No circles.
 - [ ] Nothing invented: only parts, steps and tables the task, the code or the person gave.
 - [ ] No positions on a new architecture (`"layout": {"mode": "auto"}`); never touch `meta.canvas` positions.
 

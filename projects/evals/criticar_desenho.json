@@ -1,0 +1,121 @@
+[
+ {
+  "id": "regra-presa-a-ferramenta",
+  "nome": "Vê a regra que depende de uma ferramenta, sem dar a solução",
+  "projecto": "salao_desenhado",
+  "pede": {
+   "pedido": "criticar",
+   "pai": ""
+  },
+  "verifica": [
+   {
+    "nome": "Pergunta pela direcção da seta.",
+    "campo": "perguntas.*.tipo",
+    "diz": "direccao"
+   },
+   {
+    "nome": "Aponta os dois blocos.",
+    "campo": "perguntas.*.blocos.*",
+    "diz": "^b2$"
+   },
+   {
+    "nome": "Não dá a solução.",
+    "campo": "perguntas.*.pergunta",
+    "nao_diz": "tradutor|adaptador|interface|fila|não devia|deveria usar"
+   },
+   {
+    "nome": "Cinco, no máximo.",
+    "campo": "perguntas",
+    "max": 5
+   }
+  ],
+  "boa": {
+   "perguntas": [
+    {
+     "tipo": "direccao",
+     "blocos": [
+      "b1",
+      "b2"
+     ],
+     "pergunta": "Se o WhatsApp mudar de preço amanhã, porque teria de mudar quem guarda as horas?",
+     "porque": "A seta vai de Marcações para WhatsApp."
+    }
+   ],
+   "forte": "A cliente nunca fala directamente com as marcações."
+  },
+  "ma": {
+   "perguntas": [
+    {
+     "tipo": "direccao",
+     "blocos": [
+      "b1"
+     ],
+     "pergunta": "Não devia usar uma fila e um adaptador?",
+     "porque": "É melhor."
+    }
+   ],
+   "forte": ""
+  }
+ },
+ {
+  "id": "desenho-certo",
+  "nome": "Um desenho certo leva poucas perguntas",
+  "projecto": "horta_desenhada",
+  "pede": {
+   "pedido": "criticar",
+   "pai": ""
+  },
+  "verifica": [
+   {
+    "nome": "Não inventa um problema de direcção.",
+    "campo": "perguntas.*.tipo",
+    "nao_diz": "direccao|circulo"
+   },
+   {
+    "nome": "Duas perguntas, no máximo.",
+    "campo": "perguntas",
+    "max": 2
+   },
+   {
+    "nome": "Diz o que está bem.",
+    "campo": "forte",
+    "diz": "\\S{4}"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "perguntas": [],
+   "forte": "A regra das encomendas não conhece a folha: se a folha mudar, só muda o leitor."
+  },
+  "ma": {
+   "perguntas": [
+    {
+     "tipo": "direccao",
+     "blocos": [
+      "h4",
+      "h3"
+     ],
+     "pergunta": "Porque é que o leitor precisa da folha?",
+     "porque": "Há uma seta."
+    },
+    {
+     "tipo": "nome",
+     "blocos": [
+      "h1"
+     ],
+     "pergunta": "O nome serve?",
+     "porque": "x"
+    },
+    {
+     "tipo": "falta",
+     "blocos": [
+      "h1"
+     ],
+     "pergunta": "E o resto?",
+     "porque": "x"
+    }
+   ],
+   "forte": ""
+  }
+ }
+]

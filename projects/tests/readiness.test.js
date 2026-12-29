@@ -110,11 +110,13 @@ test('code waits for the gate, and only Claude Code writes it: a person authoris
   asKey(true);
   res = await call('POST', '/work-items/witem_1/resolve/apply', code);
   assert.equal(res.status, 409);
-  assert.match(res.body.message, /^Antes de construir código, o projecto ainda não decidiu: B1 Propósito e sucesso; B2/);
+  assert.match(res.body.message, /^Antes de construir código, falta: Porque existe, e como se sabe que resultou \(/);
   const context = await call('GET', '/work-items/witem_1/context');
   // Claude starts from the same few lines as every other AI request.
   assert.match(context.body.context, /^O projecto \(para pensar com ele/);
-  assert.ok(context.body.notReadyToBuild.some((line) => /^B10 Segurança/.test(line)));
+  assert.ok(context.body.notReadyToBuild.some((line) => /^P2 Porque não usar uma ferramenta/.test(line)));
+  // What waits is said apart: it does not stop the code, and nobody decides it on their own.
+  assert.ok(context.body.decidedLater.some((line) => /^Quem entra, e quem vê o quê: antes da primeira pessoa real/.test(line)));
 
   // «Enviar ao Claude Code» asks first; an access key cannot authorise itself.
   assert.equal((await call('POST', '/work-items/witem_1/claude', { override: 'quero já' })).status, 409);
@@ -125,7 +127,7 @@ test('code waits for the gate, and only Claude Code writes it: a person authoris
   assert.equal(res.status, 200, res.body.message);
   const decision = store.projects[0].workItems[0].updates.find((update) => update.decision?.gateOverride).decision;
   assert.deepEqual([decision.status, decision.changedBy, decision.rationale], ['accepted', 'human', 'Demonstração ao cliente na sexta.']);
-  assert.match(decision.proposal, /^Construir antes de estar pronto: falta Propósito e sucesso/);
+  assert.match(decision.proposal, /^Construir antes de estar pronto: falta Porque existe, e como se sabe que resultou/);
 
   // «Documentar com IA» runs with no gate and no code scope; what it proposes as code is dropped.
   res = await call('POST', '/work-items/witem_1/resolve', {});

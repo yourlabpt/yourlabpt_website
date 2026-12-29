@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const path = require('path');
 const fs = require('fs').promises;
 const { execFileSync } = require('child_process');
@@ -13,6 +14,7 @@ const { createSplitStoreLayer, projectFileName } = require('./lib/split-store');
 const projectPayload = require('./lib/project-payload');
 const accessKeys = require('./lib/access-keys');
 const { asyncJobs, registerJobRoutes } = require('./lib/async-jobs');
+const aiCases = require('./lib/ai-cases');
 const projectResume = require('./lib/project-resume');
 const buildPolicies = require('./lib/build-policies');
 const blobStore = require('./lib/blob-store');
@@ -714,7 +716,7 @@ function registerRequirementsPlatform(app, options) {
     if (isHybridStorage(store)) {
       store.users = sqliteStore.getUsers();
       if (options.includeActivity) {
-        store.activity = sqliteStore.getActivity(options.activityLimit || 300);
+        store.activity = sqliteStore.getActivity(options.activityLimit || 300, options.activityOf || '');
       } else {
         store.activity = store.activity || [];
       }
@@ -793,11 +795,15 @@ function registerRequirementsPlatform(app, options) {
     return project;
   }
 
+  // Whoever is behind this request: a key is Claude or a server, and the history must not sign it as its owner.
+  const quemPede = new AsyncLocalStorage();
+
   function appendActivity(store, entry) {
     const record = {
       id: `act_${crypto.randomUUID()}`,
       at: nowIso(),
       ...entry,
+      ...(quemPede.getStore()?.viaAccessKey ? { details: { ...entry.details, via: 'chave' } } : {}),
     };
     if (isHybridStorage(store)) {
       sqliteStore.appendActivity(record);
@@ -830,7 +836,7 @@ function registerRequirementsPlatform(app, options) {
         const keyUser = keyStore?.users.find((entry) => entry.id === userId && entry.isActive !== false);
         if (!keyUser) return res.status(401).json({ message: 'Chave inválida ou revogada.' });
         req.auth = { token: '', user: keyUser, viaAccessKey: true };
-        return next();
+        return quemPede.run({ viaAccessKey: true }, next);
       }
 
       const session = sessions.get(token);
@@ -916,6 +922,7 @@ function registerRequirementsPlatform(app, options) {
       role: user.role,
       canViewBudget: canViewBudget(user),
       isActive: user.isActive !== false,
+      archivedAt: user.archivedAt || '',
       // What a person adds about themselves in Conta. Empty until they do.
       phone: user.phone || '',
       company: user.company || '',
@@ -945,7 +952,7 @@ function registerRequirementsPlatform(app, options) {
       description: project.description || '',
       status: project.status || 'active',
       proposalCode: project.proposalCode || '',
-      subtitle: project.subtitle || 'Proposta Comercial e Tecnica',
+      subtitle: project.subtitle || 'Proposta comercial e técnica',
       language: project.language || 'pt-PT',
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
@@ -1335,13 +1342,15 @@ function registerRequirementsPlatform(app, options) {
   app.get('/api/projects/users', authMiddleware, requireRole('super_admin', 'partner'), async (req, res) => {
     const store = await readStore();
     const me = req.auth.user;
-    if (me.role === 'super_admin') return res.json({ users: store.users.map(sanitizeUser) });
+    // An archived person is out of every list; Definições asks for them with ?arquivo=1.
+    const arquivo = req.query?.arquivo === '1';
+    if (me.role === 'super_admin') return res.json({ users: store.users.filter((user) => Boolean(user.archivedAt) === arquivo).map(sanitizeUser) });
     const visible = new Set(store.projects
       .filter((project) => projectAccess.canManageProject(me, project))
       .flatMap((project) => ensureArray(project.members).map((member) => member.userId)));
     return res.json({
       users: store.users
-        .filter((user) => user.id !== me.id && visible.has(user.id))
+        .filter((user) => user.id !== me.id && visible.has(user.id) && !user.archivedAt)
         .map(({ id, name, email, role }) => ({ id, name, email, role })),
     });
   });
@@ -1389,7 +1398,7 @@ function registerRequirementsPlatform(app, options) {
       });
 
       const updated = await readStore();
-      return res.json({ users: updated.users.map(sanitizeUser) });
+      return res.json({ users: updated.users.filter((user) => !user.archivedAt).map(sanitizeUser) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1449,6 +1458,14 @@ function registerRequirementsPlatform(app, options) {
           user.isActive = body.isActive;
         }
 
+        // Archived: no way in, and out of every list. What they did stays with their name. Bringing them back opens the door again.
+        if (typeof body.archived === 'boolean' && body.archived !== Boolean(user.archivedAt)) {
+          if (user.id === req.auth.user.id) throw new Error('Não pode arquivar a sua própria conta.');
+          user.archivedAt = body.archived ? nowIso() : '';
+          user.isActive = !body.archived;
+          changedFields.push('isActive', 'archivedAt');
+        }
+
         if (typeof body.canViewBudget === 'boolean') {
           const canViewBudget = user.role === 'partner' && body.canViewBudget;
           if (canViewBudget !== Boolean(user.canViewBudget)) changedFields.push('canViewBudget');
@@ -1473,7 +1490,7 @@ function registerRequirementsPlatform(app, options) {
       }
 
       const updated = await readStore();
-      return res.json({ users: updated.users.map(sanitizeUser) });
+      return res.json({ users: updated.users.filter((user) => !user.archivedAt).map(sanitizeUser) });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -1482,9 +1499,9 @@ function registerRequirementsPlatform(app, options) {
   app.get('/api/projects/projects', authMiddleware, async (req, res) => {
     await ensureStoreInitialized();
     const idx = await storeLayer.loadIndex();
-    // A project in the trash is out of every list; the new pages ask for it with ?lixo=1.
+    // Archived or in the trash, a project is out of every list; the Arquivo asks for both with ?lixo=1.
     const lixo = req.query?.lixo === '1';
-    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && (lixo || entry.status !== 'lixo'));
+    const visible = ensureArray(idx.projects).filter((entry) => canAccessProject(req.auth.user, entry) && (lixo || !['lixo', 'arquivado'].includes(entry.status)));
     return res.json({ projects: visible.map((entry) => projectPayload.buildProjectListItem(entry)) });
   });
 
@@ -1527,7 +1544,7 @@ function registerRequirementsPlatform(app, options) {
         productType: buildPolicies.normalizeProductType(body.productType),
         intake: normalizeProjectIntake(body.intake),
         proposalCode: String(body.proposalCode || ''),
-        subtitle: String(body.subtitle || 'Proposta Comercial e Tecnica'),
+        subtitle: String(body.subtitle || 'Proposta comercial e técnica'),
         currency: String(body.currency || 'EUR'),
         language: String(body.language || 'pt-PT'),
         createdAt: nowIso(),
@@ -3557,7 +3574,7 @@ function registerRequirementsPlatform(app, options) {
   });
 
   app.get('/api/projects/projects/:projectId/activity', authMiddleware, loadProjectForUser, async (req, res) => {
-    const store = await readStore({ includeActivity: true, activityLimit: 400 });
+    const store = await readStore({ includeActivity: true, activityLimit: 400, activityOf: req.loadedProject.id });
     const activity = ensureArray(store.activity)
       .filter((entry) => entry.projectId === req.loadedProject.id)
       .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
@@ -3664,6 +3681,23 @@ function registerRequirementsPlatform(app, options) {
     return res.json({ config, paymentPreview });
   });
 
+  // The amounts of every proposal, for a person who manages the project. Never for an access key: the AI does not work from prices.
+  app.get('/api/projects/projects/:projectId/proposals', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    if (req.auth.viaAccessKey || !projectAccess.canManageProject(req.auth.user, req.loadedProject)) return res.status(403).json({ message: 'As propostas são de quem gere o projecto.' });
+    const project = req.loadedProject;
+    const proposals = [];
+    const semRegisto = [];
+    for (const entry of ensureArray(project.generated).filter((item) => item.mode === 'commercial')) {
+      const config = await loadProposalConfigSnapshot(rootBase, entry, project);
+      const payment = config ? proposalGenerator.computePaymentMilestones(config) : null;
+      // A proposal from before the phases were joined to it: keep what it promised, once.
+      if (config && !project.nova?.comercial?.propostas?.[entry.id]) semRegisto.push([entry.id, { ...config, payment }, entry.generatedAt]);
+      proposals.push({ id: entry.id, at: entry.generatedAt, currency: payment?.currency || 'EUR', total: payment?.total || 0, validityDays: config?.validityDays || 0, phases: ensureArray(config?.phases).map(({ id, name, durationWeeks, amount }) => ({ id, name, durationWeeks, amount })), milestones: ensureArray(payment?.milestones).map(({ key, amount, percent }) => ({ key, amount, percent })) });
+    }
+    if (semRegisto.length) await updateStore(async (store) => { const alvo = store.projects.find((item) => item.id === project.id); if (alvo) for (const [id, config, em] of semRegisto) require('./lib/nova').registarProposta(alvo, id, config, em); });
+    return res.json({ proposals, registou: semRegisto.length });
+  });
+
   app.get('/api/projects/projects/:projectId/generated/:genId/:format', authMiddleware, loadProjectForUser, async (req, res) => {
     try {
       if (!projectAccess.canManageProject(req.auth.user, req.loadedProject)) {
@@ -3677,6 +3711,8 @@ function registerRequirementsPlatform(app, options) {
       if (!entry) {
         return res.status(404).json({ message: 'Geracao nao encontrada.' });
       }
+      // The document carries the prices: like /proposals, it is for a person and not for a key.
+      if (req.auth.viaAccessKey && entry.mode === 'commercial') return res.status(403).json({ message: 'As propostas são de quem gere o projecto.' });
 
       const slug = sanitizeFileName(project.name) || 'proposta';
       const normalizedFormat = String(format || '').toLowerCase();
@@ -3736,6 +3772,7 @@ function registerRequirementsPlatform(app, options) {
       }
 
       project.generated = generated.filter((item) => item.id !== genId);
+      if (project.nova?.comercial?.propostas) delete project.nova.comercial.propostas[genId];
       project.updatedAt = nowIso();
 
       await updateStore(async (store) => {
@@ -3905,6 +3942,8 @@ function registerRequirementsPlatform(app, options) {
         mutableProject.generated = mutableProject.generated.slice(0, 50);
         // The configurator is the one place terms are edited: the next proposal starts from these.
         if (proposalConfigSnapshot) mutableProject.commercialTerms = normalizeCommercialTerms(proposalConfigSnapshot);
+        // What was promised, phase by phase, without the amounts: the plan and the payments follow it.
+        if (proposalConfigSnapshot) require('./lib/nova').registarProposta(mutableProject, genId, proposalConfigSnapshot, nowIso());
         mutableProject.updatedAt = nowIso();
 
         appendActivity(mutableStore, {
@@ -4027,7 +4066,7 @@ function registerRequirementsPlatform(app, options) {
     sqliteStore,
   });
 
-  registerGitRoutes(app, {
+  const { criarRepositorio } = registerGitRoutes(app, {
     authMiddleware,
     requireRole,
     loadProjectForUser,
@@ -4066,7 +4105,7 @@ function registerRequirementsPlatform(app, options) {
     startMockupRun: options.mockupRunner || createMockupRunner({ dataDir, projectOf: ensureProjectLoaded }),
   });
 
-  const packRunner = options.packRunner || createPackRunner({ dataDir, projectOf: ensureProjectLoaded, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
+  const packRunner = options.packRunner || createPackRunner({ dataDir, remember: aiCases.remember, projectOf: ensureProjectLoaded, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });
   registerNovaRoutes(app, {
     runPack: packRunner,
     authMiddleware,
@@ -4078,6 +4117,13 @@ function registerRequirementsPlatform(app, options) {
     appendActivity,
     dataDir,
     textoDoDocumento: (doc, projectId) => blobStore.hydrateDocument(doc, projectId, dataDir, readJson),
+    // A requirement accepted from the AI's draft is made exactly as one typed by hand.
+    novoRequisito: (project, body, userId) => {
+      project.requirements = ensureArray(project.requirements);
+      const id = generateRequirementId(project.requirements, body.type);
+      project.requirements.push(normalizeRequirementRecord({ ...body, id, createdAt: nowIso(), updatedAt: nowIso(), updatedBy: userId }));
+      return id;
+    },
   });
 
   registerEpicRoutes(app, {
@@ -4113,6 +4159,8 @@ function registerRequirementsPlatform(app, options) {
     dataDir,
     loadProject: ensureProjectLoaded,
     runPack: packRunner,
+    // Started by an admin with «Construir»: always private, whatever the default says.
+    criarRepositorio: (project, user) => criarRepositorio(project, user, { visibility: 'private' }),
   });
 
   registerOpenspecRoutes(app, {
@@ -4660,7 +4708,7 @@ Esquema mínimo esperado:
     "description": "...",
     "status": "active",
     "proposalCode": "${project.proposalCode || ''}",
-    "subtitle": "${project.subtitle || 'Proposta Comercial e Tecnica'}",
+    "subtitle": "${project.subtitle || 'Proposta comercial e técnica'}",
     "currency": "${project.currency || 'EUR'}",
     "language": "${project.language || 'pt-PT'}"
   },
@@ -4812,7 +4860,7 @@ function buildProposalFromProject(project, mode, options = {}) {
 
   const subtitle = mode === 'technical'
     ? 'Documento Tecnico de Requisitos e Implementacao'
-    : (project.subtitle || 'Proposta Comercial e Tecnica');
+    : (project.subtitle || 'Proposta comercial e técnica');
 
   const scopedLabel = requestedModules.length ? ` (Escopo Modular: ${requestedModules.join(', ')})` : '';
   const scopedSubtitle = `${subtitle}${scopedLabel}`;

@@ -374,17 +374,34 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
     },
 
     /** Merges an open pull/merge request (plan I5: only after a person approved it). */
-    async mergeChangeRequest(owner, name, number, { message = '' } = {}) {
+    async mergeChangeRequest(owner, name, number, { message = '', method = 'merge' } = {}) {
       if (providerId === 'github') {
         return request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${Number(number)}/merge`, {
           method: 'PUT',
-          body: { merge_method: 'merge', ...(message ? { commit_title: message } : {}) },
+          body: { merge_method: method, ...(message ? { commit_title: message } : {}) },
         });
       }
       return request(`/projects/${encodedProjectPath(owner, name)}/merge_requests/${Number(number)}/merge`, {
         method: 'PUT',
         body: message ? { merge_commit_message: message } : {},
       });
+    },
+
+    /** Where a pull/merge request is: { state: open | merged | closed, mergeable: true | false | null (not known yet), sha }. */
+    async changeRequest(owner, name, number) {
+      if (providerId === 'github') {
+        const raw = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${Number(number)}`);
+        return { state: raw?.merged ? 'merged' : text(raw?.state, 'open'), mergeable: typeof raw?.mergeable === 'boolean' ? raw.mergeable : null, sha: raw?.merged ? text(raw?.merge_commit_sha) : '' };
+      }
+      const raw = await request(`/projects/${encodedProjectPath(owner, name)}/merge_requests/${Number(number)}`);
+      const state = { opened: 'open', locked: 'open' }[raw?.state] || text(raw?.state, 'open');
+      return { state, mergeable: typeof raw?.has_conflicts === 'boolean' && raw?.merge_status !== 'checking' ? !raw.has_conflicts : null, sha: text(raw?.merge_commit_sha) };
+    },
+
+    /** Brings the base branch into the request's own branch, on the provider. */
+    async updateChangeRequest(owner, name, number) {
+      if (providerId === 'github') return request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${Number(number)}/update-branch`, { method: 'PUT', body: {} });
+      return request(`/projects/${encodedProjectPath(owner, name)}/merge_requests/${Number(number)}/rebase`, { method: 'PUT', body: {} });
     },
 
     /** Closes a pull/merge request without merging it (a rejected Change). */
@@ -455,17 +472,22 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
       return { state, url: text(pipeline.web_url) };
     },
 
-    /** Reads one file at a ref; returns null when it does not exist. */
+    /** Reads one file at a ref, as text; null when it does not exist. */
     async readFile(owner, name, filePath, ref = '') {
+      const bytes = await this.readBytes(owner, name, filePath, ref);
+      return bytes ? bytes.toString('utf8') : null;
+    },
+
+    async readBytes(owner, name, filePath, ref = '') {
       try {
         if (providerId === 'github') {
           const raw = await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`);
           if (!raw?.content) return null;
-          return Buffer.from(raw.content, 'base64').toString('utf8');
+          return Buffer.from(raw.content, 'base64');
         }
         const raw = await request(`/projects/${encodedProjectPath(owner, name)}/repository/files/${encodeURIComponent(filePath)}?ref=${encodeURIComponent(ref || 'HEAD')}`);
         if (!raw?.content) return null;
-        return Buffer.from(raw.content, 'base64').toString('utf8');
+        return Buffer.from(raw.content, 'base64');
       } catch (error) {
         if (/404/.test(error.message)) return null;
         throw error;

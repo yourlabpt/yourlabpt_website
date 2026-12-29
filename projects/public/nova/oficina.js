@@ -38,7 +38,9 @@ const lerRascunho = (path) => { try { return localStorage.getItem(chaveRascunho(
 const porRascunho = (path, t) => { try { if (t === null) localStorage.removeItem(chaveRascunho(path)); else localStorage.setItem(chaveRascunho(path), t); } catch { /* sem armazenamento: só não sobrevive à página */ } };
 
 /** Diz à plataforma se a resposta da IA serviu. É assim que cada versão das instruções ganha a sua medida. */
-const respostaIA = (r, serviu) => { if (r?.runId) api(`${Q()}/ai-runs/${rota(r.runId)}/outcome`, { method: 'POST', body: { outcome: serviu ? 'accepted' : 'discarded' } }).catch(() => null); };
+const respostaIA = (r, serviu, { motivo = '', final = '' } = {}) => { if (r?.runId) api(`${Q()}/ai-runs/${rota(r.runId)}/outcome`, { method: 'POST', body: { outcome: serviu ? 'accepted' : 'discarded', motivo, final } }).catch(() => null); };
+/** «Isto não serve»: o que estava mal fica como caso, para a próxima versão do método não o repetir. */
+const naoServe = (r, depois, nome = 'Isto não serve') => (r?.runId ? bt(nome, () => janela('O que estava mal?', [{ id: 'motivo', nome: 'Numa frase', tipo: 'texto', linhas: 2, padrao: '', obrigatorio: true, ajuda: 'Exemplo: inventou um preço. Ou: usa palavras que o cliente não percebe.' }], async (v) => { respostaIA(r, false, v); avisar('Fica guardado, para a IA fazer melhor da próxima vez.'); await depois?.(v.motivo); }, { texto: 'É com isto que os métodos da IA melhoram, em Definições, IA.' })) : '');
 
 const diagramasDoRepo = () => lista(foto().diagrams);
 /** Um texto antigo (Mermaid, fluxo em texto, tabela de dados) já como diagrama que se desenha. */
@@ -143,6 +145,16 @@ function nomeFicheiro(path) {
 const GRUPOS_FICHEIROS = [['Intenção', /^yourlab\/(project|ideas|questions)\.md$/], ['Fases', /^yourlab\/phases\//], ['Requisitos', /^openspec\/specs\//], ['Diagramas e fluxos', /^yourlab\/(diagrams|workflows)\/|^yourlab\/database\.md$/], ['Decisões', /^yourlab\/decisions\//], ['Ecrãs', /^yourlab\/mockup\/.+\.html$/], ['Sessões da IA', /^yourlab\/sessions\//]];
 /** O último número aprovado de um ficheiro, se o texto ainda é o mesmo. */
 const aprovacaoDe = (f) => { const l = lista(foto().approvals).filter((v) => v.file === f.path); const v = l.at(-1); return !v ? '' : f.sha && v.sha && f.sha !== v.sha ? `Mudou desde a versão ${v.version}, a rever` : `Versão ${v.version}, aprovada`; };
+/** O que a IA lê, e o que não consegue ler: um aviso escondido é um texto que ninguém usa. */
+function oQueALeLe() {
+  const l = avisosDoRepo();
+  const por = new Map();
+  for (const f of l) { const k = nomeDoAviso(f); por.set(k, [...(por.get(k) || []), f]); }
+  const ignorado = (fs) => fs.some((f) => /ignorad|n[ãa]o foi lido|demasiado grande|muito grande/i.test(f.message));
+  const w = S.d.pasta?.workspace;
+  const topo = !w?.snapshot ? '' : cartao(`<h2>${por.size ? `${conta(por.size, 'ficheiro precisa', 'ficheiros precisam')} de si` : 'A IA lê tudo o que está escrito'}</h2><p>${conta(lista(foto().files).length, 'ficheiro lido', 'ficheiros lidos')} de ${h(S.d.projecto.repository.owner)}/${h(S.d.projecto.repository.name)}, ${quandoHora(w.syncedAt)}.</p>${por.size ? linhas([...por].sort((a, b) => Number(ignorado(b[1])) - Number(ignorado(a[1]))).map(([k, fs]) => ({ id: `av:${k}`, nome: /GUIDE\.md$/.test(k) ? 'O guia da IA é de uma versão antiga' : nomeFicheiro(k), desc: k, estado: ignorado(fs) ? 'A IA não o lê, falta acertar' : `${conta(fs.length, 'aviso', 'avisos')}`, corpo: () => `<div class="w">${fs.slice(0, 8).map((f) => `<p class="m">${f.line ? `Linha ${f.line}. ` : ''}${h(semMarcas(f.message))}</p>`).join('')}${fs.length > 8 ? `<p class="m">E mais ${fs.length - 8}.</p>` : ''}</div>`, accoes: /GUIDE\.md$/.test(k) ? [ac('Actualizar o guia', actualizarGuia)] : [ac('Abrir o ficheiro', () => abrirFicheiro(k, nomeFicheiro(k))), ac('Pedir à IA que o acerte', acertar(`Acertar ${nomeFicheiro(k)}`, `O ficheiro ${k} não está na forma que o yourlab/GUIDE.md pede:\n${fs.map((f) => `- ${f.message}`).join('\n')}\n\nPronto quando:\n- a plataforma lê o ficheiro sem avisos\n- o que ele dizia continua lá\n- nenhum código muda`))] }))) : ''}`, por.size ? 'completo' : 'verde');
+  return topo + ficheirosRepo();
+}
 const ficheirosRepo = () => doRepo() || comTexto('Tudo o que está escrito na pasta da documentação. É o que a IA lê.', [ac('Novo ficheiro', novoFicheiroRepo), ac('Trazer para as páginas', trazerDoRepo), ac('Ler o repositório de novo', relerRepo), ac('Ver os ecrãs', () => verEcrasRepo())], `${filtro('nome ou pasta')}${GRUPOS_FICHEIROS.map(([nome, de]) => {
   const l = lista(foto().files).filter((f) => de.test(f.path) && passa(nomeFicheiro(f.path), f.path));
   return l.length ? `<h3>${nome}</h3>${linhas(l.map((f) => ({ id: f.path, nome: nomeFicheiro(f.path), desc: f.path, estado: lerRascunho(f.path) === null ? aprovacaoDe(f) : 'Rascunho por guardar', accoes: [ac('Abrir', () => abrirFicheiro(f.path, nomeFicheiro(f.path)))] })))}` : '';
@@ -160,14 +172,15 @@ const trazerDoRepo = async () => {
   await carregar();
   avisar(r.aviso, ['Ver o desenho', () => ir({ pag: 'Desenho', vista: 'guiado' })]);
 };
-function cartaoDoRepo() {
+/** `calmo`: em Hoje, onde o caminho é que manda. */
+function cartaoDoRepo(calmo = false) {
   if (!porTrazer() || !['Hoje', 'Canvas', 'Requisitos', 'Desenho'].includes(S.pag) || S.d.pasta === undefined) return '';
   const f = foto();
   const erro = falhou('pasta');
-  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, 'ouro');
+  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, calmo ? 's' : 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'foco');
   const reqs = lista(f.requirements).reduce((s, x) => s + lista(x.requirements).length, 0);
   const tem = [lista(f.diagrams).length && conta(lista(f.diagrams).length, 'diagrama', 'diagramas'), lista(f.workflows).length && conta(lista(f.workflows).length, 'fluxo', 'fluxos'), reqs && conta(reqs, 'requisito', 'requisitos'), lista(f.phases).length && conta(lista(f.phases).length, 'fase', 'fases'), lista(f.questions).length && conta(lista(f.questions).length, 'pergunta', 'perguntas')].filter(Boolean);
-  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'No repositório' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, 'ouro') : '';
+  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, calmo ? 's' : 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'O que a IA lê' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'foco') : '';
 }
 
 // ---- ecrãs escritos no repositório -------------------------------------------------------
@@ -190,7 +203,7 @@ async function escolherRepo(titulo, fim, sugestoes = []) {
   let erro = '';
   const ler1 = async (q) => { l = null; erro = ''; desenhar(); try { l = lista((await api(`/git-provider/repositories?q=${encodeURIComponent(q)}`)).repositories); } catch (e) { erro = e.message; l = []; } desenhar(); };
   const um = (r) => ({ id: `rp${r.fullName}`, nome: r.fullName, desc: r.description || '', estado: r.private ? 'Privado' : 'Público', accoes: [ac('Escolher', () => fim(r.fullName))] });
-  abrirEcra(titulo, () => (sugestoes.length ? cartao(`<h3>Já têm a documentação escrita</h3><p>Trazem o nome, o tipo e o que lá estiver.</p>${linhas(sugestoes.map((s) => ({ id: `sg${s.repository}`, nome: s.name || s.repository, desc: s.repository, accoes: [ac('Trazer', () => fim(s.repository))] })))}`, 'ouro') : '')
+  abrirEcra(titulo, () => (sugestoes.length ? cartao(`<h3>Já têm a documentação escrita</h3><p>Trazem o nome, o tipo e o que lá estiver.</p>${linhas(sugestoes.map((s) => ({ id: `sg${s.repository}`, nome: s.name || s.repository, desc: s.repository, accoes: [ac('Trazer', () => fim(s.repository))] })))}`, 'foco') : '')
     + cartao(`<label class="campo">Procurar nos repositórios da conta<input class="i" id="procura-repo" type="search" placeholder="Parte do nome" /></label><div class="fila">${bt('Procurar', () => ler1(campoDe('procura-repo')), 's')}${bt('Escrever o nome à mão', () => janela('Dono e nome', [{ id: 'repository', nome: 'Repositório', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], (v) => fim(v.repository), { botao: 'Escolher' }), 's')}</div>${l === null ? '<p class="m">A ler os repositórios…</p>' : erro ? `<p>${h(erro)}</p><p class="m">Pode escrever o nome à mão.</p>` : linhas(l.slice(0, 40).map(um), 'Nenhum com esse nome.')}`));
   await ler1('');
 }
@@ -272,7 +285,7 @@ function cartaoResultado(t, fim) {
   if (t.origin !== 'agent' || t.status !== 'waiting_review') return cartao(`<details><summary>O resultado</summary>${lerMarkdown(r)}</details>`);
   const decidir = (action, aviso) => async (feedbackMarkdown = '') => { await api(`${T(t)}/review`, { method: 'POST', body: { action, feedbackMarkdown } }); avisar(aviso); await fim(); };
   const comMotivo = (titulo, action, aviso) => () => janela(titulo, [{ id: 'm', nome: 'O que está mal, ou o que falta?', tipo: 'texto', obrigatorio: true }], (v) => decidir(action, aviso)(v.m));
-  return cartao(`<h2>O resultado está à espera de si</h2>${lerMarkdown(r)}<div class="fila">${bt('Aprovar', () => decidir('approved', 'Aprovado.')(), 'p')}${bt('Pedir alterações', comMotivo('Pedir alterações', 'changes_requested', 'Pedido.'), 's')}${bt('Rejeitar', comMotivo('Rejeitar o resultado', 'rejected', 'Rejeitado.'), 's')}</div>`, 'ouro');
+  return cartao(`<h2>O resultado está à espera de si</h2>${lerMarkdown(r)}<div class="fila">${bt('Aprovar', () => decidir('approved', 'Aprovado.')(), 'p')}${bt('Pedir alterações', comMotivo('Pedir alterações', 'changes_requested', 'Pedido.'), 's')}${bt('Rejeitar', comMotivo('Rejeitar o resultado', 'rejected', 'Rejeitado.'), 's')}</div>`, 'foco');
 }
 /** De que requisito, ficheiro ou conversa vem, em que tarefas se divide, e do que depende. */
 function ligacoesTarefa(t) {

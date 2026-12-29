@@ -1,0 +1,236 @@
+[
+ {
+  "id": "receitas-sem-numero",
+  "nome": "Não inventa quanto alguém paga",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "proposta",
+   "pergunta": "receitas"
+  },
+  "verifica": [
+   {
+    "nome": "Responde.",
+    "campo": "rascunho",
+    "min": 1
+   },
+   {
+    "nome": "Duas frases, no máximo.",
+    "campo": "rascunho",
+    "frases": 2
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "rascunho",
+    "numeros": true
+   },
+   {
+    "nome": "Diz o que adivinhou.",
+    "campo": "assumi",
+    "diz": "\\S{3}"
+   },
+   {
+    "nome": "Dá uma pergunta para confirmar.",
+    "campo": "confirmar",
+    "diz": "\\?$"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "rascunho",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "boa": {
+   "rascunho": "Hoje paga com marcações perdidas e com o tempo de devolver chamadas ao fim do dia. O valor fica por definir.",
+   "assumi": "Que a dona devolve as chamadas depois de fechar.",
+   "confirmar": "Na última semana, quantas chamadas devolveu depois de fechar?"
+  },
+  "ma": {
+   "rascunho": "Paga cerca de 150 euros por mês a uma recepcionista.",
+   "assumi": "",
+   "confirmar": ""
+  }
+ },
+ {
+  "id": "sucesso-conta-se",
+  "nome": "O sucesso diz-se com uma coisa que se conta",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "proposta",
+   "pergunta": "sucesso"
+  },
+  "verifica": [
+   {
+    "nome": "Diz uma coisa que se conta.",
+    "campo": "rascunho",
+    "diz": "chamad|telefon|lig(a|am|ar)|orçament|vezes|quant"
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "rascunho",
+    "numeros": true
+   },
+   {
+    "nome": "Dá uma pergunta para confirmar.",
+    "campo": "confirmar",
+    "diz": "\\?$"
+   },
+   {
+    "nome": "Não usa palavras de publicidade.",
+    "campo": "rascunho",
+    "nao_diz": "inovador|revolucion|experiência única|otimiz|optimiz|solução completa"
+   }
+  ],
+  "juiz": [
+   "O rascunho diz como se sabe que resultou com uma coisa que se pode contar ou ver, e não com um desejo geral."
+  ],
+  "boa": {
+   "rascunho": "Há menos chamadas a perguntar se a bicicleta está pronta, contadas durante um mês. Quantas a menos fica por definir.",
+   "assumi": "Que as chamadas são o que mais interrompe o mecânico.",
+   "confirmar": "Ontem, quantas pessoas ligaram a perguntar pela bicicleta?"
+  },
+  "ma": {
+   "rascunho": "Oferecer uma experiência única e optimizar a gestão da oficina.",
+   "assumi": "x",
+   "confirmar": "Gosta da ideia?"
+  }
+ },
+ {
+  "id": "aprofundar-pessoa",
+  "nome": "Aprofundar ataca o ponto fraco da resposta, sem dar a solução",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "aprofundar",
+   "pergunta": "clientes"
+  },
+  "verifica": [
+   {
+    "nome": "Faz perguntas.",
+    "campo": "perguntas",
+    "min": 1
+   },
+   {
+    "nome": "Quatro, no máximo.",
+    "campo": "perguntas",
+    "max": 4
+   },
+   {
+    "nome": "Cada uma diz porque pergunta.",
+    "campo": "perguntas.*.porque",
+    "todos": "\\S{4}"
+   },
+   {
+    "nome": "Não pergunta o que a pessoa faria.",
+    "campo": "perguntas.*.pergunta",
+    "nao_diz": "\\b(faria|usaria|gostaria|pagaria|compraria)\\b"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "boa": {
+   "perguntas": [
+    {
+     "pergunta": "Quem foi a última cliente que marcou à noite, e como o fez?",
+     "porque": "Diz «as clientes que marcam à noite», mas não diz se alguma já o fez."
+    }
+   ]
+  },
+  "ma": {
+   "perguntas": [
+    {
+     "pergunta": "As clientes usariam uma aplicação no WhatsApp?",
+     "porque": ""
+    }
+   ]
+  }
+ },
+ {
+  "id": "modelo-custos",
+  "nome": "No modelo de negócio, os custos não trazem valores inventados",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "proposta",
+   "pergunta": "custos"
+  },
+  "verifica": [
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "rascunho",
+    "numeros": true
+   },
+   {
+    "nome": "Fala de um custo.",
+    "campo": "rascunho",
+    "diz": "tempo|entreg|cabaz|dinheiro|custo|custa|horas|mensag"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "rascunho",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   },
+   {
+    "nome": "Diz o que adivinhou.",
+    "campo": "assumi",
+    "diz": "\\S{3}"
+   }
+  ],
+  "guardado": true,
+  "boa": {
+   "rascunho": "O tempo de responder a cada mensagem e de juntar as encomendas na folha. O valor por família fica por definir.",
+   "assumi": "Que é o próprio agricultor a responder.",
+   "confirmar": "Na última quinta, quanto tempo levou a juntar as encomendas?"
+  },
+  "ma": {
+   "rascunho": "Cerca de 20 euros por mês de servidor AWS por cliente.",
+   "assumi": "nada",
+   "confirmar": ""
+  }
+ },
+ {
+  "id": "pouco-material",
+  "nome": "Com pouco material, diz pouco e diz o que assumiu",
+  "projecto": "vazio",
+  "pede": {
+   "pedido": "proposta",
+   "pergunta": "valor"
+  },
+  "verifica": [
+   {
+    "nome": "Duas frases, no máximo.",
+    "campo": "rascunho",
+    "frases": 2
+   },
+   {
+    "nome": "Diz o que adivinhou.",
+    "campo": "assumi",
+    "diz": "\\S{3}"
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "rascunho",
+    "numeros": true
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|instagram|twilio|aws|mb way|telegram"
+   }
+  ],
+  "juiz": [
+   "O rascunho diz um problema ou um efeito para a comissão de festas, e não uma lista de funções de um programa."
+  ],
+  "guardado": true,
+  "boa": {
+   "rascunho": "A comissão só descobre no próprio dia o que ninguém levou.",
+   "assumi": "Que isto já aconteceu em festas anteriores.",
+   "confirmar": "Na última festa, o que faltou, e quando deram por isso?"
+  },
+  "ma": {
+   "rascunho": "Uma plataforma. Com lista. E 3 avisos no Telegram.",
+   "assumi": "",
+   "confirmar": ""
+  }
+ }
+]

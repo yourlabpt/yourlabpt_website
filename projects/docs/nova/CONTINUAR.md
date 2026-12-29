@@ -20,21 +20,45 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
 | `projects/public/nova/guiado.js` | O modo «Guiado» de cada página, e uma mudança do pedido à revisão |
-| `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas e os separadores do modo «Tudo» |
+| `projects/public/nova/paginas.js` | `PAGINAS`: as doze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
+| `projects/public/nova/fontes.js` | Os números do menu, contados num só sítio; de onde vem cada página; o que não diz o mesmo em dois sítios; o estado agora |
+| `projects/public/nova/principios.js` | Um princípio por página, para as pessoas e para a IA. Uma só fonte. Puro |
+| `projects/lib/nova-comercial.js`, `projects/public/nova/fases.js` | As fases do plano, a proposta que nasce delas, os pagamentos por fase e as diferenças. O modelo é puro |
+| `projects/public/nova/lista-req.js` | Requisitos em Guiado: a lista que se lê, e um requisito aberto |
+| `projects/public/nova/icones.js` | Os ícones do menu e da barra |
+| `projects/public/nova/hoje.js` | Hoje num projecto e em todos, e «Novo projecto» |
+| `projects/public/nova/ecras.js` | A página Ecrãs, e as molduras onde a aplicação corre dentro de uma página |
+| `projects/public/nova/rever.js` | Rever uma mudança, do que se vê até ao código |
+| `projects/public/nova/conversa.js`, `projects/lib/nova-pagina.js` | «Trabalhar com a IA nesta página»: a conversa, e o que a IA lê e pode mudar em cada uma |
+| `projects/public/nova/promessas.js` | Uma promessa ao lado do que se mede. Puro, também nos testes |
 | `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
 | `projects/public/nova/oficina.js` | O que veio da antiga: o editor de diagramas, os ficheiros do repositório, os ecrãs, os requisitos por área, o resultado de uma tarefa |
 | `projects/public/nova/diagramas.css` | As cores do editor de diagramas nesta moldura |
 | `projects/public/nova/publicar.sh` | Corre no servidor de cada projecto e vai buscar os pedidos |
 | `projects/lib/pesquisa.js` | A pesquisa na internet (Tavily) |
 | `projects/public/nova/ficheiros.js` | O que vive no repositório: abrir, mudar, versões, decisões, fechar fases, diagramas, código |
+| `projects/public/nova/ideias.js` | As perguntas do livro: o texto, o porquê, a página; as ferramentas conhecidas e as etiquetas dos requisitos. Puro, também no servidor e nos testes |
+| `projects/public/nova/perguntas.js` | «Porquê?», «Pronto para construir», as decisões que voltam, as regras do projecto, as vistas do Canvas ao lado do quadro, o custo por ciclo |
+| `projects/public/nova/padroes.js`, `escrever.js` | «Melhorar com a IA»: a forma que cada texto livre deve ter, e a proposta que a pessoa confirma |
+| `projects/public/nova/guia.js` | O guia: cada artefacto, o porquê, como se lê e como se faz. Vai para a página Guia, para cada pedido à IA e para `ler_guia` (MCP). Puro |
+| `projects/public/nova/preencher.js`, `pacote-campos.js` | A página Guia, «Preencher o projecto» e a revisão, frase a frase |
+| `projects/lib/nova-pacote.js`, `packs-pacote.js` | Os passos que preenchem um projecto, e a pesquisa que vem antes |
+| `projects/lib/nova-ia.js` | O que cada botão das páginas manda à IA. Puro: os exames passam pela mesma porta |
+| `projects/lib/pack-evals.js`, `ai-cases.js`, `projects/evals/` | Os exames dos métodos da IA, o que as pessoas corrigiram, e a volta que escreve uma versão melhor |
+| `projects/lib/packs-desenho.js` | O primeiro desenho da IA, com as regras que tem de cumprir, e o método que melhora métodos |
+| `projects/public/nova/pergunta-ia.js` | A pergunta da IA a meio de uma tarefa: o texto de um lado, as opções do outro |
+| `projects/lib/nova-ideia.js`, `escolhas.js` | As palavras de quem pediu, frase a frase; e que escolhas da IA são de uma pessoa. Puros |
+| `projects/public/nova/ver.js`, `lib/ver-app.js`, `lib/zip.js` | Abrir a aplicação por cima da página, mostrá-la com uma ligação, descarregá-la |
+| `projects/public/nova/pecas.js`, `trabalho.js`, `construcao.js` | As peças, a construção, a página de uma peça, e o que vem a seguir |
+| `projects/lib/nova-pronto.js` | O que falta para construir, para as páginas e para a porta do Claude. Puro |
 | `projects/public/nova/quadro.js`, `quadro.css`, `canvas-model.js` | O quadro do Canvas: as oito caixas, a janela de cada uma, o que uma mudança afecta (`lib/canvas-impact.js`) |
 | `projects/public/nova/caixa-pedido.js` | Pedir uma mudança numa caixa ou no canvas inteiro: quem faz (DeepInfra ou Claude no servidor), o antes e o depois, aprovar |
 | `projects/public/nova/pedir.js` | O «Pedir» do menu, que leva cada pedido ao seu lugar, e o que a IA está a fazer agora |
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
-| `projects/tests/nova.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro |
+| `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro; `nova-paginas.test.js` cobre os ecrãs, a revisão, a IA nas páginas, as promessas e as contagens; `nova-comercial.test.js` as fases e a proposta; `principios.test.js` os princípios e as lições |
 | `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
 
 ## Como acrescentar uma função
@@ -42,7 +66,8 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 1. Se guarda alguma coisa nova: uma operação em `OPS` (`lib/nova.js`) e um teste. Se a plataforma já o faz, use a rota que existe com `pedir(...)`.
 2. Na página, em `paginas.js`: uma linha com `ac('Nome', função)`. Perguntas à pessoa vão numa `janela(...)`.
 3. O que ocupa o ecrã todo abre com `abrirEcra(título, desenha)`, e «Voltar» fecha. Mude a tabela da `ESPECIFICACAO.md`.
-4. Ao mexer em `public/nova/`, suba o `?v=` em `public/nova/index.html`.
+4. Se é um artefacto novo, explique-o em `guia.js`. Se é um pedido novo à IA, junte-o a `lib/nova-ia.js`, dê-lhe um método em `skills/_packs/` e pelo menos três casos em `evals/`, um deles `guardado`.
+5. Ao mexer em `public/nova/`, suba o `?v=` em `public/nova/index.html`.
 
 ## Correr e testar
 
@@ -80,6 +105,17 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [ ] Publicar num servidor verdadeiro (ensaiado com comandos inventados)
 - [ ] Pesquisar com uma chave verdadeira da Tavily (ensaiado com respostas simuladas)
 
+- [x] As perguntas do livro em todas as páginas (28-12-2026), experimentadas numa cópia com respostas da IA simuladas
+- [x] Perguntas da IA com opções para escolher, guia, «Preencher o projecto», primeiro desenho, exames dos métodos (28-12-2026), experimentados numa cópia com um modelo a fingir
+- [x] Trabalho refeito com um próximo passo, e saída para tudo o que prende uma mudança (28-12-2026). Experimentado numa cópia com conflitos de git verdadeiros, um ramo protegido e uma IA a fingir. Falta com o GitHub e o Claude verdadeiros
+- [x] Peças, construção seguida e «Experimentar» (28-12-2026). Ensaiado do princípio ao fim numa cópia, com um Claude a fingir que escreve num repositório local. Falta com o Claude e o GitHub verdadeiros, e com uma aplicação que precise de servidor
+- [x] O caminho refeito depois de construir três aplicações na plataforma verdadeira (28-12-2026): contar, ler, cortar, construir, experimentar e confirmar, sem becos. Ensaiado do princípio ao fim numa cópia, com uma IA e um Claude a fingir. Falta com os verdadeiros, e criar o repositório no GitHub verdadeiro ao começar
+- [x] Arquivar projectos e pessoas (28-12-2026)
+- [x] As páginas refeitas pelo novo desenho (29-12-2026): fonte e estado em cada uma, Ecrãs, rever pela ordem do que se vê, e a IA em cada página. Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira e com projectos verdadeiros
+- [x] O aspecto da DIGITU com peças do iOS, um princípio por página, os requisitos numa lista que se lê, e as fases ligadas à proposta e aos pagamentos (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro. Falta com projectos verdadeiros
+- [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
+- [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
+
 ## A seguir, por esta ordem
 
 1. O dono experimenta com um projecto real e confirma os desvios da `ESPECIFICACAO.md`.
@@ -105,12 +141,17 @@ Sem `KEEP_SERVER_DATA=1`, o script repõe os ficheiros de `projects/data` que es
 
 Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `project.nova`.
 
+**Cuidado ao voltar a uma versão de antes de 28-12-2026:** ela não conhece as regras, as etiquetas, os papéis dos blocos nem a certeza das decisões, e a primeira mudança que lá se fizer num projecto apaga-os desse projecto. O resto fica.
+
 ## Defeitos da plataforma corrigidos pelo caminho
 
 - O texto de um documento colado ou carregado não se lia depois de guardado, e mudar o nome gravava-o vazio. O que ainda está no ficheiro do documento volta a aparecer.
 - As datas da cronologia não ficavam guardadas.
 - O limite de IA do projecto guardava-se, mas não se via.
 - Ao renumerar requisitos, perdia-se o subprojecto de cada um.
+- O histórico de um projecto lia as últimas 400 acções de todos os projectos, e depois escolhia as dele: num projecto parado aparecia vazio.
+- Os números do menu mudavam de página para página, conforme o que cada uma já tinha lido.
+- Aprovar um segundo ecrã escrevia por cima do primeiro.
 
 ## O que foi apagado neste ramo
 

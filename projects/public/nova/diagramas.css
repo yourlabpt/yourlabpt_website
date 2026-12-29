@@ -1,10 +1,10 @@
 /* O quadro de diagramas (public/diagram-canvas.js), com as cores desta plataforma. */
-.dgc,.av-modal{--text:var(--texto);--input-border:var(--borda);--input-bg:var(--cartao);--line:var(--linha);--line-2:var(--borda);--surface:var(--cartao);--surface-2:var(--menu);--bg-2:var(--menu);--accent-gold:var(--ouro);--muted:var(--claro);--heading:var(--texto);--danger:var(--erro);--radius-card:10px;--radius-control:8px}
+.dgc,.av-modal{--text:var(--texto);--input-border:var(--borda);--input-bg:var(--cartao);--line:var(--linha);--line-2:var(--borda);--surface:var(--cartao);--surface-2:var(--menu);--bg-2:var(--menu);--accent-gold:var(--accao);--muted:var(--claro);--heading:var(--texto);--danger:var(--erro);--radius-card:10px;--radius-control:8px}
 .casa-quadro{width:100%;height:max(480px,calc(100vh - 330px))}
 .dgc{display:flex;flex-direction:column;min-width:0;height:100%;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;position:relative}
 .dgc .btn,.av-modal .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--cinza);color:var(--texto);font-size:15px;cursor:pointer}
 .dgc .btn.tiny{padding:0 10px;font-size:14px}
-.av-modal .btn.primary{background:var(--ouro);font-weight:600}
+.av-modal .btn.primary{background:var(--accao);font-weight:600}
 .dgc .ios-input,.av-modal .ios-input{min-height:44px;border:1px solid var(--borda);border-radius:8px;background:var(--cartao);color:var(--texto);font-size:16px}
 .ios-segmented{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--cinza)}.ios-segment{min-height:40px;padding:0 14px;border:0;border-radius:8px;background:none;cursor:pointer}.ios-segment.is-active{background:var(--cartao);font-weight:600}
 .dgc .av-label,.av-modal .av-label{margin:0;font-size:13px;font-weight:700;color:var(--claro)}
@@ -172,3 +172,19 @@ button.bx-link:not(:disabled):hover { background: var(--surface-2); }
 
 /* «Novo diagrama»: the ten types, each as it looks. */
 .bx-sec .dgc-field .jq-texto{height:auto;min-height:72px;font-family:inherit;font-size:14px;white-space:pre-wrap}
+
+/* O papel de cada bloco (nova/c4.js), e a seta que pergunta. */
+.dg .dg-node.p-regra .dg-box { fill: var(--accao-fraco); }
+.dg .dg-node.p-ferramenta .dg-box { stroke-dasharray: 5 4; }
+.dg .dg-alerta { fill: var(--aviso); }
+.dg .dg-alerta-t { fill: var(--cartao); font: 700 13px Inter, system-ui, sans-serif; }
+.dg .dg-edge.is-alerta .dg-path { stroke: var(--aviso); stroke-width: 3; stroke-dasharray: none; }
+.dg .dg-edge.is-alerta .dg-words { fill: var(--aviso); font-weight: 700; }
+.papeis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.papeis .btn.tiny { min-height: 44px; }
+.papeis .btn.tiny[aria-pressed=true] { background: var(--accao-claro); border-color: var(--accao); font-weight: 700; }
+.dgc-side:has(.bx-papel) > * { order: 2; }
+.dgc-side:has(.bx-papel) > :first-child { order: 0; }
+.dgc-side > :has(> .bx-papel) { display: contents; }
+.dgc-side > :has(> .bx-papel) > * { order: 2; }
+.dgc-side > :has(> .bx-papel) > .bx-papel { order: 1; }

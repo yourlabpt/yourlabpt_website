@@ -350,11 +350,12 @@ function createSqliteStore({ dataDir }) {
     tx(users);
   }
 
-  function getActivity(limit = 5000) {
+  /** `projectId`: only that project's. Without it, the latest of all of them share the limit. */
+  function getActivity(limit = 5000, projectId = '') {
     const rows = getDb().prepare(`
       SELECT id, at, actor_user_id, project_id, action, details
-      FROM activity ORDER BY at DESC LIMIT ?
-    `).all(limit);
+      FROM activity ${projectId ? 'WHERE project_id = ? ' : ''}ORDER BY at DESC LIMIT ?
+    `).all(...(projectId ? [projectId, limit] : [limit]));
     return rows.map((r) => ({
       id: r.id,
       at: r.at,

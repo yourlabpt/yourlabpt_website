@@ -51,7 +51,7 @@ platform checks it and does not merge a Change without them:
 | writes or changes code | the diagram part for it (`sources`), and the workflow or the data when steps, tables or fields changed |
 | creates or changes a requirement | `openspec/specs/<capability>/spec.md`, naming the code that does it |
 | takes a decision | `decisoes` in the MCP call: the architecture ones become a proposed ADR; every one stays on the task |
-| cannot decide | `perguntar_pessoa`: the task waits, and the question and its answer are kept in `questions.md` |
+| does not know something | looks in the repository; then takes the simplest choice that can be undone, says it in `decisoes`, and goes on. A fact only the client knows goes in `abrir_questao` and stays «por definir». `perguntar_pessoa` stops the task, and is only for what goes against an accepted decision, cannot be undone, or needs an access that is missing |
 | finishes a task | `concluir_tarefa` with `testes` (command and result) and, when no artefact changed, `sem_artefactos` (why). Kept on the task, not in a file |
 
 What blocks a merge: code changed and no artefact, without saying why; code changed and no word
@@ -108,7 +108,8 @@ diagram here is changed through it — no clone, no commit, no push:
 | `actualizar_guia` | writes the current `GUIDE.md`, and `AGENTS.md`, `CLAUDE.md` and the starting folder where missing |
 | `verificar` | what no longer matches: format, links to code, stale artefacts, broken ADR rules |
 | `fila_claude` | the tasks a person queued for Claude Code, with their plan and detail |
-| `comecar_tarefa` · `perguntar_pessoa` | say a task started; ask a person what the task does not say |
+| `ler_guia` | what each artefact is, why it exists, how to read it and how to write it |
+| `comecar_tarefa` · `perguntar_pessoa` | say a task started; stop it for a person, only when it cannot go on (see above) |
 | `listar_tarefas` · `ler_tarefa` · `escrever_ficheiros` · `concluir_tarefa` | code, and changes that touch code, through a task |
 
 Every tool takes `projeto`: the id, the name, or the repository as `git remote` gives it —

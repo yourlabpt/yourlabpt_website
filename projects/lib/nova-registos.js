@@ -11,6 +11,9 @@ const TIPOS_AVISO = ['rever', 'responder', 'paradas', 'decidir', 'revisoes', 'pr
 const PARTES = ['title', 'condition', 'shall', 'measure', 'rationale', 'verification', 'priority'];
 const MAX_PONTOS = 300;
 
+const Campos = require('../public/nova/pacote-campos');
+const comercial = require('./nova-comercial');
+
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
 
@@ -30,16 +33,45 @@ module.exports = function registos(h) {
       // When each person last said «já vi» to what happened without them.
       vistos: Object.fromEntries(Object.entries(n.vistos || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [k, texto(v, 40)])),
       // What the AI proposes for a canvas question, until a person says it is right, changes it or does not know.
-      propostas: Object.fromEntries(Object.entries(n.propostas || {}).map(([sub, l]) => [texto(sub, 60), Object.fromEntries(Object.entries(l || {}).filter(([k, v]) => texto(k) && texto(v)).map(([k, v]) => [texto(k, 40), texto(v)]))])),
+      propostas: Object.fromEntries(Object.entries(n.propostas || {}).map(([sub, l]) => [texto(sub, 60), Object.fromEntries(Object.entries(l || {}).map(([k, v]) => [texto(k, 40), propostaLida(v)]).filter(([k, v]) => k && v))])),
+      // The first version of everything, written by the AI and waiting for a person to read it (lib/nova-pacote.js).
+      pacote: n.pacote && texto(n.pacote.id) ? {
+        id: texto(n.pacote.id, 60), em: texto(n.pacote.em, 40), por: texto(n.pacote.por, 80), contado: texto(n.pacote.contado, 6000), pesquisar: n.pacote.pesquisar === true,
+        estado: ['a_fazer', 'pronto', 'parado'].includes(n.pacote.estado) ? n.pacote.estado : 'parado', passo: texto(n.pacote.passo, 20), mexeu: texto(n.pacote.mexeu, 40), erro: texto(n.pacote.erro, 400), custoUsd: Math.max(0, numero(n.pacote.custoUsd)),
+        feitos: Object.fromEntries(Object.entries(n.pacote.feitos || {}).map(([k, v]) => [texto(k, 20), { erro: texto(v?.erro, 400), nota: texto(v?.nota, 600) }])),
+        itens: lista(n.pacote.itens).filter((i) => i && texto(i.id) && Campos.passo(i.passo) && i.dados && typeof i.dados === 'object').slice(0, 160).map((i) => ({ id: texto(i.id, 60), passo: i.passo, dados: i.dados, porque: texto(i.porque, 400), assumi: texto(i.assumi, 400), confirmar: texto(i.confirmar, 300), run: texto(i.run, 60), feito: texto(i.feito, 80), fora: i.fora === true, estado: ['novo', 'certo', 'fora'].includes(i.estado) ? i.estado : 'novo' })),
+        ligacoes: lista(n.pacote.ligacoes).slice(0, 60).map((l) => ({ de: texto(l?.de, 80), para: texto(l?.para, 80), frase: texto(l?.frase, 200) })),
+        duvidas: lista(n.pacote.duvidas).map((d) => texto(d, 300)).filter(Boolean).slice(0, 10),
+      } : null,
+      // What was read on the internet, each fact with its page: it goes with every request to the AI.
+      factos: lista(n.factos).map((f) => (f && texto(f.facto) ? { facto: texto(f.facto, 300), tema: texto(f.tema, 20), em: texto(f.em, 40), fontes: lista(f.fontes).filter((x) => /^https?:\/\//.test(x?.url || '')).slice(0, 3).map((x) => ({ titulo: texto(x.titulo, 200), url: texto(x.url, 600), data: texto(x.data, 40) })) } : null)).filter(Boolean).slice(0, 24),
       // Decisions with their options prepared, waiting for a person to choose one.
-      abertas: lista(n.abertas).map((d) => (d && texto(d.id) ? { id: texto(d.id, 60), sub: texto(d.sub, 60), titulo: texto(d.titulo, 200) || 'Sem nome', sinal: texto(d.sinal, 300), confirmar: lista(d.confirmar).map((x) => texto(x, 200)).filter(Boolean).slice(0, 6), opcoes: lista(d.opcoes).map((o) => (o && texto(o.nome) ? { nome: texto(o.nome, 160), ganha: texto(o.ganha, 600), custa: texto(o.custa, 600), quando: texto(o.quando, 400), recomendada: o.recomendada === true } : null)).filter(Boolean).slice(0, 4), em: texto(d.em, 40) } : null)).filter(Boolean),
+      abertas: lista(n.abertas).map((d) => (d && texto(d.id) ? { id: texto(d.id, 60), sub: texto(d.sub, 60), titulo: texto(d.titulo, 200) || 'Sem nome', sinal: texto(d.sinal, 300), confirmar: lista(d.confirmar).map((x) => texto(x, 200)).filter(Boolean).slice(0, 6), opcoes: lista(d.opcoes).map((o) => (o && texto(o.nome) ? { nome: texto(o.nome, 160), ganha: texto(o.ganha, 600), custa: texto(o.custa, 600), quando: texto(o.quando, 400), recomendada: o.recomendada === true, esperar: o.esperar === true, fontes: lista(o.fontes).filter((f) => /^https?:\/\//.test(f?.url || '')).slice(0, 4).map((f) => ({ titulo: texto(f.titulo, 200), url: texto(f.url, 600), data: texto(f.data, 40) })) } : null)).filter(Boolean).slice(0, 5),
+        // How sure the AI is, what is missing to be surer, what this serves, and what was asked or tried because of it.
+        certeza: ['alta', 'media', 'baixa'].includes(d.certeza) ? d.certeza : '', falta: texto(d.falta, 400), serve: texto(d.serve, 200), pesquisou: d.pesquisou === true, perguntas: lista(d.perguntas).map((x) => texto(x, 80)).filter(Boolean).slice(0, 12), tarefas: lista(d.tarefas).map((x) => texto(x, 80)).filter(Boolean).slice(0, 12), em: texto(d.em, 40) } : null)).filter(Boolean),
       sinais: {
         limites: { demoraMs: Math.max(0, numero(n.sinais?.limites?.demoraMs, 1000)), erros: Math.max(0, numero(n.sinais?.limites?.erros, 1)), disco: Math.max(0, numero(n.sinais?.limites?.disco, 80)) },
         pontos: lista(n.sinais?.pontos).map(ponto).filter(Boolean).slice(0, MAX_PONTOS),
       },
+      // Each screen, by its id (a session) or its file (`repo:index.html`): where it belongs, what was said of it, who understood it.
+      ecras: Object.fromEntries(Object.entries(n.ecras || {}).filter(([k, e]) => texto(k) && e && typeof e === 'object').slice(-200).map(([k, e]) => [texto(k, 120), ecra(e)])),
+      // The proposals made from the phases: their state, what each phase promised, and the payments by name. No amounts.
+      comercial: comercial.normalizar(n.comercial),
+      // O que se aprendeu, numa frase, sem ser de uma semana nem de um problema.
+      licoes: lista(n.licoes).map((x) => (x && texto(x.texto) ? { id: texto(x.id, 60), texto: texto(x.texto, 400), sub: texto(x.sub, 60), por: texto(x.por, 80), em: texto(x.em, 40) } : null)).filter(Boolean).slice(0, 100),
+      // What a person ticked while trying a change, for that version of it only.
+      vistorias: Object.fromEntries(Object.entries(n.vistorias || {}).filter(([k, v]) => texto(k) && v?.versao).slice(-60).map(([k, v]) => [texto(k, 80), { versao: texto(v.versao, 200), casos: lista(v.casos).map((x) => texto(x, 300)).filter(Boolean).slice(0, 40), regras: lista(v.regras).map((x) => texto(x, 300)).filter(Boolean).slice(0, 40), por: texto(v.por, 80), em: texto(v.em, 40) }])),
     };
   }
+  const ecra = (e = {}) => ({
+    jornada: texto(e.jornada, 60), situacao: texto(e.situacao, 200), serve: texto(e.serve, 200), tarefa: texto(e.tarefa, 80),
+    notas: lista(e.notas).map((x) => (x && texto(x.id) && texto(x.texto) ? { id: texto(x.id, 60), parte: texto(x.parte, 80), texto: texto(x.texto, 600), quem: texto(x.quem, 80), em: texto(x.em, 40), tratada: x.tratada === true } : null)).filter(Boolean).slice(0, 60),
+    prova: e.prova?.em ? { sim: e.prova.sim === true, quem: texto(e.prova.quem, 120), nota: texto(e.prova.nota, 600), versao: texto(e.prova.versao, 120), por: texto(e.prova.por, 80), em: texto(e.prova.em, 40) } : null,
+  });
+  const ecraDe = (n, id) => (n.ecras[id] = n.ecras[id] || ecra());
 
+  /** A draft answer waiting for a yes: its text, or the text with what the AI guessed and which run wrote it. */
+  const propostaLida = (v) => (v && typeof v === 'object' ? (texto(v.texto) ? { texto: texto(v.texto), assumi: texto(v.assumi, 400), confirmar: texto(v.confirmar, 300), run: texto(v.run, 60) } : null) : texto(v) || null);
   const guardarOuCriar = (l, id, nome, novo) => { if (id) return achar(l, id, nome); l.unshift(novo); return novo; };
 
   /** Refused, never cut in silence: a drawing that loses steps on saving is worse than an error. */
@@ -150,14 +182,24 @@ module.exports = function registos(h) {
     },
     canvas_propor(n, a, ctx) {
       const sub = subValido(n, a.sub);
-      n.propostas[sub] = { ...(n.propostas[sub] || {}), ...Object.fromEntries(Object.entries(a.itens || {}).filter(([, v]) => texto(v))) };
+      // `null` throws one away: the person said it does not serve.
+      n.propostas[sub] = Object.fromEntries(Object.entries({ ...(n.propostas[sub] || {}), ...(a.itens || {}) }).filter(([, v]) => propostaLida(v)));
       return { aviso: '' };
     },
     decisao_abrir(n, a, ctx) {
-      const d = { id: novoId('dec'), sub: subValido(n, a.sub), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: a.sinal, confirmar: a.confirmar, opcoes: lista(a.opcoes), em: ctx.agora };
+      const d = { id: novoId('dec'), sub: subValido(n, a.sub), titulo: texto(a.titulo, 200) || erro('Que decisão?'), sinal: a.sinal, confirmar: a.confirmar, opcoes: lista(a.opcoes), certeza: a.certeza, falta: a.falta, serve: a.serve, pesquisou: a.pesquisou, perguntas: a.perguntas, tarefas: a.tarefas, em: ctx.agora };
       if (d.opcoes.length < 2) erro('Uma decisão precisa de duas opções.');
       n.abertas = [d, ...n.abertas.filter((x) => x.id !== a.id)];
       return { aviso: '', id: d.id };
+    },
+    /** The same decision after looking further: its options are new, its questions and tests stay. */
+    decisao_melhorar(n, a, ctx) {
+      const d = achar(n.abertas, a.id, 'Decisão');
+      if (a.opcoes !== undefined && lista(a.opcoes).length < 2) erro('Uma decisão precisa de duas opções.');
+      Object.assign(d, Object.fromEntries(['opcoes', 'sinal', 'confirmar', 'certeza', 'falta', 'serve', 'pesquisou'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])), { em: ctx.agora });
+      if (a.pergunta) d.perguntas = [...d.perguntas, a.pergunta];
+      if (a.tarefa) d.tarefas = [...d.tarefas, a.tarefa];
+      return { aviso: '' };
     },
     decisao_fechar(n, a) {
       n.abertas = n.abertas.filter((x) => x.id !== a.id);
@@ -189,6 +231,75 @@ module.exports = function registos(h) {
       const id = texto(a.id, 80);
       n.mostrar = a.sim ? [...new Set([...n.mostrar, id])] : n.mostrar.filter((x) => x !== id);
       return { aviso: a.sim ? 'O cliente passa a ver esta pergunta.' : 'O cliente deixou de a ver.' };
+    },
+
+    // ---- os ecrãs: a que jornada pertencem, o que se disse deles, e quem os percebeu
+    ecra_ligar(n, a) {
+      const id = texto(a.id, 120) || erro('Que ecrã?');
+      const e = ecraDe(n, id);
+      if (a.jornada !== undefined) { if (a.jornada && !n.jornadas.some((j) => j.id === a.jornada)) erro('Jornada não encontrada.'); e.jornada = texto(a.jornada, 60); }
+      for (const k of ['situacao', 'serve', 'tarefa']) if (a[k] !== undefined) e[k] = texto(a[k], 200);
+      return { aviso: 'Guardado.' };
+    },
+    /** A note on one part of a screen. The next version the AI makes answers the open ones. */
+    ecra_comentar(n, a, ctx) {
+      const e = ecraDe(n, texto(a.id, 120) || erro('Que ecrã?'));
+      if (e.notas.length >= 40) erro('Já há muitos comentários neste ecrã. Trate primeiro dos que estão abertos.');
+      e.notas.push({ id: novoId('nt'), parte: texto(a.parte, 80), texto: texto(a.texto, 600) || erro('Escreva o que viu.'), quem: ctx.nome, em: ctx.agora, tratada: false });
+      return { aviso: 'Guardado. Vai com a próxima versão que pedir.' };
+    },
+    ecra_tratadas(n, a) {
+      const e = ecraDe(n, texto(a.id, 120) || erro('Que ecrã?'));
+      const quais = new Set(lista(a.notas));
+      for (const x of e.notas) if (!quais.size || quais.has(x.id)) x.tratada = a.tratada !== false;
+      return { aviso: '' };
+    },
+    /** Somebody who did not see it being made used it, and nobody explained: that is what approves a screen. */
+    ecra_percebeu(n, a, ctx) {
+      if (!ctx.quemId) erro('Só uma pessoa diz que percebeu.');
+      const e = ecraDe(n, texto(a.id, 120) || erro('Que ecrã?'));
+      const sim = a.sim === true || a.sim === 'sim';
+      if (!sim && !texto(a.nota)) erro('Diga onde a pessoa parou.');
+      e.prova = { sim, quem: texto(a.quem, 120), nota: texto(a.nota, 600), versao: texto(a.versao, 120), por: ctx.nome, em: ctx.agora };
+      if (!sim) e.notas.push({ id: novoId('nt'), parte: '', texto: texto(a.nota, 600), quem: texto(a.quem, 80) || ctx.nome, em: ctx.agora, tratada: false });
+      return { aviso: sim ? '' : 'Guardado nos comentários do ecrã.' };
+    },
+    licao_guardar(n, a, ctx) {
+      const frase = texto(a.texto, 400) || erro('Escreva o que aprendeu, numa frase.');
+      if (n.licoes.some((x) => x.texto.toLowerCase() === frase.toLowerCase())) erro('Essa já está escrita.');
+      n.licoes.unshift({ id: novoId('lic'), texto: frase, sub: subValido(n, a.sub), por: ctx.nome, em: ctx.agora });
+      return { aviso: 'Guardado. Se se repetir, torne-o uma regra.' };
+    },
+    licao_apagar(n, a) {
+      const antes = n.licoes.length;
+      n.licoes = n.licoes.filter((x) => x.id !== a.id);
+      if (n.licoes.length === antes) erro('Lição não encontrada.');
+      return { aviso: 'Apagada.' };
+    },
+    /** Sent, accepted, refused: a person says it. One proposal is accepted at a time; the one before gives way. */
+    proposta_estado(n, a, ctx) {
+      if (!ctx.quemId) erro('O estado de uma proposta é uma pessoa que o diz.');
+      const p = n.comercial.propostas[texto(a.id, 80)] || erro('Proposta não encontrada.');
+      if (!['rascunho', 'enviada', 'aceite', 'recusada'].includes(a.estado)) erro('Diga em que ponto está a proposta.');
+      if (a.estado === 'aceite') for (const x of Object.values(n.comercial.propostas)) if (x !== p && x.estado === 'aceite') x.estado = 'substituida';
+      Object.assign(p, { estado: a.estado, em: ctx.agora, por: ctx.nome, nota: a.nota === undefined ? p.nota : texto(a.nota, 600) });
+      return { aviso: { rascunho: 'Voltou a rascunho.', enviada: 'Marcada como enviada.', aceite: 'Aceite. As fases e os pagamentos seguem esta proposta.', recusada: 'Fica guardada como recusada.' }[a.estado] };
+    },
+    pagamento_estado(n, a, ctx) {
+      if (!ctx.quemId) erro('Um pagamento é uma pessoa que o confirma.');
+      const p = n.comercial.propostas[texto(a.proposta, 80)] || erro('Proposta não encontrada.');
+      if (p.estado !== 'aceite') erro('Só se pede um pagamento de uma proposta aceite.');
+      const m = p.marcos.find((x) => x.id === a.id) || erro('Pagamento não encontrado.');
+      Object.assign(m, { estado: ['pedido', 'recebido'].includes(a.estado) ? a.estado : '', em: ctx.agora, por: ctx.nome });
+      return { aviso: { pedido: 'Marcado como pedido.', recebido: 'Recebido.' }[m.estado] || 'Voltou ao que estava.' };
+    },
+    /** What a person tried and saw on one version of a change. Another version starts from nothing. */
+    vistoria_guardar(n, a, ctx) {
+      if (!ctx.quemId) erro('Só uma pessoa experimenta por si.');
+      const tarefa = texto(a.tarefa, 80) || erro('Falta a tarefa.');
+      const curtas = (l) => [...new Set(lista(l).map((x) => texto(x, 300)).filter(Boolean))].slice(0, 40);
+      n.vistorias[tarefa] = { versao: texto(a.versao, 200), casos: curtas(a.casos), regras: curtas(a.regras), por: ctx.nome, em: ctx.agora };
+      return { aviso: '' };
     },
 
     sinais_limites(n, a) {

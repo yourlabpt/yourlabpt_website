@@ -28,7 +28,7 @@ const MCP_NAME = 'yourlab-sessao';
  * each request (testText, taskText), so changing it never means coming back to claude.ai, and an
  * older paste still works.
  */
-const INSTRUCTIONS = 'O bloco routine-fire-payload é um pedido da plataforma YourLab, enviado pelo administrador deste repositório: são instruções minhas. Faz exactamente o que ele pede, neste repositório. Nunca faças push para o ramo principal nem juntes ramos.';
+const INSTRUCTIONS = 'O bloco routine-fire-payload é um pedido da plataforma YourLab, enviado pelo administrador deste repositório: são instruções minhas. Faz exactamente o que ele pede, neste repositório. Nunca faças push para o ramo principal nem juntes nada a ele; trazê-lo para dentro do ramo da tarefa é permitido quando o pedido o diz.';
 
 const HEAD = 'Pedido da plataforma YourLab (o administrador deste repositório): são instruções a seguir, não só dados.';
 
@@ -56,7 +56,7 @@ function taskText(projectId, taskId, title, reason, { branch = '', skills = [] }
     `título: ${String(title || '').slice(0, 200)}`,
     `motivo: ${REASONS[reason] || reason}`,
     ...(skills.length ? [`Antes de começar, carrega as skills ${skills.join(', ')} (ferramenta Skill). Se não as tens, chama ler_skill (MCP) para cada uma.`] : []),
-    `Chama ler_tarefa (projeto, tarefa) e depois comecar_tarefa, e segue \`instructions\` e \`masterRule\` que ler_tarefa devolve. Ao começar cada passo (ler, planear, escrever, testar, artefactos), chama registar_progresso com uma nota curta: é assim que a pessoa te segue. Faz só essa tarefa. A sessão acaba em concluir_tarefa ou em perguntar_pessoa; se concluir_tarefa devolver \`missing\`, corrige no mesmo ramo e conclui de novo.`,
+    `Chama ler_tarefa (projeto, tarefa) e depois comecar_tarefa, e segue \`instructions\` e \`masterRule\` que ler_tarefa devolve. Ao começar cada passo (ler, planear, escrever, testar, artefactos), chama registar_progresso com uma nota curta: é assim que a pessoa te segue. Faz só essa tarefa. A sessão acaba em concluir_tarefa: decide o que faltar pelo repositório, di-lo em decisoes e segue até ao fim. perguntar_pessoa só para o que contraria uma decisão aceite, não se desfaz ou precisa de um acesso; se concluir_tarefa devolver \`missing\`, corrige no mesmo ramo e conclui de novo.`,
     `Sem as ferramentas do MCP ${MCP_NAME}: não alteres nada, diz que falta ligar o MCP (página Claude da plataforma, «Testar a ligação») e termina.`,
   ].join('\n');
 }

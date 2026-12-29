@@ -527,7 +527,7 @@ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 
   function drawNode(node, sceneShape, opts) {
     const { x, y, w, h } = node;
-    const classes = ['dg-node', node.kind ? `k-${String(node.kind).replace(/[^a-z-]/g, '')}` : '', node.change ? `c-${node.change}` : '', opts.marks?.includes(node.id) ? 'is-marked' : ''].filter(Boolean).join(' ');
+    const classes = ['dg-node', node.kind ? `k-${String(node.kind).replace(/[^a-z-]/g, '')}` : '', node.change ? `c-${node.change}` : '', opts.marks?.includes(node.id) ? 'is-marked' : '', node.item?.papel ? `p-${String(node.item.papel).replace(/[^a-z]/g, '')}` : ''].filter(Boolean).join(' ');
     const name = labelOf(node.item);
     let inner;
     if (node.bar) {
@@ -565,14 +565,16 @@ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 
   function drawEdge(edge, type, uid) {
     const rel = type === 'class' ? edge.item.kind || 'association' : '';
-    const classes = ['dg-edge', edge.item.variant ? `v-${String(edge.item.variant).replace(/[^a-z]/g, '')}` : '', rel ? `r-${rel}` : '', edge.change ? `c-${edge.change}` : ''].filter(Boolean).join(' ');
+    const classes = ['dg-edge', edge.item.variant ? `v-${String(edge.item.variant).replace(/[^a-z]/g, '')}` : '', rel ? `r-${rel}` : '', edge.change ? `c-${edge.change}` : '', edge.item.alerta ? 'is-warn is-alerta' : ''].filter(Boolean).join(' ');
     const plain = type === 'tree' || type === 'erd' || rel === 'association';
     const tip = TIP[rel] || 'tip';
     const marker = plain ? '' : tip === 'diamond' || tip === 'openDiamond' ? ` marker-start="url(#${uid}-${tip})"` : ` marker-end="url(#${uid}-${tip})"`;
     const label = edge.label ? `<rect class="dg-plate" x="${round(edge.label.x)}" y="${round(edge.label.y)}" width="${round(edge.label.w)}" height="${edge.label.h}" rx="4"/>${lineText(edge.lines, edge.label.x + edge.label.w / 2, edge.label.y + 14, 14, 'dg-words', 'middle')}` : '';
+    // An arrow that asks a question (nova/c4.js, alertas): a mark a person sees without colour.
+    const aviso = edge.item.alerta && edge.label ? `<circle class="dg-alerta" cx="${round(edge.label.x - 4)}" cy="${round(edge.label.y + edge.label.h / 2)}" r="9"/><text class="dg-alerta-t" x="${round(edge.label.x - 4)}" y="${round(edge.label.y + edge.label.h / 2 + 4)}" text-anchor="middle">!</text>` : '';
     const ends = (edge.ends || []).map(([text, [x, y]]) => `<text class="dg-end" x="${round(x)}" y="${round(y)}" text-anchor="middle">${text}</text>`).join('');
     const open = `<g class="${classes}" data-dg-edge="${edge.index}"${edge.item.parent === true ? ` data-dg-parent="${esc(edge.item.to)}"` : ''}>`;
-    return { line: `${open}<path class="dg-hit" d="${edge.d}"/><path class="dg-path" d="${edge.d}"${marker}/></g>`, words: ends || label ? `${open}${ends}${label}</g>` : '' };
+    return { line: `${open}<path class="dg-hit" d="${edge.d}"/><path class="dg-path" d="${edge.d}"${marker}/></g>`, words: ends || label ? `${open}${ends}${label}${aviso}</g>` : '' };
   }
 
   function drawArea(area) {
