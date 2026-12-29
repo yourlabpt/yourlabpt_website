@@ -383,9 +383,11 @@ PACKS.preparar_pedido = {
   sliceLabel: 'O projecto:',
   slice: ({ input }) => input.projecto,
   change: ({ input }) => `O pedido: ${input.texto}`,
-  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"titulo":"<até dez palavras>","tamanho":"<pequena|normal|grande>","porque":"<uma ou duas frases>","onde":["<id do bloco>"],"quando":["<um caso que se experimenta>"]}',
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"titulo":"<até dez palavras>","tamanho":"<pequena|normal|grande>","porque":"<uma ou duas frases>","onde":["<id do bloco>"],"quando":["<um caso que se experimenta>"],"adivinhei":["<o que assumiu sem lho dizerem>"],"nao_muda":["<o que fica igual>"]}',
   validate(answer, { input }) {
+    const frases = (v) => (Array.isArray(v) ? v : []).map((x) => umaLinha(x, 240)).filter(Boolean).slice(0, 4);
     const r = {
+      adivinhei: frases(answer?.adivinhei), naoMuda: frases(answer?.nao_muda),
       titulo: umaLinha(answer?.titulo, 160), tamanho: TAMANHOS_PEDIDO.includes(answer?.tamanho) ? answer.tamanho : 'normal', porque: umaLinha(answer?.porque),
       onde: (Array.isArray(answer?.onde) ? answer.onde : []).filter((id) => input.blocos.includes(id)), quando: (Array.isArray(answer?.quando) ? answer.quando : []).map((x) => umaLinha(x)).filter(Boolean).slice(0, 4),
     };
@@ -409,6 +411,29 @@ PACKS.explicar = {
     return { result: { ...r, summary: r.ideia.slice(0, 160) }, dropped: r.ideia ? 0 : 1 };
   },
   inputError: ({ input }) => (umaLinha(input?.texto).length < 20 ? 'Há pouco texto para explicar.' : ''),
+};
+
+/** A question or a change asked at the end of a page. What it may write in is a closed list, made from the project. */
+PACKS.trabalhar_pagina = {
+  label: 'Ajuda numa página',
+  describe: { slice: 'O que a página mostra, e o que se pode mudar nela.', change: 'O que a pessoa escreveu.' },
+  skill: '_packs/trabalhar-pagina',
+  sliceLabel: 'O que a página mostra:',
+  sliceMax: 20000,
+  slice: ({ input }) => `${input.projecto || 'Ainda não há nada escrito.'}\n\nO que pode propor mudar, e mais nada:\n${(input.alvos || []).map((a) => `${a.id} | ${a.nome}${a.agora ? ` | agora: ${a.agora}` : ' | ainda vazio'}`).join('\n') || 'Nada: nesta página só responde e pergunta.'}`,
+  change: ({ input }) => `Página: ${input.pagina}. A pessoa escreveu: ${input.texto}${input.recusada ? `\nJá propôs isto, e a pessoa não quis: ${input.recusada}\nPorquê: ${input.motivo || 'não disse'}` : ''}`,
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"entendi":"<o que a pessoa quer, numa frase>","tipo":"<resposta|proposta|pedido>","resposta":"<a resposta, até quatro frases>","alvo":"<um id da lista, ou vazio>","depois":"<o texto inteiro como deve ficar>","porque":"<uma ou duas frases>","de":"<de onde vem, com as palavras do projecto>"}',
+  validate(answer, { input }) {
+    const alvo = (input.alvos || []).find((a) => a.id === answer?.alvo);
+    const depois = porLinhas(answer?.depois, 3000);
+    const r = { entendi: umaLinha(answer?.entendi, 300), resposta: porLinhas(answer?.resposta, 1600), porque: umaLinha(answer?.porque, 600), de: umaLinha(answer?.de, 400) };
+    // Only what is on the list may be proposed, and only when it changes something.
+    if (answer?.tipo === 'proposta' && alvo && depois && depois !== alvo.agora.trim()) return { result: { ...r, tipo: 'proposta', alvo: alvo.id, nome: alvo.nome, agora: alvo.agora, depois, summary: r.entendi }, dropped: 0 };
+    const tipo = answer?.tipo === 'pedido' ? 'pedido' : 'resposta';
+    if (!r.resposta) r.resposta = r.porque || (answer?.tipo === 'proposta' ? 'Não encontrei o que mudar aqui. Diga de outra maneira o que quer.' : '');
+    return { result: { ...r, tipo, summary: r.entendi }, dropped: r.resposta ? 0 : 1 };
+  },
+  inputError: ({ input }) => (umaLinha(input?.texto).length < 4 ? 'Escreva o que quer saber ou mudar.' : ''),
 };
 
 /** Free texts, as they were typed, put in the shape each field needs. A person confirms each one. */
@@ -823,6 +848,8 @@ const GUIA = {
   canvas_ajuda: () => ['canvas', 'modelo'], canvas_inteiro: () => ['canvas', 'modelo'], opcoes_decisao: () => ['decisoes'], comparar_fontes: () => ['decisoes'],
   rascunho_pagina: ({ input }) => [input?.tipo], desenhar: () => ['desenho', 'regras'], criticar_desenho: () => ['desenho'], preparar_pedido: () => ['tarefas'], split_task: () => ['tarefas'], dividir_pecas: () => ['tarefas', 'regras'],
 };
+const GUIA_PAGINA = { Canvas: ['canvas', 'regras'], Requisitos: ['requisitos'], Desenho: ['desenho'], 'Decisões': ['decisoes'], Plano: ['ciclo'], Trabalho: ['tarefas'], Observar: ['observar'], Publicar: ['publicar'] };
+GUIA.trabalhar_pagina = ({ input }) => GUIA_PAGINA[input?.pagina];
 const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cada parte do projecto, para saber onde pertence cada coisa:\n${Guia.indice()}` : Guia.paraIA(GUIA[packId]?.(context)));
 
 PACKS.canvas_inteiro = canvasInteiro;

@@ -198,7 +198,12 @@ test('a running CI holds code back, never a change that is only text; a failed o
   assert.match(await why('witem_aaa111'), /O CI falhou/);
   assert.equal((await call('POST', '/work-items/witem_bbb222/change/merge')).status, 409);
   changes.ci = async () => ({ state: 'pending', url: '' });
-  const merged = await call('POST', '/work-items/witem_aaa111/change/merge');
+  // Approving is for what was on the screen: another content on the branch is refused, and the new one is read.
+  const seen = (await call('GET', '/work-items/witem_aaa111/change')).body.versao;
+  assert.match(seen, /^[0-9a-f]{20}$/);
+  const other = await call('POST', '/work-items/witem_aaa111/change/merge', { versao: '0'.repeat(20) });
+  assert.deepEqual([other.status, other.body.outraVersao, other.body.review.versao], [409, true, seen]);
+  const merged = await call('POST', '/work-items/witem_aaa111/change/merge', { versao: seen });
   assert.equal(merged.status, 200, merged.body.message);
 });
 

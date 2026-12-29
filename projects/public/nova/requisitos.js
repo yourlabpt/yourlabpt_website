@@ -27,8 +27,10 @@ function todosRequisitos() {
 const nomeCapacidade = (c) => { const t = String(c || '').replace(/-/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 const fasesReq = () => new Map([...doProjecto('phases'), ...lista(foto().phases)].map((f) => [f.id || f.file, f.name || f.title]));
 const COMO = [['etiqueta', 'Negócio e engenharia'], ['capacidade', 'Funcionalidade'], ['tipo', 'Tipo'], ['modulo', 'Parte do sistema'], ['prioridade', 'Prioridade'], ['fase', 'Fase'], ['estado', 'Estado']];
+/** Quatro perguntas diferentes: o que faz, quão bem, como se constrói, e com que ferramentas. */
+const GRUPO_REQ = { regra: 'Do negócio', caso: 'Do negócio', qualidade: 'Promessas: quão bem funciona', estrutura: 'De engenharia', codigo: 'De engenharia', paradigma: 'De engenharia', tecnologia: 'De tecnologia' };
 function grupoDe(r, como) {
-  if (como === 'etiqueta') return ['test_case', 'out_of_scope'].includes(r.type) ? 'Testes, e o que fica de fora' : Ideias.GRUPOS[etiquetaReq(r).grupo];
+  if (como === 'etiqueta') return ['test_case', 'out_of_scope'].includes(r.type) ? 'Testes, e o que fica de fora' : GRUPO_REQ[etiquetaReq(r).id];
   if (como === 'tipo') return NOME_TIPO[r.type] || 'Sem tipo';
   if (como === 'modulo') return [r.module, r.submodule].filter(Boolean).join(', ') || 'Sem parte dita';
   if (como === 'prioridade') return PRIORIDADE.find(([k]) => k === r.priority)?.[1] || 'Sem prioridade';
@@ -234,7 +236,7 @@ function editorRequisitos() {
   const l = todos.filter((r) => (!R1.tipo || r.type === R1.tipo) && passa(r.id, r.title, r.shall, r.description, r.capability));
   const grupos = new Map();
   for (const r of l) { const k = grupoDe(r, como); grupos.set(k, [...(grupos.get(k) || []), r]); }
-  const ordemG = Object.values(Ideias.GRUPOS);
+  const ordemG = [...new Set(Object.values(GRUPO_REQ))];
   const arrumados = [...grupos].sort((a, b) => (como === 'etiqueta' ? (ordemG.indexOf(a[0]) + 1 || 9) - (ordemG.indexOf(b[0]) + 1 || 9) : a[0].localeCompare(b[0], 'pt')));
   // Dentro de cada grupo, primeiro as regras: é o que menos muda.
   if (como === 'etiqueta') for (const [, x] of arrumados) x.sort((a, b) => Ideias.ETIQUETAS.indexOf(etiquetaReq(a)) - Ideias.ETIQUETAS.indexOf(etiquetaReq(b)));
@@ -251,8 +253,14 @@ function editorRequisitos() {
 <input class="i" type="search" data-m="q" value="${h(S.q || '')}" placeholder="Procurar por número, título ou texto" aria-label="Procurar requisitos" />
 <div class="req-linha"><label class="campo">Arrumar por<select data-rq-como>${COMO.map(([k, n]) => `<option value="${k}" ${k === como ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${tipos.length > 1 ? `<label class="campo">Tipo<select data-rq-tipo><option value="">Todos</option>${tipos.map((t) => `<option value="${h(t)}" ${t === R1.tipo ? 'selected' : ''}>${h(NOME_TIPO[t] || t)}</option>`).join('')}</select></label>` : ''}</div>
 <p class="m">${conta(l.length, 'requisito', 'requisitos')}${sujos() ? `, ${sujos()} por guardar` : ''}</p>
+${aprovaveis().length ? bt(`Aprovar ${aprovaveis().length === 1 ? 'o que já se pode testar' : `os ${aprovaveis().length} que já se podem testar`}`, aprovarOsQueConferem, 's') : ''}
 <div class="req-grupos">${arrumados.map(([k, x]) => `<div><button type="button" class="req-grupo" aria-expanded="${abertoG(k)}" ${faz(() => { R1.abertos[`${como}|${k}`] = !abertoG(k); desenhar(); })}><span>${h(k)}</span><small>${x.length}</small></button>${abertoG(k) ? x.map(item).join('') : ''}</div>`).join('') || (todos.length ? '<p class="m">Nenhum com essa palavra.</p>' : '')}</div></aside>${r ? formularioReq(r, naOrdem) : ''}</div>`;
 }
+
+/** Os da plataforma em rascunho a que não falta nada: dizem quando, o que faz, quanto, porquê e como se testa. */
+const aprovaveis = () => requisitos().filter((r) => r.source !== 'openspec' && r.type === 'functional' && !APROVADO.has(r.status) && !faltamPartes(r));
+/** Lêem-se todos na mesma janela, e só depois se diz que sim. */
+const aprovarOsQueConferem = () => { const l = aprovaveis(); janela(l.length === 1 ? 'Aprovar este requisito?' : `Aprovar estes ${l.length} requisitos?`, [], async () => { for (const r of l) await api(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: { status: 'approved' } }); esquecer('projecto', 'historico'); await carregar(); avisar(l.length === 1 ? 'Aprovado.' : 'Aprovados.'); }, { botao: l.length === 1 ? 'Aprovar' : 'Aprovar todos', texto: 'Todos dizem quando acontecem, o que fazem e como se testam. Leia-os: aprovar é dizer que é mesmo isto.' }); document.querySelector('#janela header')?.insertAdjacentHTML('beforeend', filas(l.map((r) => `<b>${h(r.title)}.</b> ${h(textoRequisito(r) || '')}`))); };
 
 /** Requisitos, em Guiado: o editor, e as jornadas de onde eles vêm. */
 function requisitosGuiado() {

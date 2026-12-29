@@ -13,6 +13,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 const gitLocal = require('./git-local');
 
@@ -231,6 +232,13 @@ async function files({ dataDir, repository, change, remoteClient }) {
     before: (await client.readFile(repository.owner, repository.name, file, change.base)) || '',
     after: (await client.readFile(repository.owner, repository.name, file, change.branch)) || '',
   })));
+}
+
+/** What a Change holds right now, in a few letters: whoever saw another content did not see this one. */
+function versionOf(changed) {
+  const hash = crypto.createHash('sha256');
+  for (const file of [...changed].sort((a, b) => (a.path < b.path ? -1 : 1))) hash.update(JSON.stringify([file.path, file.before, file.after]));
+  return hash.digest('hex').slice(0, 20);
 }
 
 /** The rounds of a Change so far, with this one: { round, sha, at, asked }. */
@@ -501,4 +509,4 @@ async function readerFor({ dataDir, repository, change, remoteClient, createLoca
   return createRemoteReader(client, repository, change.branch);
 }
 
-module.exports = { withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt, nomesAt };
+module.exports = { versionOf, withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt, nomesAt };

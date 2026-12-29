@@ -20,8 +20,14 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
 | `projects/public/nova/guiado.js` | O modo «Guiado» de cada página, e uma mudança do pedido à revisão |
-| `projects/public/nova/paginas.js` | `PAGINAS`: as onze páginas e os separadores do modo «Tudo» |
+| `projects/public/nova/paginas.js` | `PAGINAS`: as doze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
+| `projects/public/nova/fontes.js` | Os números do menu, contados num só sítio; de onde vem cada página; o que não diz o mesmo em dois sítios; o estado agora |
+| `projects/public/nova/hoje.js` | Hoje num projecto e em todos, e «Novo projecto» |
+| `projects/public/nova/ecras.js` | A página Ecrãs, e as molduras onde a aplicação corre dentro de uma página |
+| `projects/public/nova/rever.js` | Rever uma mudança, do que se vê até ao código |
+| `projects/public/nova/conversa.js`, `projects/lib/nova-pagina.js` | «Trabalhar com a IA nesta página»: a conversa, e o que a IA lê e pode mudar em cada uma |
+| `projects/public/nova/promessas.js` | Uma promessa ao lado do que se mede. Puro, também nos testes |
 | `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
 | `projects/public/nova/oficina.js` | O que veio da antiga: o editor de diagramas, os ficheiros do repositório, os ecrãs, os requisitos por área, o resultado de uma tarefa |
 | `projects/public/nova/diagramas.css` | As cores do editor de diagramas nesta moldura |
@@ -48,7 +54,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
-| `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro |
+| `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro; `nova-paginas.test.js` cobre os ecrãs, a revisão, a IA nas páginas, as promessas e as contagens |
 | `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
 
 ## Como acrescentar uma função
@@ -101,6 +107,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Peças, construção seguida e «Experimentar» (28-12-2026). Ensaiado do princípio ao fim numa cópia, com um Claude a fingir que escreve num repositório local. Falta com o Claude e o GitHub verdadeiros, e com uma aplicação que precise de servidor
 - [x] O caminho refeito depois de construir três aplicações na plataforma verdadeira (28-12-2026): contar, ler, cortar, construir, experimentar e confirmar, sem becos. Ensaiado do princípio ao fim numa cópia, com uma IA e um Claude a fingir. Falta com os verdadeiros, e criar o repositório no GitHub verdadeiro ao começar
 - [x] Arquivar projectos e pessoas (28-12-2026)
+- [x] As páginas refeitas pelo novo desenho (29-12-2026): fonte e estado em cada uma, Ecrãs, rever pela ordem do que se vê, e a IA em cada página. Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira e com projectos verdadeiros
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 
@@ -137,6 +144,9 @@ Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `proj
 - As datas da cronologia não ficavam guardadas.
 - O limite de IA do projecto guardava-se, mas não se via.
 - Ao renumerar requisitos, perdia-se o subprojecto de cada um.
+- O histórico de um projecto lia as últimas 400 acções de todos os projectos, e depois escolhia as dele: num projecto parado aparecia vazio.
+- Os números do menu mudavam de página para página, conforme o que cada uma já tinha lido.
+- Aprovar um segundo ecrã escrevia por cima do primeiro.
 
 ## O que foi apagado neste ramo
 

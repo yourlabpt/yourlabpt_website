@@ -2152,6 +2152,7 @@ function registerWorkspaceRoutes(app, deps) {
     const reasons = blocks.filter((entry) => entry.stops).map((entry) => entry.reason);
     return {
       change,
+      versao: changes.versionOf(changed),
       files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after), ...(file.path === CANVAS_FILE ? { before: file.before, after: file.after } : {}) })),
       checks,
       ci,
@@ -2200,6 +2201,8 @@ function registerWorkspaceRoutes(app, deps) {
       const task = workItems.findWorkItem(project, req.params.workItemId);
       if (!task?.change) return res.status(404).json({ message: 'Esta tarefa não tem alteração.' });
       const review = await changeReview(project, task);
+      // A person approves what they saw: if the branch moved meanwhile, they look again.
+      if (req.body?.versao && req.body.versao !== review.versao) return res.status(409).json({ message: 'A IA mudou isto enquanto estava a ver. Veja a versão nova antes de juntar.', outraVersao: true, review });
       if (!review.gate.canMerge) return res.status(409).json({ message: `Ainda não se junta: ${review.gate.reasons.join(' ')}`, review });
       const repository = gitRepositories.normalizeProjectRepository(project.repository);
       const who = req.auth.user.name || req.auth.user.email || '';

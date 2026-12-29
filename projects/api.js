@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const path = require('path');
 const fs = require('fs').promises;
 const { execFileSync } = require('child_process');
@@ -715,7 +716,7 @@ function registerRequirementsPlatform(app, options) {
     if (isHybridStorage(store)) {
       store.users = sqliteStore.getUsers();
       if (options.includeActivity) {
-        store.activity = sqliteStore.getActivity(options.activityLimit || 300);
+        store.activity = sqliteStore.getActivity(options.activityLimit || 300, options.activityOf || '');
       } else {
         store.activity = store.activity || [];
       }
@@ -794,11 +795,15 @@ function registerRequirementsPlatform(app, options) {
     return project;
   }
 
+  // Whoever is behind this request: a key is Claude or a server, and the history must not sign it as its owner.
+  const quemPede = new AsyncLocalStorage();
+
   function appendActivity(store, entry) {
     const record = {
       id: `act_${crypto.randomUUID()}`,
       at: nowIso(),
       ...entry,
+      ...(quemPede.getStore()?.viaAccessKey ? { details: { ...entry.details, via: 'chave' } } : {}),
     };
     if (isHybridStorage(store)) {
       sqliteStore.appendActivity(record);
@@ -831,7 +836,7 @@ function registerRequirementsPlatform(app, options) {
         const keyUser = keyStore?.users.find((entry) => entry.id === userId && entry.isActive !== false);
         if (!keyUser) return res.status(401).json({ message: 'Chave inválida ou revogada.' });
         req.auth = { token: '', user: keyUser, viaAccessKey: true };
-        return next();
+        return quemPede.run({ viaAccessKey: true }, next);
       }
 
       const session = sessions.get(token);
@@ -3569,7 +3574,7 @@ function registerRequirementsPlatform(app, options) {
   });
 
   app.get('/api/projects/projects/:projectId/activity', authMiddleware, loadProjectForUser, async (req, res) => {
-    const store = await readStore({ includeActivity: true, activityLimit: 400 });
+    const store = await readStore({ includeActivity: true, activityLimit: 400, activityOf: req.loadedProject.id });
     const activity = ensureArray(store.activity)
       .filter((entry) => entry.projectId === req.loadedProject.id)
       .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())

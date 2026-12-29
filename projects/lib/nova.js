@@ -139,14 +139,14 @@ function normalizar(raw) {
     revisoes: lista(n.revisoes).map((r) => (r && texto(r.id) ? { id: texto(r.id, 60), pagina: texto(r.pagina, 40), sub: texto(r.sub, 60), texto: texto(r.texto, 300), porque: texto(r.porque, 300), em: texto(r.em, 40) } : null)).filter(Boolean),
     ciclos: lista(n.ciclos).map((c) => (c && texto(c.id) ? {
       id: texto(c.id, 60), numero: Math.round(numero(c.numero, 1)), meta: texto(c.meta, 300), ate: texto(c.ate, 20), estado: ESTADOS_CICLO.includes(c.estado) ? c.estado : 'em_curso',
-      tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), serve: texto(c.serve, 200), custou: texto(c.custou, 1000), cedo: texto(c.cedo, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
+      tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), serve: texto(c.serve, 200), mostrar: texto(c.mostrar, 120), custou: texto(c.custou, 1000), cedo: texto(c.cedo, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
     } : null)).filter(Boolean),
     // Quando se trouxe para as páginas o que o repositório já tinha, ou se disse que não.
     trazido: texto(n.trazido, 40),
     problemas: lista(n.problemas).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), titulo: texto(p.titulo, 200), detalhe: texto(p.detalhe), sub: texto(p.sub, 60), estado: p.estado === 'fechado' ? 'fechado' : 'aberto', licao: texto(p.licao, 1000), falhou: ['regra', 'ferramenta'].includes(p.falhou) ? p.falhou : '', em: texto(p.em, 40) } : null)).filter(Boolean),
     publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), porDecidir: texto(p.porDecidir, 600), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
     ordens: ordens.normalizar(n.ordens),
-    alojamento: { sitio: texto(n.alojamento?.sitio, 200), custo: texto(n.alojamento?.custo, 100), teste: texto(n.alojamento?.teste, 300), producao: texto(n.alojamento?.producao, 300), motivo: texto(n.alojamento?.motivo, 600) },
+    alojamento: { sitio: texto(n.alojamento?.sitio, 200), custo: texto(n.alojamento?.custo, 100), teste: texto(n.alojamento?.teste, 300), producao: texto(n.alojamento?.producao, 300), motivo: texto(n.alojamento?.motivo, 600), programa: texto(n.alojamento?.programa, 200) },
     adiadas: lista(n.adiadas).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), sinal: texto(a.sinal, 300), sub: texto(a.sub, 60), perguntar: a.perguntar === true, caro: a.caro === true, em: texto(a.em, 40) } : null)).filter(Boolean),
     // The few rules nothing may break. They go at the top of every request to the AI.
     regras: lista(n.regras).map((r) => (r && texto(r.id) && texto(r.texto) ? { id: texto(r.id, 60), texto: texto(r.texto, 300), quem: texto(r.quem, 160), de: texto(r.de, 80), sub: texto(r.sub, 60), em: texto(r.em, 40) } : null)).filter(Boolean).slice(0, 60),
@@ -615,7 +615,7 @@ const OPS = {
   // ---- ciclos
   ciclo_criar(n, a, ctx) {
     if (n.ciclos.some((c) => c.estado === 'em_curso')) erro('Já há um ciclo em curso. Feche-o primeiro.');
-    const c = { id: novoId('cic'), numero: n.ciclos.length + 1, meta: texto(a.meta, 300) || erro('Escreva a meta: o que alguém poderá fazer no fim?'), ate: texto(a.ate, 20), serve: texto(a.serve, 200), estado: 'em_curso', tarefas: lista(a.tarefas).map((t) => texto(t, 80)), licao: '', cumprida: false, em: ctx.agora, fechadoEm: '' };
+    const c = { id: novoId('cic'), numero: n.ciclos.length + 1, meta: texto(a.meta, 300) || erro('Escreva a meta: o que alguém poderá fazer no fim?'), ate: texto(a.ate, 20), serve: texto(a.serve, 200), mostrar: texto(a.mostrar, 120), estado: 'em_curso', tarefas: lista(a.tarefas).map((t) => texto(t, 80)), licao: '', cumprida: false, em: ctx.agora, fechadoEm: '' };
     n.ciclos.unshift(c);
     return { aviso: `Ciclo ${c.numero} começado.`, id: c.id };
   },
@@ -624,6 +624,7 @@ const OPS = {
     if (a.meta !== undefined) c.meta = texto(a.meta, 300) || c.meta;
     if (a.ate !== undefined) c.ate = texto(a.ate, 20);
     if (a.serve !== undefined) c.serve = texto(a.serve, 200);
+    if (a.mostrar !== undefined) c.mostrar = texto(a.mostrar, 120);
     if (a.tarefas) c.tarefas = [...new Set(lista(a.tarefas).map((t) => texto(t, 80)).filter(Boolean))];
     return { aviso: 'Guardado.' };
   },
@@ -669,7 +670,7 @@ const OPS = {
 
   // ---- publicar e observar
   alojamento(n, a) {
-    n.alojamento = { ...n.alojamento, ...Object.fromEntries(['sitio', 'custo', 'teste', 'producao', 'motivo'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) };
+    n.alojamento = { ...n.alojamento, ...Object.fromEntries(['sitio', 'custo', 'teste', 'producao', 'motivo', 'programa'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) };
     return { aviso: 'Guardado.' };
   },
   /** A record of what went out, made by a person. The platform does not deploy by itself yet. */

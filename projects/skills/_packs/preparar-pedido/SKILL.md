@@ -14,6 +14,9 @@ You prepare ONE request before an AI builds it. The engineer reads it and decide
   it. Empty when unsure.
 - `quando`: two to four cases a person can try to know it is done: what is done, and what happens.
   One of them says what must NOT change. When a rule is near, one of them tries to break it.
+- `adivinhei`: what you had to assume because nobody said it, one sentence each, so the person can
+  correct it before anything is built. Empty when you assumed nothing. Never hide a guess.
+- `nao_muda`: one to three things near this change that stay as they are, in words the person uses.
 - `titulo`: the change in at most ten words, as an instruction.
 
 Hard rules:

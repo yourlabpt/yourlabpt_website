@@ -123,15 +123,16 @@ function umaCaixa(id) {
   const m = marcaDe(efeito(), id);
   const falta1 = d.gaps.length + (S.sub ? 0 : CM.inside(id).reduce((s, x) => s + CM.gapsOf(foto(), x.id).filter((g) => g.kind !== 'write').length, 0));
   const sinal = sinalDe(id) || CM.inside(id).map((x) => sinalDe(x.id)).find(Boolean) || '';
+  const vazia = !d.say && !d.flow?.name;
   const pe = m ? m[1] : sinal ? sinal : d.vem ? `Vem de ${S.d.projecto?.name}` : falta1 ? `${falta1} por resolver` : d.say ? '' : 'Por escrever';
-  return `<button type="button" class="cx cx-${d.tone} ${m ? m[0] : sinal ? 'cx-pede' : ''}" style="grid-area:${id}" data-caixa="${id}" ${faz(() => abrirCaixa(id))}>${risco(id)}<b>${h(d.name)}</b><span class="${d.say ? '' : 'm'}">${h(curto(d.say || d.question, 220))}</span>${correnteDe(d.flow)}<small>${h(pe)}</small></button>`;
+  return `<button type="button" class="cx cx-${d.tone} ${m ? m[0] : sinal ? 'cx-pede' : ''} ${vazia ? 'cx-vazia' : falta1 ? 'cx-palpite' : 'cx-certa'}" style="grid-area:${id}" data-caixa="${id}" ${faz(() => abrirCaixa(id))}>${risco(id)}<b>${h(d.name)}</b><span class="${d.say ? '' : 'm'}">${h(curto(semMarcas(d.say || d.question), 220))}</span>${correnteDe(d.flow)}<small>${h(pe)}</small></button>`;
 }
 function quadroCanvas() {
   if (S.cq) return abasCanvas() + { modelo: vistaModelo, regras: vistaRegras, eng: vistaEngenharia }[S.cq]();
   const p = porResponder();
   const pr = oPronto();
   return `${abasCanvas()}<div class="cx-pagina">${faixaMudanca()}<div class="cx-quadro">${CM.boxes().map((b) => umaCaixa(b.id)).join('')}</div>
-<div class="cx-legenda">${Object.entries(CM.TONES).map(([t, x]) => `<span class="cx-${t}">${h(x)}</span>`).join('')}</div></div>
+<div class="cx-legenda">${Object.entries(CM.TONES).map(([t, x]) => `<span class="cx-${t}">${h(x)}</span>`).join('')}<span class="st st-certa">Nada por resolver</span><span class="st st-palpite">Com coisas por resolver</span><span class="st st-vazia">Por escrever</span></div></div>
 ${ligada() && !S.sub ? cartao(linhaSimples('<b>Pedir à IA para o canvas inteiro</b>', sinalDe(CM.ALL) || 'Escrever o que falta, ou rever tudo', () => abrirCaixa(CM.ALL)), 'junto') : ''}
 ${p.length ? cartao(`<h3>${conta(p.length, 'pergunta', 'perguntas')} por responder</h3><p>A primeira: ${h(p[0].pergunta)}</p>${bt('Responder', () => { S.qn = null; return ir({ vista: 'guiado' }); }, 's')}`, 'junto') : ''}
 ${cartao(`${S.sub ? '' : linhaSimples('<b>Pronto para construir</b>', pr.pronto ? 'Está tudo' : `${pr.feitas} de ${pr.agora.length}`, verPronto)}${linhaSimples('<b>Do quadro ao código</b>', 'Cada caixa e o que destranca', verCaminho)}${ligada() && !S.sub ? `<div class="fila junta cx-comandos">${bt('Copiar o pedido para escrever o que falta', () => copiarPedido('escrever'))}${lista(foto().files).some((f) => f.path === CM.FILE) ? bt('Abrir canvas.md', () => abrirFicheiro(CM.FILE, 'Canvas')) : ''}${bt('Ler o código outra vez', lerImpacto)}</div>` : ''}`, 'junto')}`;
@@ -218,7 +219,7 @@ function ficheirosDe(x) {
 const chaveTexto = (id) => `canvas.md#${id}`;
 const dicas = (id, t) => { const l = CM.hints(id, t); return l.length ? `<h4 class="av">O que corrigir</h4>${filas(l.map(h))}` : ''; };
 function abaEscrever(b) {
-  if (!ligada()) return `<p>As frases do quadro ficam num ficheiro do repositório, e este projecto ainda não tem um. As respostas às perguntas do canvas já aparecem aqui.</p><div class="fila">${btCx('Responder às perguntas', sair1(() => ir({ vista: 'guiado' })), 'p')}${btCx('Ligar um repositório', sair1(() => ir({ pag: 'Definições' })), 's')}</div>`;
+  if (!ligada()) return `<p>As frases do quadro ficam num ficheiro do repositório, e este projecto ainda não tem um. As respostas às perguntas do canvas já aparecem aqui.</p><div class="fila">${btCx('Responder às perguntas', sair1(() => ir({ vista: 'guiado' })), 'p')}${btCx('Ligar um repositório', sair1(() => ir({ pag: 'Definições', tab: 'Projecto' })), 's')}</div>`;
   const e = CX.texto?.id === b.id ? CX.texto : null;
   return `<div class="cx-duas"><div class="cx-texto"><label class="campo" for="cxTexto">O texto desta caixa</label><textarea id="cxTexto" rows="14" placeholder="Uma frase simples: é a que se lê no quadro.&#10;&#10;Porque importa.&#10;&#10;### Uma escolha&#10;Porque se fez.&#10;- Facto: …&#10;- Decisão: …&#10;- Em aberto: …" ${e?.pronto ? '' : 'disabled'}>${h(e?.texto || '')}</textarea><div id="cxDicas">${dicas(b.id, e?.texto)}</div><div class="fila">${btCx(CX.aGravar ? 'A guardar…' : 'Guardar', gravarTexto, 'p', `id="cxGuardar" ${e?.pronto && !CX.aGravar && e.texto.trim() !== e.antes ? '' : 'disabled'}`)}</div><p class="m">Fica gravado em ${CM.FILE}. Se apagar tudo, a caixa volta a mostrar o que as páginas dizem.</p></div><div class="cx-texto"><h3>Responda a isto</h3>${filas(b.ask.map(h))}<h3>Um exemplo</h3><p class="dito">${h(b.eg)}</p><details><summary>O que cabe aqui, e o que não</summary><dl class="cx-ajuda"><dt>Cabe aqui</dt><dd>${h(b.belongs)}</dd><dt>Vai para outro lado</dt><dd>${h(b.elsewhere)}</dd><dt>Erro fácil</dt><dd>${h(b.trap)}</dd><dt>Faça antes assim</dt><dd>${h(b.instead)}</dd></dl></details></div></div>`;
 }

@@ -18,10 +18,10 @@
     3: [...PARTES, ['external', 'Sistema externo']],
   };
   const NIVEIS = [
-    { n: 1, lente: 'volta', nome: 'Contexto', pergunta: 'Quem usa o sistema, e com que outros sistemas fala?' },
-    { n: 2, lente: 'apps', nome: 'Contentores', pergunta: 'Que aplicações, serviços e bases de dados correm, e como falam entre si?' },
-    { n: 3, lente: 'pecas', nome: 'Componentes', pergunta: 'De que partes é feito um contentor? Uma responsabilidade por parte.' },
-    { n: 4, lente: 'codigo', nome: 'Código', pergunta: 'Que ficheiros e funções fazem um componente?' },
+    { n: 1, lente: 'volta', nome: 'Contexto', c4: '', pergunta: 'Quem usa o sistema, e com que outros sistemas fala?' },
+    { n: 2, lente: 'apps', nome: 'Aplicações', c4: 'contentores', pergunta: 'Que aplicações, serviços e bases de dados correm, e como falam entre si?' },
+    { n: 3, lente: 'pecas', nome: 'Peças', c4: 'componentes', pergunta: 'De que partes é feita uma aplicação? Uma responsabilidade por parte.' },
+    { n: 4, lente: 'codigo', nome: 'Código', c4: 'lido do repositório', pergunta: 'Que ficheiros e funções fazem uma peça?' },
   ];
   /** O papel de um bloco, de fora para dentro: as setas só podem apontar para dentro. */
   const PAPEIS = [['ferramenta', 'Ferramenta', 'Vem de fora, e pode trocar-se'], ['tradutor', 'Tradutor', 'Fala entre o lado de dentro e o de fora'], ['caso', 'Caso de uso', 'Faz os passos de uma acção'], ['regra', 'Regra do negócio', 'Guarda o que tem de ser sempre verdade']];

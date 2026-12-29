@@ -45,7 +45,7 @@ function lerMarkdown(t) {
   }).join('');
 }
 
-const doRepo = () => falta('pasta', 'o repositório') || (S.d.pasta && !S.d.pasta.workspace?.snapshot ? cartao(`<h3>O repositório ainda não foi lido</h3><p>${S.d.projecto?.repository?.name ? 'Leia-o para ver o que lá está.' : 'Ligue um repositório em Definições.'}</p>${S.d.projecto?.repository?.name ? bt('Ler o repositório', relerRepo, 's') : bt('Abrir Definições', () => ir({ pag: 'Definições' }), 's')}`) : '');
+const doRepo = () => falta('pasta', 'o repositório') || (S.d.pasta && !S.d.pasta.workspace?.snapshot ? cartao(`<h3>O repositório ainda não foi lido</h3><p>${S.d.projecto?.repository?.name ? 'Leia-o para ver o que lá está.' : 'Ligue um repositório em Definições.'}</p>${S.d.projecto?.repository?.name ? bt('Ler o repositório', relerRepo, 's') : bt('Abrir Definições', () => ir({ pag: 'Definições', tab: 'Projecto' }), 's')}`) : '');
 const foto = () => S.d.pasta?.workspace?.snapshot || {};
 const relerRepo = () => pedir(`${Q()}/workspace/sync`, { method: 'POST', body: {} }, 'Repositório lido.', 'pasta', 'projecto', 'decisoes');
 const lerFicheiro = (path) => api(`${Q()}/workspace/file?path=${encodeURIComponent(path)}`);

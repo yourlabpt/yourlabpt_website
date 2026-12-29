@@ -80,7 +80,7 @@ const verPronto = async () => {
   abrirEcra('Pronto para construir', () => {
     const p = oPronto();
     const sim = esperaSim();
-    return cartao(`<div class="fila entre"><h2>Para o primeiro ciclo</h2><b>${p.feitas} de ${p.agora.length}</b></div><p>${p.pronto ? 'Está tudo. O Claude já pode escrever código.' : 'Com estas cinco coisas, o Claude já pode escrever código. Conta o que escreveu em qualquer página.'}</p><div class="w">${p.agora.map(linhaPonto).join('')}</div>${ligada() ? '' : `<p class="m">Para o Claude escrever, falta também ligar um repositório.</p>${bt('Ligar um repositório', () => { S.ecra = null; return ir({ pag: 'Definições' }); }, 's')}`}`)
+    return cartao(`<div class="fila entre"><h2>Para o primeiro ciclo</h2><b>${p.feitas} de ${p.agora.length}</b></div><p>${p.pronto ? 'Está tudo. O Claude já pode escrever código.' : 'Com estas cinco coisas, o Claude já pode escrever código. Conta o que escreveu em qualquer página.'}</p><div class="w">${p.agora.map(linhaPonto).join('')}</div>${ligada() ? '' : `<p class="m">Para o Claude escrever, falta também ligar um repositório.</p>${bt('Ligar um repositório', () => { S.ecra = null; return ir({ pag: 'Definições', tab: 'Projecto' }); }, 's')}`}`)
       + cartao(`<h2>Pode esperar</h2><p>Não trava o começo. Cada coisa diz quando chega a altura.</p><div class="w">${p.espera.map(linhaPonto).join('')}</div>${pq('pronto')}`)
       + (sim.length ? cartao(`<h3>Já está escrito no repositório, e só falta o seu sim</h3><div class="w">${sim.map((x) => linhaSimples(`<b>${h(x.label)}</b>`, 'Abrir', () => abrirAlvo(x.open))).join('')}</div>`, 'junto') : '');
   });
@@ -99,7 +99,9 @@ function cartaoAcordar() {
 
 // ---- o que serve o quê -----------------------------------------------------------------
 const rotuloDe = (chave) => N().rotulos?.[chave] || {};
-const etiquetaReq = (r) => Ideias.etiquetaDe(r, rotuloDe(r.chave || r.id));
+/** Uma promessa com um número (em menos de um segundo, 99% do tempo) é uma qualidade, mesmo que ninguém lhe tenha posto a etiqueta. */
+const pareceQualidade = (r) => /(em menos de|menos do que|at[ée]|no m[áa]ximo)\s+\d+([.,]\d+)?\s*(ms|mil[ée]sim\w*|milissegundos?|segundos?)(?!\p{L})|\d+([.,]\d+)?\s*%[^.]*(no ar|dispon|do tempo)/iu.test(`${r.title} ${r.measure || ''}`);
+const etiquetaReq = (r) => { const rot = rotuloDe(r.chave || r.id); return Ideias.etiquetaDe(!rot.etiqueta && !['test_case', 'out_of_scope'].includes(r.type) && pareceQualidade(r) ? { ...r, type: 'non_functional' } : r, rot); };
 const deNegocio = (r) => r.type !== 'test_case' && etiquetaReq(r).grupo === 'negocio';
 /** O que o negócio precisa, para dizer o que serve cada coisa técnica: as regras e os requisitos. */
 function necessidades() {
@@ -161,7 +163,7 @@ function vistaModelo() {
     const t = r[q.id]?.texto;
     const outra = !t && r[PARECIDA[q.id]]?.texto;
     const daIA = !t && !outra && !S.sub ? propostaDe(q) : null;
-    return `<button type="button" class="cx cx-goal" style="grid-area:${GRELHA_MODELO[q.id]}" ${faz(() => (S.sub ? ir({ sub: '', cq: 'modelo' }) : responder(q, t ? null : outra ? { texto: outra, prova: 'por_provar', nota: 'É o que já escreveu no Canvas. Corrija o que não servir aqui.' } : daIA ? { texto: daIA.texto, prova: 'por_provar', nota: [`É uma proposta da IA. ${daIA.assumi ? `Ela assumiu: ${daIA.assumi}` : 'Corrija o que não for verdade.'}`, daIA.confirmar && `Para confirmar, pergunte: ${daIA.confirmar}`].filter(Boolean).join(' '), proposta: daIA } : null)))}><b>${h(q.nome)}</b><span class="${t ? '' : 'm'}">${h(curto(t || outra || daIA?.texto || q.pergunta, 600))}</span>${t || outra || daIA ? '' : `<span class="m exemplo">Exemplo: ${h(q.exemplo)}</span>`}<small>${h(t ? PROVA[r[q.id].prova] : outra ? 'Já está no Canvas' : daIA ? 'Proposta da IA, por confirmar' : 'Por escrever')}</small></button>`;
+    return `<button type="button" class="cx cx-goal ${!t && !outra && !daIA ? 'cx-vazia' : r[q.id]?.prova === 'provado' ? 'cx-certa' : 'cx-palpite'}" style="grid-area:${GRELHA_MODELO[q.id]}" ${faz(() => (S.sub ? ir({ sub: '', cq: 'modelo' }) : responder(q, t ? null : outra ? { texto: outra, prova: 'por_provar', nota: 'É o que já escreveu no Canvas. Corrija o que não servir aqui.' } : daIA ? { texto: daIA.texto, prova: 'por_provar', nota: [`É uma proposta da IA. ${daIA.assumi ? `Ela assumiu: ${daIA.assumi}` : 'Corrija o que não for verdade.'}`, daIA.confirmar && `Para confirmar, pergunte: ${daIA.confirmar}`].filter(Boolean).join(' '), proposta: daIA } : null)))}><b>${h(q.nome)}</b><span class="${t ? '' : 'm'}">${h(curto(t || outra || daIA?.texto || q.pergunta, 600))}</span>${t || outra || daIA ? '' : `<span class="m exemplo">Exemplo: ${h(q.exemplo)}</span>`}<small>${h(t ? PROVA[r[q.id].prova] : outra ? 'Já está no Canvas' : daIA ? 'Proposta da IA, por confirmar' : 'Por escrever')}</small></button>`;
   };
   const vazias = l.filter((q) => !r[q.id]?.texto && !r[PARECIDA[q.id]]?.texto && !propostaDe(q));
   return `<div class="cx-larga"><p class="m">Para quem é dono do negócio: quem paga, que problema resolve, e quanto custa.${S.sub ? ` É o de ${h(S.d.projecto?.name)}.` : ''}</p><div class="cx-quadro modelo">${l.map(uma).join('')}</div>${!S.sub && (c.rascunho || vazias.length) ? `<div class="fila">${c.rascunho ? bt('Pôr esta versão em uso', usarCanvas, 'p') : ''}${vazias.length ? bt('Pedir à IA o que falta', () => proporPara(vazias), 's') : ''}</div>` : ''}</div>`;

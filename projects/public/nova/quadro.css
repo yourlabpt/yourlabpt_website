@@ -168,3 +168,8 @@ a.elo{display:inline-flex;align-items:center;min-height:44px}
 .confere{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:14px 0;border-bottom:1px solid var(--linha)}.confere:last-child{border-bottom:0}.confere>p{flex:1 1 380px;overflow-wrap:anywhere}.confere.visto>p{color:var(--claro)}
 .anda{color:var(--lead)}
 .b .tf-nova{width:100%;max-width:760px}
+
+/* Em que estado está cada caixa, por cima das cores do quadro: certa, com coisas por resolver, ou por escrever. */
+.cx.cx-vazia{background:transparent;outline:2px dashed var(--borda);outline-offset:-2px}
+.cx.cx-palpite{box-shadow:inset 0 0 0 2px var(--ouro)}
+.cx-legenda .st{display:inline-flex;align-items:center;gap:8px;background:none!important}.cx-legenda .st::before{content:"";width:18px;height:14px;border-radius:4px;background:none!important}.cx-legenda .st-certa::before{border:2px solid var(--traco)}.cx-legenda .st-palpite::before{border:2px solid var(--ouro)}.cx-legenda .st-vazia::before{border:2px dashed var(--borda)}

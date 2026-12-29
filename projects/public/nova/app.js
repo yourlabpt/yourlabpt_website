@@ -15,7 +15,9 @@ function endereco() {
   return `/projects${q.size ? `?${q}` : ''}`;
 }
 /** Os endereços da plataforma antiga, em mensagens e marcadores, abrem a página certa desta. */
-const DE_ANTES = { hoje: ['Hoje'], projetos: ['Hoje'], projeto: ['Hoje'], plano: ['Biblioteca', 'No repositório'], tarefas: ['Trabalho'], camada0: ['Canvas', 'Sucesso e limites'], requisitos: ['Requisitos', 'Requisitos'], decisoes: ['Decisões'], documentos: ['Biblioteca', 'Documentos'], perguntas: ['Canvas', 'Perguntas'], gerar: ['Biblioteca', 'Propostas e pacotes'], atas: ['Biblioteca', 'Atas'], atividade: ['Biblioteca', 'Histórico'], agentes: ['Definições', 'IA'], conta: ['Definições', 'A minha conta'], definicoesPlataforma: ['Definições', 'Plataforma'], definicoes: ['Definições', 'Projecto'] };
+/** Separadores que mudaram de nome: um marcador antigo abre o sítio certo. */
+const NOME_NOVO = { 'Biblioteca/No repositório': 'O que a IA lê', 'Hoje/Avisos': 'Desde a última visita', 'Requisitos/Protótipo': ['Ecrãs', 'Todos'] };
+const DE_ANTES = { hoje: ['Hoje'], projetos: ['Hoje'], projeto: ['Hoje'], plano: ['Biblioteca', 'O que a IA lê'], tarefas: ['Trabalho'], camada0: ['Canvas', 'Sucesso e limites'], requisitos: ['Requisitos', 'Requisitos'], decisoes: ['Decisões'], documentos: ['Biblioteca', 'Documentos'], perguntas: ['Canvas', 'Perguntas'], gerar: ['Biblioteca', 'Propostas e pacotes'], atas: ['Biblioteca', 'Atas'], atividade: ['Biblioteca', 'Histórico'], agentes: ['Definições', 'IA'], conta: ['Definições', 'A minha conta'], definicoesPlataforma: ['Definições', 'Plataforma'], definicoes: ['Definições', 'Projecto'] };
 function enderecoDeAntes(q) {
   const t = window.location.pathname.match(/^\/projects\/([^/]+)\/tasks(?:\/(?!requests\/)([^/]+))?/);
   const antes = DE_ANTES[q.get('tab')];
@@ -29,7 +31,7 @@ function doEndereco() {
   const pid = q.get('projecto') || '';
   if (pid !== S.pid) limparProjecto();
   Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', cq: ['modelo', 'regras', 'eng'].includes(q.get('ver')) ? q.get('ver') : '', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null });
-  if (q.get('tab')) S.tab[S.pag] = q.get('tab');
+  if (q.get('tab')) { const n = NOME_NOVO[`${S.pag}/${q.get('tab')}`]; if (Array.isArray(n)) { [S.pag] = n; S.tab[S.pag] = n[1]; } else S.tab[S.pag] = n || q.get('tab'); }
 }
 function limparProjecto() {
   esquecer(...DO_PROJECTO);
@@ -50,6 +52,7 @@ function ir(p) {
   if (p.pid !== undefined && p.pid !== S.pid) { limparProjecto(); S.pag = p.pag || 'Hoje'; S.vista = 'guiado'; }
   S.busca = '';
   if ((p.pag && p.pag !== S.pag) || (p.sub !== undefined && p.sub !== S.sub) || p.tarefa !== undefined) Object.assign(S, { qn: null, melhora: false, edita: false, op: 0, dec: '', jn: '', explica: null, outraVersao: false });
+  if (p.pag || p.pid !== undefined) S.menuAberto = false;
   if (p.pag && p.pag !== S.pag) Object.assign(S, { tarefa: '', lin: '', q: '', vista: comeca(p.pag), sel: '', comp: null, cq: '' });
   if (p.sub !== undefined && p.sub !== S.sub) Object.assign(S, { pai: '', sel: '', comp: null, lin: '', saltar: 0, tarefa: '' });
   const { tab, ...resto } = p;
@@ -69,16 +72,17 @@ const lerProjectos = async () => { S.projectos = (await api('/projects')).projec
 async function carregar() {
   desenhar();
   if (!S.user) return;
-  if (!S.pid) { if (S.pag === 'Hoje' && S.user.role !== 'client') { lerResumo().then(() => { if (!S.pid && !S.ecra) desenhar(); vigiarResumo(); }); } if (S.pag === 'Definições' && await ler(...(FONTES_TAB[`Definições/${separador()}`] || []))) desenhar(); return; }
+  if (!S.pid) { if (S.pag === 'Hoje' && S.user.role !== 'client') { lerResumo().then(() => { if (!S.pid && !S.ecra) desenhar(); vigiarResumo(); }); } if (S.pag === 'Definições' && await ler(...(FONTES_TAB[`Definições/${separador()}`] || []).filter((n) => !DO_PROJECTO.includes(n)))) desenhar(); return; }
   const p = PAGINAS[S.pag];
   const t = S.vista === 'quadro' ? p.fontesQuadro : S.vista === 'tudo' || !p.guiado ? FONTES_TAB[`${S.pag}/${separador()}`] || [] : [];
   const precisa = [...p.fontes, ...t].filter((n) => S.user.role !== 'client' || ['projecto', 'nova'].includes(n));
   if (await ler(...precisa)) desenhar();
-  if (S.user.role !== 'client' && porTrazer() && await ler('pasta')) desenhar();
+  // Em Hoje e em Publicar diz-se se as fontes batem certo: lê-se a última leitura do repositório, sem o ir ler outra vez.
+  if (S.user.role !== 'client' && !ehCliente() && ligada() && (porTrazer() || ['Hoje', 'Publicar'].includes(S.pag)) && await ler('pasta')) desenhar();
   contarPronto();
   if (S.tarefa && S.pag === 'Trabalho') await abrirTarefa();
-  // O menu diz em todas as páginas o que a IA está a fazer.
-  if (S.user.role !== 'client' && !ehCliente() && await ler('tarefas')) { refazerMenu(); vigiarPedidos(); }
+  // O menu diz o mesmo em todas as páginas: o que espera por si, e o que a IA está a fazer.
+  if (S.user.role !== 'client' && !ehCliente() && await ler(...PARA_CONTAR)) { if (['Hoje', 'Trabalho'].includes(S.pag) && !aEscrever()) desenhar(); else refazerMenu(); vigiarPedidos(); }
 }
 
 /** O que falta para construir, contado outra vez, sem ninguém esperar por isso. */
@@ -93,7 +97,7 @@ async function contarPronto() {
 }
 
 /** Os separadores que fazem sentido aqui: sem projecto, só os que valem para todos; num subprojecto, sem a lista deles. */
-const separadores = () => Object.keys(PAGINAS[S.pag].tabs).filter((t) => (S.pid || S.pag === 'Guia' ? !(S.sub && t === 'Subprojectos') : t === 'A minha conta' || (t === 'Plataforma' && S.user?.role === 'super_admin')));
+const separadores = () => Object.keys(PAGINAS[S.pag].tabs).filter((t) => (S.pid || S.pag === 'Guia' ? !(S.sub && t === 'Subprojectos') : t === 'A minha conta' || (['Regras da casa', 'IA', 'Plataforma'].includes(t) && S.user?.role === 'super_admin')));
 const separador = () => { const l = separadores(); return l.includes(S.tab[S.pag]) ? S.tab[S.pag] : l[0]; };
 
 // ---- ecrãs -----------------------------------------------------------------------------
@@ -133,29 +137,6 @@ async function sair() {
 
 const ehCliente = () => S.user?.role === 'client' || S.d.nova?.cliente || S.comoCliente;
 
-/** Um projecto começa por uma conversa: o nome, e o que se quer. O resto escreve-o a IA, ou diz-se depois. */
-const novoProjecto = () => janela('Novo projecto', [
-  { id: 'name', nome: 'Como se chama?', obrigatorio: true, padrao: '', ajuda: 'Pode mudar depois.' },
-  { id: 'clientName', nome: 'É para um cliente? Quem?', padrao: '', ajuda: 'Vazio: é para si.' },
-  { id: 'contado', nome: 'Conte o que quer', tipo: 'texto', padrao: '', linhas: 8, ajuda: 'Como falaria com um colega: quem vai usar, o que tem de fazer, o que nunca pode acontecer. Os números contam. Pode deixar vazio, e contar depois.' },
-  { id: 'repository', nome: 'Já há código no GitHub?', padrao: '', ajuda: 'Dono e nome, como a-minha-conta/o-meu-projecto. Vazio: a plataforma trata disso quando começar a construir.' },
-], async (v) => {
-  const { repository, contado, ...corpo } = v;
-  if (contado && contado.length < 30) throw new Error('Conte um pouco mais: duas ou três frases chegam.');
-  corpo.projectType = corpo.clientName ? (repository ? 'consolidacao' : 'ideia') : 'interno';
-  const r = await api('/projects', { method: 'POST', body: corpo });
-  guardarRascunho('projecto', null);
-  await lerProjectos();
-  const id = r.project?.id || r.id;
-  let erro = '';
-  if (repository) try { await api(`/${encodeURIComponent(id)}/repository/link`, { method: 'POST', body: { repository } }); } catch (e) { erro = e.message; }
-  document.getElementById('janela').close();
-  await ir({ pid: id });
-  if (erro) avisar(`Projecto criado, mas o repositório não ficou ligado: ${erro}`, null, true);
-  if (contado) return mandarPreencher({ contado, pesquisar: await temPesquisa() });
-  return erro ? null : avisar('Projecto criado. Conte agora o que quer.');
-}, { botao: 'Criar e começar', rascunho: 'projecto', texto: 'A IA escreve uma primeira versão de tudo, e mostra-lha antes de entrar.' });
-
 /** O que cada projecto pede a uma pessoa, e o que a IA está a fazer nele. */
 const lerResumo = async () => { S.d.resumo = await api('/resume').catch(() => S.d.resumo || null); };
 let relogioResumo = 0;
@@ -163,19 +144,6 @@ function vigiarResumo() {
   clearTimeout(relogioResumo);
   if (S.pid || !S.user || S.user.role === 'client' || S.pag !== 'Hoje') return;
   relogioResumo = setTimeout(async () => { if (S.pid) return; const antes = JSON.stringify(S.d.resumo?.projects); if (!document.hidden) await lerResumo(); if (!S.pid && !S.ecra && JSON.stringify(S.d.resumo?.projects) !== antes && !document.getElementById('janela').open) desenhar(); vigiarResumo(); }, 15000);
-}
-/** «Todos os projectos» é o nível de cima, com a mesma página Hoje. */
-function ecraProjectos() {
-  const cliente = S.user.role === 'client';
-  const res = new Map(lista(S.d.resumo?.projects).map((r) => [r.projectId, r]));
-  const espera = (p) => { const r = res.get(p.id); return (r?.awaitingReview || 0) + (r?.failed || 0) + (r?.porRever ? 1 : 0); };
-  const anda = (p) => res.get(p.id)?.construir?.estado === 'ligada';
-  const vivos = [...S.projectos].sort((a, b) => espera(b) - espera(a) || Number(anda(b)) - Number(anda(a)));
-  const pedem = vivos.filter(espera).map((p) => { const r = res.get(p.id); return { nome: p.name, desc: [r.porRever, r.awaitingReview && conta(r.awaitingReview, 'peça espera por si', 'peças esperam por si'), r.failed && conta(r.failed, 'parou', 'pararam')].filter(Boolean).join(', e ').concat('.'), botao: 'Abrir', fazer: () => ir({ pid: p.id }) }; });
-  const aFazer = vivos.filter(anda);
-  const nada = !vivos.length ? { nome: 'Comece o primeiro projecto', desc: 'Conte o que quer, e a IA faz o resto consigo.', botao: 'Novo projecto', fazer: novoProjecto } : aFazer.length ? { nome: 'Não precisa de fazer nada', desc: `A IA está a construir ${aFazer.map((p) => p.name).join(' e ')}. Aparece aqui quando precisar de si.`, botao: `Abrir ${curto(aFazer[0].name, 40)}`, fazer: () => ir({ pid: aFazer[0].id }) } : { nome: 'Nada à espera de si', desc: 'Continue onde ficou, ou comece um projecto novo.', botao: `Abrir ${curto(vivos[0].name, 40)}`, fazer: () => ir({ pid: vivos[0].id }) };
-  const lado = (p) => { const r = res.get(p.id); const c = r?.construir; return espera(p) ? ['Espera por si', 'e av'] : anda(p) ? [`A construir, ${c.feitas} de ${c.total}`, 'anda'] : c && c.feitas === c.total ? ['Construído', 'e ok'] : c ? [`${c.feitas} de ${c.total} peças`, 'm'] : [p.status === 'on_hold' ? 'Em pausa' : quando(p.updatedAt), 'm']; };
-  return `${cliente ? '' : cartaoAgora(pedem, nada)}${cartao(`<h3>Projectos</h3><div class="w">${vivos.map((p) => { const [x, cls] = lado(p); return linhaSimples(`<b>${h(p.name)}</b>`, x, () => ir({ pid: p.id }), p.clientName ? `Para ${p.clientName}` : '', cls); }).join('') || '<p class="m">Ainda não há projectos.</p>'}</div>${cliente ? '' : `<div class="elos">${elo('Novo projecto', novoProjecto)}${elo('Trazer de um repositório', trazerRepo)}${elo('Arquivar projectos', verArquivo)}${S.user.role === 'super_admin' ? elo('Pessoas', contasPlataforma) : ''}</div>`}`, 'junto')}`;
 }
 /** Tirar da frente os projectos que já não interessam, vários de uma vez, e ir buscar os que se guardaram. */
 async function verArquivo() {
@@ -228,21 +196,16 @@ ${dadas.length ? cartao(`<h3>O que já respondeu</h3>${linhas(dadas.map((a) => (
 const LOGO = '<img src="/projects/static/nova/logo-projectos.png" alt="YourLab Projectos" />';
 const marca = () => `<button type="button" class="marca" title="Todos os projectos" ${faz(() => ir({ pid: '', pag: 'Hoje' }))}>${LOGO}</button>`;
 function menu() {
-  const quantas = (p) => {
-    if (!S.pid || !S.d.nova) return 0;
-    if (p === 'Hoje') return aEspera().length;
-    return revisoes(p).length + (p === 'Trabalho' ? tarefasDe('waiting_review', 'waiting_input', 'failed', 'blocked').length : p === 'Decisões' ? porEscolher().length : p === 'Observar' ? N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub)).length : p === 'Canvas' ? porResponder().length : 0);
-  };
-  const item = (p) => { const n = quantas(p); return `<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${n ? `aria-label="${p}, ${n} a rever"` : ''} ${faz(() => ir({ pag: p, tarefa: '' }))}><span>${p}</span>${n ? `<small ${p === 'Hoje' ? 'class="agora"' : ''}>${p === 'Hoje' ? `${n} a rever` : n}</small>` : ''}</button>`; };
-  const apoio = GRUPOS.filter((p) => PAGINAS[p].g === 'Apoio' && (S.pid || ['Guia', 'Definições'].includes(p)));
+  const item = (p) => { const n = contador(p); return `<button type="button" class="n" ${S.pag === p ? 'aria-current="page"' : ''} ${n ? `aria-label="${p}, ${n} à sua espera"` : ''} ${faz(() => { S.menuAberto = false; return ir({ pag: p, tarefa: '' }); })}><span>${p}</span>${n === null ? '<small aria-label="a contar">…</small>' : n ? `<small class="${p === 'Hoje' ? 'conta1' : ''}">${n}</small>` : ''}</button>`; };
+  const grupo = (g) => { const l = GRUPOS.filter((p) => PAGINAS[p].g === g && (S.pid || ['Guia', 'Definições'].includes(p))); return l.length ? `<div class="grupo" role="group" aria-label="${g || 'Hoje'}">${g ? `<p>${g}</p>` : ''}${l.map(item).join('')}</div>` : ''; };
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
-  return `<nav class="menu" aria-label="Plataforma">${marca()}<label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${[...S.projectos, ...(S.pid && S.d.projecto && !S.projectos.some((p) => p.id === S.pid) ? [{ id: S.pid, name: `${S.d.projecto.name} (arquivado)` }] : [])].map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>${menuPedir()}` : ''}<div class="lista">${(S.pid ? GRUPOS.filter((p) => PAGINAS[p].g !== 'Apoio') : ['Hoje']).map(item).join('')}<hr />${apoio.map(item).join('')}</div></nav>`;
+  return `<nav class="menu ${S.menuAberto ? 'aberto' : ''}" aria-label="Plataforma"><div class="cimo">${marca()}<b class="onde-tel">${h(curto(S.pid ? S.d.projecto?.name || '' : 'Todos os projectos', 26))}</b>${S.pid ? bt('Pedir', () => pedirAlgo(), 'p pedir-tel') : ''}<button type="button" class="s abrir-menu" aria-expanded="${Boolean(S.menuAberto)}" ${faz(() => { S.menuAberto = !S.menuAberto; desenhar(); })}>${S.menuAberto ? 'Fechar' : 'Menu'}</button></div><div class="dobravel"><label>Onde está<select data-m="nivel"><option value="*">Todos os projectos</option>${[...S.projectos, ...(S.pid && S.d.projecto && !S.projectos.some((p) => p.id === S.pid) ? [{ id: S.pid, name: `${S.d.projecto.name} (arquivado)` }] : [])].map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></label>${S.pid ? `<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>${menuPedir()}` : ''}<div class="lista">${S.pid ? ['', 'Pensar', 'Construir', 'Usar'].map(grupo).join('') : `<div class="grupo">${item('Hoje')}</div>`}${grupo('Apoio')}</div></div></nav>`;
 }
 /** A versão em uso das três páginas que têm versões. */
 function versaoEmUso() {
   if (!S.pid || !['Canvas', 'Requisitos', 'Desenho'].includes(S.pag)) return '';
   const v = S.pag === 'Canvas' ? canvasDe(S.sub).emUso?.v : S.pag === 'Requisitos' ? conjuntos()[0]?.v : N().desenhos.find((d) => d.pai === paiAgora())?.v;
-  return v ? `, versão ${v} em uso` : ', ainda sem versão em uso';
+  return v ? `, versão ${v} em uso` : S.pag === 'Canvas' && canvasDe(S.sub).rascunho ? ', em rascunho' : '';
 }
 
 /** O que se procura: uma função da plataforma, ou uma coisa deste projecto. */
@@ -284,7 +247,8 @@ function pagina() {
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
   const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Uma mudança${S.sub || subDe(S.tarefa) ? ` em ${nomeSub(S.sub || subDe(S.tarefa))}` : ''}${ronda > 1 ? `, versão ${ronda}` : ''}. Nada entra no projecto sem o seu sim.`;
   return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${versaoEmUso()}`, mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, lead, p.guiado && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[...(p.quadro ? [['quadro', 'Quadro']] : []), ['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : tudo ? 'tudo' : 'guiado')}" ${faz(() => { S.lin = ''; return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '', mudanca ? '' : eloGuia(S.pag))}
-${guardado}${mudanca || (S.pag === 'Hoje' && !tudo && !S.sub) ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
+${mudanca || S.pag === 'Hoje' ? '' : linhaFonte(S.pag)}${guardado}${mudanca || (S.pag === 'Hoje' && !tudo && !S.sub) ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
+${mudanca || S.pag === 'Hoje' ? '' : blocoIA(S.pag)}
 ${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}
 ${p.vem && !mudanca ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao('Ao mudar, reveja', p.vai)}</div>` : ''}`;
 }
@@ -330,6 +294,8 @@ document.addEventListener('change', (ev) => {
   const { value } = ev.target;
   if (m === 'nivel') correr(() => (value === '*' ? ir({ pid: '', pag: 'Hoje' }) : value.startsWith('p:') ? (value.slice(2) === S.pid ? ir({ sub: '' }) : ir({ pid: value.slice(2) })) : ir({ sub: value })));
   if (m === 'pessoa') { S.pessoa = ev.target.value; desenhar(); }
+  if (m === 'jornada-ecras') { const l = todosEcras().filter((e) => e.jornada === value); Object.assign(EC, { jornada: value, ...(l[0] ? { id: l[0].id, it: '' } : {}) }); desenhar(); }
+  if (m === 'quem-fez') { S.quemFez = value; desenhar(); }
 });
 
 async function arrancar() {

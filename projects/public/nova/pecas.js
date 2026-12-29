@@ -91,7 +91,7 @@ function verPecas() {
 
 // ---- construir -------------------------------------------------------------------------
 const DE_LIGAR = ['claude', 'repositorio', 'github'];
-const ondeLigar = (falta1) => (falta1 === 'github' ? ['Ligar o GitHub', () => ir({ pag: 'Definições', tab: 'Plataforma', tarefa: '' })] : falta1 === 'repositorio' ? ['Ligar um repositório', () => ir({ pag: 'Definições', tarefa: '' })] : ['Ligar o Claude', () => ir({ pag: 'Definições', tab: 'IA', tarefa: '' })]);
+const ondeLigar = (falta1) => (falta1 === 'github' ? ['Ligar o GitHub', () => ir({ pag: 'Definições', tab: 'Plataforma', tarefa: '' })] : falta1 === 'repositorio' ? ['Ligar um repositório', () => ir({ pag: 'Definições', tab: 'Projecto', tarefa: '' })] : ['Ligar o Claude', () => ir({ pag: 'Definições', tab: 'IA', tarefa: '' })]);
 /** Começa, ou continua. O que falta ligar diz-se com o botão que lá leva. */
 async function comecarConstrucao(tarefas1 = []) {
   avisar('A preparar tudo para começar…');
@@ -191,14 +191,4 @@ function oCaminho() {
     { nome: 'Publicar', ok: publicada, titulo: porConfirmar().some((f) => !f.visto) ? 'Está tudo o que pediu?' : 'Pôr nas mãos de quem usa', texto: porConfirmar().some((f) => !f.visto) ? 'As peças estão feitas. Abra a aplicação e confirme, frase a frase, o que pediu ao princípio.' : 'Mostre-a com uma ligação, ou publique-a: primeiro em teste, depois para as pessoas.', botao: porConfirmar().some((f) => !f.visto) ? 'Confirmar o que pedi' : 'Publicar', fazer: () => (porConfirmar().some((f) => !f.visto) ? confirmarPedido() : ir({ pag: 'Publicar' })) },
     { nome: 'Melhorar', ok: false, titulo: 'Já está a ser usada', texto: 'Peça a próxima mudança, ou registe o que correu mal.', botao: 'Pedir uma mudança', fazer: pedirMudanca },
   ].map((p, i, l) => ({ ...p, ok: p.ok || (i === 1 && alguma) || (i === 0 && alguma), agora: false, alguma, i, l }));
-}
-function cartaoCaminho() {
-  if (S.sub || !S.d.tarefas) return '';
-  const l = oCaminho();
-  const k = Math.max(0, l.findIndex((p) => !p.ok));
-  const p = l[k];
-  const o = aConstrucao();
-  const anda = p.calmo || (p.nome === 'Construir' && N().construcao?.estado === 'ligada' && !o.paraVer.length);
-  const jaAbre = o.feitas.length > 0;
-  return cartao(`<ol class="caminho" aria-label="Da ideia às pessoas">${l.map((x, i) => `<li class="${i < k ? 'ok' : i === k ? 'agora' : ''}" ${i === k ? 'aria-current="step"' : ''}><span class="num">${i < k ? '✓' : i + 1}</span>${x.nome}</li>`).join('')}</ol><h2>${h(p.titulo)}</h2><p>${h(p.texto)}</p><div class="fila">${bt(p.botao, p.fazer, anda ? 's' : 'p')}${jaAbre ? bt('Abrir a aplicação', verAplicacao(), 's') : ''}${p.nome === 'A ideia' && !oPacote() ? bt('Responder eu, pergunta a pergunta', () => ir({ pag: 'Canvas', vista: 'guiado' }), 's') : ''}</div>`, `passo ${anda ? '' : 'ouro'}`);
 }

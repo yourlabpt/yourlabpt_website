@@ -42,7 +42,7 @@ function dica(blocos) {
   if (S.lente === 'volta' && !paiAgora() && pergunto('parede')) { const e = blocos.find((b) => b.tipo === 'externo' && !b.frase); if (e) return `«${e.nome}» vem de fora. ${pergunta1('parede')}`; }
   if (blocos.every((b) => !b.ficheiros.length) && S.lente !== 'volta') return 'O desenho está de pé. Se já há código, diga em que pasta está cada bloco, para o comparar.';
   if (!N().pareceres?.[paiAgora() || 'topo'] && blocos.length > 1 && S.lente !== 'volta') return 'O desenho está de pé. Peça uma crítica: a IA faz perguntas, e a resposta é sua.';
-  return S.lente === 'volta' && !paiAgora() ? 'O desenho está de pé. Passe aos contentores.' : 'O desenho está de pé. Compare-o com o código, ou desça a um bloco.';
+  return S.lente === 'volta' && !paiAgora() ? 'O desenho está de pé. Passe às aplicações.' : 'O desenho está de pé. Compare-o com o código, ou desça a um bloco.';
 }
 
 // ---- o quadro -------------------------------------------------------------------------
@@ -87,7 +87,7 @@ function montarQuadro(q) {
   const nivel = C4.nivelDe(q);
   const eu = (id) => bloco(q.mapa[id] || id);
   q.placa = window.DiagramCanvas.mount(q.casa, {
-    key: q.chave, text: q.texto, editable: !q.ler && !N().cliente, tall: true, level: nivel, noun: ['', 'Pessoa ou sistema', 'Contentor', 'Componente'][nivel], kinds: C4.TIPOS[nivel], marks: acesos(q),
+    key: q.chave, text: q.texto, editable: !q.ler && !N().cliente, tall: true, level: nivel, noun: ['', 'Pessoa ou sistema', 'Aplicação', 'Peça'][nivel], kinds: C4.TIPOS[nivel], marks: acesos(q),
     name: contornoDe(q.pai),
     onChange: (t) => { q.texto = t; clearTimeout(q.relogio); q.relogio = setTimeout(() => correr(() => guardarQuadro(q)), 700); dizerGuardado(q); },
     onPart: (x) => { S.sel = x.kind === 'node' ? q.mapa[x.id] || x.id : ''; },
@@ -150,7 +150,7 @@ function painelBloco(b, pick) {
   const papel = C4.papelDe(b);
   const papeis = b.tipo === 'sistema' || b.tipo === 'pessoa' ? '' : `<section class="bx-sec bx-papel"><p class="ios-footnote"><b>Que papel tem?</b></p><div class="papeis">${C4.PAPEIS.slice().reverse().map(([k, n, diz]) => `<button type="button" class="btn tiny p-${k}" data-qb="papel:${k}" aria-pressed="${papel === k}" title="${h(diz)}">${h(n)}</button>`).join('')}</div></section>`;
   return `${papeis}<section class="bx-sec">${usa ? `<p class="ios-footnote"><b>Precisa de</b> ${usa}</p>` : ''}${usado ? `<p class="ios-footnote"><b>É preciso para</b> ${usado}</p>` : ''}${fora ? '' : `<p class="ios-footnote"><b>Código</b> ${h(b.ficheiros.join(', ') || 'por dizer')}</p>`}
-${b.tipo === 'sistema' ? botao('dentro', 'Ver os contentores') : fora ? '' : `${botao('dentro', dentro ? `Ver por dentro: ${conta(dentro, 'componente', 'componentes')}` : 'Desenhar por dentro')}${b.ficheiros.length ? botao('codigo', 'Ver o código (nível 4)') : ''}${botao('pastas', b.ficheiros.length ? 'Mudar onde está o código' : 'Dizer onde está o código')}`}
+${b.tipo === 'sistema' ? botao('dentro', 'Ver as aplicações') : fora ? '' : `${botao('dentro', dentro ? `Ver por dentro: ${conta(dentro, 'peça', 'peças')}` : 'Desenhar por dentro')}${b.ficheiros.length ? botao('codigo', 'Ver o código (nível 4)') : ''}${botao('pastas', b.ficheiros.length ? 'Mudar onde está o código' : 'Dizer onde está o código')}`}
 ${!b.pai && !b.sub && b.tipo === 'aplicacao' ? botao('sub', 'Tornar subprojecto') : ''}</section>`;
 }
 const NO_PAINEL = {
@@ -178,6 +178,8 @@ async function explorarCodigo(b) {
 
 const irNivel = (lente) => async () => { await largarQuadro(); return ir({ pag: 'Desenho', sub: '', lente, pai: '', sel: '', comp: null, vista: 'guiado' }); };
 function entrar(b) {
+  // Só se desce a um bloco depois de dizer, numa frase, o que faz: por dentro ninguém o vai adivinhar.
+  if (!b.frase && !DE_FORA.includes(b.tipo) && !N().blocos.some((x) => x.pai === b.id)) return janela(`O que faz «${b.nome}»?`, [{ id: 'frase', nome: 'Numa frase, para quem não o conhece', padrao: 'livre', obrigatorio: true, ajuda: 'Exemplo: guarda as horas, e não deixa marcar duas vezes a mesma.' }], async (v) => { await mudar('bloco_editar', { id: b.id, frase: v.frase }, { calado: true }); document.getElementById('janela').close(); entrar(bloco(b.id)); }, { botao: 'Guardar e descer', texto: 'Se não couber numa frase, talvez sejam dois.' });
   const s = N().subs.find((x) => x.id === b.sub);
   if (s && !b.pai) ir({ sub: s.id, pai: '', sel: '', comp: null });
   else ir({ pai: b.id, sel: '', comp: null });
@@ -334,8 +336,8 @@ function ondeCorre() {
 /** Contentores para escolher (nível 3), ou componentes com código (nível 4). */
 function escolherBloco(nivel) {
   const l = N().blocos.filter((b) => !DE_FORA.includes(b.tipo) && (nivel === 3 ? !b.pai : b.ficheiros.length));
-  const vazio = nivel === 3 ? 'Desenhe primeiro os contentores, no nível 2.' : 'Nenhum bloco diz ainda onde está o seu código. Escolha-o no desenho e carregue em «Dizer onde está o código».';
-  return cartao(`<h2>${nivel === 3 ? 'Que contentor quer abrir?' : 'De que bloco quer ver o código?'}</h2>${l.length ? `<div class="grande">${l.map((b) => { const n = N().blocos.filter((x) => x.pai === b.id).length; return `<button type="button" class="o" ${faz(() => (nivel === 3 ? entrar(b) : explorarCodigo(b)))}><b>${h(b.nome)}</b><br><span class="m">${h(nivel === 3 ? (n ? conta(n, 'componente', 'componentes') : 'Por desenhar') : `${b.pai ? `${bloco(b.pai)?.nome}. ` : ''}${b.ficheiros.slice(0, 2).join(', ')}`)}</span></button>`; }).join('')}</div>` : `<p>${vazio}</p>${bt('Ir ao nível 2', irNivel('apps'), 'p')}`}`);
+  const vazio = nivel === 3 ? 'Desenhe primeiro as aplicações, no nível 2.' : 'Nenhum bloco diz ainda onde está o seu código. Escolha-o no desenho e carregue em «Dizer onde está o código».';
+  return cartao(`<h2>${nivel === 3 ? 'Que aplicação quer abrir?' : 'De que bloco quer ver o código?'}</h2>${l.length ? `<div class="grande">${l.map((b) => { const n = N().blocos.filter((x) => x.pai === b.id).length; return `<button type="button" class="o" ${faz(() => (nivel === 3 ? entrar(b) : explorarCodigo(b)))}><b>${h(b.nome)}</b><br><span class="m">${h(nivel === 3 ? (n ? conta(n, 'peça', 'peças') : 'Por desenhar') : `${b.pai ? `${bloco(b.pai)?.nome}. ` : ''}${b.ficheiros.slice(0, 2).join(', ')}`)}</span></button>`; }).join('')}</div>` : `<p>${vazio}</p>${bt('Ir ao nível 2', irNivel('apps'), 'p')}`}`);
 }
 /** Os diagramas do repositório que são deste nível: abrem no mesmo quadro. */
 function doRepositorio(nivel) {
@@ -356,7 +358,7 @@ function mesa() {
   // Do nível 2, carregar em «Componentes» abre logo o contentor que estiver escolhido.
   const irA = (x) => async () => { await largarQuadro(); if (x.n === 3 && nivel === 2 && escolhido && !escolhido.pai && !DE_FORA.includes(escolhido.tipo)) return entrar(escolhido); if (x.n === 4 && escolhido?.ficheiros?.length) return explorarCodigo(escolhido); return irNivel(x.lente)(); };
   const corre = topo && S.lente === 'corre';
-  const barra = `<nav class="niveis" aria-label="Nível C4">${C4.NIVEIS.map((x) => `<button type="button" aria-pressed="${!corre && x.n === nivel}" ${faz(irA(x))}><small>Nível ${x.n}</small>${x.nome}</button>`).join('')}<button type="button" class="aparte" aria-pressed="${corre}" ${faz(irNivel('corre'))}><small>À parte</small>Onde corre</button></nav>${passos.length ? `<nav class="fila junta migalhas" aria-label="Onde está">${bt(S.d.projecto?.name || 'Sistema', irNivel('volta'))}<span>›</span>${bt('Contentores', irNivel('apps'))}${passos.map((b, i) => `<span>›</span>${i === passos.length - 1 ? `<b>${h(b.nome)}</b>` : bt(b.nome, () => (b.sub && !b.pai ? ir({ sub: b.sub, pai: '', sel: '', comp: null }) : ir({ pai: b.id, sel: '', comp: null })))}`).join('')}</nav>` : ''}`;
+  const barra = `<nav class="niveis" aria-label="Nível C4">${C4.NIVEIS.map((x) => `<button type="button" aria-pressed="${!corre && x.n === nivel}" ${faz(irA(x))}><small>Nível ${x.n}${x.c4 ? `, ${x.c4}` : ''}</small>${x.nome}</button>`).join('')}<button type="button" class="aparte" aria-pressed="${corre}" ${faz(irNivel('corre'))}><small>À parte</small>Onde corre</button></nav>${passos.length ? `<nav class="fila junta migalhas" aria-label="Onde está">${bt(S.d.projecto?.name || 'Sistema', irNivel('volta'))}<span>›</span>${bt('Aplicações', irNivel('apps'))}${passos.map((b, i) => `<span>›</span>${i === passos.length - 1 ? `<b>${h(b.nome)}</b>` : bt(b.nome, () => (b.sub && !b.pai ? ir({ sub: b.sub, pai: '', sel: '', comp: null }) : ir({ pai: b.id, sel: '', comp: null })))}`).join('')}</nav>` : ''}`;
   if (corre) return barra + ondeCorre();
   if (!pai && nivel > 2) return barra + escolherBloco(nivel) + doRepositorio(nivel);
   prepararQuadro();
@@ -372,7 +374,7 @@ ${volta && !pai ? '' : cartaoSeta()}
 ${volta && !pai ? '' : `<div class="fila legenda papeis-leg" aria-label="O papel de cada bloco">${C4.PAPEIS.slice().reverse().map(chipPapel).join('')}</div>`}
 <div class="fila legenda" aria-label="O que diz cada linha">${LEGENDA.map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('')}</div>
 <p class="dica"><b>Agora:</b> ${h(dica(blocos))}</p>
-<div class="fila">${volta ? bt('Passar aos contentores', irNivel('apps'), 'p') : `${bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Pedir uma crítica à IA', criticar, 's')}`}${pai && !blocos.length || !blocos.some((b) => !DE_FORA.includes(b.tipo)) ? bt('Pedir à IA um primeiro desenho', desenharIA(), 's') : bt('Pedir à IA o que falta desenhar', desenharIA())}${bt('Guardar como versão', guardarDesenho, 's')}${bt('Repor versão', reporDesenho)}${bt('Começar do zero', comecarDoZero)}</div></section>`}${volta ? '' : parecer()}${diferencas()}${doRepositorio(nivel)}`;
+<div class="fila">${volta ? bt('Passar às aplicações', irNivel('apps'), 'p') : `${bt('Comparar com o código', comparar, S.comp ? 's' : 'p')}${bt('Pedir uma crítica à IA', criticar, 's')}`}${pai && !blocos.length || !blocos.some((b) => !DE_FORA.includes(b.tipo)) ? bt('Pedir à IA um primeiro desenho', desenharIA(), 's') : bt('Pedir à IA o que falta desenhar', desenharIA())}${bt('Guardar como versão', guardarDesenho, 's')}${bt('Repor versão', reporDesenho)}${bt('Começar do zero', comecarDoZero)}</div></section>`}${volta ? '' : parecer()}${diferencas()}${doRepositorio(nivel)}`;
 }
 
 const tornarSub = (b) => confirmar(`Tornar «${b.nome}» um subprojecto?`, 'Passa a ter canvas, desenho e tarefas próprios. Usa o que é decidido no projecto.', async () => {

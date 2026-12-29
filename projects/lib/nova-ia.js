@@ -9,10 +9,11 @@ const jornadas = require('../public/nova/jornada-quadro');
 const C4 = require('../public/nova/c4');
 const nova = require('./nova');
 const pecas = require('./nova-pecas');
+const paginas = require('./nova-pagina');
 
 const corta = (v, max) => String(v || '').trim().slice(0, max);
 const linhasDe = (l, fn, max = 80) => l.slice(0, max).map(fn).join('\n');
-const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças' };
+const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças', trabalhar_pagina: 'Ajuda numa página' };
 
 /** The canvas answers in use or in draft; the project's own, and in the top one the business model's too. */
 function respostasDe(project, sub) {
@@ -88,6 +89,12 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     return { pack: 'preparar_pedido', input: { sub, texto: corta(body.texto, 1200), blocos: n.blocos.map((b) => b.id), projecto: [n.ideia && `O que a pessoa contou:\n${n.ideia}`, nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'explicar') return { pack: 'explicar', input: { sub, nome: String(body.nome || '').slice(0, 200), texto: String(body.texto || '').slice(0, 14000) } };
+  // The block at the end of every page: a question, or a change to one thing that page keeps.
+  if (pedido === 'pagina') {
+    const p = paginas.pagina(project, String(body.pagina || ''), sub);
+    const antes = corta(body.recusada, 600);
+    return { pack: 'trabalhar_pagina', input: { sub, pagina: p.pagina, le: p.le, alvos: p.alvos, projecto: p.texto, texto: corta(body.texto, 1200), ...(antes ? { recusada: antes, motivo: corta(body.motivo, 400) } : {}) } };
+  }
   // Asked by the merge itself (lib/workspace-routes.js, «Desbloquear»), one file at a time.
   if (pedido === 'juntar') return { pack: 'juntar_versoes', input: { sub, ficheiro: corta(body.ficheiro, 300), tarefa: corta(body.tarefa, 600), pedacos: (Array.isArray(body.pedacos) ? body.pedacos : []).map((p) => Object.fromEntries(['volta', 'antes', 'ramo', 'principal'].map((k) => [k, (Array.isArray(p?.[k]) ? p[k] : []).map(String)]))) } };
   if (pedido === 'melhorar') {

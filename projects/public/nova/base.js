@@ -60,7 +60,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ecras: {}, vistorias: {}, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
@@ -89,6 +89,7 @@ const FONTES = {
   pesquisa: () => api('/nova-pesquisa'),
   personas: () => api('/agent-platform/personas'),
   ferramentas: () => api('/mcp-tools').then((r) => r.tools),
+  casa: () => api('/nova-casa').then((r) => r.casa),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
 const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor'];
@@ -253,6 +254,9 @@ function linha(x) {
   const dentro = `<span><b>${h(x.nome)}</b>${x.desc ? `<br><span class="m">${h(curto(x.desc))}</span>` : ''}</span><span class="fim">${estado(x.estado)}${de ? `${x.estado ? '<br>' : ''}<span class="m">${h(de)}</span>` : ''}</span>`;
   // Sem nada para fazer nem para ler, uma linha não finge que abre.
   if (!lista(x.accoes).some(Boolean) && !x.corpo) return `<div class="linha"><div class="r">${dentro}</div></div>`;
+  // Com uma só coisa para fazer, um toque chega. Apagar e retirar continuam a mostrar primeiro o botão.
+  const [so, outra] = lista(x.accoes).filter(Boolean);
+  if (so && !outra && !x.corpo && !x.abrir && !/^(Apagar|Retirar|Rejeitar|Revogar|Tirar|Marcar)/.test(so.nome)) return typeof so.fn === 'string' ? `<div class="linha"><a class="r" href="${h(so.fn)}" target="_blank" rel="noopener">${dentro}</a></div>` : `<div class="linha"><button type="button" class="r um" aria-label="${h(`${so.nome}: ${x.nome}`)}" ${faz(so.fn)}>${dentro}</button></div>`;
   return `<div class="linha"><button type="button" class="r" aria-expanded="${aberta}" ${faz(() => { S.lin = aberta ? '' : x.id; if (!aberta && x.abrir) x.abrir(); desenhar(); })}>${dentro}</button>${aberta ? `${x.corpo ? `<div class="accoes">${x.corpo()}</div>` : ''}<div class="accoes">${lista(x.accoes).filter(Boolean).map((a) => bt(a.nome, a.fn, /^(Apagar|Retirar|Rejeitar|Revogar)/.test(a.nome) ? 'k perigo' : 'k', a.dica ? `title="${h(a.dica)}"` : '')).join('')}</div>` : ''}</div>`;
 }
 const linhas = (l, vazio = 'Ainda não há nada aqui.') => `<div class="w">${l.length ? l.sort((a, b) => (S.sub ? Number(b.sub === S.sub) - Number(a.sub === S.sub) : 0)).map(linha).join('') : `<p class="m">${h(vazio)}</p>`}</div>`;

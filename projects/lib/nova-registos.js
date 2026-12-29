@@ -52,8 +52,18 @@ module.exports = function registos(h) {
         limites: { demoraMs: Math.max(0, numero(n.sinais?.limites?.demoraMs, 1000)), erros: Math.max(0, numero(n.sinais?.limites?.erros, 1)), disco: Math.max(0, numero(n.sinais?.limites?.disco, 80)) },
         pontos: lista(n.sinais?.pontos).map(ponto).filter(Boolean).slice(0, MAX_PONTOS),
       },
+      // Each screen, by its id (a session) or its file (`repo:index.html`): where it belongs, what was said of it, who understood it.
+      ecras: Object.fromEntries(Object.entries(n.ecras || {}).filter(([k, e]) => texto(k) && e && typeof e === 'object').slice(-200).map(([k, e]) => [texto(k, 120), ecra(e)])),
+      // What a person ticked while trying a change, for that version of it only.
+      vistorias: Object.fromEntries(Object.entries(n.vistorias || {}).filter(([k, v]) => texto(k) && v?.versao).slice(-60).map(([k, v]) => [texto(k, 80), { versao: texto(v.versao, 200), casos: lista(v.casos).map((x) => texto(x, 300)).filter(Boolean).slice(0, 40), regras: lista(v.regras).map((x) => texto(x, 300)).filter(Boolean).slice(0, 40), por: texto(v.por, 80), em: texto(v.em, 40) }])),
     };
   }
+  const ecra = (e = {}) => ({
+    jornada: texto(e.jornada, 60), situacao: texto(e.situacao, 200), serve: texto(e.serve, 200), tarefa: texto(e.tarefa, 80),
+    notas: lista(e.notas).map((x) => (x && texto(x.id) && texto(x.texto) ? { id: texto(x.id, 60), parte: texto(x.parte, 80), texto: texto(x.texto, 600), quem: texto(x.quem, 80), em: texto(x.em, 40), tratada: x.tratada === true } : null)).filter(Boolean).slice(0, 60),
+    prova: e.prova?.em ? { sim: e.prova.sim === true, quem: texto(e.prova.quem, 120), nota: texto(e.prova.nota, 600), versao: texto(e.prova.versao, 120), por: texto(e.prova.por, 80), em: texto(e.prova.em, 40) } : null,
+  });
+  const ecraDe = (n, id) => (n.ecras[id] = n.ecras[id] || ecra());
 
   /** A draft answer waiting for a yes: its text, or the text with what the AI guessed and which run wrote it. */
   const propostaLida = (v) => (v && typeof v === 'object' ? (texto(v.texto) ? { texto: texto(v.texto), assumi: texto(v.assumi, 400), confirmar: texto(v.confirmar, 300), run: texto(v.run, 60) } : null) : texto(v) || null);
@@ -216,6 +226,46 @@ module.exports = function registos(h) {
       const id = texto(a.id, 80);
       n.mostrar = a.sim ? [...new Set([...n.mostrar, id])] : n.mostrar.filter((x) => x !== id);
       return { aviso: a.sim ? 'O cliente passa a ver esta pergunta.' : 'O cliente deixou de a ver.' };
+    },
+
+    // ---- os ecrãs: a que jornada pertencem, o que se disse deles, e quem os percebeu
+    ecra_ligar(n, a) {
+      const id = texto(a.id, 120) || erro('Que ecrã?');
+      const e = ecraDe(n, id);
+      if (a.jornada !== undefined) { if (a.jornada && !n.jornadas.some((j) => j.id === a.jornada)) erro('Jornada não encontrada.'); e.jornada = texto(a.jornada, 60); }
+      for (const k of ['situacao', 'serve', 'tarefa']) if (a[k] !== undefined) e[k] = texto(a[k], 200);
+      return { aviso: 'Guardado.' };
+    },
+    /** A note on one part of a screen. The next version the AI makes answers the open ones. */
+    ecra_comentar(n, a, ctx) {
+      const e = ecraDe(n, texto(a.id, 120) || erro('Que ecrã?'));
+      if (e.notas.length >= 40) erro('Já há muitos comentários neste ecrã. Trate primeiro dos que estão abertos.');
+      e.notas.push({ id: novoId('nt'), parte: texto(a.parte, 80), texto: texto(a.texto, 600) || erro('Escreva o que viu.'), quem: ctx.nome, em: ctx.agora, tratada: false });
+      return { aviso: 'Guardado. Vai com a próxima versão que pedir.' };
+    },
+    ecra_tratadas(n, a) {
+      const e = ecraDe(n, texto(a.id, 120) || erro('Que ecrã?'));
+      const quais = new Set(lista(a.notas));
+      for (const x of e.notas) if (!quais.size || quais.has(x.id)) x.tratada = a.tratada !== false;
+      return { aviso: '' };
+    },
+    /** Somebody who did not see it being made used it, and nobody explained: that is what approves a screen. */
+    ecra_percebeu(n, a, ctx) {
+      if (!ctx.quemId) erro('Só uma pessoa diz que percebeu.');
+      const e = ecraDe(n, texto(a.id, 120) || erro('Que ecrã?'));
+      const sim = a.sim === true || a.sim === 'sim';
+      if (!sim && !texto(a.nota)) erro('Diga onde a pessoa parou.');
+      e.prova = { sim, quem: texto(a.quem, 120), nota: texto(a.nota, 600), versao: texto(a.versao, 120), por: ctx.nome, em: ctx.agora };
+      if (!sim) e.notas.push({ id: novoId('nt'), parte: '', texto: texto(a.nota, 600), quem: texto(a.quem, 80) || ctx.nome, em: ctx.agora, tratada: false });
+      return { aviso: sim ? '' : 'Guardado nos comentários do ecrã.' };
+    },
+    /** What a person tried and saw on one version of a change. Another version starts from nothing. */
+    vistoria_guardar(n, a, ctx) {
+      if (!ctx.quemId) erro('Só uma pessoa experimenta por si.');
+      const tarefa = texto(a.tarefa, 80) || erro('Falta a tarefa.');
+      const curtas = (l) => [...new Set(lista(l).map((x) => texto(x, 300)).filter(Boolean))].slice(0, 40);
+      n.vistorias[tarefa] = { versao: texto(a.versao, 200), casos: curtas(a.casos), regras: curtas(a.regras), por: ctx.nome, em: ctx.agora };
+      return { aviso: '' };
     },
 
     sinais_limites(n, a) {

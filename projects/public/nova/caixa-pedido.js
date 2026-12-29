@@ -135,7 +135,7 @@ const decidir = (id, aviso, fn, ...reler) => async () => {
   await relerPedidos(...reler);
   if (feito) dizer(feito);
 };
-const aprovar = (id, t) => decidir(id, 'A juntar ao projecto…', async () => { await api(`${W(t)}/change/merge`, { method: 'POST', body: {} }); return 'Aprovado. O canvas já mostra o texto novo.'; }, 'pasta', 'decisoes', 'projecto');
+const aprovar = (id, t) => decidir(id, 'A juntar ao projecto…', async () => { await api(`${W(t)}/change/merge`, { method: 'POST', body: { versao: PX.lidas[t.id]?.rv?.versao || '' } }); return 'Aprovado. O canvas já mostra o texto novo.'; }, 'pasta', 'decisoes', 'projecto');
 /** O que prende a aprovação e a IA sabe resolver, pedido de uma vez. */
 const desbloquear = (id, t) => decidir(id, 'A IA está a resolver…', async () => { const r = await api(`${W(t)}/change/desbloquear`, { method: 'POST', body: {} }); if (r.run?.error) throw new Error(r.run.error); return r.resolvido ? 'Resolvido. Veja como ficou, e aprove.' : r.run ? 'Enviado ao Claude. Volta para aqui quando acabar.' : 'Ficou na fila da IA. Falta começar, em Trabalho.'; });
 const fecharPedido = (t) => api(T(t), { method: 'PATCH', body: { status: 'cancelled' } });
@@ -214,7 +214,7 @@ function painelPedido(id, faltas = 0) {
   const campo = (rotulo, exemplo) => campoPedido(id, rotulo, exemplo);
   if (ponto === 'fazer') return `<div class="cx-pedido cx-anda" role="status"><h3>${h(e.aFazer)}</h3><p>Nada muda no projecto sem o seu sim.</p></div>`;
   if (ponto === 'pedir' || ponto === 'falhou') {
-    if (!ligada()) return `<div class="cx-pedido"><h3>Pedir uma mudança</h3><p>A IA escreve no repositório do projecto, e este ainda não tem um.</p>${btCx('Ligar um repositório', sair1(() => ir({ pag: 'Definições' })), 'p')}</div>`;
+    if (!ligada()) return `<div class="cx-pedido"><h3>Pedir uma mudança</h3><p>A IA escreve no repositório do projecto, e este ainda não tem um.</p>${btCx('Ligar um repositório', sair1(() => ir({ pag: 'Definições', tab: 'Projecto' })), 'p')}</div>`;
     const t = ponto === 'falhou' ? pedidoDe(id) : null;
     if (t) { lerPedido(id); const inteira = PX.lidas[t.id]?.t; if (inteira && e.retomada !== t.id) { e.retomada = t.id; e.texto = e.texto || CM.askedOf(inteira.descriptionMarkdown); } }
     const razao = t && !e.erro ? lista(t.runs).at(-1)?.error || lista(PX.lidas[t.id]?.t?.updates).filter((u) => u.note).at(-1)?.note || '' : '';

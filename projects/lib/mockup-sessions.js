@@ -23,6 +23,7 @@
 const crypto = require('crypto');
 const blobStore = require('./blob-store');
 const workSnapshot = require('./work-snapshot');
+const { slugify } = require('./openspec-format');
 
 const STATUSES = new Set(['iterating', 'approved', 'discarded']);
 const VERDICTS = new Set(['', 'approved', 'changes', 'discarded']);
@@ -94,6 +95,8 @@ function normalizeSession(raw = {}) {
     spentUsd: iterations.reduce((total, entry) => total + entry.costUsd, 0),
     // Which iteration the person accepted. Only this one ever reaches project state.
     approvedIterationId: text(src.approvedIterationId),
+    // Where the approved screen was written in the repository. The same screen, approved again, goes to the same place.
+    approvedPath: text(src.approvedPath),
     createdAt: text(src.createdAt),
     updatedAt: text(src.updatedAt),
     createdBy: text(src.createdBy),
@@ -102,6 +105,21 @@ function normalizeSession(raw = {}) {
 
 function listSessions(project) {
   return ensureArray(project?.mockupSessions).map(normalizeSession).filter(Boolean);
+}
+
+/**
+ * Where an approved screen is written. The first one is the entry; another gets a file of its own,
+ * and never one that is already there and was not written by this same screen.
+ * @param {(file: string) => Promise<boolean>} exists
+ */
+async function approvedFile(session, entry, exists) {
+  if (session.approvedPath) return session.approvedPath;
+  if (!(await exists(entry))) return entry;
+  const base = `${entry.slice(0, entry.lastIndexOf('/') + 1)}${slugify(session.title, session.id.toLowerCase().replace(/[^a-z0-9-]/g, '-')).slice(0, 50).replace(/-+$/, '')}`;
+  for (let n = 1; ; n += 1) {
+    const file = `${base}${n > 1 ? `-${n}` : ''}.html`;
+    if (!(await exists(file))) return file;
+  }
 }
 
 function findSession(project, sessionId) {
@@ -261,6 +279,7 @@ module.exports = {
   STATUSES,
   VERDICTS,
   addIteration,
+  approvedFile,
   blobKeyFor,
   blockedReason,
   findSession,
