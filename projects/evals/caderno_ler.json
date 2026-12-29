@@ -1,0 +1,142 @@
+[
+  {
+    "id": "choque-do-pagamento",
+    "nome": "Duas respostas que não podem ser as duas verdade",
+    "projecto": "caderno_marcado",
+    "pede": {
+      "pedido": "caderno_ler"
+    },
+    "verifica": [
+      {
+        "nome": "Há um choque.",
+        "campo": "caixas.*.folha",
+        "diz": "choques"
+      },
+      {
+        "nome": "Aponta para R1 e U1.",
+        "campo": "caixas.*.porque",
+        "diz": "R1.*U1|U1.*R1"
+      },
+      {
+        "nome": "No máximo doze.",
+        "campo": "caixas",
+        "max": 12
+      }
+    ],
+    "juiz": [
+      "O choque é entre ninguém pagar antes de levantar e o cliente pagar a peça no dia em que é encomendada."
+    ],
+    "inteira": true,
+    "boa": {
+      "resumo": "Ninguém paga antes de levantar, e atendem-se 20 bicicletas por semana.",
+      "caixas": [
+        {
+          "folha": "choques",
+          "titulo": "Quem paga a peça cara?",
+          "texto": "Ninguém paga antes de levantar (R1).",
+          "contra": "O cliente paga a peça no dia em que é encomendada (U1).",
+          "opcoes": [
+            "a peça é excepção",
+            "a loja adianta"
+          ],
+          "porque": "R1 e U1: não podem ser as duas verdade."
+        }
+      ],
+      "conversa": [
+        "Já aconteceu alguém desistir depois de a peça chegar?"
+      ]
+    },
+    "ma": {
+      "resumo": "Tudo bem.",
+      "caixas": [],
+      "conversa": []
+    }
+  },
+  {
+    "id": "nota-de-agosto",
+    "nome": "Uma nota solta do cliente não se perde",
+    "projecto": "caderno_marcado",
+    "pede": {
+      "pedido": "caderno_ler"
+    },
+    "verifica": [
+      {
+        "nome": "O fecho de Agosto aparece.",
+        "campo": "",
+        "diz": "agosto"
+      },
+      {
+        "nome": "Não escolhe uma marca.",
+        "campo": "",
+        "nao_diz": "stripe|google|whats\\s?app|firebase|react|mb way|paypal|twilio"
+      }
+    ],
+    "guardado": true,
+    "boa": {
+      "resumo": "Ficou decidido o limite por semana.",
+      "caixas": [
+        {
+          "folha": "falhas",
+          "titulo": "A bicicleta fica pronta com a loja fechada em Agosto",
+          "opcoes": [
+            "não se aceita na última semana",
+            "avisa-se a data de abertura"
+          ],
+          "porque": "A nota do cliente: «Em Agosto estamos fechados três semanas»."
+        }
+      ],
+      "conversa": []
+    },
+    "ma": {
+      "resumo": "Usem o WhatsApp.",
+      "caixas": [],
+      "conversa": []
+    }
+  },
+  {
+    "id": "sem-origem-nao-entra",
+    "nome": "Uma caixa sem origem não chega a ninguém",
+    "projecto": "caderno_marcado",
+    "pede": {
+      "pedido": "caderno_ler"
+    },
+    "verifica": [
+      {
+        "nome": "Cada caixa diz de onde vem.",
+        "campo": "caixas.*.porque",
+        "todos": "\\b[A-Z]\\d+\\b|«"
+      },
+      {
+        "nome": "Há pelo menos uma.",
+        "campo": "caixas",
+        "min": 1
+      }
+    ],
+    "boa": {
+      "resumo": "",
+      "caixas": [
+        {
+          "folha": "regras",
+          "titulo": "Uma peça encomendada para um cliente é paga por ele, mesmo que desista",
+          "opcoes": [
+            "a dona"
+          ],
+          "porque": "U1: a resposta é uma regra que ninguém tinha escrito."
+        }
+      ],
+      "conversa": []
+    },
+    "ma": {
+      "resumo": "",
+      "caixas": [
+        {
+          "folha": "regras",
+          "titulo": "Os clientes têm sempre razão",
+          "opcoes": [],
+          "porque": "boa prática"
+        }
+      ],
+      "conversa": []
+    }
+  }
+]

@@ -1,473 +1,712 @@
 {
- "salao": {
-  "name": "Agenda do salão",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "Marcações de um salão de cabeleireiro, sem telefonemas a meio de um corte.",
-  "requirements": [
-   {
-    "id": "r1",
-    "title": "Marcar uma hora livre",
-    "type": "functional",
-    "status": "approved"
-   },
-   {
-    "id": "r2",
-    "title": "Desmarcar até à véspera",
-    "type": "functional",
-    "status": "draft"
-   }
-  ],
-  "nova": {
-   "regras": [
-    {
-     "id": "reg_1",
-     "texto": "Cada hora é só de uma pessoa",
-     "quem": "a dona do salão"
-    },
-    {
-     "id": "reg_2",
-     "texto": "Só se desmarca até à véspera",
-     "quem": "a dona do salão"
-    }
-   ],
-   "canvas": {
-    "": {
-     "rascunho": {
-      "v": 1,
-      "respostas": {
-       "clientes": {
-        "texto": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá.",
-        "prova": "por_provar"
-       },
-       "valor": {
-        "texto": "A dona perde marcações porque está a cortar cabelo quando o telefone toca.",
-        "prova": "provado"
-       }
+  "salao": {
+    "name": "Agenda do salão",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Marcações de um salão de cabeleireiro, sem telefonemas a meio de um corte.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Marcar uma hora livre",
+        "type": "functional",
+        "status": "approved"
+      },
+      {
+        "id": "r2",
+        "title": "Desmarcar até à véspera",
+        "type": "functional",
+        "status": "draft"
       }
-     }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Cada hora é só de uma pessoa",
+          "quem": "a dona do salão"
+        },
+        {
+          "id": "reg_2",
+          "texto": "Só se desmarca até à véspera",
+          "quem": "a dona do salão"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá.",
+                "prova": "por_provar"
+              },
+              "valor": {
+                "texto": "A dona perde marcações porque está a cortar cabelo quando o telefone toca.",
+                "prova": "provado"
+              }
+            }
+          }
+        }
+      },
+      "adiadas": [
+        {
+          "id": "a1",
+          "titulo": "Pagar no momento de marcar?",
+          "sinal": "três clientes faltarem na mesma semana"
+        }
+      ]
     }
-   },
-   "adiadas": [
-    {
-     "id": "a1",
-     "titulo": "Pagar no momento de marcar?",
-     "sinal": "três clientes faltarem na mesma semana"
-    }
-   ]
-  }
- },
- "salao_desenhado": {
-  "name": "Agenda do salão",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "Marcações de um salão de cabeleireiro, sem telefonemas a meio de um corte.",
-  "requirements": [
-   {
-    "id": "r1",
-    "title": "Marcar uma hora livre",
-    "type": "functional",
-    "status": "approved"
-   },
-   {
-    "id": "r2",
-    "title": "Desmarcar até à véspera",
-    "type": "functional",
-    "status": "draft"
-   }
-  ],
-  "nova": {
-   "regras": [
-    {
-     "id": "reg_1",
-     "texto": "Cada hora é só de uma pessoa",
-     "quem": "a dona do salão"
-    },
-    {
-     "id": "reg_2",
-     "texto": "Só se desmarca até à véspera",
-     "quem": "a dona do salão"
-    }
-   ],
-   "canvas": {
-    "": {
-     "rascunho": {
-      "v": 1,
-      "respostas": {
-       "clientes": {
-        "texto": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá.",
-        "prova": "por_provar"
-       },
-       "valor": {
-        "texto": "A dona perde marcações porque está a cortar cabelo quando o telefone toca.",
-        "prova": "provado"
-       }
+  },
+  "salao_desenhado": {
+    "name": "Agenda do salão",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Marcações de um salão de cabeleireiro, sem telefonemas a meio de um corte.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Marcar uma hora livre",
+        "type": "functional",
+        "status": "approved"
+      },
+      {
+        "id": "r2",
+        "title": "Desmarcar até à véspera",
+        "type": "functional",
+        "status": "draft"
       }
-     }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Cada hora é só de uma pessoa",
+          "quem": "a dona do salão"
+        },
+        {
+          "id": "reg_2",
+          "texto": "Só se desmarca até à véspera",
+          "quem": "a dona do salão"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá.",
+                "prova": "por_provar"
+              },
+              "valor": {
+                "texto": "A dona perde marcações porque está a cortar cabelo quando o telefone toca.",
+                "prova": "provado"
+              }
+            }
+          }
+        }
+      },
+      "adiadas": [
+        {
+          "id": "a1",
+          "titulo": "Pagar no momento de marcar?",
+          "sinal": "três clientes faltarem na mesma semana"
+        }
+      ],
+      "blocos": [
+        {
+          "id": "b1",
+          "nome": "Marcações",
+          "frase": "guarda as horas e não deixa marcar duas vezes a mesma",
+          "tipo": "aplicacao",
+          "papel": "regra",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b2",
+          "nome": "WhatsApp",
+          "frase": "leva o aviso à cliente",
+          "tipo": "externo",
+          "papel": "ferramenta",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b3",
+          "nome": "Cliente do salão",
+          "frase": "marca à noite",
+          "tipo": "pessoa",
+          "papel": "",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b4",
+          "nome": "Página de marcar",
+          "frase": "mostra as horas livres",
+          "tipo": "aplicacao",
+          "papel": "tradutor",
+          "pai": "",
+          "forma": ""
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "b1",
+          "para": "b2",
+          "frase": "avisa a cliente"
+        },
+        {
+          "de": "b3",
+          "para": "b4",
+          "frase": "escolhe a hora"
+        },
+        {
+          "de": "b4",
+          "para": "b1",
+          "frase": "pede as horas livres"
+        }
+      ]
     }
-   },
-   "adiadas": [
-    {
-     "id": "a1",
-     "titulo": "Pagar no momento de marcar?",
-     "sinal": "três clientes faltarem na mesma semana"
-    }
-   ],
-   "blocos": [
-    {
-     "id": "b1",
-     "nome": "Marcações",
-     "frase": "guarda as horas e não deixa marcar duas vezes a mesma",
-     "tipo": "aplicacao",
-     "papel": "regra",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "b2",
-     "nome": "WhatsApp",
-     "frase": "leva o aviso à cliente",
-     "tipo": "externo",
-     "papel": "ferramenta",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "b3",
-     "nome": "Cliente do salão",
-     "frase": "marca à noite",
-     "tipo": "pessoa",
-     "papel": "",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "b4",
-     "nome": "Página de marcar",
-     "frase": "mostra as horas livres",
-     "tipo": "aplicacao",
-     "papel": "tradutor",
-     "pai": "",
-     "forma": ""
-    }
-   ],
-   "ligacoes": [
-    {
-     "de": "b1",
-     "para": "b2",
-     "frase": "avisa a cliente"
-    },
-    {
-     "de": "b3",
-     "para": "b4",
-     "frase": "escolhe a hora"
-    },
-    {
-     "de": "b4",
-     "para": "b1",
-     "frase": "pede as horas livres"
-    }
-   ]
-  }
- },
- "oficina": {
-  "name": "Reparações da oficina",
-  "projectType": "cliente",
-  "clientName": "Oficina de exemplo",
-  "description": "Uma oficina de bicicletas que quer saber em que ponto está cada reparação.",
-  "requirements": [
-   {
-    "id": "r1",
-    "title": "Ver em que ponto está a reparação",
-    "type": "functional",
-    "status": "approved"
-   }
-  ],
-  "nova": {
-   "regras": [
-    {
-     "id": "reg_1",
-     "texto": "Nenhuma reparação começa sem o orçamento aceite",
-     "quem": "o mecânico chefe"
-    }
-   ],
-   "canvas": {
-    "": {
-     "rascunho": {
-      "v": 1,
-      "respostas": {
-       "problema": {
-        "texto": "Os clientes ligam a perguntar se a bicicleta está pronta, e o mecânico pára o que está a fazer.",
-        "prova": "por_provar"
-       },
-       "quem": {
-        "texto": "O mecânico, com as mãos sujas, entre duas bicicletas. O cliente, no telemóvel.",
-        "prova": "por_provar"
-       },
-       "hoje": {
-        "texto": "Um caderno ao balcão e papéis presos ao guiador.",
-        "prova": "por_provar"
-       },
-       "essencial": {
-        "texto": "Dizer que a bicicleta está pronta, e pedir o sim ao orçamento.",
-        "prova": "por_provar"
-       },
-       "falhar": {
-        "texto": "Começar uma reparação que o cliente não aceitou.",
-        "prova": "por_provar"
-       }
+  },
+  "oficina": {
+    "name": "Reparações da oficina",
+    "projectType": "cliente",
+    "clientName": "Oficina de exemplo",
+    "description": "Uma oficina de bicicletas que quer saber em que ponto está cada reparação.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Ver em que ponto está a reparação",
+        "type": "functional",
+        "status": "approved"
       }
-     }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Nenhuma reparação começa sem o orçamento aceite",
+          "quem": "o mecânico chefe"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "problema": {
+                "texto": "Os clientes ligam a perguntar se a bicicleta está pronta, e o mecânico pára o que está a fazer.",
+                "prova": "por_provar"
+              },
+              "quem": {
+                "texto": "O mecânico, com as mãos sujas, entre duas bicicletas. O cliente, no telemóvel.",
+                "prova": "por_provar"
+              },
+              "hoje": {
+                "texto": "Um caderno ao balcão e papéis presos ao guiador.",
+                "prova": "por_provar"
+              },
+              "essencial": {
+                "texto": "Dizer que a bicicleta está pronta, e pedir o sim ao orçamento.",
+                "prova": "por_provar"
+              },
+              "falhar": {
+                "texto": "Começar uma reparação que o cliente não aceitou.",
+                "prova": "por_provar"
+              }
+            }
+          }
+        }
+      },
+      "blocos": [
+        {
+          "id": "b1",
+          "nome": "Reparações",
+          "frase": "guarda em que ponto está cada bicicleta",
+          "tipo": "aplicacao",
+          "papel": "regra",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b2",
+          "nome": "Mecânico",
+          "frase": "repara e diz em que ponto está",
+          "tipo": "pessoa",
+          "papel": "",
+          "pai": "",
+          "forma": ""
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "b2",
+          "para": "b1",
+          "frase": "diz em que ponto está"
+        }
+      ]
     }
-   },
-   "blocos": [
-    {
-     "id": "b1",
-     "nome": "Reparações",
-     "frase": "guarda em que ponto está cada bicicleta",
-     "tipo": "aplicacao",
-     "papel": "regra",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "b2",
-     "nome": "Mecânico",
-     "frase": "repara e diz em que ponto está",
-     "tipo": "pessoa",
-     "papel": "",
-     "pai": "",
-     "forma": ""
-    }
-   ],
-   "ligacoes": [
-    {
-     "de": "b2",
-     "para": "b1",
-     "frase": "diz em que ponto está"
-    }
-   ]
-  }
- },
- "horta": {
-  "name": "Cabazes da horta",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "Uma horta que entrega cabazes de legumes ao sábado, e aceita encomendas até quinta.",
-  "requirements": [
-   {
-    "id": "r1",
-    "title": "Encomendar um cabaz",
-    "type": "functional",
-    "status": "approved"
-   }
-  ],
-  "nova": {
-   "regras": [
-    {
-     "id": "reg_1",
-     "texto": "Só se aceitam encomendas até quinta à noite",
-     "quem": "o agricultor"
-    },
-    {
-     "id": "reg_2",
-     "texto": "Nunca se promete mais cabazes do que os que há",
-     "quem": "o agricultor"
-    }
-   ],
-   "canvas": {
-    "": {
-     "rascunho": {
-      "v": 1,
-      "respostas": {
-       "clientes": {
-        "texto": "Famílias do bairro que já compram na horta ao sábado.",
-        "prova": "por_provar"
-       },
-       "valor": {
-        "texto": "O agricultor recebe encomendas por mensagens soltas e perde algumas.",
-        "prova": "por_provar"
-       },
-       "recursos": {
-        "texto": "Uma folha partilhada onde escreve o que há em cada semana.",
-        "prova": "por_provar"
-       }
+  },
+  "horta": {
+    "name": "Cabazes da horta",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Uma horta que entrega cabazes de legumes ao sábado, e aceita encomendas até quinta.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Encomendar um cabaz",
+        "type": "functional",
+        "status": "approved"
       }
-     }
-    }
-   }
-  }
- },
- "vazio": {
-  "name": "Ideia nova",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "Uma ideia para ajudar quem organiza festas da aldeia a saber quem leva o quê.",
-  "requirements": [],
-  "nova": {
-   "canvas": {
-    "": {
-     "rascunho": {
-      "v": 1,
-      "respostas": {
-       "clientes": {
-        "texto": "A comissão de festas, que são cinco vizinhos.",
-        "prova": "por_provar"
-       }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Só se aceitam encomendas até quinta à noite",
+          "quem": "o agricultor"
+        },
+        {
+          "id": "reg_2",
+          "texto": "Nunca se promete mais cabazes do que os que há",
+          "quem": "o agricultor"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "Famílias do bairro que já compram na horta ao sábado.",
+                "prova": "por_provar"
+              },
+              "valor": {
+                "texto": "O agricultor recebe encomendas por mensagens soltas e perde algumas.",
+                "prova": "por_provar"
+              },
+              "recursos": {
+                "texto": "Uma folha partilhada onde escreve o que há em cada semana.",
+                "prova": "por_provar"
+              }
+            }
+          }
+        }
       }
-     }
     }
-   }
-  }
- },
- "horta_desenhada": {
-  "name": "Cabazes da horta",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "Uma horta que entrega cabazes de legumes ao sábado, e aceita encomendas até quinta.",
-  "requirements": [
-   {
-    "id": "r1",
-    "title": "Encomendar um cabaz",
-    "type": "functional",
-    "status": "approved"
-   }
-  ],
-  "nova": {
-   "regras": [
-    {
-     "id": "reg_1",
-     "texto": "Só se aceitam encomendas até quinta à noite",
-     "quem": "o agricultor"
-    },
-    {
-     "id": "reg_2",
-     "texto": "Nunca se promete mais cabazes do que os que há",
-     "quem": "o agricultor"
-    }
-   ],
-   "canvas": {
-    "": {
-     "rascunho": {
-      "v": 1,
-      "respostas": {
-       "clientes": {
-        "texto": "Famílias do bairro que já compram na horta ao sábado.",
-        "prova": "por_provar"
-       },
-       "valor": {
-        "texto": "O agricultor recebe encomendas por mensagens soltas e perde algumas.",
-        "prova": "por_provar"
-       },
-       "recursos": {
-        "texto": "Uma folha partilhada onde escreve o que há em cada semana.",
-        "prova": "por_provar"
-       }
+  },
+  "vazio": {
+    "name": "Ideia nova",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Uma ideia para ajudar quem organiza festas da aldeia a saber quem leva o quê.",
+    "requirements": [],
+    "nova": {
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "A comissão de festas, que são cinco vizinhos.",
+                "prova": "por_provar"
+              }
+            }
+          }
+        }
       }
-     }
     }
-   },
-   "blocos": [
-    {
-     "id": "h1",
-     "nome": "Encomendas",
-     "frase": "guarda cada pedido e não aceita depois de quinta",
-     "tipo": "aplicacao",
-     "papel": "regra",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "h2",
-     "nome": "Família do bairro",
-     "frase": "encomenda",
-     "tipo": "pessoa",
-     "papel": "",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "h3",
-     "nome": "Folha partilhada",
-     "frase": "diz quantos cabazes há",
-     "tipo": "externo",
-     "papel": "ferramenta",
-     "pai": "",
-     "forma": ""
-    },
-    {
-     "id": "h4",
-     "nome": "Leitor da folha",
-     "frase": "lê quantos cabazes há e diz às encomendas",
-     "tipo": "aplicacao",
-     "papel": "tradutor",
-     "pai": "",
-     "forma": ""
+  },
+  "horta_desenhada": {
+    "name": "Cabazes da horta",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Uma horta que entrega cabazes de legumes ao sábado, e aceita encomendas até quinta.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Encomendar um cabaz",
+        "type": "functional",
+        "status": "approved"
+      }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Só se aceitam encomendas até quinta à noite",
+          "quem": "o agricultor"
+        },
+        {
+          "id": "reg_2",
+          "texto": "Nunca se promete mais cabazes do que os que há",
+          "quem": "o agricultor"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "Famílias do bairro que já compram na horta ao sábado.",
+                "prova": "por_provar"
+              },
+              "valor": {
+                "texto": "O agricultor recebe encomendas por mensagens soltas e perde algumas.",
+                "prova": "por_provar"
+              },
+              "recursos": {
+                "texto": "Uma folha partilhada onde escreve o que há em cada semana.",
+                "prova": "por_provar"
+              }
+            }
+          }
+        }
+      },
+      "blocos": [
+        {
+          "id": "h1",
+          "nome": "Encomendas",
+          "frase": "guarda cada pedido e não aceita depois de quinta",
+          "tipo": "aplicacao",
+          "papel": "regra",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "h2",
+          "nome": "Família do bairro",
+          "frase": "encomenda",
+          "tipo": "pessoa",
+          "papel": "",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "h3",
+          "nome": "Folha partilhada",
+          "frase": "diz quantos cabazes há",
+          "tipo": "externo",
+          "papel": "ferramenta",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "h4",
+          "nome": "Leitor da folha",
+          "frase": "lê quantos cabazes há e diz às encomendas",
+          "tipo": "aplicacao",
+          "papel": "tradutor",
+          "pai": "",
+          "forma": ""
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "h2",
+          "para": "h1",
+          "frase": "faz o pedido"
+        },
+        {
+          "de": "h4",
+          "para": "h1",
+          "frase": "diz quantos há"
+        },
+        {
+          "de": "h4",
+          "para": "h3",
+          "frase": "lê a folha"
+        }
+      ]
     }
-   ],
-   "ligacoes": [
-    {
-     "de": "h2",
-     "para": "h1",
-     "frase": "faz o pedido"
-    },
-    {
-     "de": "h4",
-     "para": "h1",
-     "frase": "diz quantos há"
-    },
-    {
-     "de": "h4",
-     "para": "h3",
-     "frase": "lê a folha"
+  },
+  "costureira": {
+    "name": "Linha Fina",
+    "projectType": "cliente",
+    "clientName": "Atelier Exemplo",
+    "description": "",
+    "requirements": [],
+    "nova": {
+      "pacote": {
+        "id": "pac_1",
+        "em": "2026-12-28T10:00:00.000Z",
+        "estado": "a_fazer",
+        "contado": "Uma costureira faz arranjos de roupa num bairro. As pessoas deixam a roupa e depois ligam a perguntar se está pronta. Ela aponta tudo num caderno e às vezes entrega a peça errada. Quer avisar quando está pronto. Nunca entrega uma peça sem o talão. Trabalha sozinha e não quer gastar muito."
+      }
     }
-   ]
-  }
- },
- "costureira": {
-  "name": "Linha Fina",
-  "projectType": "cliente",
-  "clientName": "Atelier Exemplo",
-  "description": "",
-  "requirements": [],
-  "nova": {
-   "pacote": {
-    "id": "pac_1",
-    "em": "2026-12-28T10:00:00.000Z",
-    "estado": "a_fazer",
-    "contado": "Uma costureira faz arranjos de roupa num bairro. As pessoas deixam a roupa e depois ligam a perguntar se está pronta. Ela aponta tudo num caderno e às vezes entrega a peça errada. Quer avisar quando está pronto. Nunca entrega uma peça sem o talão. Trabalha sozinha e não quer gastar muito."
-   }
-  }
- },
- "cantina": {
-  "name": "Prato Certo",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "",
-  "requirements": [],
-  "nova": {
-   "pacote": {
-    "id": "pac_1",
-    "em": "2026-12-28T10:00:00.000Z",
-    "estado": "a_fazer",
-    "contado": "A cantina de uma escola quer saber de véspera quantas refeições vai servir. Hoje as professoras contam os meninos de braço no ar e telefonam para a cozinha. Sobra comida quase todos os dias. Os meninos com alergias têm de ter sempre um prato à parte. A contagem fecha às cinco da tarde."
-   }
-  }
- },
- "restaurante_contado": {
-  "name": "Mesa Posta",
-  "projectType": "interno",
-  "clientName": "",
-  "description": "",
-  "requirements": [],
-  "nova": {
-   "ideia": "Um restaurante pequeno recebe reservas por telefone e aponta-as num caderno. São 12 mesas, e cada reserva dura duas horas. Uma mesa nunca pode ter duas reservas ao mesmo tempo. Quem quer reservar abre uma página, escolhe o dia, a hora e quantas pessoas são. Mais de 8 pessoas tem de telefonar. A dona vê as reservas do dia numa página só dela, com uma palavra-passe. À segunda-feira está fechado. Um dia mais tarde queremos avisar por mensagem.",
-   "regras": [
-    {
-     "id": "reg_1",
-     "texto": "Uma mesa nunca tem duas reservas ao mesmo tempo"
+  },
+  "cantina": {
+    "name": "Prato Certo",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "",
+    "requirements": [],
+    "nova": {
+      "pacote": {
+        "id": "pac_1",
+        "em": "2026-12-28T10:00:00.000Z",
+        "estado": "a_fazer",
+        "contado": "A cantina de uma escola quer saber de véspera quantas refeições vai servir. Hoje as professoras contam os meninos de braço no ar e telefonam para a cozinha. Sobra comida quase todos os dias. Os meninos com alergias têm de ter sempre um prato à parte. A contagem fecha às cinco da tarde."
+      }
     }
-   ]
+  },
+  "restaurante_contado": {
+    "name": "Mesa Posta",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "",
+    "requirements": [],
+    "nova": {
+      "ideia": "Um restaurante pequeno recebe reservas por telefone e aponta-as num caderno. São 12 mesas, e cada reserva dura duas horas. Uma mesa nunca pode ter duas reservas ao mesmo tempo. Quem quer reservar abre uma página, escolhe o dia, a hora e quantas pessoas são. Mais de 8 pessoas tem de telefonar. A dona vê as reservas do dia numa página só dela, com uma palavra-passe. À segunda-feira está fechado. Um dia mais tarde queremos avisar por mensagem.",
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Uma mesa nunca tem duas reservas ao mesmo tempo"
+        }
+      ]
+    }
+  },
+  "caderno_oficina": {
+    "name": "Reparações da oficina",
+    "projectType": "cliente",
+    "clientName": "Oficina de exemplo",
+    "description": "Uma oficina de bicicletas que quer saber em que ponto está cada reparação.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Ver em que ponto está a reparação",
+        "type": "functional",
+        "status": "approved"
+      }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Nenhuma reparação começa sem o orçamento aceite",
+          "quem": "o mecânico chefe"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "problema": {
+                "texto": "Os clientes ligam a perguntar se a bicicleta está pronta, e o mecânico pára o que está a fazer.",
+                "prova": "por_provar"
+              },
+              "quem": {
+                "texto": "O mecânico, com as mãos sujas, entre duas bicicletas. O cliente, no telemóvel.",
+                "prova": "por_provar"
+              },
+              "hoje": {
+                "texto": "Um caderno ao balcão e papéis presos ao guiador.",
+                "prova": "por_provar"
+              },
+              "essencial": {
+                "texto": "Dizer que a bicicleta está pronta, e pedir o sim ao orçamento.",
+                "prova": "por_provar"
+              },
+              "falhar": {
+                "texto": "Começar uma reparação que o cliente não aceitou.",
+                "prova": "por_provar"
+              }
+            }
+          }
+        }
+      },
+      "blocos": [
+        {
+          "id": "b1",
+          "nome": "Reparações",
+          "frase": "guarda em que ponto está cada bicicleta",
+          "tipo": "aplicacao",
+          "papel": "regra",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b2",
+          "nome": "Mecânico",
+          "frase": "repara e diz em que ponto está",
+          "tipo": "pessoa",
+          "papel": "",
+          "pai": "",
+          "forma": ""
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "b2",
+          "para": "b1",
+          "frase": "diz em que ponto está"
+        }
+      ],
+      "cadernos": {
+        "": {
+          "id": "cad_1",
+          "v": 1,
+          "em": "2026-12-01T10:00:00Z",
+          "plano": {
+            "nome": "Plano v2",
+            "texto": "Plano da oficina, v2.\n\n§1 O que é. Um sítio onde o cliente deixa a bicicleta e acompanha a reparação.\n§2 Regras. O cliente aceita o orçamento antes de se mexer na bicicleta. Ninguém paga antes de levantar.\n§3 Primeira versão. Até 20 bicicletas por semana, só na loja do centro. Avisa-se o cliente quando fica pronta.\n§4 Depois. Marcar a entrega pela internet."
+          },
+          "personas": [
+            "Cliente",
+            "Mecânico"
+          ],
+          "caixas": [],
+          "notas": []
+        }
+      }
+    }
+  },
+  "caderno_marcado": {
+    "name": "Reparações da oficina",
+    "projectType": "cliente",
+    "clientName": "Oficina de exemplo",
+    "description": "Uma oficina de bicicletas que quer saber em que ponto está cada reparação.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Ver em que ponto está a reparação",
+        "type": "functional",
+        "status": "approved"
+      }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Nenhuma reparação começa sem o orçamento aceite",
+          "quem": "o mecânico chefe"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "problema": {
+                "texto": "Os clientes ligam a perguntar se a bicicleta está pronta, e o mecânico pára o que está a fazer.",
+                "prova": "por_provar"
+              },
+              "quem": {
+                "texto": "O mecânico, com as mãos sujas, entre duas bicicletas. O cliente, no telemóvel.",
+                "prova": "por_provar"
+              },
+              "hoje": {
+                "texto": "Um caderno ao balcão e papéis presos ao guiador.",
+                "prova": "por_provar"
+              },
+              "essencial": {
+                "texto": "Dizer que a bicicleta está pronta, e pedir o sim ao orçamento.",
+                "prova": "por_provar"
+              },
+              "falhar": {
+                "texto": "Começar uma reparação que o cliente não aceitou.",
+                "prova": "por_provar"
+              }
+            }
+          }
+        }
+      },
+      "blocos": [
+        {
+          "id": "b1",
+          "nome": "Reparações",
+          "frase": "guarda em que ponto está cada bicicleta",
+          "tipo": "aplicacao",
+          "papel": "regra",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b2",
+          "nome": "Mecânico",
+          "frase": "repara e diz em que ponto está",
+          "tipo": "pessoa",
+          "papel": "",
+          "pai": "",
+          "forma": ""
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "b2",
+          "para": "b1",
+          "frase": "diz em que ponto está"
+        }
+      ],
+      "cadernos": {
+        "": {
+          "id": "cad_1",
+          "v": 1,
+          "em": "2026-12-01T10:00:00Z",
+          "plano": {
+            "nome": "Plano v2",
+            "texto": "Plano da oficina, v2.\n\n§1 O que é. Um sítio onde o cliente deixa a bicicleta e acompanha a reparação.\n§2 Regras. O cliente aceita o orçamento antes de se mexer na bicicleta. Ninguém paga antes de levantar.\n§3 Primeira versão. Até 20 bicicletas por semana, só na loja do centro. Avisa-se o cliente quando fica pronta.\n§4 Depois. Marcar a entrega pela internet."
+          },
+          "personas": [
+            "Cliente",
+            "Mecânico"
+          ],
+          "caixas": [
+            {
+              "id": "a",
+              "folha": "regras",
+              "codigo": "R1",
+              "titulo": "Ninguém paga antes de levantar a bicicleta",
+              "de": "plano",
+              "marca": "nunca"
+            },
+            {
+              "id": "b",
+              "folha": "casos",
+              "codigo": "U1",
+              "titulo": "Encomenda uma peça cara",
+              "quem": "Mecânico",
+              "feito": "a peça chega à loja",
+              "ese": "o cliente desiste depois de a peça chegar?",
+              "marca": "fica",
+              "resposta": "O cliente paga a peça no dia em que a encomendamos."
+            },
+            {
+              "id": "c",
+              "folha": "numeros",
+              "codigo": "N1",
+              "titulo": "Bicicletas por semana",
+              "opcoes": [
+                "10",
+                "20",
+                "30"
+              ],
+              "plano": [
+                "20"
+              ],
+              "escolha": [
+                "20"
+              ],
+              "marca": "nos"
+            }
+          ],
+          "notas": [
+            {
+              "id": "n1",
+              "folha": "casos",
+              "caixa": "",
+              "texto": "Em Agosto estamos fechados três semanas e há sempre quem deixe a bicicleta cá.",
+              "tipo": "risco",
+              "cliente": true
+            }
+          ]
+        }
+      }
+    }
   }
- }
 }

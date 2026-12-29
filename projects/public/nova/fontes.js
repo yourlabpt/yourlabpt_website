@@ -16,7 +16,7 @@ function contador(p) {
   if (!S.pid || !S.d.nova) return 0;
   if (['Hoje', 'Trabalho', 'Decisões', 'Ecrãs'].includes(p) && porLer(...PARA_CONTAR)) return null;
   if (p === 'Hoje') return aEspera().length;
-  const seus = { Trabalho: () => tarefasDe('waiting_review', 'waiting_input', 'failed', 'blocked').length, Decisões: () => porEscolher().filter((x) => !daCasa1(x)).length, Ecrãs: () => ecrasPorVer().length, Observar: () => N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub)).length, Canvas: () => porResponder().length, Plano: () => (S.sub ? 0 : pagamentosPor('por_pedir').length + (lista(N().diferencas).length ? 1 : 0)) };
+  const seus = { Caderno: () => (oCaderno() ? KD.porPassar(oCaderno()).length : 0), Trabalho: () => tarefasDe('waiting_review', 'waiting_input', 'failed', 'blocked').length, Decisões: () => porEscolher().filter((x) => !daCasa1(x)).length, Ecrãs: () => ecrasPorVer().length, Observar: () => N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub)).length, Canvas: () => porResponder().length, Plano: () => (S.sub ? 0 : pagamentosPor('por_pedir').length + (lista(N().diferencas).length ? 1 : 0)) };
   return revisoes(p).length + (seus[p] ? seus[p]() : 0);
 }
 
@@ -115,6 +115,7 @@ ${cel('As fontes dizem o mesmo?', !ligada() ? ['Só há uma', 'Está tudo na pla
 // ---- a fonte de cada página -------------------------------------------------------------------
 /** Que sítio manda no que se vê. O que está em dois sítios diz-se, com os dois números. */
 const FONTE_DE = {
+  Caderno: () => 'Na plataforma. Depois de passar para o projecto, manda o sítio para onde cada decisão foi.',
   Canvas: () => (lista(foto().files).some((f) => f.path === 'yourlab/canvas.md') ? 'As respostas, na plataforma. O texto das caixas, em yourlab/canvas.md.' : ligada() ? 'As respostas, na plataforma. O que elas não dizem, lê-se dos ficheiros do repositório.' : 'Na plataforma.'),
   Requisitos: () => { const l = todosRequisitos(); const r = l.filter((x) => x.repo).length; return [r && `${r} em openspec/specs/, no repositório`, (l.length - r || !r) && `${l.length - r}${r ? ' só' : ''} na plataforma`].filter(Boolean).join(', e ').concat('.'); },
   Ecrãs: () => `Os aprovados, em yourlab/mockup/${ligada() ? ', no repositório' : ' quando houver repositório'}. Os que se estão a desenhar, na plataforma.`,

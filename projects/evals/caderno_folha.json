@@ -1,0 +1,214 @@
+[
+  {
+    "id": "regras-do-plano",
+    "nome": "O que o plano diz leva as palavras do plano; o resto é proposta",
+    "projecto": "caderno_oficina",
+    "pede": {
+      "pedido": "caderno_folha",
+      "folha": "regras"
+    },
+    "verifica": [
+      {
+        "nome": "Traz a regra do orçamento, com a citação.",
+        "campo": "itens.*.citacao",
+        "diz": "aceita o orçamento antes"
+      },
+      {
+        "nome": "Há pelo menos três.",
+        "campo": "itens",
+        "min": 3
+      },
+      {
+        "nome": "Não fala do programa.",
+        "campo": "itens.*.titulo",
+        "nao_diz": "sistema|ecr[ãa]|bot[ãa]o|aplicação|site"
+      },
+      {
+        "nome": "Não inventa quantidades.",
+        "campo": "itens",
+        "numeros": true
+      }
+    ],
+    "juiz": [
+      "Pelo menos uma das regras é uma que o plano não diz e que alguém vai perguntar, e essa tem a citação vazia."
+    ],
+    "inteira": true,
+    "boa": {
+      "itens": [
+        {
+          "titulo": "O cliente aceita o orçamento antes de se mexer na bicicleta",
+          "opcoes": [
+            "a dona"
+          ],
+          "citacao": "O cliente aceita o orçamento antes de se mexer na bicicleta.",
+          "ref": "§2"
+        },
+        {
+          "titulo": "Ninguém paga antes de levantar",
+          "opcoes": [
+            "a dona"
+          ],
+          "citacao": "Ninguém paga antes de levantar.",
+          "ref": "§2"
+        },
+        {
+          "titulo": "Uma bicicleta que ninguém levanta não se vende sem avisar o dono",
+          "opcoes": [
+            "a lei"
+          ],
+          "citacao": "",
+          "ref": ""
+        }
+      ]
+    },
+    "ma": {
+      "itens": [
+        {
+          "titulo": "Os clientes recebem um desconto de 10 por cento",
+          "opcoes": [],
+          "citacao": "",
+          "ref": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": "casos-com-e-se",
+    "nome": "Cada caso faz a pergunta incómoda",
+    "projecto": "caderno_oficina",
+    "pede": {
+      "pedido": "caderno_folha",
+      "folha": "casos"
+    },
+    "verifica": [
+      {
+        "nome": "Há pelo menos quatro.",
+        "campo": "itens",
+        "min": 4
+      },
+      {
+        "nome": "Cada um tem o seu «e se».",
+        "campo": "itens.*.ese",
+        "todos": "\\S{4}"
+      },
+      {
+        "nome": "Não fala de botões nem de ecrãs.",
+        "campo": "itens",
+        "nao_diz": "bot[ãa]o|ecr[ãa]|clica|formulário"
+      },
+      {
+        "nome": "Não escolhe uma marca.",
+        "campo": "itens",
+        "nao_diz": "stripe|google|whats\\s?app|firebase|react|mb way|paypal|twilio"
+      }
+    ],
+    "juiz": [
+      "Os «e se» são situações concretas desta oficina, e não perguntas gerais."
+    ],
+    "inteira": true,
+    "boa": {
+      "itens": [
+        {
+          "titulo": "Deixa a bicicleta",
+          "quem": "Cliente",
+          "feito": "sabe quando volta a ter notícias",
+          "ese": "ninguém está na loja quando chega?",
+          "citacao": ""
+        },
+        {
+          "titulo": "Aceita o orçamento",
+          "quem": "Cliente",
+          "feito": "o mecânico pode começar",
+          "ese": "não responde durante uma semana?",
+          "citacao": ""
+        },
+        {
+          "titulo": "Avisa que está pronta",
+          "quem": "Mecânico",
+          "feito": "o cliente soube",
+          "ese": "o número está errado?",
+          "citacao": "Avisa-se o cliente quando fica pronta."
+        },
+        {
+          "titulo": "Levanta e paga",
+          "quem": "Cliente",
+          "feito": "leva a bicicleta",
+          "ese": "diz que não aceitou aquele valor?",
+          "citacao": ""
+        }
+      ]
+    },
+    "ma": {
+      "itens": [
+        {
+          "titulo": "Clica no botão de enviar",
+          "quem": "Cliente",
+          "feito": "o formulário é enviado",
+          "ese": "falha?",
+          "citacao": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": "numeros-do-plano",
+    "nome": "O valor do plano vê-se, e há outros por onde escolher",
+    "projecto": "caderno_oficina",
+    "pede": {
+      "pedido": "caderno_folha",
+      "folha": "numeros"
+    },
+    "guardado": true,
+    "verifica": [
+      {
+        "nome": "O limite de 20 está lá como sendo do plano.",
+        "campo": "itens.*.plano",
+        "diz": "20"
+      },
+      {
+        "nome": "Há pelo menos dois números.",
+        "campo": "itens",
+        "min": 2
+      }
+    ],
+    "boa": {
+      "itens": [
+        {
+          "titulo": "Bicicletas por semana",
+          "opcoes": [
+            "10",
+            "20",
+            "30"
+          ],
+          "plano": [
+            "20"
+          ],
+          "citacao": "Até 20 bicicletas por semana"
+        },
+        {
+          "titulo": "Dias que se guarda uma bicicleta pronta",
+          "opcoes": [
+            "7 dias",
+            "15 dias",
+            "30 dias"
+          ],
+          "plano": [],
+          "citacao": ""
+        }
+      ]
+    },
+    "ma": {
+      "itens": [
+        {
+          "titulo": "Bicicletas por semana",
+          "opcoes": [
+            "5",
+            "50"
+          ],
+          "plano": [],
+          "citacao": ""
+        }
+      ]
+    }
+  }
+]

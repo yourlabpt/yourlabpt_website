@@ -21,7 +21,7 @@ A referência é o mockup aprovado (artefacto privado do dono, «Plataforma de p
 
 ## Páginas
 
-O menu está em quatro grupos: Pensar (Canvas, Requisitos, Ecrãs, Desenho, Decisões), Construir (Plano, Trabalho), Usar (Publicar, Observar) e Apoio (Biblioteca, Guia, Definições). Os números do menu são contados num só sítio (`contador()`, em `fontes.js`) e são os mesmos em todas as páginas.
+O menu está em quatro grupos: Pensar (Caderno, Canvas, Requisitos, Ecrãs, Desenho, Decisões), Construir (Plano, Trabalho), Usar (Publicar, Observar) e Apoio (Biblioteca, Guia, Definições). Os números do menu são contados num só sítio (`contador()`, em `fontes.js`) e são os mesmos em todas as páginas.
 
 Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado mostra e ainda não existe.
 
@@ -29,10 +29,11 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | --- | --- | --- | --- |
 | Todos os projectos | Continuar onde ficou | criar, arquivar, lixo, o que espera por si, procurar | |
 | Hoje | O que precisa de si | lista ordenada, adiar para amanhã, escolher avisos, subprojectos (criar, editar, arquivar, apagar, passar a projecto) | |
+| Caderno | Decidir com quem conhece o negócio | dezanove folhas de caixas para marcar, escritas pela IA a partir de um plano ou à mão, o ecrã inteiro para a conversa com o cliente, a vista do cliente, notas e folha livre, passar para o projecto, pedir à IA que leia as respostas, imprimir | |
 | Canvas | Quem precisa, e o que é palpite | o quadro do projecto em oito caixas, cada uma aberta numa janela onde se pede uma mudança, se vê o antes e o depois e se aprova, com o que uma mudança afecta e os pedidos para o Claude Code; nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
 | Requisitos | O que se consegue fazer | jornadas desenhadas no quadro, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
 | Ecrãs | Ver e experimentar antes de haver código | por jornada e por situação, uma ou duas propostas, comentar uma parte, pedir uma versão com os comentários, pôr ao lado da aplicação, «A pessoa percebeu sem eu explicar?», aprovar, pedir que se construa, percorrer os do repositório | uma ligação pública para um ecrã por aprovar |
-| Desenho | De que peças é feito | mesa, níveis, sequências, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
+| Desenho | De que peças é feito | negócio (quem está à volta, percursos, estados), mesa, níveis, sequências, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
 | Decisões | O que é caro desfazer | escrever, preparar opções com a IA, aceitar, rejeitar, substituir, adiar com sinal, verificações, exportar, o que falta para construir, procurar opções actuais com as páginas de onde vêm, explicar por outras palavras | |
 | Plano | Partes que se acabam | ciclos com a ordem das tarefas, fases (ordem, requisitos, fechar com lição, mudar a ordem e apagar as do repositório), proposta comercial e pagamentos por fase, cronologia, temas | |
 | Trabalho | Nada entra sem ver | pedir, rever, juntar, quadro, mudar várias, comentar, responsável, prioridade, dividir com a IA, copiar instruções, fila, sugestões, pausar e continuar, comparar rondas, pedir só a documentação | |
@@ -40,7 +41,7 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | Observar | O que aconteceu | sinais com limites e história, problemas com lição, provar o canvas, medidas e as tarefas que mais custaram | |
 | Biblioteca | O que entrou e saiu | «De fora» (documentos e atas com sugestões), pacotes técnicos, o que a IA lê, histórico, lixo de 30 dias. As propostas passaram para Plano, e as ideias do livro para o Guia | |
 | Definições | O que se escolhe uma vez | projecto, repositório, pessoas, limite de IA, onde corre o Claude, fornecedores, papéis, instruções com versões, ferramentas, casos de teste, GitHub, Google, utilizadores, regras da casa, perguntas do canvas e a sua ordem, pesquisa na internet, preparar a documentação de um repositório que já tem código, conta | |
-| O que o cliente vê | Responder sem aprender a plataforma | meta, versões, aprovar ou pedir mudanças, responder às perguntas que lhe mostram, documentos | |
+| O que o cliente vê | Responder sem aprender a plataforma | meta, versões, aprovar ou pedir mudanças, responder às perguntas que lhe mostram, marcar o caderno que lhe partilharam, documentos | |
 
 ### O modo Guiado, página a página
 
@@ -84,6 +85,36 @@ Está em `public/nova/conversa.js`, com o pedido `pagina` em `lib/nova-ia.js` e 
 - **No Desenho a lista está vazia:** ali a IA compara, pergunta e explica.
 
 **A caixa onde se escreve** tem uma linha enquanto a pergunta couber nela, e «Enter» envia. À segunda linha abre: mostra o texto todo, colado ou escrito, e «Enter» passa a mudar de linha (envia-se no botão, ou com Ctrl e Enter). Depois da resposta, «Mudar o que escrevi» traz o texto de volta. Cabem 12 000 letras; acima disso diz-se, e nada se corta em silêncio.
+
+### O caderno de decisões
+
+Pedido do Tulio, 29-12-2026: levar para a plataforma, na fase de pensar, um caderno de decisões em papel, para o fazer com o cliente e as respostas preencherem o que já existe.
+
+- **Uma decisão, uma caixa.** Cada caixa tem um código (R4, U2), que serve para falar dela em notas e em conversas, e que nunca se volta a usar. A linha a cheio já estava no plano ou no projecto; a tracejada é uma proposta. A cor da borda é a pessoa. Os casos trazem um «E se»: um «Fica» com o «E se» por responder diz que falta resposta.
+- **Começar** com um plano colado, com um documento da Biblioteca, ou só com o que o projecto já diz. A IA escreve uma folha de cada vez e guarda no fim de cada uma; pode ir-se marcando as que já lá estão. Diz-se «do plano» só quando a citação está mesmo no plano, palavra por palavra: quem confirma é a plataforma, e não a IA.
+- **Marcar é um toque, e guarda sozinho.** Várias pessoas marcam ao mesmo tempo, cada uma no seu aparelho; vêem o que as outras marcaram ao fim de poucos segundos.
+- **Com o cliente:** «Abrir com o cliente» deixa o ecrã só com o caderno, sem as notas da equipa, e o que se marcar diz em que conversa foi. No fim lê-se «O que ficou decidido». «Partilhar com o cliente» mostra-o na vista dele, onde marca, responde e deixa notas, e mais nada. O texto do plano e as notas só da equipa não saem do servidor para ele.
+- **Passar para o projecto** é outro passo, e lê-se antes. Cada folha tem um destino, que passa a mandar:
+
+| Folha | Vai para |
+| --- | --- |
+| O projecto numa página | Canvas |
+| Quem está à volta | Desenho, blocos e ligações |
+| O percurso | Jornadas |
+| Regras do negócio | Regras |
+| Os estados por que tudo passa | Desenho, Negócio |
+| Casos de uso, Quando corre mal | Requisitos, já aprovados: foi uma pessoa que os marcou |
+| Quem vê o quê | Quem entra, e quem vê o quê |
+| O que se guarda | Dados, ou uma regra «Não se guarda» |
+| As fases | Plano, Fases |
+| Depois da primeira versão, e qualquer «Depois» | Decisões adiadas |
+| Decisões em aberto, Da regra à ferramenta | Decisões |
+| Perguntas | Perguntas |
+| O que mais pesa, Só nesta versão, Números, Onde o plano não encaixa, Correu bem se | Ficam no caderno. A IA lê-as daqui, em cada tarefa |
+
+- **Mudar de ideias** muda a mesma coisa no projecto, e não cria outra. O que sai vai para o lixo. Uma jornada mexida no quadro depois de passar não se escreve por cima: diz-se onde a acertar. As fases que vivem no repositório também não.
+- **As notas** escrevem-se em qualquer caixa ou na folha livre, que também se risca. **«Pedir à IA que leia as respostas»** lê tudo, diz o que mudou, propõe caixas novas e perguntas para a próxima conversa. Uma caixa nova tem de apontar para uma caixa ou para uma nota; senão deita-se fora.
+- **Desenho › Negócio** são os desenhos que se mostram ao cliente: quem está à volta, os percursos e os estados. Os dois primeiros lêem-se dos blocos e das jornadas; só os estados se guardam ali. Partes e Sequências são os de código.
 
 ### As sequências
 
@@ -343,6 +374,7 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
 19. **O primeiro ecrã aprovado é `yourlab/mockup/index.html`, e cada um dos outros tem o seu ficheiro.** Antes, cada aprovação escrevia por cima da anterior.
 20. **As sequências têm quadro próprio** (`sequencias.js`), e não o dos diagramas: esse desenha uma sequência, mas não deixa mexer em ciclos nem em escolhas. Guardam-se em `project.nova.sequencias` e vão para o repositório quando uma pessoa quer, porque lá cada gravação é um commit no ramo principal.
 21. **Um pedido por módulo não corre ao lado dos outros:** a construção faz uma peça de cada vez, por ordem.
+22. **O caderno vive na plataforma, e não no repositório.** O que se decide passa para o sítio que já existia, e é esse que vai para os ficheiros. Os riscos feitos à mão na folha livre ficam para as pessoas: a IA lê as notas, e não o desenho.
 
 ## Por decidir
 

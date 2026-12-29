@@ -17,6 +17,10 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/sequencias.js` | O quadro das sequências, no Desenho e nas Jornadas, e o que está à volta dele |
 | `projects/public/nova/pedir-seq.js` | Pedir ao Claude a partir de uma sequência, e os documentos que faltam |
 | `projects/lib/nova-documentos.js` | Que documentos o projecto devia ter, quais faltam, e os pedidos que os escrevem |
+| `projects/public/nova/caderno.js` | O caderno de decisões: as folhas, o que é uma caixa, o que conta como decidido, o que falta passar, e o que a IA e o cliente lêem. Puro, também no servidor e nos testes |
+| `projects/public/nova/decidir.js` | A página Caderno, a conversa com o cliente, a vista dele, passar para o projecto e imprimir |
+| `projects/public/nova/estados.js`, `negocio.js` | Os estados por que uma coisa passa (puro), e Desenho › Negócio |
+| `projects/lib/nova-caderno.js`, `packs-caderno.js` | Começar um caderno, a IA que o escreve folha a folha, e o que cada decisão faz ao projecto |
 | `projects/public/nova/jornadas.js` | A página das jornadas: o quadro que guarda sozinho e o painel de cada passo |
 | `projects/public/nova/requisitos.js` | O editor de requisitos: lista e formulário lado a lado, do repositório e da plataforma |
 | `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica |
@@ -24,7 +28,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
 | `projects/public/nova/guiado.js` | O modo «Guiado» de cada página, e uma mudança do pedido à revisão |
-| `projects/public/nova/paginas.js` | `PAGINAS`: as doze páginas e os separadores do modo «Tudo» |
+| `projects/public/nova/paginas.js` | `PAGINAS`: as treze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
 | `projects/public/nova/fontes.js` | Os números do menu, contados num só sítio; de onde vem cada página; o que não diz o mesmo em dois sítios; o estado agora |
 | `projects/public/nova/principios.js` | Um princípio por página, para as pessoas e para a IA. Uma só fonte. Puro |
@@ -64,6 +68,8 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
 | `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro; `nova-paginas.test.js` cobre os ecrãs, a revisão, a IA nas páginas, as promessas e as contagens; `nova-comercial.test.js` as fases e a proposta; `principios.test.js` os princípios e as lições |
 | `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
+
+> **Uma versão da plataforma anterior ao caderno deita fora `cadernos` e `estados`** ao guardar um projecto: lê só o que conhece. Não ponha uma versão antiga a correr sobre os mesmos dados sem uma cópia.
 
 ## Como acrescentar uma função
 

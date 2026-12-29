@@ -249,9 +249,12 @@ function pessoasReais(n, a, ctx) {
 }
 const ordens = require('./nova-ordens')({ pessoasReais, texto, lista, novoId, erro, achar, get CONFIRMACOES() { return CONFIRMACOES; } });
 /** What a server reports: it happens while people work, so it never makes their next click fail. */
-const SEM_REV = new Set(['sinal_registar', 'ordem_levar', 'ordem_acabar']);
+// Two people mark the same caderno at the same time, in a meeting: one never undoes the other's page.
+const SEM_REV = new Set(['caderno_marcar', 'caderno_marcar_cliente', 'caderno_nota', 'caderno_nota_cliente', 'caderno_nota_apagar', 'caderno_riscar', 'caderno_ordem', 'sinal_registar', 'ordem_levar', 'ordem_acabar']);
 const comercial = require('./nova-comercial');
 const SQ = require('../public/nova/sequencia');
+const Caderno = require('../public/nova/caderno');
+const Estados = require('../public/nova/estados');
 const Principios = require('../public/nova/principios');
 const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
 
@@ -757,6 +760,9 @@ const OPS = {
       const c = n.canvas[x.sub || ''];
       if (!c || c.rascunho) erro('Já há outro rascunho.');
       c.rascunho = l.item;
+    } else if (l.tipo === 'caixa' || l.tipo === 'caderno') {
+      const sub = x.caderno || x.sub || '';
+      if (l.tipo === 'caderno') { if (n.cadernos[sub]) erro('Já há outro caderno.'); n.cadernos[sub] = l.item; } else { (n.cadernos[sub] || erro('Este caderno já não existe.')).caixas.push(l.item); n.cadernos[sub].v += 1; }
     } else {
       const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas', regra: 'regras', ...registos.LIXO }[l.tipo] || erro('Não sei repor este item.');
       n[onde].push(l.item);
@@ -845,9 +851,12 @@ function desenhoDaTarefa(project, taskId) {
   const fase = comercial.faseDaTarefa(project, lista(project.workItems).find((t) => t.id === taskId));
   const regrasPrimeiro = regrasParaIA(project, n, taskId, sub?.id || '');
   // The house rules, the phase and the principles go with every task, drawn or not. The business rules come first.
+  // What was decided with the client and no other place says: numbers, what only holds in this version, what is not done.
+  const caderno = n.cadernos[n.etiquetas[taskId] || ''] || n.cadernos[''];
+  const decidido = caderno ? Caderno.paraTarefa(caderno) : {};
   // The sequence it was asked from, as it is drawn now: words to follow, and the same in Mermaid.
   const seq = n.sequencias.find((s) => s.tarefas.includes(taskId));
-  const antes = { ...(regrasPrimeiro || {}), ...(fase ? { fase } : {}), ...(seq ? { sequencia: { titulo: seq.titulo, comeca: seq.comeca, porOrdem: SQ.palavras(seq.desenho), mermaid: SQ.mermaid(seq.desenho), ficheiro: seq.ficheiro || undefined, manda: 'Siga esta ordem, e trate cada moldura (repete, se, se correr mal). Se o código pedir outra ordem, não a troque em silêncio: diga-o em decisoes.' } } : {}), ...(casa.regras ? { regrasDaCasa: casa.regras } : {}) };
+  const antes = { ...(regrasPrimeiro || {}), ...(fase ? { fase } : {}), ...(Object.keys(decidido).length ? { decidido: { ...decidido, manda: 'Foi decidido no caderno, com o cliente. Os números que podem mudar não ficam escritos no meio do código: ficam num sítio só. O que não se faz, não se faz.' } } : {}), ...(n.estados.length ? { estados: n.estados.slice(0, 8).map((e) => ({ nome: e.nome, mermaid: Estados.mermaid(e.passos) })) } : {}), ...(seq ? { sequencia: { titulo: seq.titulo, comeca: seq.comeca, porOrdem: SQ.palavras(seq.desenho), mermaid: SQ.mermaid(seq.desenho), ficheiro: seq.ficheiro || undefined, manda: 'Siga esta ordem, e trate cada moldura (repete, se, se correr mal). Se o código pedir outra ordem, não a troque em silêncio: diga-o em decisoes.' } } : {}), ...(casa.regras ? { regrasDaCasa: casa.regras } : {}) };
   const primeiro = { ...antes, principios: Principios.paraCodigo() };
   if (!n.blocos.length) return primeiro;
   const bloco = sub && n.blocos.find((b) => b.sub === sub.id);
@@ -906,7 +915,8 @@ function separar(origem, destino, subId, { nome = '', agora = new Date().toISOSt
   for (const r of lista(destino.requirements)) if (de.rotulos[r.id]) para.rotulos[r.id] = de.rotulos[r.id];
   for (const t of vao) if (de.servem[t.id]) para.servem[t.id] = de.servem[t.id];
   const semSub = (l) => l.filter((x) => x.sub === s.id).map((x) => ({ ...x, sub: '' }));
-  for (const k of ['jornadas', 'sequencias', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
+  for (const k of ['jornadas', 'sequencias', 'estados', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
+  if (de.cadernos[s.id]) { para.cadernos[''] = de.cadernos[s.id]; delete de.cadernos[s.id]; }
   // What it still uses from where it came: said in the new project, so nobody forgets it.
   const usa = raiz ? de.ligacoes.filter((l) => l.de === raiz.id).map((l) => de.blocos.find((b) => b.id === l.para)?.nome).filter(Boolean) : [];
   usa.forEach((u, i) => para.blocos.push({ id: novoId('blc'), nome: u, frase: `Vem de ${origem.name}`, tipo: 'externo', pai: '', sub: '', ficheiros: [], x: 8 + i * 160, y: 8 }));
@@ -1028,11 +1038,14 @@ function paraQuemVe(project, user) {
     // Names only: the folder and the wording are the team's.
     base.subs = n.subs.filter((x) => !x.arquivado).map(({ id, nome }) => ({ id, nome }));
     const c = n.ciclos.find((x) => x.estado === 'em_curso');
-    return { ...base, ciclo: c ? { numero: c.numero, meta: c.meta, ate: c.ate } : null, publicacoes: n.publicacoes.filter((p) => p.ambiente === 'producao').map(({ versao, notas, em }) => ({ versao, notas, em })),
+    const cadernos = Object.fromEntries(Object.entries(n.cadernos).filter(([, x]) => x.partilhado).map(([k, x]) => [k, Caderno.paraCliente(x)]));
+    return { ...base, cadernos, ciclo: c ? { numero: c.numero, meta: c.meta, ate: c.ate } : null, publicacoes: n.publicacoes.filter((p) => p.ambiente === 'producao').map(({ versao, notas, em }) => ({ versao, notas, em })),
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  // The plan's text is long, and only the AI reads it.
+  const cadernos = Object.fromEntries(Object.entries(n.cadernos).map(([k, x]) => [k, { ...x, plano: { nome: x.plano.nome, letras: x.plano.texto.length } }]));
+  return { ...base, ...n, cadernos, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */

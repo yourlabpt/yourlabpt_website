@@ -14,6 +14,8 @@ const MAX_PONTOS = 300;
 const Campos = require('../public/nova/pacote-campos');
 const comercial = require('./nova-comercial');
 const SQ = require('../public/nova/sequencia');
+const Caderno = require('../public/nova/caderno');
+const Estados = require('../public/nova/estados');
 
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
@@ -24,6 +26,10 @@ module.exports = function registos(h) {
   function normalizar(n) {
     return {
       jornadas: lista(n.jornadas).map(jornada).filter(Boolean),
+      // The decisions still to take, to mark with the client (public/nova/caderno.js). One per level.
+      cadernos: Object.fromEntries(Object.entries(n.cadernos || {}).map(([sub, c]) => [sub === '' ? '' : texto(sub, 60), Caderno.normalizar(c)]).filter(([, c]) => c)),
+      // What a lesson, an order or a payment goes through. A business drawing: every arrow says who moves it.
+      estados: lista(n.estados).map((e) => (e && texto(e.id) ? { id: texto(e.id, 60), sub: texto(e.sub, 60), nome: texto(e.nome, 160) || 'Sem nome', passos: Estados.normalizar(e.passos), em: texto(e.em, 40), por: texto(e.por, 80) } : null)).filter(Boolean).slice(0, 40),
       sequencias: lista(n.sequencias).map(sequencia).filter(Boolean).slice(0, 60),
       entidades: lista(n.entidades).map((e) => (e && texto(e.id) ? { id: texto(e.id, 60), sub: texto(e.sub, 60), nome: texto(e.nome, 80) || 'Sem nome', guarda: texto(e.guarda, 600), pessoal: e.pessoal === true, prazo: texto(e.prazo, 120), quemVe: texto(e.quemVe, 200), estado: e.estado === 'aprovada' ? 'aprovada' : 'rascunho' } : null)).filter(Boolean),
       conjuntos: lista(n.conjuntos).map((c) => (c && c.v ? { v: Math.round(numero(c.v)), sub: texto(c.sub, 60), em: texto(c.em, 40), por: texto(c.por, 80), motivo: texto(c.motivo, 400), requisitos: lista(c.requisitos).filter((r) => r && texto(r.id)), jornadas: lista(c.jornadas).map(jornada).filter(Boolean) } : null)).filter(Boolean).slice(0, 20),
@@ -169,6 +175,85 @@ module.exports = function registos(h) {
       const s = achar(n.sequencias, a.id, 'Sequência');
       n.sequencias = n.sequencias.filter((x) => x !== s);
       return { aviso: 'Sequência no lixo.', anular: paraLixo(n, 'sequencia', s.titulo, s, ctx).id };
+    },
+
+    estado_guardar(n, a, ctx) {
+      if (!texto(a.nome)) erro('Que coisa é que muda de estado?');
+      const passos = Array.isArray(a.passos) ? Estados.normalizar(a.passos) : Estados.deLinhas(a.passos);
+      if (!passos.length) erro('Escreva pelo menos um passo: Reservada -> Paga: o cliente paga');
+      const e = guardarOuCriar(n.estados, a.id, 'Desenho', { id: novoId('est'), sub: subValido(n, a.sub) });
+      Object.assign(e, { nome: a.nome, passos, em: ctx.agora, por: ctx.nome });
+      return { id: e.id, aviso: 'Guardado.' };
+    },
+    estado_apagar(n, a, ctx) {
+      const e = achar(n.estados, a.id, 'Desenho');
+      n.estados = n.estados.filter((x) => x !== e);
+      return { aviso: 'No lixo.', anular: paraLixo(n, 'estado', e.nome, e, ctx).id };
+    },
+
+    // ---- the caderno: marking and writing in it. What passes to the project is in lib/nova-caderno.js.
+    caderno_caixa(n, a, ctx) {
+      const c = oCaderno(n, a.sub);
+      const antes = a.id ? achar(c.caixas, a.id, 'Caixa') : null;
+      const f = Caderno.folha(antes?.folha || a.folha);
+      if (!f?.letra) erro('Folha desconhecida.');
+      if (!texto(a.titulo ?? antes?.titulo)) erro('Escreva o que é, numa frase.');
+      if (!antes && c.caixas.length >= Caderno.MAX.caixas) erro('Este caderno está cheio. Apague o que já não serve.');
+      const mudado = Object.fromEntries([...f.campos, 've'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+      const nova = Caderno.caixa({ ...(antes || { id: novoId('cx'), folha: f.id, codigo: Caderno.codigoNovo(c, f.id), de: 'nova', em: ctx.agora, por: ctx.nome }), ...mudado });
+      if (antes) c.caixas[c.caixas.indexOf(antes)] = nova; else c.caixas.push(nova);
+      c.v += 1;
+      return { id: nova.id, codigo: nova.codigo, aviso: '' };
+    },
+    caderno_caixa_apagar(n, a, ctx) {
+      const c = oCaderno(n, a.sub);
+      const x = achar(c.caixas, a.id, 'Caixa');
+      c.caixas = c.caixas.filter((y) => y !== x);
+      c.v += 1;
+      return { aviso: `${x.codigo} saiu do caderno.`, anular: paraLixo(n, 'caixa', `${x.codigo}: ${x.titulo}`, x, ctx, { caderno: texto(a.sub) }).id };
+    },
+    caderno_ordem(n, a) {
+      const c = oCaderno(n, a.sub);
+      const x = achar(c.caixas, a.id, 'Caixa');
+      const l = c.caixas.filter((y) => y.folha === x.folha && y.grupo === x.grupo);
+      const viz = l[l.indexOf(x) + (a.por > 0 ? 1 : -1)];
+      if (viz) { const [i, j] = [c.caixas.indexOf(x), c.caixas.indexOf(viz)]; [c.caixas[i], c.caixas[j]] = [viz, x]; c.v += 1; }
+      return { aviso: '' };
+    },
+    caderno_marcar: (n, a, ctx) => marcar(n, a, ctx, false),
+    caderno_nota: (n, a, ctx) => anotar(n, a, ctx, false),
+    caderno_nota_apagar(n, a) {
+      const c = oCaderno(n, a.sub);
+      achar(c.notas, a.id, 'Nota');
+      c.notas = c.notas.filter((x) => x.id !== a.id);
+      c.v += 1;
+      return { aviso: '' };
+    },
+    caderno_riscar(n, a) {
+      const c = oCaderno(n, a.sub);
+      c.riscos = a.apagar === 'tudo' ? [] : a.apagar ? c.riscos.slice(0, -1) : [...c.riscos, a.risco];
+      c.v += 1;
+      return { aviso: '' };
+    },
+    /** A conversation with the client: what is marked during it says so. */
+    caderno_sessao(n, a, ctx) {
+      const c = oCaderno(n, a.sub);
+      const aberta = c.sessoes.find((s) => !s.ate);
+      if (a.acabar) { if (aberta) aberta.ate = ctx.agora; } else if (!aberta) c.sessoes.push({ id: novoId('ses'), em: ctx.agora, ate: '', com: a.com, por: ctx.nome });
+      c.v += 1;
+      return { aviso: '', id: aberta?.id || '' };
+    },
+    caderno_partilhar(n, a) {
+      const c = oCaderno(n, a.sub);
+      c.partilhado = a.sim === true;
+      c.v += 1;
+      return { aviso: c.partilhado ? 'O cliente já pode abrir o caderno, marcar e deixar notas.' : 'O cliente deixou de ver o caderno.' };
+    },
+    caderno_apagar(n, a, ctx) {
+      const c = oCaderno(n, a.sub);
+      const sub = texto(a.sub);
+      delete n.cadernos[sub];
+      return { aviso: 'Caderno no lixo. O que já passou para o projecto fica.', anular: paraLixo(n, 'caderno', 'Caderno de decisões', c, ctx, { sub }).id };
     },
 
     entidade_guardar(n, a) {
@@ -358,7 +443,36 @@ module.exports = function registos(h) {
   };
 
   /** Written only by the routes: a client's answer, and what the server or the check measured. */
+  const oCaderno = (n, sub) => n.cadernos[texto(sub)] || erro('Este projecto ainda não tem caderno.');
+  /** One answer in one box. The last one to speak wins, and the box says who it was. */
+  function marcar(n, a, ctx, cliente) {
+    const c = oCaderno(n, a.sub);
+    if (cliente && !c.partilhado) erro('Este caderno não está partilhado consigo.');
+    const x = achar(c.caixas, a.id, 'Caixa');
+    const nova = Caderno.caixa({ ...x, ...Object.fromEntries(['marca', 'escolha', 'outro', 'resposta', 've'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
+    if (JSON.stringify(nova) === JSON.stringify(x)) return { aviso: '' };
+    Object.assign(nova, { por: ctx.nome, em: ctx.agora, cliente, sessao: c.sessoes.find((s) => !s.ate)?.id || '' });
+    c.caixas[c.caixas.indexOf(x)] = nova;
+    c.v += 1;
+    return { aviso: '' };
+  }
+  function anotar(n, a, ctx, cliente) {
+    const c = oCaderno(n, a.sub);
+    if (cliente && !c.partilhado) erro('Este caderno não está partilhado consigo.');
+    const antes = a.id ? achar(c.notas, a.id, 'Nota') : null;
+    if (cliente && antes && !antes.cliente) erro('Esta nota é da equipa.');
+    if (!antes && !texto(a.texto)) erro('Escreva a nota.');
+    if (!antes && c.notas.length >= Caderno.MAX.notas) erro('Já são muitas notas. Apague as que já não servem.');
+    const campos = Object.fromEntries(['texto', 'tipo', 'x', 'y', ...(cliente ? [] : ['privada'])].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+    const nova = { ...(antes || { id: novoId('nt'), folha: a.folha, caixa: a.caixa, por: ctx.nome, cliente, em: ctx.agora }), ...campos, ...(a.texto !== undefined ? { lida: false } : {}) };
+    if (antes) c.notas[c.notas.indexOf(antes)] = nova; else c.notas.push(nova);
+    c.v += 1;
+    return { id: nova.id, aviso: '' };
+  }
   const DO_SERVIDOR = {
+    // What the client may do in a caderno the team shared: answer, and leave notes. Nothing else.
+    caderno_marcar_cliente: (n, a, ctx) => marcar(n, a, ctx, true),
+    caderno_nota_cliente: (n, a, ctx) => anotar(n, a, ctx, true),
     aprovacao_responder(n, a, ctx) {
       const x = achar(n.aprovacoes, a.id, 'Pedido');
       if (x.estado !== 'pedida') erro('Este pedido já foi respondido.');
@@ -380,5 +494,5 @@ module.exports = function registos(h) {
     },
   };
 
-  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', sequencia: 'sequencias', entidade: 'entidades', aprovacao: 'aprovacoes', aberta: 'abertas' }, TIPOS_AVISO };
+  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', sequencia: 'sequencias', estado: 'estados', entidade: 'entidades', aprovacao: 'aprovacoes', aberta: 'abertas' }, TIPOS_AVISO };
 };

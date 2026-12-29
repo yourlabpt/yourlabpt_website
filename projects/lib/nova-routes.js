@@ -29,6 +29,8 @@ const workItems = require('./work-items');
 const projectAccess = require('./project-access');
 const pesquisa = require('./pesquisa');
 const documentos = require('./nova-documentos');
+const cadernos = require('./nova-caderno');
+const Caderno = require('../public/nova/caderno');
 const novaPagina = require('./nova-pagina');
 const pecas = require('./nova-pecas');
 
@@ -52,7 +54,8 @@ function registerNovaRoutes(app, deps) {
       if (!project) throw new Error('Projeto nao encontrado.');
       const r = await mutator(project);
       project.updatedAt = new Date().toISOString();
-      appendActivity(store, { actorUserId: req.auth.user.id, projectId: project.id, action: accao, details: { aviso: r?.aviso || '' } });
+      // Every tick in a caderno is not news: the box itself says who and when.
+      if (!/^nova_caderno_(marcar|nota|riscar|ordem)/.test(accao)) appendActivity(store, { actorUserId: req.auth.user.id, projectId: project.id, action: accao, details: { aviso: r?.aviso || '' } });
       resposta = { ...r, nova: nova.paraQuemVe(project, req.auth.user) };
     });
     return resposta;
@@ -241,8 +244,75 @@ function registerNovaRoutes(app, deps) {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só uma pessoa responde.' });
     try {
       const { op, args } = req.body || {};
-      if (!['aprovacao_responder', 'pergunta_responder'].includes(op)) throw new Error('Acção desconhecida.');
+      if (!['aprovacao_responder', 'pergunta_responder', 'caderno_marcar_cliente', 'caderno_nota_cliente'].includes(op)) throw new Error('Acção desconhecida.');
       return res.json(await mudar(req, `nova_${op}`, (project) => nova.aplicar(project, { op, args }, { ...quem(req), doServidor: true })));
+    } catch (error) { return falhou(res, error); }
+  });
+
+  /** Two people in the same meeting: each page asks for what the other marked. Nothing new, nothing sent. */
+  app.get('/api/projects/:projectId/nova/caderno', authMiddleware, loadProjectForUser, (req, res) => {
+    const vista = nova.paraQuemVe(req.loadedProject, req.auth.user);
+    const c = vista.cadernos?.[String(req.query.sub || '')];
+    if (!c) return res.json({ caderno: null });
+    return res.json(String(c.v) === String(req.query.v) && c.escrever?.estado !== 'a_fazer' ? { igual: true } : { caderno: c });
+  });
+
+  /**
+   * The caderno (lib/nova-caderno.js): to begin with it, to have the AI write the sheets, to have it read the
+   * answers, and to pass to the project what a person says passes.
+   */
+  const aEscrever = new Set();
+  async function escreverCaderno(projectId, userId, sub) {
+    const k = `${projectId}/${sub}`;
+    if (aEscrever.has(k)) return;
+    aEscrever.add(k);
+    try { await cadernos.escrever({ projectId, sub, gravar: gravarEm(projectId), runPack }); } finally { aEscrever.delete(k); }
+    const w = await gravarEm(projectId)((x) => nova.ler(x).cadernos[sub]?.escrever || null);
+    if (w) await recordAiRun({ updateStore, appendActivity }, projectId, userId, { title: 'Escrever o caderno', outcome: { costUsd: w.custoUsd, result: { summary: 'Caderno de decisões escrito, à espera de respostas.' } }, error: w.estado === 'parado' ? w.erro : '' }).catch(() => null);
+  }
+  app.post('/api/projects/:projectId/nova/caderno', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    if (req.auth.viaAccessKey) return res.status(403).json({ message: 'O caderno é de pessoas.' });
+    try {
+      const { accao } = req.body || {};
+      const sub = String(req.body?.sub || '');
+      const id = req.params.projectId;
+      const de = { ...quem(req), agora: new Date().toISOString() };
+      if (accao === 'comecar' || accao === 'plano') {
+        const doc = (req.loadedProject.documents || []).find((d) => d.id === req.body?.documento);
+        let plano = String(req.body?.texto || '').trim();
+        if (doc) { const lido = await textoDoDocumento(doc, id); plano = [plano, String(lido?.contentMarkdown || lido?.extractedText || '').trim()].filter(Boolean).join('\n\n'); if (!plano) throw new Error('Não consegui ler o texto deste ficheiro. Cole-o como texto.'); }
+        if (plano.length > 60000) throw new Error(`Este plano tem ${plano.length} letras, e cabem 60000. Cole só a parte que interessa.`);
+        const o = { nome: doc ? doc.title || doc.originalName || '' : plano ? 'Texto colado' : '', texto: plano };
+        const comIA = req.body?.ia === true;
+        const r = await mudar(req, 'nova_caderno_comecar', (project) => {
+          if (accao === 'comecar') cadernos.comecar(project, { sub, plano: o, quem: de }); else pacotes.mexer(project, (n) => { if (!n.cadernos[sub]) throw new Error('Este projecto ainda não tem caderno.'); n.cadernos[sub].plano = o; n.cadernos[sub].v += 1; });
+          if (comIA) cadernos.pedirFolhas(project, sub, []);
+          return { aviso: comIA ? 'A IA está a escrever as folhas. Pode ir lendo.' : 'Caderno aberto.' };
+        });
+        if (comIA) escreverCaderno(id, req.auth.user.id, sub).catch(() => null);
+        return res.json(r);
+      }
+      if (accao === 'escrever') {
+        const r = await mudar(req, 'nova_caderno_escrever', (project) => { cadernos.pedirFolhas(project, sub, req.body?.folhas); return { aviso: 'A IA está a escrever. Pode ir lendo.' }; });
+        escreverCaderno(id, req.auth.user.id, sub).catch(() => null);
+        return res.json(r);
+      }
+      if (accao === 'parar') return res.json(await mudar(req, 'nova_caderno_parar', (project) => { pacotes.mexer(project, (n) => { if (n.cadernos[sub]) { n.cadernos[sub].escrever = null; n.cadernos[sub].v += 1; } }); return { aviso: 'Parou. O que já escreveu fica.' }; }));
+      if (accao === 'ler') {
+        const { pack, input } = novaIA.montar(req.loadedProject, { pedido: 'caderno_ler', sub });
+        const o = await runPack(pack, { projectId: id, snapshot: req.loadedProject.workspace?.snapshot || null, input });
+        await recordAiRun({ updateStore, appendActivity }, id, req.auth.user.id, { title: 'Ler as respostas do caderno', outcome: o, error: o.error || '' }).catch(() => null);
+        if (o.error) return res.status(o.status || 502).json({ message: o.error });
+        let postas = 0;
+        const r = await mudar(req, 'nova_caderno_ler', (project) => { postas = cadernos.juntarLeitura(project, sub, o.result, de.agora); return { aviso: postas ? `A IA leu tudo, e deixou ${postas === 1 ? 'uma caixa nova' : `${postas} caixas novas`} para decidir.` : 'A IA leu tudo, e não encontrou nada por decidir.' }; });
+        return res.json({ ...r, postas });
+      }
+      if (accao === 'passar') {
+        let saiu;
+        const r = await mudar(req, 'nova_caderno_passar', (project) => { saiu = cadernos.passar(project, { sub, chaves: Array.isArray(req.body?.chaves) ? req.body.chaves.map(String) : [] }, { ...de, novoRequisito }); return { aviso: saiu.feitas.length ? `${saiu.feitas.length === 1 ? 'Passou uma decisão' : `Passaram ${saiu.feitas.length} decisões`} para o projecto.` : 'Nada passou.' }; });
+        return res.json({ ...r, falhou: saiu.falhou, feitas: saiu.feitas.length });
+      }
+      throw new Error('Acção desconhecida.');
     } catch (error) { return falhou(res, error); }
   });
 

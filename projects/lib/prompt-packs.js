@@ -157,6 +157,7 @@ function knownPaths(snapshot) {
 const Padroes = require('../public/nova/padroes');
 const Ideias = require('../public/nova/ideias');
 const { desenhar, melhorarMetodo } = require('./packs-desenho');
+const { cadernoFolha, cadernoLer } = require('./packs-caderno');
 const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
 const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
@@ -851,18 +852,21 @@ const GUIA = {
   canvas_ajuda: () => ['canvas', 'modelo'], canvas_inteiro: () => ['canvas', 'modelo'], opcoes_decisao: () => ['decisoes'], comparar_fontes: () => ['decisoes'],
   rascunho_pagina: ({ input }) => [input?.tipo], desenhar: () => ['desenho', 'regras'], criticar_desenho: () => ['desenho'], preparar_pedido: () => ['tarefas'], split_task: () => ['tarefas'], dividir_pecas: () => ['tarefas', 'regras'],
 };
-const GUIA_PAGINA = { Canvas: ['canvas', 'regras'], Requisitos: ['requisitos'], Desenho: ['desenho'], 'Decisões': ['decisoes'], Plano: ['ciclo'], Trabalho: ['tarefas'], Observar: ['observar'], Publicar: ['publicar'] };
+const GUIA_PAGINA = { Caderno: ['caderno', 'regras'], Canvas: ['canvas', 'regras'], Requisitos: ['requisitos'], Desenho: ['desenho'], 'Decisões': ['decisoes'], Plano: ['ciclo'], Trabalho: ['tarefas'], Observar: ['observar'], Publicar: ['publicar'] };
 GUIA.trabalhar_pagina = ({ input }) => GUIA_PAGINA[input?.pagina];
 const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cada parte do projecto, para saber onde pertence cada coisa:\n${Guia.indice()}` : Guia.paraIA(GUIA[packId]?.(context)));
 
 // And the principle of each page a request writes for (public/nova/principios.js).
 const PRINCIPIOS_DE = {
+  caderno_folha: ['Caderno'], caderno_ler: ['Caderno'],
   canvas_ajuda: ['Canvas'], canvas_inteiro: ['Canvas'], opcoes_decisao: ['Decisões'], comparar_fontes: ['Decisões'], desenhar: ['Desenho'], criticar_desenho: ['Desenho'],
   preparar_pedido: ['Trabalho', 'Ecrãs'], split_task: ['Plano', 'Trabalho'], dividir_pecas: ['Plano', 'Trabalho'],
 };
 const DO_RASCUNHO = { jornadas: 'Requisitos', requisitos: 'Requisitos', dados: 'Desenho', ciclo: 'Plano' };
 const principiosDe = (packId, { input } = {}) => (packId === 'trabalhar_pagina' ? [input?.pagina] : packId === 'rascunho_pagina' ? [DO_RASCUNHO[input?.tipo]] : PRINCIPIOS_DE[packId] || []);
 
+PACKS.caderno_folha = cadernoFolha;
+PACKS.caderno_ler = cadernoLer;
 PACKS.canvas_inteiro = canvasInteiro;
 PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;

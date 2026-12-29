@@ -208,6 +208,11 @@ const PAGINAS = {
       'Desde a última visita': avisos,
     },
   },
+  Caderno: {
+    g: 'Pensar', porque: 'As decisões por tomar, em caixas para marcar, com quem conhece o negócio.', fontes: ['projecto', 'nova'], vem: ['Hoje'], vai: ['Canvas', 'Requisitos', 'Decisões', 'Plano'],
+    guiado: guiadoCaderno,
+    tabs: tabsCaderno,
+  },
   Canvas: {
     g: 'Pensar', porque: 'Quem precisa disto, e o que ainda é palpite.', fontes: ['projecto', 'nova'], vem: ['Observar'], vai: ['Requisitos', 'Plano'],
     quadro: quadroCanvas, fontesQuadro: ['pasta', 'decisoes', 'tarefas'], guiado: guiadoCanvas,

@@ -482,7 +482,7 @@ function blocoSequencia(s) {
 ${pedidas ? `<div class="w">${linhaSimples(`${conta(pedidas, 'pedido saiu', 'pedidos saíram')} daqui`, 'Ver em Trabalho', () => ir({ pag: 'Trabalho' }))}</div>` : ''}
 <div class="sq-pals" data-palavras></div></section><div data-confronto></div>`;
 }
-const trilhoDesenho = () => `<nav class="abas" aria-label="O que desenhar">${[['', 'Partes'], ['seq', 'Sequências']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.dq || '') === k}" ${faz(async () => { await largarQuadro(); await largarSequencia(); S.dq = k; window.history.replaceState(null, '', endereco()); desenhar(); })}>${t}${k && sequenciasAqui().length ? ` <small class="so-n">${sequenciasAqui().length}</small>` : ''}</button>`).join('')}</nav>`;
+const trilhoDesenho = () => `<nav class="abas" aria-label="O que desenhar">${[['neg', 'Negócio'], ['', 'Partes'], ['seq', 'Sequências']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.dq || '') === k}" ${faz(async () => { await largarQuadro(); await largarSequencia(); S.dq = k; window.history.replaceState(null, '', endereco()); desenhar(); })}>${t}${k === 'seq' && sequenciasAqui().length ? ` <small class="so-n">${sequenciasAqui().length}</small>` : ''}</button>`).join('')}</nav>`;
 function sequenciasNoQuadro() {
   const l = sequenciasAqui();
   const s = l.find((x) => x.id === S.sq) || l[0];
