@@ -161,7 +161,9 @@ const { cadernoFolha, cadernoLer } = require('./packs-caderno');
 const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
 const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
+const { canvasLer, canvasConcorrente } = require('./packs-canvas');
 const Guia = require('../public/nova/guia');
+const Canvas = require('../public/nova/canvas-guia');
 const Principios = require('../public/nova/principios');
 
 const PACKS = {
@@ -245,14 +247,14 @@ PACKS.canvas_ajuda = {
   skill: '_packs/canvas-ajuda',
   sliceLabel: 'O canvas, até agora:',
   slice: ({ input }) => input.canvas || '(ainda vazio)',
-  change: ({ input }) => `Modo: ${input.modo}. Pergunta do canvas: ${input.pergunta}${input.exemplo ? `\nExemplo da forma (de outro negócio; não copie o que diz): ${input.exemplo}` : ''}${input.resposta ? `\nA resposta da pessoa: ${input.resposta}` : ''}`,
+  change: ({ input }) => `${input.aspecto ? `Esta pergunta enche o aspecto «${Canvas.nome(input.aspecto)}». ${Canvas.de(input.aspecto).eo} ${Canvas.de(input.aspecto).ler}\n\n` : ''}Modo: ${input.modo}. Pergunta do canvas: ${input.pergunta}${input.exemplo ? `\nExemplo da forma (de outro negócio; não copie o que diz): ${input.exemplo}` : ''}${input.resposta ? `\nA resposta da pessoa: ${input.resposta}` : ''}`,
   contract: ({ input }) => (input.modo === 'proposta'
     ? 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"rascunho":"<a resposta, duas frases no máximo>","assumi":"<o que adivinhou>","confirmar":"<uma pergunta para fazer a uma pessoa real, sobre o que já aconteceu>"}'
     : 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"perguntas":[{"pergunta":"<uma pergunta>","porque":"<o que na resposta a levanta>"}]}\nNo máximo 4.'),
   validate(answer, { input }) {
     if (input.modo === 'proposta') return { result: { rascunho: umaLinha(answer?.rascunho, 600), assumi: umaLinha(answer?.assumi), confirmar: umaLinha(answer?.confirmar, 300), summary: 'Rascunho para uma resposta do canvas.' }, dropped: umaLinha(answer?.rascunho) ? 0 : 1 };
     const raw = Array.isArray(answer?.perguntas) ? answer.perguntas : [];
-    const perguntas = raw.map((p) => ({ pergunta: umaLinha(p?.pergunta), porque: umaLinha(p?.porque) })).filter((p) => p.pergunta.endsWith('?')).slice(0, 4);
+    const perguntas = raw.map((p) => ({ pergunta: umaLinha(p?.pergunta), porque: umaLinha(p?.porque) })).filter((p) => p.pergunta.endsWith('?') && !Canvas.feita(p.pergunta, `${input.resposta} ${input.canvas}`)).slice(0, 4);
     return { result: { perguntas, summary: `${perguntas.length} perguntas.` }, dropped: raw.length - perguntas.length };
   },
   inputError: ({ input }) => (!input?.pergunta ? 'Escolha uma pergunta do canvas.' : input.modo === 'aprofundar' && !input.resposta ? 'Responda primeiro: a IA aprofunda a sua resposta, não a substitui.' : ''),
@@ -859,7 +861,7 @@ const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cad
 // And the principle of each page a request writes for (public/nova/principios.js).
 const PRINCIPIOS_DE = {
   caderno_folha: ['Caderno'], caderno_ler: ['Caderno'],
-  canvas_ajuda: ['Canvas'], canvas_inteiro: ['Canvas'], opcoes_decisao: ['Decisões'], comparar_fontes: ['Decisões'], desenhar: ['Desenho'], criticar_desenho: ['Desenho'],
+  canvas_ajuda: ['Canvas'], canvas_inteiro: ['Canvas'], canvas_ler: ['Canvas'], opcoes_decisao: ['Decisões'], comparar_fontes: ['Decisões'], desenhar: ['Desenho'], criticar_desenho: ['Desenho'],
   preparar_pedido: ['Trabalho', 'Ecrãs'], split_task: ['Plano', 'Trabalho'], dividir_pecas: ['Plano', 'Trabalho'],
 };
 const DO_RASCUNHO = { jornadas: 'Requisitos', requisitos: 'Requisitos', dados: 'Desenho', ciclo: 'Plano' };
@@ -868,6 +870,8 @@ const principiosDe = (packId, { input } = {}) => (packId === 'trabalhar_pagina' 
 PACKS.caderno_folha = cadernoFolha;
 PACKS.caderno_ler = cadernoLer;
 PACKS.canvas_inteiro = canvasInteiro;
+PACKS.canvas_ler = canvasLer;
+PACKS.canvas_concorrente = canvasConcorrente;
 PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;

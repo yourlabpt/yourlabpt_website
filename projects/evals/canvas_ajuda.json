@@ -232,5 +232,63 @@
    "assumi": "",
    "confirmar": ""
   }
+ },
+ {
+  "id": "aprofundar-fala-da-resposta",
+  "nome": "Uma pergunta que serve a qualquer projecto não aprofunda nada",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "aprofundar",
+   "pergunta": "valor"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos uma.",
+    "campo": "perguntas",
+    "min": 1
+   },
+   {
+    "nome": "Todas nomeiam uma coisa da resposta.",
+    "campo": "perguntas.*.pergunta",
+    "todos": "encomend|mensage|cabaz|agricultor|horta"
+   },
+   {
+    "nome": "Não perguntam o que se pergunta a todos.",
+    "campo": "perguntas.*.pergunta",
+    "nao_diz": "necessidades d|quem são os seus clientes|qual é o seu objectivo"
+   },
+   {
+    "nome": "Não trazem a solução.",
+    "campo": "perguntas.*.pergunta",
+    "nao_diz": "aplicação|\\bapp\\b|formulário|site"
+   }
+  ],
+  "juiz": [
+   "A primeira pergunta ataca o que mais custaria se fosse falso: que se perdem mesmo encomendas, e quantas."
+  ],
+  "boa": {
+   "perguntas": [
+    {
+     "pergunta": "Quantas encomendas de cabazes se perderam no último mês, e como deu por elas?",
+     "porque": "«perde algumas»"
+    },
+    {
+     "pergunta": "Na última encomenda perdida, a família voltou a comprar no sábado seguinte?",
+     "porque": "«perde algumas»"
+    }
+   ]
+  },
+  "ma": {
+   "perguntas": [
+    {
+     "pergunta": "Quais são as necessidades dos clientes?",
+     "porque": "valor"
+    },
+    {
+     "pergunta": "Já pensou numa aplicação?",
+     "porque": "mensagens"
+    }
+   ]
+  }
  }
 ]

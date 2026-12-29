@@ -23,12 +23,13 @@ async function guardar(dataDir, chave) {
   return estado(dataDir);
 }
 
-async function procurar(dataDir, pergunta, { fetchImpl = fetch } = {}) {
+/** `sitios`: only pages of these addresses. */
+async function procurar(dataDir, pergunta, { fetchImpl = fetch, sitios = [] } = {}) {
   const s = await ler(dataDir);
   if (!s.chave) { const e = new Error('A pesquisa na internet está por ligar. Um administrador liga-a em Definições, Plataforma.'); e.status = 409; throw e; }
   let r;
   try {
-    r = await fetchImpl(ENDERECO, { method: 'POST', signal: AbortSignal.timeout(30000), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secretBox.decryptSecret(dataDir, s.chave)}` }, body: JSON.stringify({ query: String(pergunta).slice(0, 380), max_results: 8, search_depth: 'basic' }) });
+    r = await fetchImpl(ENDERECO, { method: 'POST', signal: AbortSignal.timeout(30000), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secretBox.decryptSecret(dataDir, s.chave)}` }, body: JSON.stringify({ query: String(pergunta).slice(0, 380), max_results: 8, search_depth: 'basic', ...(sitios.length ? { include_domains: sitios } : {}) }) });
   } catch { throw new Error('O serviço de pesquisa não respondeu. Tente daqui a pouco.'); }
   if (r.status === 401) throw new Error('A Tavily recusou a chave. Troque-a em Definições, Plataforma.');
   if (r.status === 432 || r.status === 433 || r.status === 429) throw new Error('A conta da Tavily chegou ao limite.');

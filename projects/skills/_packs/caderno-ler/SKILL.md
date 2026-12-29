@@ -20,7 +20,9 @@ origin a person can go and read, do not write it.
 Do not repeat a box that exists, not even in other words. Do not fill in: three boxes that matter beat twelve. None is a
 good answer when everything holds together.
 
-`resumo`: what is now decided, said to someone who was not in the room. No praise, no method, no counting of boxes.
+`resumo`: what is now decided, said to someone who was not in the room: the decision that changed most, what it forces,
+and what is still in the air, each by its name in this project. If a sentence would be true after any meeting, delete it.
+No praise, no method, no counting of boxes.
 `conversa`: only what the client alone can answer, one idea per question, in the words you would say to them.
 
 Language: European Portuguese (pt-PT), plain. No tool, screen or brand unless a person wrote it. Never a dash as

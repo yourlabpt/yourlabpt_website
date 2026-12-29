@@ -8,8 +8,10 @@
 const jornadas = require('../public/nova/jornada-quadro');
 const Caderno = require('../public/nova/caderno');
 const C4 = require('../public/nova/c4');
+const Guia = require('../public/nova/canvas-guia');
 const nova = require('./nova');
 const pecas = require('./nova-pecas');
+const leitura = require('./canvas-leitura');
 const paginas = require('./nova-pagina');
 
 /** What a person wrote is never cut without a word: past what fits, it says so. */
@@ -17,7 +19,7 @@ const LONGO = 12000;
 const inteiro = (v) => { const t = String(v || '').trim(); if (t.length > LONGO) throw new Error(`Este texto tem ${t.length} letras, e cabem ${LONGO}. Tire o que não for preciso, ou junte-o em Biblioteca como documento.`); return t; };
 const corta = (v, max) => String(v || '').trim().slice(0, max);
 const linhasDe = (l, fn, max = 80) => l.slice(0, max).map(fn).join('\n');
-const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças', trabalhar_pagina: 'Ajuda numa página', caderno_folha: 'Escrever uma folha do caderno', caderno_ler: 'Ler as respostas do caderno' };
+const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', canvas_ler: 'Ler um aspecto do canvas', canvas_concorrente: 'Ler um concorrente', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças', trabalhar_pagina: 'Ajuda numa página', caderno_folha: 'Escrever uma folha do caderno', caderno_ler: 'Ler as respostas do caderno' };
 
 /** The canvas answers in use or in draft; the project's own, and in the top one the business model's too. */
 function respostasDe(project, sub) {
@@ -54,7 +56,7 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
   if (pedido === 'aprofundar' || pedido === 'proposta') {
     const q = todas.find((x) => x.id === body.pergunta);
     const de = [`Projecto: ${project.name}.`, project.description, s && `Subprojecto: ${s.nome}. ${s.frase}`].filter(Boolean).join(' ');
-    return { pack: 'canvas_ajuda', input: { sub, modo: pedido, pergunta: q?.pergunta || '', bloco: q?.nome || '', exemplo: q?.exemplo || '', resposta: respostas[q?.id]?.texto || '', canvas: [pedido === 'proposta' ? de : '', canvas].filter(Boolean).join('\n') } };
+    return { pack: 'canvas_ajuda', input: { sub, modo: pedido, aspecto: Guia.RESPOSTAS[q?.id] || '', pergunta: q?.pergunta || '', bloco: q?.nome || '', exemplo: q?.exemplo || '', resposta: respostas[q?.id]?.texto || '', canvas: [pedido === 'proposta' ? de : '', canvas].filter(Boolean).join('\n') } };
   }
   if (pedido === 'texto') {
     const jaTem = [...(project.requirements || []).slice(0, 80).map((r) => `- ${r.title}`), ...(project.clarificationQuestions || []).slice(0, 30).map((q) => `- ${q.question}`), ...nova.regrasDe(project).map((r) => `- ${r.texto}`)].join('\n');
@@ -99,9 +101,10 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     if (!c) throw new Error('Este projecto ainda não tem caderno.');
     if (pedido === 'caderno_ler') return { pack: 'caderno_ler', input: { sub, caderno: Caderno.paraIA(c, { max: 38000 }), codigos: c.caixas.map((x) => x.codigo), notas: c.notas.map((x) => x.texto).join('\n'), respostas: c.caixas.filter(Caderno.decidida).length + c.notas.length, desde: c.leitura?.em ? c.leitura.em.slice(0, 10) : '' } };
     const folha = String(body.folha || '');
+    const porFechar = sub ? '' : Object.values(n.leituras).flatMap((l) => Object.values(l.pontos)).map((p) => p.falta).filter(Boolean).slice(0, 16).map((t) => `- ${t}`).join('\n');
     const outras = { ...c, caixas: c.caixas.filter((x) => x.folha !== folha), notas: [] };
     const reqs = requisitosDe(project, n, sub);
-    return { pack: 'caderno_folha', input: { sub, folha, plano: c.plano.texto.slice(0, 36000), projecto: [`Projecto: ${project.name}. ${project.description || ''}`.trim(), n.ideia && `O que a pessoa contou, pelas palavras dela:\n${n.ideia}`, canvas && `Canvas:\n${canvas}`, regras && `Regras do negócio:\n${regras}`, n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n').slice(0, 9000), caderno: Caderno.paraIA(outras, { max: 9000 }), jaTem: Caderno.daFolha(c, folha).filter((x) => folha !== 'pagina' || Caderno.porEscrever(x)).map((x) => `- ${x.codigo}: ${x.titulo}`).join('\n') } };
+    return { pack: 'caderno_folha', input: { sub, folha, plano: c.plano.texto.slice(0, 36000), projecto: [`Projecto: ${project.name}. ${project.description || ''}`.trim(), n.ideia && `O que a pessoa contou, pelas palavras dela:\n${n.ideia}`, canvas && `Canvas:\n${canvas}`, regras && `Regras do negócio:\n${regras}`, n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, reqs && `Requisitos:\n${reqs}`, porFechar && `O que a leitura do canvas diz que ninguém respondeu ainda (só se for desta folha):\n${porFechar}`].filter(Boolean).join('\n\n').slice(0, 9000), caderno: Caderno.paraIA(outras, { max: 9000 }), jaTem: Caderno.daFolha(c, folha).filter((x) => folha !== 'pagina' || Caderno.porEscrever(x)).map((x) => `- ${x.codigo}: ${x.titulo}`).join('\n') } };
   }
   // The block at the end of every page: a question, or a change to one thing that page keeps.
   if (pedido === 'pagina') {
@@ -115,6 +118,9 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     const campos = (Array.isArray(body.campos) ? body.campos : []).slice(0, 10).map((c) => ({ id: String(c?.id || '').slice(0, 20), nome: String(c?.nome || '').slice(0, 200), ajuda: String(c?.ajuda || '').slice(0, 300), padrao: String(c?.padrao || ''), texto: corta(c?.texto, 3000) })).filter((c) => c.id && c.texto);
     return { pack: 'melhorar_texto', input: { sub, titulo: String(body.titulo || '').slice(0, 200), campos, texto: campos[0]?.texto || '', projecto: `${project.name}. ${project.description || ''}`.trim() } };
   }
+  // One aspect of the canvas, read whole; and a competitor on the same canvas (lib/packs-canvas.js).
+  if (pedido === 'canvas_ler') return { pack: 'canvas_ler', input: { sub: '', aspecto: String(body.aspecto || ''), fontes: Guia.de(body.aspecto) ? leitura.fontesDe(project, n, body.aspecto, nova.perguntasDoCanvas(project)) : [] } };
+  if (pedido === 'canvas_concorrente') return { pack: 'canvas_concorrente', input: { sub: '', nome: corta(body.nome, 80), site: corta(body.site, 600), faz: corta(body.faz, 200), fontes } };
   // The three that fill a whole project (lib/nova-pacote.js).
   const contado = n.pacote?.contado || n.ideia || '';
   if (pedido === 'canvas_todo') return { pack: 'canvas_inteiro', input: { sub, contado, canvas, perguntas: todas.filter((q) => !respostas[q.id]?.texto).map(({ id, nome, pergunta, exemplo }) => ({ id, nome, pergunta, exemplo })) } };

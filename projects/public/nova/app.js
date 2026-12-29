@@ -33,7 +33,7 @@ function doEndereco() {
   const q = enderecoDeAntes(new URLSearchParams(window.location.search));
   const pid = q.get('projecto') || '';
   if (pid !== S.pid) limparProjecto();
-  Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', dq: q.get('pag') === 'Desenho' && ['seq', 'neg'].includes(q.get('ver')) ? q.get('ver') : '', cq: ['modelo', 'regras', 'eng'].includes(q.get('ver')) ? q.get('ver') : '', pl: ['fases', 'proposta'].includes(q.get('ver')) ? q.get('ver') : '', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null, reuniao: false });
+  Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', dq: q.get('pag') === 'Desenho' && ['seq', 'neg'].includes(q.get('ver')) ? q.get('ver') : '', cq: VISTAS_CANVAS.some(([k]) => k === q.get('ver')) ? q.get('ver') : '', pl: ['fases', 'proposta'].includes(q.get('ver')) ? q.get('ver') : '', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null, reuniao: false });
   CD.f = q.get('pag') === 'Caderno' && KD.folha(q.get('ver')) ? q.get('ver') : '';
   if (q.get('tab')) { const n = NOME_NOVO[`${S.pag}/${q.get('tab')}`]; if (Array.isArray(n)) { [S.pag] = n; S.tab[S.pag] = n[1]; } else S.tab[S.pag] = n || q.get('tab'); }
 }

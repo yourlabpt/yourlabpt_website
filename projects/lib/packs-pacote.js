@@ -3,6 +3,8 @@
  * what was found, and every canvas answer in one go. The rest of the package uses the same packs
  * as the buttons on each page.
  */
+const Canvas = require('../public/nova/canvas-guia');
+
 const umaLinha = (v, max = 400) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const semAcento = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const TEMAS = ['alternativas', 'precos', 'lei', 'pessoas', 'pratica'];
@@ -68,7 +70,7 @@ const canvasInteiro = {
     const raw = Array.isArray(answer?.respostas) ? answer.respostas : [];
     const vistos = new Set();
     const respostas = raw.map((x) => ({ id: umaLinha(x?.id, 40), rascunho: umaLinha(x?.rascunho, 600), porque: umaLinha(x?.porque), assumi: umaLinha(x?.assumi), confirmar: umaLinha(x?.confirmar, 300) }))
-      .filter((x) => ids.has(x.id) && x.rascunho && !vistos.has(x.id) && vistos.add(x.id));
+      .filter((x) => ids.has(x.id) && x.rascunho && !Canvas.feita(x.rascunho, `${input.contado || ''} ${input.canvas || ''}`) && !vistos.has(x.id) && vistos.add(x.id));
     return { result: { respostas, summary: `${respostas.length} respostas do canvas, em rascunho.` }, dropped: ids.size - respostas.length };
   },
   inputError: ({ input }) => (!input?.perguntas?.length ? 'O canvas já está todo respondido.' : umaLinha(`${input.contado || ''}${input.canvas || ''}`).length < 30 ? 'Conte primeiro, em duas ou três frases, o que é o projecto.' : ''),

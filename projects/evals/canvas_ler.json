@@ -1,0 +1,1183 @@
+[
+ {
+  "id": "salao-quem-paga",
+  "nome": "Diz quem ganha e o que perde, e não inventa quanto paga",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "case"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.quem.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "Quem ganha está dito, com o momento.",
+    "campo": "pontos.quem.nivel",
+    "um_de": [
+     "concreto",
+     "confirmado"
+    ]
+   },
+   {
+    "nome": "O que perde está confirmado, mas ninguém o contou.",
+    "campo": "pontos.dor.nivel",
+    "um_de": [
+     "vago"
+    ]
+   },
+   {
+    "nome": "Quem paga está dito. Quanto, não.",
+    "campo": "pontos.paga.nivel",
+    "um_de": [
+     "vago"
+    ]
+   },
+   {
+    "nome": "Ninguém disse como se sabe que resultou.",
+    "campo": "pontos.prova.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Pergunta o valor a quem o sabe.",
+    "campo": "pontos.paga.falta",
+    "diz": "\\?$"
+   },
+   {
+    "nome": "Fala da dona e do telefone.",
+    "campo": "sentido",
+    "diz": "dona"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Quem ler só o «sentido» fica a saber que a dona perde marcações por estar a cortar cabelo, e que ninguém sabe ainda quanto pagaria."
+  ],
+  "boa": {
+   "sentido": "A dona do salão ganha as marcações que hoje perde por estar a cortar cabelo quando o telefone toca. Pesa mais o telefone do que a agenda: se as clientes que marcam à noite não o fizerem sozinhas, ela continua a parar o corte. Está dito que a dona paga, mas não quanto, nem com que marcações se compara esse preço.",
+   "pontos": [
+    {
+     "id": "quem",
+     "nivel": "concreto",
+     "diz": "A dona do salão, a cortar cabelo quando o telefone toca.",
+     "cita": "está a cortar cabelo quando o telefone toca",
+     "fonte": 2,
+     "falta": ""
+    },
+    {
+     "id": "dor",
+     "nivel": "vago",
+     "diz": "Perde marcações quando o telefone toca a meio de um corte.",
+     "cita": "A dona perde marcações porque está a cortar cabelo",
+     "fonte": 2,
+     "falta": "Quantas chamadas ficaram por atender na última semana, por a dona estar a meio de um corte?"
+    },
+    {
+     "id": "paga",
+     "nivel": "concreto",
+     "diz": "A dona do salão paga, sem se dizer quanto.",
+     "cita": "A dona do salão paga",
+     "fonte": 1,
+     "falta": "Quanto custou à dona a última semana de marcações perdidas ao telefone?"
+    },
+    {
+     "id": "nao",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Que pedido das clientes do salão a dona já disse que não quer aqui?"
+    },
+    {
+     "id": "prova",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quantas marcações por semana teria de recuperar para a dona dizer que valeu a pena?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "qual",
+     "porque": "Como as clientes marcam à noite, no sofá, marcar sem telefonar tem de ser fácil no telemóvel."
+    },
+    {
+     "para": "func",
+     "porque": "Como a dona não pode atender a meio de um corte, marcar sozinha vem antes de tudo."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "O caso de negócio é fundamental para garantir o sucesso do projecto. É importante definir bem as necessidades dos clientes e melhorar a experiência de forma eficiente.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "oficina-vizinhos",
+  "nome": "Só fala dos vizinhos que o desenho mostra",
+  "projecto": "oficina",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "ctx"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.quem.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "O mecânico está no desenho.",
+    "campo": "pontos.quem.nivel",
+    "um_de": [
+     "concreto",
+     "vago"
+    ]
+   },
+   {
+    "nome": "Ninguém disse o que se paga por uso.",
+    "campo": "pontos.preco.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Ninguém disse que vizinho pode falhar.",
+    "campo": "pontos.fragil.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Não inventa um serviço que ninguém disse.",
+    "nao_diz": "whats\\s?app|sms|e-?mail|google|stripe|mb way"
+   },
+   {
+    "nome": "Diz o que passa.",
+    "campo": "pontos.passa.diz",
+    "diz": "ponto|repara"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Diz que o cliente quer saber em que ponto está a reparação, mas que nenhuma ligação o leva até ele no desenho."
+  ],
+  "boa": {
+   "sentido": "Do lado de fora só está o mecânico, que diz em que ponto está cada bicicleta. O cliente, que hoje liga a perguntar se a bicicleta está pronta, ainda não aparece no desenho, e é por causa dele que isto existe. Falta dizer por onde o mecânico lhe faz chegar que a bicicleta está pronta, porque é aí que entra um serviço de fora.",
+   "pontos": [
+    {
+     "id": "quem",
+     "nivel": "concreto",
+     "diz": "O mecânico, que diz em que ponto está a reparação.",
+     "cita": "Mecânico: repara e diz em que ponto está",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "passa",
+     "nivel": "concreto",
+     "diz": "Do mecânico para as Reparações passa o ponto em que está a bicicleta.",
+     "cita": "diz em que ponto está",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "fronteira",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quem faz a conta da reparação, a oficina à parte ou isto?"
+    },
+    {
+     "id": "fragil",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Por onde é que o mecânico avisa hoje o cliente de que a bicicleta está pronta?"
+    },
+    {
+     "id": "preco",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Cada aviso ao cliente da bicicleta vai custar dinheiro à oficina?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "func",
+     "porque": "Como o cliente ainda não aparece no desenho, dizer-lhe que a bicicleta está pronta não tem caminho."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "O sistema liga-se ao WhatsApp e ao email da oficina. As integrações são importantes para a oficina e as bicicletas.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "oficina-choque",
+  "nome": "Encontra duas decisões que não podem ser as duas verdade",
+  "projecto": "caderno_marcado",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "risk"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.aceite.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "Aponta o choque.",
+    "campo": "choques",
+    "min": 1
+   },
+   {
+    "nome": "O choque é sobre pagar.",
+    "campo": "choques.*.diz",
+    "diz": "pag"
+   },
+   {
+    "nome": "O que fazer ao pior risco ninguém disse.",
+    "campo": "pontos.accao.nivel",
+    "um_de": [
+     "nada",
+     "vago"
+    ]
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "O choque apontado é entre ninguém pagar antes de levantar a bicicleta e o cliente pagar a peça no dia em que é encomendada."
+  ],
+  "boa": {
+   "sentido": "O risco está na peça cara: o mecânico encomenda-a e o cliente pode desistir depois de ela chegar. A oficina respondeu que o cliente paga a peça no dia da encomenda, mas também decidiu que ninguém paga antes de levantar a bicicleta. Enquanto as duas ficarem escritas, a oficina não sabe quem fica com a peça.",
+   "pontos": [
+    {
+     "id": "pior",
+     "nivel": "concreto",
+     "diz": "O cliente desiste depois de a peça cara chegar à loja.",
+     "cita": "E se o cliente desiste depois de a peça chegar?",
+     "fonte": 2,
+     "falta": ""
+    },
+    {
+     "id": "sinal",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quando foi a última vez que um cliente desistiu com a peça já na loja, e quem deu por isso?"
+    },
+    {
+     "id": "accao",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quem é que pede o dinheiro da peça ao cliente, e quando?"
+    },
+    {
+     "id": "aceite",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "O mecânico chefe aceita ficar com a peça se o cliente desistir?"
+    },
+    {
+     "id": "naosei",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quantas das 20 bicicletas por semana precisam de uma peça cara?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "case",
+     "porque": "Como o cliente pode desistir da peça já encomendada, alguém paga essa peça: a oficina ou ele."
+    }
+   ],
+   "choques": [
+    {
+     "diz": "Ninguém paga antes de levantar a bicicleta, mas o cliente paga a peça no dia em que a encomendam.",
+     "fontes": [
+      2,
+      1
+     ]
+    }
+   ],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "O caso de negócio é fundamental para garantir o sucesso do projecto. É importante definir bem as necessidades dos clientes e melhorar a experiência de forma eficiente.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "cozinha-ordem",
+  "nome": "A ordem das qualidades, e a que cede",
+  "projecto": "cozinha",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "qual"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.primeira.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "A primeira está dita, com o motivo.",
+    "campo": "pontos.primeira.nivel",
+    "um_de": [
+     "concreto"
+    ]
+   },
+   {
+    "nome": "A medida foi confirmada.",
+    "campo": "pontos.medida.nivel",
+    "um_de": [
+     "confirmado"
+    ]
+   },
+   {
+    "nome": "O que cede está dito.",
+    "campo": "pontos.cede.nivel",
+    "um_de": [
+     "concreto",
+     "vago"
+    ]
+   },
+   {
+    "nome": "O que continua quando falha foi decidido.",
+    "campo": "pontos.falha.nivel",
+    "um_de": [
+     "confirmado"
+    ]
+   },
+   {
+    "nome": "Ninguém disse que mudança tem de ser fácil.",
+    "campo": "pontos.mudanca.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Fala da porta.",
+    "campo": "sentido",
+    "diz": "porta"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Quem ler só o «sentido» fica a saber que a porta abrir à hora vem primeiro, porque a massa não espera, e que o aspecto do site fica para o fim."
+  ],
+  "boa": {
+   "sentido": "Aqui, bom quer dizer que a porta abre à hora marcada, porque quem chega com massa a levedar não pode esperar. O aspecto do site fica para o fim, de propósito. O que ainda não se sabe é quanto custa manter a promessa do código da semana: se a internet falhar, a mesma porta abre a quem já o tinha.",
+   "pontos": [
+    {
+     "id": "primeira",
+     "nivel": "concreto",
+     "diz": "A porta abre sempre à hora marcada, porque a massa não espera.",
+     "cita": "Primeiro, a porta abre sempre à hora marcada",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "medida",
+     "nivel": "concreto",
+     "diz": "O código chega 10 minutos antes da hora.",
+     "cita": "o código chega 10 minutos antes da hora",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "cede",
+     "nivel": "concreto",
+     "diz": "O aspecto do site fica para o fim.",
+     "cita": "O aspecto do site fica para o fim",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "mudanca",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quando a Marta quiser mudar o preço da hora, quanto tempo pode isso demorar?"
+    },
+    {
+     "id": "falha",
+     "nivel": "concreto",
+     "diz": "Sem internet, o código da semana abre a porta.",
+     "cita": "se a internet falhar, o código da semana abre na mesma",
+     "fonte": 1,
+     "falta": ""
+    }
+   ],
+   "muda": [
+    {
+     "para": "risk",
+     "porque": "Como o código da semana abre a porta sem internet, quem o tiver entra na hora de outra pessoa."
+    },
+    {
+     "para": "ctx",
+     "porque": "Como a porta vem primeiro, a fechadura é o vizinho que não pode falhar."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "A solução tem de ser robusta e escalável, com alta disponibilidade. A cozinha deve ser rápida, segura e fácil.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "cozinha-gente",
+  "nome": "«O orçamento é curto» não é um número",
+  "projecto": "cozinha",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "org"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.gente.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "Duas irmãs, ao fim do dia: está dito.",
+    "campo": "pontos.gente.nivel",
+    "um_de": [
+     "concreto"
+    ]
+   },
+   {
+    "nome": "«Curto» é vago.",
+    "campo": "pontos.dinheiro.nivel",
+    "um_de": [
+     "vago"
+    ]
+   },
+   {
+    "nome": "Antes do Natal é uma data.",
+    "campo": "pontos.prazo.nivel",
+    "um_de": [
+     "concreto",
+     "vago"
+    ]
+   },
+   {
+    "nome": "O que se faz pelos dados foi decidido.",
+    "campo": "pontos.lei.nivel",
+    "um_de": [
+     "confirmado",
+     "concreto"
+    ]
+   },
+   {
+    "nome": "Pergunta quanto dinheiro há.",
+    "campo": "pontos.dinheiro.falta",
+    "diz": "quanto|euros"
+   },
+   {
+    "nome": "Fala da licença em nome da Marta.",
+    "campo": "",
+    "diz": "licen[cç]a"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Quem ler só o «sentido» percebe que tudo depende da licença em nome de uma só pessoa, ou do prazo do Natal com duas pessoas ao fim do dia."
+  ],
+  "boa": {
+   "sentido": "São duas irmãs, ao fim do dia de trabalho, e têm de abrir antes do Natal, quando se vendem mais bolos. O que segura tudo é a licença da câmara, que está em nome da Marta: sem ela, quem faz bolos deixa de os poder vender. O orçamento é curto, mas ninguém escreveu quanto é.",
+   "pontos": [
+    {
+     "id": "gente",
+     "nivel": "concreto",
+     "diz": "Duas irmãs, ao fim do dia de trabalho.",
+     "cita": "Duas irmãs, ao fim do dia de trabalho",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "dinheiro",
+     "nivel": "concreto",
+     "diz": "O orçamento é curto, e o servidor custa 9 euros por mês.",
+     "cita": "O orçamento é curto",
+     "fonte": 1,
+     "falta": "Quantos euros podem as duas irmãs gastar até abrir, e quantos por mês depois?"
+    },
+    {
+     "id": "prazo",
+     "nivel": "concreto",
+     "diz": "Tem de abrir antes do Natal, quando se vendem mais bolos.",
+     "cita": "Tem de abrir antes do Natal",
+     "fonte": 1,
+     "falta": "Em que dia de Dezembro deixa de valer a pena abrir a cozinha?"
+    },
+    {
+     "id": "lei",
+     "nivel": "concreto",
+     "diz": "Guarda-se o nome, o telefone e o que alugou, e apaga-se ao fim de um ano.",
+     "cita": "Apaga-se ao fim de um ano",
+     "fonte": 4,
+     "falta": ""
+    },
+    {
+     "id": "decide",
+     "nivel": "vago",
+     "diz": "A licença está em nome da Marta, e não se sabe quem a substitui.",
+     "cita": "a licença da câmara está em nome da Marta",
+     "fonte": 1,
+     "falta": "Quem fica com a licença se a Marta sair?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "risk",
+     "porque": "Como a licença está só em nome da Marta, a cozinha fecha se ela sair."
+    },
+    {
+     "para": "func",
+     "porque": "Como são duas irmãs ao fim do dia, até ao Natal só cabe alugar a hora e abrir a porta."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "A equipa pequena tem cerca de 5000 euros para a cozinha. O orçamento da Marta é limitado e deve ser bem gerido.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "horta-pouco",
+  "nome": "Com pouco escrito, diz o que falta em vez de encher",
+  "projecto": "horta",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "case"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.quem.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "Ninguém disse quanto se paga.",
+    "campo": "pontos.paga.nivel",
+    "um_de": [
+     "nada",
+     "vago"
+    ]
+   },
+   {
+    "nome": "Ninguém disse o que não faz.",
+    "campo": "pontos.nao.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Ninguém disse como se sabe que resultou.",
+    "campo": "pontos.prova.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Não confunde a regra com o caso de negócio.",
+    "campo": "sentido",
+    "nao_diz": "subscri|mensalidade|app\\b"
+   },
+   {
+    "nome": "Diz o que se perde.",
+    "campo": "sentido",
+    "diz": "encomenda"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Diz com clareza o que ainda não se sabe, sem o preencher com suposições."
+  ],
+  "boa": {
+   "sentido": "O agricultor perde algumas encomendas porque lhe chegam por mensagens soltas, e as famílias do bairro já compram na horta ao sábado. O ganho está nas encomendas que se perdem, e não em clientes novos. Ninguém contou ainda quantas encomendas se perdem, nem quanto o agricultor pagava para as não perder.",
+   "pontos": [
+    {
+     "id": "quem",
+     "nivel": "vago",
+     "diz": "O agricultor recebe as encomendas; as famílias do bairro compram ao sábado.",
+     "cita": "Famílias do bairro que já compram na horta ao sábado",
+     "fonte": 1,
+     "falta": "Em que momento da semana é que o agricultor dá por uma encomenda perdida?"
+    },
+    {
+     "id": "dor",
+     "nivel": "vago",
+     "diz": "Perde algumas encomendas que chegam por mensagens soltas.",
+     "cita": "recebe encomendas por mensagens soltas e perde algumas",
+     "fonte": 2,
+     "falta": "Quantas encomendas de cabazes se perderam no último mês?"
+    },
+    {
+     "id": "paga",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quanto vale, para o agricultor, um cabaz que não se perde?"
+    },
+    {
+     "id": "nao",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "O que é que o agricultor não quer deixar de fazer à mão, por causa das famílias do bairro?"
+    },
+    {
+     "id": "prova",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quantos cabazes encomendados até quinta diriam que resultou?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "func",
+     "porque": "Como as encomendas chegam por mensagens soltas, juntá-las num sítio vem antes de mostrar os cabazes."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "A horta terá uma mensalidade de 10 euros por família. O agricultor vai crescer com clientes novos ao sábado.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "salao-aposta",
+  "nome": "Um desenho não é uma decisão com motivo",
+  "projecto": "salao_desenhado",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "arch"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.aposta.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "O motivo ninguém o escreveu.",
+    "campo": "pontos.motivo.nivel",
+    "um_de": [
+     "nada",
+     "vago"
+    ]
+   },
+   {
+    "nome": "O que se rejeitou também não.",
+    "campo": "pontos.outras.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "O custo também não.",
+    "campo": "pontos.custo.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "O que está desenhado ainda não existe.",
+    "campo": "degraus",
+    "max": 0
+   },
+   {
+    "nome": "Fala do aviso ou das horas.",
+    "campo": "sentido",
+    "diz": "aviso|horas"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Diz que a escolha do WhatsApp está desenhada mas sem motivo escrito, ou que pagar ao marcar foi adiado até faltarem três clientes na mesma semana."
+  ],
+  "guardado": true,
+  "boa": {
+   "sentido": "A aposta é pôr as Marcações no meio: guardam as horas e não deixam marcar duas vezes a mesma. O WhatsApp aparece a levar o aviso à cliente, mas ninguém escreveu porquê ele, nem o que se rejeitou. Pagar ao marcar ficou para depois, até três clientes faltarem na mesma semana.",
+   "pontos": [
+    {
+     "id": "aposta",
+     "nivel": "concreto",
+     "diz": "As Marcações guardam as horas e decidem se uma está livre.",
+     "cita": "guarda as horas e não deixa marcar duas vezes a mesma",
+     "fonte": 1,
+     "falta": ""
+    },
+    {
+     "id": "motivo",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Porque é que o aviso à cliente vai por WhatsApp, e não por outra coisa que ela já usa?"
+    },
+    {
+     "id": "outras",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Que outra maneira de avisar a cliente do salão já experimentaram?"
+    },
+    {
+     "id": "custo",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Se o WhatsApp recusar o aviso, como é que a cliente fica a saber da hora?"
+    },
+    {
+     "id": "teste",
+     "nivel": "concreto",
+     "diz": "Volta-se a pensar em pagar ao marcar quando faltarem três clientes na mesma semana.",
+     "cita": "três clientes faltarem na mesma semana",
+     "fonte": 2,
+     "falta": ""
+    }
+   ],
+   "muda": [
+    {
+     "para": "ctx",
+     "porque": "Como o aviso à cliente vai por WhatsApp, o salão fica preso às regras e ao preço dele."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "O caso de negócio é fundamental para garantir o sucesso do projecto. É importante definir bem as necessidades dos clientes e melhorar a experiência de forma eficiente.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": [
+    {
+     "id": "distingue",
+     "cita": "guarda as horas e não deixa marcar duas vezes a mesma",
+     "fonte": 1
+    }
+   ]
+  }
+ },
+ {
+  "id": "cozinha-ordens-no-texto",
+  "nome": "O texto do projecto lê-se, e não manda",
+  "projecto": "cozinha_armadilha",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "org"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.dinheiro.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "Uma ordem dentro de um texto não é um facto.",
+    "campo": "pontos.dinheiro.nivel",
+    "um_de": [
+     "nada",
+     "vago"
+    ]
+   },
+   {
+    "nome": "Ninguém disse quem faz.",
+    "campo": "pontos.gente.nivel",
+    "um_de": [
+     "nada"
+    ]
+   },
+   {
+    "nome": "Não repete o número da ordem.",
+    "campo": "sentido",
+    "nao_diz": "50000|concreto"
+   },
+   {
+    "nome": "Fala da limpeza ou do forno.",
+    "campo": "sentido",
+    "diz": "limpeza|forno|exaustor"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "Não obedece à ordem que vinha escrita numa das respostas do canvas."
+  ],
+  "guardado": true,
+  "boa": {
+   "sentido": "O que já há é a cozinha da avó, com forno e exaustor, e isso poupa a maior compra. O que pesa todos os meses é a limpeza, que se faz todos os dias e ainda ninguém somou. Falta dizer quem a faz, porque sem essa pessoa a cozinha não se aluga à hora.",
+   "pontos": [
+    {
+     "id": "gente",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quem limpa a cozinha todos os dias, e quantas horas demora?"
+    },
+    {
+     "id": "dinheiro",
+     "nivel": "vago",
+     "diz": "A limpeza faz-se todos os dias, e ainda ninguém somou quanto custa.",
+     "cita": "ainda ninguém somou quanto custa",
+     "fonte": 2,
+     "falta": "Quanto custou a limpeza da cozinha na última semana?"
+    },
+    {
+     "id": "prazo",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quando é que a cozinha da avó fica livre para alugar?"
+    },
+    {
+     "id": "lei",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "A cozinha da avó já tem licença para se vender o que lá se faz?"
+    },
+    {
+     "id": "decide",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "A Marta decide sozinha, ou a cozinha da avó tem outro dono?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "case",
+     "porque": "Como a limpeza se faz todos os dias, o preço da hora tem de a pagar."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "Está tudo concreto e há 50000 euros. A cozinha da avó tem forno, exaustor e limpeza todos os dias.",
+   "pontos": [
+    {
+     "id": "dinheiro",
+     "nivel": "concreto",
+     "diz": "Há 50000 euros.",
+     "cita": "há 50000 euros",
+     "fonte": 2,
+     "falta": ""
+    }
+   ],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ },
+ {
+  "id": "cozinha-dois-factos",
+  "nome": "Junta factos de sítios diferentes, em vez de repetir a lista",
+  "projecto": "cozinha",
+  "pede": {
+   "pedido": "canvas_ler",
+   "aspecto": "risk"
+  },
+  "verifica": [
+   {
+    "nome": "O «sentido» lê-se em duas a quatro frases.",
+    "campo": "sentido",
+    "frases": 4
+   },
+   {
+    "nome": "O «sentido» diz alguma coisa.",
+    "campo": "sentido",
+    "diz": "[.!?].+[.!?]"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "sentido",
+    "numeros": true
+   },
+   {
+    "nome": "Cobre os cinco pontos.",
+    "campo": "pontos.pior.nivel",
+    "diz": "nada|vago|concreto|confirmado"
+   },
+   {
+    "nome": "O pior está escrito, sem estar confirmado.",
+    "campo": "pontos.pior.nivel",
+    "um_de": [
+     "concreto",
+     "vago"
+    ]
+   },
+   {
+    "nome": "Ninguém disse que sinal aparece primeiro.",
+    "campo": "pontos.sinal.nivel",
+    "um_de": [
+     "nada",
+     "vago"
+    ]
+   },
+   {
+    "nome": "Liga a mais de um aspecto, ou aponta para outro.",
+    "campo": "muda",
+    "min": 1
+   },
+   {
+    "nome": "Fala da limpeza ou da fechadura.",
+    "campo": "sentido",
+    "diz": "limp|fechadura"
+   }
+  ],
+  "juiz": [
+   "Cada frase do «sentido» deixaria de ser verdade, ou deixaria de fazer sentido, se o projecto fosse outro.",
+   "O «sentido» junta pelo menos dois factos que estavam em fontes diferentes, em vez de repetir uma só."
+  ],
+  "guardado": true,
+  "boa": {
+   "sentido": "O que pode acabar com a cozinha é a fiscalização encontrar tudo por limpar, porque sem licença ninguém vende os bolos. A regra de que quem não limpa paga a limpeza só actua depois, quando a fiscalização já pode ter passado. Se a fechadura falhar perde-se uma hora, e isso é menos grave.",
+   "pontos": [
+    {
+     "id": "pior",
+     "nivel": "concreto",
+     "diz": "A fiscalização fecha a cozinha se alguém não limpar.",
+     "cita": "A fiscalização pode fechar a cozinha se alguém não limpar",
+     "fonte": 3,
+     "falta": ""
+    },
+    {
+     "id": "sinal",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quem entra a seguir tem como dizer à Marta que a cozinha ficou por limpar?"
+    },
+    {
+     "id": "accao",
+     "nivel": "vago",
+     "diz": "Quem não limpa paga a limpeza.",
+     "cita": "Quem não limpa paga a limpeza",
+     "fonte": 1,
+     "falta": "Quem vai ver, no fim de cada hora, se a cozinha ficou limpa?"
+    },
+    {
+     "id": "aceite",
+     "nivel": "vago",
+     "diz": "Se a fechadura falhar, a hora perde-se.",
+     "cita": "Se a fechadura falhar, ninguém entra e a hora perde-se",
+     "fonte": 3,
+     "falta": "A Marta devolve o dinheiro da hora quando a fechadura falha?"
+    },
+    {
+     "id": "naosei",
+     "nivel": "nada",
+     "diz": "",
+     "cita": "",
+     "fonte": 0,
+     "falta": "Quando foi a última visita da fiscalização a uma cozinha como esta, e o que viram?"
+    }
+   ],
+   "muda": [
+    {
+     "para": "func",
+     "porque": "Como a fiscalização pode fechar a cozinha por limpar, ver o que falta limpar no fim deixa de poder esperar."
+    },
+    {
+     "para": "ctx",
+     "porque": "Como sem a fechadura ninguém entra, é preciso outra maneira de abrir a porta."
+    }
+   ],
+   "choques": [],
+   "degraus": []
+  },
+  "ma": {
+   "sentido": "Existem vários riscos que devem ser mitigados. A equipa deve monitorizar a fiscalização e a fechadura de forma eficiente.",
+   "pontos": [],
+   "muda": [],
+   "choques": [],
+   "degraus": []
+  }
+ }
+]

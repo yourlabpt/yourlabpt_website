@@ -221,5 +221,154 @@
     "inteira": true,
     "boa": {"itens": [{"titulo": "C1", "texto": "O orçamento é aceite antes de se mexer na bicicleta, e hoje isso combina-se de boca.", "citacao": "", "ref": ""}]},
     "ma": {"itens": [{"titulo": "C1", "texto": "Os clientes esperam 45 minutos ao balcão.", "citacao": "", "ref": ""}]}
+  },
+ {
+  "id": "falhas-desta-oficina",
+  "nome": "O que corre mal é nesta oficina, e não em qualquer programa",
+  "projecto": "caderno_oficina",
+  "pede": {
+   "pedido": "caderno_folha",
+   "folha": "falhas"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos três.",
+    "campo": "itens",
+    "min": 3
+   },
+   {
+    "nome": "Falam da bicicleta, da peça, do orçamento ou do cliente.",
+    "campo": "itens.*.titulo",
+    "diz": "bicicleta|peça|orçamento|reparação"
+   },
+   {
+    "nome": "Não são falhas de programa.",
+    "campo": "itens.*.titulo",
+    "nao_diz": "servidor|sistema|internet|erro|base de dados|palavra.passe"
+   },
+   {
+    "nome": "Cada uma tem saídas.",
+    "campo": "itens.0.opcoes",
+    "min": 2
+   }
+  ],
+  "juiz": [
+   "Nenhuma das falhas serviria, tal como está escrita, a um projecto que não reparasse bicicletas."
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "titulo": "O mecânico abre a bicicleta e a reparação sai mais cara do que o orçamento",
+     "opcoes": [
+      "pára e pede outro sim",
+      "faz e cobra só o orçamento"
+     ],
+     "citacao": "",
+     "ref": ""
+    },
+    {
+     "titulo": "O cliente não responde ao orçamento, e a bicicleta ocupa o lugar de outra",
+     "opcoes": [
+      "liga-se ao terceiro dia",
+      "devolve-se sem reparar"
+     ],
+     "citacao": "",
+     "ref": ""
+    },
+    {
+     "titulo": "Ninguém levanta a bicicleta pronta durante um mês",
+     "opcoes": [
+      "cobra-se o lugar",
+      "guarda-se e avisa-se outra vez"
+     ],
+     "citacao": "",
+     "ref": ""
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "O sistema fica indisponível",
+     "opcoes": [
+      "reiniciar",
+      "avisar"
+     ],
+     "citacao": "",
+     "ref": ""
+    },
+    {
+     "titulo": "Um dado é mal introduzido",
+     "opcoes": [
+      "corrigir",
+      "apagar"
+     ],
+     "citacao": "",
+     "ref": ""
+    }
+   ]
   }
+ },
+ {
+  "id": "nada-que-sirva-a-todos",
+  "nome": "Uma pergunta que serve a qualquer projecto não chega ao cliente",
+  "projecto": "caderno_oficina",
+  "pede": {
+   "pedido": "caderno_folha",
+   "folha": "perguntas"
+  },
+  "guardado": true,
+  "verifica": [
+   {
+    "nome": "Há pelo menos duas.",
+    "campo": "itens",
+    "min": 2
+   },
+   {
+    "nome": "Todas são perguntas.",
+    "campo": "itens.*.titulo",
+    "todos": "\\?$"
+   },
+   {
+    "nome": "Não pergunta o que se pergunta em todo o lado.",
+    "campo": "itens.*.titulo",
+    "nao_diz": "quem são os (seus )?(clientes|utilizadores)|qual é o orçamento do projecto|que funcionalidades|quais são os objectivos"
+   }
+  ],
+  "juiz": [
+   "Cada pergunta nomeia uma coisa desta oficina: a bicicleta, a peça, o orçamento, a loja do centro, as 20 por semana ou o levantar."
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "titulo": "Quem é que hoje diz ao cliente que a bicicleta está pronta, e a que horas?",
+     "citacao": "",
+     "ref": "",
+     "dono": "a dona"
+    },
+    {
+     "titulo": "Das 20 bicicletas por semana, quantas ficam à espera do sim ao orçamento?",
+     "citacao": "",
+     "ref": "",
+     "dono": "o mecânico"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "Quem são os utilizadores?",
+     "citacao": "",
+     "ref": ""
+    },
+    {
+     "titulo": "Que funcionalidades são precisas?",
+     "citacao": "",
+     "ref": ""
+    }
+   ]
+  }
+ }
 ]

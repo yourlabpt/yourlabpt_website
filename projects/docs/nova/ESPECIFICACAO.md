@@ -218,6 +218,27 @@ Está em `public/nova/quadro.js`. É a terceira vista do Canvas, ao lado de Guia
 - **O que uma mudança afecta:** escolhe-se uma parte do código, ou uma alteração já feita, e acendem as caixas com alguma coisa a ver, com os ficheiros a ler. As partes são os blocos do Desenho que dizem onde está o seu código, ou as do desenho do repositório que mais cobre. Conta o uso directo.
 - **Num subprojecto,** mostra o que é dele; o resto diz de que projecto vem.
 
+### Ler um aspecto do canvas, e a pontuação
+
+Pedido pelo Tulio a 29-12-2026: abrir um aspecto tem de o deixar percebido, neste projecto, sem uma frase que servisse a outro.
+
+- **O que cada aspecto quer dizer está num só ficheiro,** `public/nova/canvas-guia.js`: o que é, porque existe, como se lê, os cinco pontos que uma leitura completa responde, o que prende nos outros e os cinco degraus para comparar negócios. A janela da caixa, a IA, as contas e o `ler_guia` (MCP) lêem todos daí. As ideias vêm do arc42 (capítulos 1, 2, 3, 4, 9, 10 e 11), por palavras nossas.
+- **A leitura** (`canvas_ler`) junta o que o projecto já diz, de onde vive (canvas, respostas, regras, requisitos, desenho, decisões, caderno), em fontes numeradas (`lib/canvas-leitura.js`). Devolve o que o aspecto quer dizer aqui, cada ponto com as palavras de onde vem, o que prende nos outros, e o que não bate certo.
+- **Nada genérico chega à página.** Em código (`lib/packs-canvas.js`): uma citação que não está na fonte deita o ponto abaixo; um número que ninguém disse, também; uma frase feita, ou sem uma palavra deste projecto, é deitada fora. A IA é avisada uma vez do que caiu e porquê. Se mesmo assim não sobrar uma leitura, não se guarda, e diz-se.
+- **A pontuação é contada por nós.** Cada ponto vale de 0 a 3: não está dito, vago, concreto, confirmado. «Confirmado» só existe quando uma pessoa já o confirmou, decidiu ou aprovou. Um ponto que pede uma quantidade fica vago sem ela. A nota diz **quanto se sabe**, e não se o projecto é bom. Um aspecto por ler não conta como zero.
+- **Uma leitura envelhece:** guarda a marca do texto de que foi feita. Se ele mudar, a página diz «a reler».
+- **Um ponto em falta é uma linha onde se toca.** Quem sabe, responde, e a resposta vai para o texto da caixa ou para a pergunta do canvas; quem não sabe deixa vazio, e a pergunta fica em Perguntas. A janela não guarda respostas.
+
+### Os concorrentes, no mesmo canvas
+
+Está em `public/nova/mercado.js`, no separador «Concorrentes» do quadro. Até seis.
+
+- **Compara-se com degraus, e não com opiniões.** Cinco por aspecto, iguais para nós e para eles, cada um uma coisa que se prova de fora: o preço está à vista, mostra clientes com nome. Os três estados são «tem», «não tem» e «por saber». O silêncio de uma página nunca é um «não tem».
+- **Só entra o que traz as palavras e a página.** A página tem de falar daquele negócio. O tamanho e a boa nota só contam ditos por outros, e nunca pela própria empresa.
+- **De onde vem:** três pesquisas por concorrente (a primeira só no site dele), ou o texto de uma página colado por uma pessoa, que não precisa da pesquisa ligada. O nome dele sai para o serviço de pesquisa; o do projecto não.
+- **O que uma pessoa marca fica por cima da IA,** e o que se colou não se perde na pesquisa seguinte.
+- **O que eles têm e nós não** leva a uma decisão nova, já com a pergunta escrita. O cliente do projecto nunca vê nem as leituras nem os concorrentes.
+
 ### Pedir, e acompanhar
 
 Está em `public/nova/pedir.js`. O botão «Pedir» está no menu, em todas as páginas. A pessoa escreve o que precisa e diz sobre o que é, e cada coisa vai para o seu lugar: o produto e «fica para depois» para Trabalho, o texto do Canvas para a caixa, uma escolha para Decisões. O que a IA está a fazer aparece debaixo do botão, e um aviso diz quando há alguma coisa para rever.
@@ -387,6 +408,7 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
 22. **O caderno vive na plataforma, e não no repositório.** O que se decide passa para o sítio que já existia, e é esse que vai para os ficheiros. Os riscos feitos à mão na folha livre ficam para as pessoas: a IA lê as notas, e não o desenho.
 23. **O «E se» fica no caso de uso, e não no passo do percurso.** Um caso não diz a que passo pertence, e adivinhá-lo punha perguntas no sítio errado.
 24. **O caderno não tem gesto para apagar uma caixa de vez.** Largar em «Sai» guarda-a riscada, porque também é uma decisão. Apagar está em «Mudar tudo».
+25. **Não há uma nota para um concorrente.** Pediu-se «saber até onde já chegaram»: a resposta são os degraus provados e quantos estão por saber. Uma nota escondia que não se sabe quase nada de um deles.
 
 ## Por decidir
 

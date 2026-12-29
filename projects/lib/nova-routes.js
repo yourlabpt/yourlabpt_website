@@ -33,6 +33,8 @@ const cadernos = require('./nova-caderno');
 const Caderno = require('../public/nova/caderno');
 const novaPagina = require('./nova-pagina');
 const pecas = require('./nova-pecas');
+const leitura = require('./canvas-leitura');
+const { host } = require('./packs-canvas');
 
 const MAX_LOCAL = 900;
 const MAX_REMOTO = 120;
@@ -313,6 +315,50 @@ function registerNovaRoutes(app, deps) {
         return res.json({ ...r, falhou: saiu.falhou, feitas: saiu.feitas.length });
       }
       throw new Error('Acção desconhecida.');
+    } catch (error) { return falhou(res, error); }
+  });
+
+  /**
+   * The canvas, read: one aspect of ours, or a competitor on the same canvas. The answer is checked
+   * word by word (lib/packs-canvas.js) before it is kept, and always says when and from what.
+   */
+  app.post('/api/projects/:projectId/nova/canvas', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const { accao } = req.body || {};
+      const n = nova.ler(project);
+      const id = String(req.body?.id || '');
+      const c = accao === 'concorrente' ? n.concorrentes.find((x) => x.id === id) : null;
+      if (accao === 'concorrente' && !c) throw new Error('Concorrente não encontrado.');
+      if (accao !== 'ler' && accao !== 'concorrente') throw new Error('Acção desconhecida.');
+      let fontes = [];
+      const colado = String(req.body?.texto || '').trim();
+      if (c) {
+        if (colado) {
+          if (colado.length > 20000) throw new Error(`Este texto tem ${colado.length} letras, e cabem 20000. Cole só o que interessa.`);
+          // Cut in pages the size of a search result: every one names him, because a person said it is about him.
+          fontes = colado.replace(/\s+/g, ' ').match(/.{1,1400}(?:\s|$)/g).map((t, i) => ({ n: i + 1, titulo: `${c.nome}, texto colado`, url: String(req.body?.url || '').trim() || c.site, texto: t, data: new Date().toISOString().slice(0, 10), colado: true }));
+        } else {
+          const site = host(c.site);
+          const voltas = await Promise.allSettled(leitura.pesquisasDe({ nome: c.nome, site, faz: c.faz }).map((p) => pesquisa.procurar(dataDir, p.pergunta, { sitios: p.sitios || [] })));
+          fontes = leitura.juntarPaginas(voltas.filter((v) => v.status === 'fulfilled').map((v) => v.value));
+          if (!fontes.length) { const mau = voltas.find((v) => v.status === 'rejected'); if (mau) throw mau.reason; }
+        }
+      }
+      const { pack, input } = novaIA.montar(project, c ? { pedido: 'canvas_concorrente', nome: c.nome, site: c.site, faz: c.faz } : { pedido: 'canvas_ler', aspecto: req.body?.aspecto }, { fontes });
+      const o = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
+      if (!o.error || (o.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: c ? c.nome : input.aspecto, outcome: o, error: o.error || '' }).catch(() => null);
+      if (o.error) return res.status(o.status || 502).json({ message: o.error });
+      const em = new Date().toISOString();
+      if (c) {
+        const quantos = Object.keys(o.result.aspectos).length;
+        if (!quantos) throw Object.assign(new Error(`Li ${fontes.length === 1 ? 'uma página' : `${fontes.length} páginas`}, e nenhuma prova nada sobre ${c.nome}. Junte o endereço do site, ou cole o texto de uma página dele.`), { status: 422 });
+        const r = await mudar(req, 'nova_concorrente_lido', (p) => { pacotes.mexer(p, (m) => nova.mercado.guardarConcorrente(m, c.id, o.result.aspectos, { em, paginas: colado ? 1 : fontes.length, soma: Boolean(colado) })); return { aviso: `${c.nome}: ${o.result.summary.split(': ').pop()}` }; });
+        return res.json(r);
+      }
+      if (!o.result.sentido) throw Object.assign(new Error('A IA só devolveu frases que servem a qualquer projecto, e não as guardei. Responda a um dos pontos por preencher e tente outra vez.'), { status: 422 });
+      const r = await mudar(req, 'nova_canvas_lido', (p) => { pacotes.mexer(p, (m) => nova.mercado.guardarLeitura(m, o.result, { em, run: o.runId || '', marca: leitura.marcaDe(input.fontes) })); return { aviso: '' }; });
+      return res.json(r);
     } catch (error) { return falhou(res, error); }
   });
 

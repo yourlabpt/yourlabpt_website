@@ -59,9 +59,9 @@ test('one turn of the loop: exam, a new method from what failed, the same exam, 
   const { complete, vistos } = modelo('Regra nova.', novo);
   const { avaliar, melhorar } = exames.criarExames({ dataDir, complete });
   const antes = await avaliar('canvas_ajuda');
-  assert.deepEqual([antes.version, antes.passou, antes.total, antes.guardado], ['base', 3, 5, { passou: 1, total: 2 }]);
+  assert.deepEqual([antes.version, antes.passou, antes.total, antes.guardado], ['base', 4, 6, { passou: 1, total: 2 }]);
   const r = await melhorar('canvas_ajuda', 'u1');
-  assert.deepEqual([r.version, r.depois.passou, r.depois.guardado.passou, r.mudou], ['v1', 5, 2, 'Deixa de inventar números.']);
+  assert.deepEqual([r.version, r.depois.passou, r.depois.guardado.passou, r.mudou], ['v1', 6, 2, 'Deixa de inventar números.']);
   const pedido = vistos.find((p) => p.includes('<<<MÉTODO'));
   assert.match(pedido, /Não inventa quanto alguém paga/);
   assert.doesNotMatch(pedido, /AWS|os custos não trazem valores/, 'a hidden case is never shown to the one who writes');
@@ -94,12 +94,12 @@ test('what a person corrects becomes a case only when a person says so', async (
   const { runId } = await run('canvas_ajuda', { projectId: 'p1', project: c.project, input: c.input });
   assert.equal(await aiCases.learn(dataDir, runId, {}), null, 'a plain no teaches nothing');
   const novo = await aiCases.learn(dataDir, runId, { motivo: 'Inventou um preço.' }, 'u1');
-  assert.equal((await exames.casosDe(dataDir, 'canvas_ajuda')).length, 5, 'it waits');
+  assert.equal((await exames.casosDe(dataDir, 'canvas_ajuda')).length, 6, 'it waits');
   await aiCases.decide(dataDir, novo.id, { estado: 'caso' });
   const casos = await exames.casosDe(dataDir, 'canvas_ajuda');
-  assert.equal(casos.length, 6);
+  assert.equal(casos.length, 7);
   const prompts = [];
-  await exames.examinar({ packId: 'canvas_ajuda', metodo: 'OUTRO MÉTODO.', casos: [casos[5]], dataDir, complete: async ({ prompt }) => { prompts.push(prompt); return { text: JSON.stringify(prompt.includes('Critério') ? { cumpre: true } : c.boa) }; } });
+  await exames.examinar({ packId: 'canvas_ajuda', metodo: 'OUTRO MÉTODO.', casos: [casos[6]], dataDir, complete: async ({ prompt }) => { prompts.push(prompt); return { text: JSON.stringify(prompt.includes('Critério') ? { cumpre: true } : c.boa) }; } });
   assert.ok(prompts[0].startsWith('OUTRO MÉTODO.') && prompts[0].includes('Quanto paga hoje para resolver isto?'), 'the same request, with another method');
   assert.match(prompts[1], /Inventou um preço/);
   assert.equal('rest' in aiCases.view(novo), false);

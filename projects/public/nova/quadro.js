@@ -24,8 +24,8 @@ const nomeCurto = (f) => String(f).replace(/^openspec\/specs\/([^/]+)\/spec\.md$
 const maiuscula = (t) => String(t || '').replace(/^\p{Ll}/u, (l) => l.toUpperCase());
 
 // ---- o que as páginas desta plataforma já dizem ----------------------------------------
-/** Que caixa cada pergunta do canvas enche. */
-const CAIXA_DE = { valor: 'case', problema: 'case', promessa: 'case', clientes: 'case', quem: 'case', para: 'case', canais: 'case', relacao: 'case', receitas: 'case', hoje: 'case', sucesso: 'case', essencial: 'func', desejavel: 'func', actividades: 'func', parceiros: 'ctx', recursos: 'org', custos: 'org', falhar: 'qual', prova: 'qual' };
+/** Que caixa cada pergunta do canvas enche (canvas-guia.js). */
+const CAIXA_DE = window.CanvasGuia.RESPOSTAS;
 const PRIMEIRAS = ['valor', 'problema', 'promessa', 'essencial', 'parceiros', 'falhar', 'prova', 'custos'];
 const frase1 = (t) => (String(t || '').replace(/\s+/g, ' ').trim().match(/^.*?[.!?»](?=\s|$)/) || [String(t || '').trim()])[0];
 const bilhete = (title, x = {}) => ({ title, why: '', facts: [], decision: '', open: '', ...x });
@@ -124,21 +124,23 @@ function umaCaixa(id) {
   const falta1 = d.gaps.length + (S.sub ? 0 : CM.inside(id).reduce((s, x) => s + CM.gapsOf(foto(), x.id).filter((g) => g.kind !== 'write').length, 0));
   const sinal = sinalDe(id) || CM.inside(id).map((x) => sinalDe(x.id)).find(Boolean) || '';
   const vazia = !d.say && !d.flow?.name;
-  const pe = m ? m[1] : sinal ? sinal : d.vem ? `Vem de ${S.d.projecto?.name}` : falta1 ? `${falta1} por resolver` : d.say ? 'Nada por resolver' : 'Por escrever';
+  const lido = !m && !sinal ? peNota(id) : '';
+  const pe = m ? m[1] : sinal ? sinal : d.vem ? `Vem de ${S.d.projecto?.name}` : lido ? `${lido}${falta1 ? `, ${falta1} por resolver` : ''}` : falta1 ? `${falta1} por resolver` : d.say ? 'Nada por resolver' : 'Por escrever';
   return `<button type="button" class="cx cx-${d.tone} ${m ? m[0] : sinal ? 'cx-pede' : ''} ${vazia ? 'cx-vazia' : falta1 ? 'cx-palpite' : 'cx-certa'}" style="grid-area:${id}" data-caixa="${id}" ${faz(() => abrirCaixa(id))}>${risco(id)}<b>${h(d.name)}</b><span class="${d.say ? '' : 'm'}">${h(curto(semMarcas(d.say || d.question), 220))}</span>${correnteDe(d.flow)}<small>${h(pe)}</small></button>`;
 }
 function quadroCanvas() {
-  if (S.cq) return abasCanvas() + { modelo: vistaModelo, regras: vistaRegras, eng: vistaEngenharia }[S.cq]();
+  if (S.cq) return abasCanvas() + { modelo: vistaModelo, regras: vistaRegras, eng: vistaEngenharia, mercado: vistaMercado }[S.cq]();
   const p = porResponder();
   const pr = oPronto();
   return `${abasCanvas()}<div class="cx-pagina">${faixaMudanca()}<div class="cx-quadro">${CM.boxes().map((b) => umaCaixa(b.id)).join('')}</div>
 <div class="cx-legenda">${Object.entries(CM.TONES).map(([t, x]) => `<span class="cx-${t}">${h(x)}</span>`).join('')}<span class="st st-certa">Nada por resolver</span><span class="st st-palpite">Com coisas por resolver</span><span class="st st-vazia">Por escrever</span></div></div>
-${ligada() && !S.sub ? cartao(linhaSimples('<b>Pedir à IA para o canvas inteiro</b>', sinalDe(CM.ALL) || 'Escrever o que falta, ou rever tudo', () => abrirCaixa(CM.ALL)), 'junto') : ''}
+${linhaLeituras()}
+${ligada() && !S.sub ? cartao(linhaSimples('<b>Pedir à IA para o canvas inteiro</b>', sinalDe(CM.ALL), () => abrirCaixa(CM.ALL), 'Escrever o que falta, ou rever tudo'), 'junto') : ''}
 ${p.length ? cartao(`<h3>${conta(p.length, 'pergunta', 'perguntas')} por responder</h3><p>A primeira: ${h(p[0].pergunta)}</p>${bt('Responder', () => { S.qn = null; return ir({ vista: 'guiado' }); }, 's')}`, 'junto') : ''}
-${cartao(`${S.sub ? '' : linhaSimples('<b>Pronto para construir</b>', pr.pronto ? 'Está tudo' : `${pr.feitas} de ${pr.agora.length}`, verPronto)}${linhaSimples('<b>Do quadro ao código</b>', 'Cada caixa e o que destranca', verCaminho)}${ligada() && !S.sub ? `<div class="fila junta cx-comandos">${bt('Copiar o pedido para escrever o que falta', () => copiarPedido('escrever'))}${lista(foto().files).some((f) => f.path === CM.FILE) ? bt('Abrir canvas.md', () => abrirFicheiro(CM.FILE, 'Canvas')) : ''}${bt('Ler o código outra vez', lerImpacto)}</div>` : ''}`, 'junto')}`;
+${cartao(`${S.sub ? '' : linhaSimples('<b>Pronto para construir</b>', pr.pronto ? 'Está tudo' : `${pr.feitas} de ${pr.agora.length}`, verPronto)}${linhaSimples('<b>Do quadro ao código</b>', 'Cada caixa e o que destranca', verCaminho)}${ligada() && !S.sub ? `<div class="fila junta cx-comandos">${bt('Copiar o pedido para escrever o que falta', () => copiarPedido('escrever'))}${lista(foto().files).some((f) => f.path === CM.FILE) ? bt('Abrir canvas.md', () => abrirFicheiro(CM.FILE, 'Canvas')) : ''}${bt('Ler o código outra vez', relerImpacto)}</div>` : ''}`, 'junto')}`;
 }
 /** Lê o impacto depois de a página estar no ecrã: demora, e o quadro não espera por ele. */
-async function lerImpacto() { await relerRepo(); esquecer('impacto'); S.d.impacto = (await api(`${Q()}/workspace/canvas-impact?refresh=1`)).map; desenhar(); }
+async function relerImpacto() { await relerRepo(); esquecer('impacto'); S.d.impacto = (await api(`${Q()}/workspace/canvas-impact?refresh=1`)).map; desenhar(); }
 let aLerImpacto = '';
 function depoisDoQuadro() {
   vigiarPedidos();
@@ -224,12 +226,13 @@ function abaEscrever(b) {
   return `<div class="cx-duas"><div class="cx-texto"><label class="campo" for="cxTexto">O texto desta caixa</label><textarea id="cxTexto" rows="14" placeholder="Uma frase simples: é a que se lê no quadro.&#10;&#10;Porque importa.&#10;&#10;### Uma escolha&#10;Porque se fez.&#10;- Facto: …&#10;- Decisão: …&#10;- Em aberto: …" ${e?.pronto ? '' : 'disabled'}>${h(e?.texto || '')}</textarea><div id="cxDicas">${dicas(b.id, e?.texto)}</div><div class="fila">${btCx(CX.aGravar ? 'A guardar…' : 'Guardar', gravarTexto, 'p', `id="cxGuardar" ${e?.pronto && !CX.aGravar && e.texto.trim() !== e.antes ? '' : 'disabled'}`)}</div><p class="m">Fica gravado em ${CM.FILE}. Se apagar tudo, a caixa volta a mostrar o que as páginas dizem.</p></div><div class="cx-texto"><h3>Responda a isto</h3>${filas(b.ask.map(h))}<h3>Um exemplo</h3><p class="dito">${h(b.eg)}</p><details><summary>O que cabe aqui, e o que não</summary><dl class="cx-ajuda"><dt>Cabe aqui</dt><dd>${h(b.belongs)}</dd><dt>Vai para outro lado</dt><dd>${h(b.elsewhere)}</dd><dt>Erro fácil</dt><dd>${h(b.trap)}</dd><dt>Faça antes assim</dt><dd>${h(b.instead)}</dd></dl></details></div></div>`;
 }
 
-/** Tudo o que a caixa diz, seguido, como uma página: a frase, porque importa, as escolhas e o que tem dentro. */
+/** Tudo o que a caixa diz, seguido, como uma página: a frase, o que quer dizer neste projecto (leitura-canvas.js), as escolhas e o que tem dentro. */
 function abaLer(b) {
   const d = caixa(b.id);
   const dentro = CM.inside(b.id);
   return `${d.say ? `<p class="cx-grande">${h(maiuscula(d.say))}</p>${d.mean ? `<p>${h(d.mean)}</p>` : ''}${d.flow ? filas(d.flow.lines.map((x) => `<b>${h(x.from)}</b> → <b>${h(x.to)}</b>${x.label ? `: ${h(x.label)}` : ''}`)) : ''}${d.vem ? `<p class="m">Vem de ${h(S.d.projecto?.name)}. O que for diferente aqui, responda no canvas deste subprojecto.</p>` : ''}`
-    : `<p class="cx-grande">Ainda não está escrito.</p><p>Responda a isto, ou peça à IA uma primeira versão:</p>${filas(b.ask.map(h))}`}
+    : `<p class="cx-grande">Ainda não está escrito.</p>${blocoLeitura(b.id) ? '' : `<p>Responda a isto, ou peça à IA uma primeira versão:</p>${filas(b.ask.map(h))}`}`}
+${blocoLeitura(b.id)}
 ${d.cards.length ? `<h3>As escolhas</h3><div>${d.cards.map(cartaEscolha).join('')}</div>` : ''}
 ${dentro.length ? `<h3>Dentro desta caixa</h3><div class="cx-dentro">${dentro.map((x) => { const y = caixa(x.id); return btCx(`<b>${h(x.name)}</b><span class="${y.say ? '' : 'm'}">${h(curto(y.say || x.question, 160))}</span>`, () => abrirCaixa(x.id, { de: b.id }), `cx cx-${b.tone}`, `data-dentro="${x.id}"`); }).join('')}</div>` : ''}`;
 }

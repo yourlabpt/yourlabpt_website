@@ -150,7 +150,7 @@ function vistaRegras() {
 }
 
 // ---- as outras vistas do canvas --------------------------------------------------------
-const VISTAS_CANVAS = [['', 'Arquitectura'], ['modelo', 'Modelo de negócio'], ['regras', 'Regras do negócio'], ['eng', 'Decisões de engenharia']];
+const VISTAS_CANVAS = [['', 'Arquitectura'], ['modelo', 'Modelo de negócio'], ['regras', 'Regras do negócio'], ['eng', 'Decisões de engenharia'], ['mercado', 'Concorrentes']];
 const abasCanvas = () => `<nav class="abas" aria-label="Que canvas ver">${VISTAS_CANVAS.map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (S.cq || '')}" ${faz(() => { S.lin = ''; return ir({ cq: k }); })}>${t}</button>`).join('')}</nav>`;
 /** O que o canvas de um cliente já responde, quando a pergunta do modelo ainda está vazia. */
 const PARECIDA = { valor: 'problema', clientes: 'quem' };

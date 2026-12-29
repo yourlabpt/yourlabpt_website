@@ -9,6 +9,8 @@ const SQ = require('../public/nova/sequencia');
 const Caderno = require('../public/nova/caderno');
 const Estados = require('../public/nova/estados');
 
+const G = require('../public/nova/canvas-guia');
+
 const lista = (v) => (Array.isArray(v) ? v : []);
 const corta = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const NOVA_REGRA = { id: 'regra:nova', nome: 'Uma regra nova do negócio', agora: '' };
@@ -18,12 +20,12 @@ const NOVA_PERGUNTA = { id: 'pergunta:nova', nome: 'Uma pergunta por fazer a alg
 const PAGINAS = {
   Hoje: { le: ['canvas', 'regras', 'espera', 'ciclo'], alvos: ['pergunta'] },
   Caderno: { le: ['caderno', 'regras'], alvos: ['regras', 'pergunta'] },
-  Canvas: { le: ['canvas', 'regras', 'perguntas'], alvos: ['canvas', 'regras', 'pergunta'] },
+  Canvas: { le: ['canvas', 'leituras', 'concorrentes', 'regras', 'perguntas'], alvos: ['canvas', 'regras', 'pergunta'] },
   Requisitos: { le: ['canvas', 'regras', 'requisitos', 'jornadas', 'sequencias'], alvos: ['requisitos', 'regras', 'pergunta'] },
   'Ecrãs': { le: ['requisitos', 'jornadas', 'ecras'], alvos: ['ecras', 'pergunta'] },
   // The engineer draws: here the AI compares, asks and explains, and has nothing to write in.
   Desenho: { le: ['desenho', 'estados', 'sequencias', 'regras', 'requisitos'], alvos: [] },
-  'Decisões': { le: ['regras', 'decisoes', 'canvas'], alvos: ['pergunta'] },
+  'Decisões': { le: ['regras', 'decisoes', 'canvas', 'concorrentes'], alvos: ['pergunta'] },
   Plano: { le: ['ciclo', 'fases', 'espera', 'requisitos'], alvos: ['ciclo'] },
   Trabalho: { le: ['espera', 'ciclo', 'regras'], alvos: ['pergunta'] },
   Publicar: { le: ['versoes', 'espera', 'ciclo'], alvos: ['versoes'] },
@@ -31,7 +33,7 @@ const PAGINAS = {
   Biblioteca: { le: ['documentos', 'regras'], alvos: ['pergunta'] },
   'Definições': { le: ['casa', 'regras'], alvos: ['casa'] },
 };
-const NOME_LIDO = { caderno: 'o caderno de decisões, com as respostas e as notas', estados: 'os estados por que cada coisa passa', canvas: 'o canvas', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', sequencias: 'as sequências, quem fala com quem por ordem', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
+const NOME_LIDO = { caderno: 'o caderno de decisões, com as respostas e as notas', estados: 'os estados por que cada coisa passa', canvas: 'o canvas', leituras: 'o que a leitura de cada aspecto diz que falta', concorrentes: 'o que se provou dos concorrentes', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', sequencias: 'as sequências, quem fala com quem por ordem', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
 
 function pagina(project, qual, sub = '') {
   const p = PAGINAS[qual];
@@ -51,6 +53,8 @@ function pagina(project, qual, sub = '') {
   const linhas = (l, fn, max = 60) => l.slice(0, max).map((x) => `- ${fn(x)}`).join('\n');
   const textos = {
     canvas: () => perguntas.filter((q) => respostas[q.id]?.texto).map((q) => `- ${q.pergunta} ${respostas[q.id].texto} (${{ provado: 'provado', caiu: 'caiu', perguntar: 'por perguntar' }[respostas[q.id].prova] || 'ainda é palpite'})`).join('\n'),
+    leituras: () => (sub ? '' : G.ASPECTOS.filter((a) => n.leituras[a.id]).map((a) => { const l = n.leituras[a.id]; return `- ${G.nome(a.id)} (sabe-se ${G.nota({ ...l, id: a.id }).valor} de 100): ${l.sentido} Por responder: ${Object.values(l.pontos).map((x) => x.falta).filter(Boolean).join(' ') || 'nada'}`; }).join('\n').slice(0, 6000)),
+    concorrentes: () => (sub ? '' : [...n.concorrentes.map((c) => `- ${c.nome}${c.faz ? `, ${c.faz}` : ''}: ${G.ASPECTOS.flatMap((a) => Object.entries(c.aspectos[a.id]?.degraus || {}).map(([k, d]) => `${G.degrau(a.id, k).nome}: ${d.estado === 'tem' ? 'sim' : 'não'}, «${d.prova}»`)).join('; ') || 'nada provado ainda'}`), ...(n.concorrentes.length ? [`- Eles têm, e nós não: ${G.aFrente(n.nos, n.concorrentes).filter((x) => x.certo).map((x) => `${x.nome} (${x.quem.map((c) => c.nome).join(', ')})`).join('; ') || 'nada marcado'}`] : [])].join('\n').slice(0, 6000)),
     regras: () => linhas(nova.regrasDe(project).filter(aqui), (r) => r.texto),
     espera: () => linhas(tarefas, (t) => `${corta(t.title, 160)} (${{ waiting_review: 'para rever', waiting_input: 'espera uma resposta', failed: 'parou', blocked: 'parou', in_progress: 'em curso' }[t.status] || 'por começar'})`, 40),
     // As mesmas fases da proposta ao cliente. Sem valores: a IA não precisa deles.

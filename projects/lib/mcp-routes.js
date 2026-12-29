@@ -19,6 +19,7 @@ const path = require('path');
 const promptRegistry = require('./prompt-registry');
 const claudePrompts = require('./claude-prompts');
 const Guia = require('../public/nova/guia');
+const CanvasGuia = require('../public/nova/canvas-guia');
 const Principios = require('../public/nova/principios');
 
 // Not editable: the platform refuses to merge without it (lib/trace.js), so Claude is always told.
@@ -387,7 +388,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     },
     async ler_guia(req, args) {
       if (args.artefacto && !Guia.de(args.artefacto)) throw new Error('Esse artefacto não existe. Chame ler_guia sem artefacto para ver a lista.');
-      return args.artefacto ? { guia: Guia.paraIA([args.artefacto]), principio: Principios.paraIA([Guia.de(args.artefacto).pag]) } : { principios: Principios.paraCodigo(), artefactos: Guia.indice(), ordem: Guia.PASSOS.map((p, i) => `${i + 1}. ${p.nome}: ${p.texto}`).join('\n') };
+      return args.artefacto ? { guia: Guia.paraIA([args.artefacto]), ...(args.artefacto === 'canvas' ? { aspectos: CanvasGuia.markdown() } : {}), principio: Principios.paraIA([Guia.de(args.artefacto).pag]) } : { principios: Principios.paraCodigo(), artefactos: Guia.indice(), ordem: Guia.PASSOS.map((p, i) => `${i + 1}. ${p.nome}: ${p.texto}`).join('\n') };
     },
     async perguntar_pessoa(req, args) {
       const id = await projectId(req, args.projeto);

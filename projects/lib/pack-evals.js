@@ -49,7 +49,7 @@ const semAcento = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036
 function valores(result, campo) {
   if (!campo) return [JSON.stringify(result)];
   let l = [result];
-  for (const k of campo.split('.')) l = l.flatMap((v) => (k === '*' ? (Array.isArray(v) ? v : []) : v === null || v === undefined ? [] : [v[k]])).filter((v) => v !== undefined);
+  for (const k of campo.split('.')) l = l.flatMap((v) => (k === '*' ? (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []) : v === null || v === undefined ? [] : [v[k]])).filter((v) => v !== undefined);
   return l;
 }
 const emTexto = (v) => (typeof v === 'string' ? v : JSON.stringify(v));

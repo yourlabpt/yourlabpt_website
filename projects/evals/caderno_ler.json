@@ -138,5 +138,62 @@
       ],
       "conversa": []
     }
+  },
+ {
+  "id": "resumo-que-serve-a-quem-faltou",
+  "nome": "O resumo diz o que se decidiu nesta oficina, a quem não esteve lá",
+  "projecto": "caderno_marcado",
+  "pede": {
+   "pedido": "caderno_ler"
+  },
+  "verifica": [
+   {
+    "nome": "Três frases, no máximo.",
+    "campo": "resumo",
+    "frases": 3
+   },
+   {
+    "nome": "Diz a decisão pelo nome.",
+    "campo": "resumo",
+    "diz": "bicicleta|peça|levantar"
+   },
+   {
+    "nome": "Não fala do método.",
+    "campo": "resumo",
+    "nao_diz": "caixas|reunião|caderno|decisões importantes|produtiv"
+   },
+   {
+    "nome": "Não inventa números.",
+    "campo": "resumo",
+    "numeros": true
+   }
+  ],
+  "juiz": [
+   "Quem não esteve na reunião fica a saber que ninguém paga antes de levantar, e que a peça cara encomendada ainda não está resolvida."
+  ],
+  "boa": {
+   "resumo": "Ninguém paga antes de levantar a bicicleta. Falta resolver a peça cara: o cliente disse que a paga no dia da encomenda, e as duas coisas não podem ser verdade.",
+   "caixas": [
+    {
+     "folha": "choques",
+     "titulo": "Quem paga a peça cara?",
+     "texto": "Ninguém paga antes de levantar a bicicleta (R1).",
+     "contra": "O cliente paga a peça no dia em que é encomendada (U1).",
+     "opcoes": [
+      "a peça paga-se antes",
+      "a oficina adianta"
+     ],
+     "porque": "R1 e U1: não podem ser as duas verdade."
+    }
+   ],
+   "conversa": [
+    "Quando foi a última vez que alguém desistiu com a peça já encomendada?"
+   ]
+  },
+  "ma": {
+   "resumo": "Foi uma reunião produtiva, em que se tomaram decisões importantes. Foram marcadas várias caixas.",
+   "caixas": [],
+   "conversa": []
   }
+ }
 ]

@@ -23,6 +23,9 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/maos-caderno.js` | Os gestos: arrastar, deslizar, puxar um número ou uma seta, e as setas do teclado |
 | `projects/public/nova/estados.js`, `negocio.js` | Os estados por que uma coisa passa (puro), e Desenho › Negócio |
 | `projects/lib/nova-caderno.js`, `packs-caderno.js` | Começar um caderno, a IA que o escreve folha a folha, e o que cada decisão faz ao projecto |
+| `projects/public/nova/canvas-guia.js` | O que cada aspecto do canvas quer dizer, os cinco pontos, os cinco degraus, as contas da pontuação e o que é uma frase que serve a qualquer projecto. Puro, também no servidor e nos testes |
+| `projects/public/nova/leitura-canvas.js`, `mercado.js` | A leitura dentro da janela de uma caixa, e os concorrentes no mesmo canvas |
+| `projects/lib/canvas-leitura.js`, `packs-canvas.js`, `nova-mercado.js` | As fontes de cada aspecto, os dois pedidos à IA com o que recusam, e o que se guarda |
 | `projects/public/nova/jornadas.js` | A página das jornadas: o quadro que guarda sozinho e o painel de cada passo |
 | `projects/public/nova/requisitos.js` | O editor de requisitos: lista e formulário lado a lado, do repositório e da plataforma |
 | `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica |
@@ -125,6 +128,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Arquivar projectos e pessoas (28-12-2026)
 - [x] As páginas refeitas pelo novo desenho (29-12-2026): fonte e estado em cada uma, Ecrãs, rever pela ordem do que se vê, e a IA em cada página. Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira e com projectos verdadeiros
 - [x] O aspecto da DIGITU com peças do iOS, um princípio por página, os requisitos numa lista que se lê, e as fases ligadas à proposta e aos pagamentos (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro. Falta com projectos verdadeiros
+- [x] A leitura de cada aspecto do canvas, com pontuação, e os concorrentes no mesmo canvas (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira da DeepInfra e com a pesquisa ligada
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 
@@ -153,7 +157,7 @@ Sem `KEEP_SERVER_DATA=1`, o script repõe os ficheiros de `projects/data` que es
 
 Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `project.nova`.
 
-**Cuidado ao voltar a uma versão de antes de 29-12-2026:** não conhece as sequências, e a primeira mudança que lá se fizer num projecto apaga-as desse projecto. As que estiverem no repositório ficam lá.
+**Cuidado ao voltar a uma versão de antes de 29-12-2026:** não conhece as leituras do canvas, os concorrentes nem as sequências, e a primeira mudança que lá se fizer num projecto apaga-os desse projecto. As sequências que estiverem no repositório ficam lá.
 
 **Cuidado ao voltar a uma versão de antes de 28-12-2026:** ela não conhece as regras, as etiquetas, os papéis dos blocos nem a certeza das decisões, e a primeira mudança que lá se fizer num projecto apaga-os desse projecto. O resto fica.
 

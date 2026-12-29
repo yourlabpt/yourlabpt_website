@@ -22,7 +22,7 @@ const project = (over = {}) => ({ id: 'p', name: 'Loja', clientName: 'X', worksp
 // What each pack's own slice and change read, enough to build it.
 const CONTEXT = {
   task: { title: 'Pagar', descriptionMarkdown: 'x' }, step: { kind: 'project', target: 'yourlab/project.md', title: 'Projecto', facts: 'x' }, sources: '', code: [], current: '',
-  input: { path: 'yourlab/project.md', diff: '+x', request: 'x', area: 'src', tipo: 'jornadas', modo: 'proposta', fontes: [], ids: [], blocos: [], texto: 'x' },
+  input: { path: 'yourlab/project.md', diff: '+x', request: 'x', area: 'src', tipo: 'jornadas', modo: 'proposta', fontes: [], ids: [], blocos: [], texto: 'x', aspecto: 'case' },
 };
 
 test('every pack is sent with the project, before its own slice', () => {

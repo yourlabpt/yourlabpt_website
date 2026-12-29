@@ -182,6 +182,8 @@ function normalizar(raw) {
       fora: lista(n.pecas.fora).map((f) => ({ id: texto(f?.id, 80), titulo: texto(f?.titulo, 200), porque: texto(f?.porque, 240) })).filter((f) => f.id).slice(0, 60), frases: lista(n.pecas.frases).map((f) => ({ frase: texto(f?.frase, 400), pecas: lista(f?.pecas).map((k) => Math.round(numero(k))).filter((k) => k > 0), fica: ['contexto', 'depois', 'falta'].includes(f?.fica) ? f.fica : '', porque: texto(f?.porque, 240) })).filter((f) => f.frase).slice(0, 40), acrescentos: lista(n.pecas.acrescentos).map((d) => texto(d, 300)).filter(Boolean).slice(0, 8), duvidas: lista(n.pecas.duvidas).map((d) => texto(d, 300)).filter(Boolean).slice(0, 5), porAcertar: lista(n.pecas.porAcertar).map((d) => texto(d, 400)).filter(Boolean).slice(0, 8),
     } : null,
     ...registos.normalizar(n),
+    // Each canvas aspect as it was last read, and the competitors on the same canvas (lib/nova-mercado.js).
+    ...mercado.normalizar(n),
     lixo: lista(n.lixo).filter((l) => l && texto(l.id) && l.item).map((l) => ({ id: texto(l.id, 60), tipo: texto(l.tipo, 40), nome: texto(l.nome, 200), item: l.item, extra: l.extra || null, em: texto(l.em, 40), por: texto(l.por, 80) })),
   };
 }
@@ -196,6 +198,9 @@ function perguntasDe(project, sub) {
 
 /** The nine questions of the business model, asked in every project. */
 const perguntasDoModelo = () => comCasa(CANVAS.interno).filter((q) => q.id !== 'sucesso');
+
+/** Every canvas question of the project, the business model's too, each once. */
+const perguntasDoCanvas = (project) => { const l = perguntasDe(project, ''); const ha = new Set(l.map((q) => q.id)); return [...l, ...perguntasDoModelo().filter((q) => !ha.has(q.id))]; };
 
 /** Is there a way from `de` to `para` following the arrows? */
 function chega(ligacoes, de, para) {
@@ -254,8 +259,10 @@ const SEM_REV = new Set(['caderno_marcar', 'caderno_marcar_cliente', 'caderno_no
 const comercial = require('./nova-comercial');
 const SQ = require('../public/nova/sequencia');
 const Caderno = require('../public/nova/caderno');
+const leitura = require('./canvas-leitura');
 const Estados = require('../public/nova/estados');
 const Principios = require('../public/nova/principios');
+const mercado = require('./nova-mercado')({ texto, lista, novoId, erro, achar, paraLixo });
 const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
 
 /** Every change a person can make. Each gets (n, args, ctx) and answers with what to tell them. */
@@ -264,6 +271,7 @@ const OPS = {
   /** At the end: a person tried what they had asked for, and says it is there. */
   frase_vista(n, a) { const c = n.cobertura[Math.round(numero(a.i))]; if (!c) erro('Essa frase já não existe.'); c.visto = a.visto !== false; return { aviso: '' }; },
   ...registos.OPS,
+  ...mercado.OPS,
   // ---- subprojectos
   sub_criar(n, a) {
     const nome = texto(a.nome, 80) || erro('Dê um nome ao subprojecto.');
@@ -764,7 +772,7 @@ const OPS = {
       const sub = x.caderno || x.sub || '';
       if (l.tipo === 'caderno') { if (n.cadernos[sub]) erro('Já há outro caderno.'); n.cadernos[sub] = l.item; } else { (n.cadernos[sub] || erro('Este caderno já não existe.')).caixas.push(l.item); n.cadernos[sub].v += 1; }
     } else {
-      const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas', regra: 'regras', ...registos.LIXO }[l.tipo] || erro('Não sei repor este item.');
+      const onde = { pessoa: 'pessoas', vista: 'vistas', adiada: 'adiadas', problema: 'problemas', regra: 'regras', ...registos.LIXO, ...mercado.LIXO }[l.tipo] || erro('Não sei repor este item.');
       n[onde].push(l.item);
     }
     n.lixo = n.lixo.filter((y) => y !== l);
@@ -1045,7 +1053,9 @@ function paraQuemVe(project, user) {
   }
   // The plan's text is long, and only the AI reads it.
   const cadernos = Object.fromEntries(Object.entries(n.cadernos).map(([k, x]) => [k, { ...x, plano: { nome: x.plano.nome, letras: x.plano.texto.length } }]));
-  return { ...base, ...n, cadernos, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  // A reading made from words that changed since says so: it is read again, never trusted.
+  const leituras = Object.fromEntries(Object.entries(n.leituras).map(([k, l]) => [k, { ...l, velha: leitura.marcaDe(leitura.fontesDe(project, n, k, perguntasDoCanvas(project))) !== l.marca }]));
+  return { ...base, ...n, leituras, cadernos, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */
@@ -1072,4 +1082,4 @@ function registarProposta(project, id, config, agora = new Date().toISOString())
   project.nova = n;
 }
 
-module.exports = { registarProposta, pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
+module.exports = { mercado, perguntasDoCanvas, registarProposta, pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };

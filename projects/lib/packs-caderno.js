@@ -6,6 +6,7 @@
  */
 const Caderno = require('../public/nova/caderno');
 const Estados = require('../public/nova/estados');
+const G = require('../public/nova/canvas-guia');
 
 const linha = (v, max = 400) => String(v || '').replace(/\s+/g, ' ').replace(/\s+[—–]\s+/g, ', ').trim().slice(0, max);
 const linhas = (v, n = 8, max = 120) => [...new Set((Array.isArray(v) ? v : []).map((x) => linha(x, max)).filter(Boolean))].slice(0, n);
@@ -38,6 +39,13 @@ function ler(folha, x) {
   return { ...c, folha };
 }
 const serve = (folha, c) => (FORMAS[folha].ok || ((x) => x.titulo))(c);
+/** Sheets whose boxes are about something that happens here: one that would fit any project wastes the client's time. */
+const DAQUI = new Set(['regras', 'casos', 'falhas', 'choques', 'perguntas', 'abertas']);
+/** A box nobody would miss: a stock phrase, or not one word of what this project says. A quote of the plan is always from here. */
+function deTodos(c, material, propriasDe) {
+  const t = [c.titulo, c.texto, c.contra, c.feito, c.ese, c.quem].join(' ');
+  return Boolean(G.feita(t, material)) || (material.length > 60 && DAQUI.has(c.folha) && !c.citacao && ![...G.proprias(t)].some((x) => propriasDe.has(x)));
+}
 
 const cadernoFolha = {
   label: 'Escrever uma folha do caderno',
@@ -52,7 +60,9 @@ const cadernoFolha = {
   contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[${FORMAS[input.folha]?.forma || '{'},${COMUM}}]}\nNo máximo ${FORMAS[input.folha]?.max || 5}.`,
   validate(answer, { input }) {
     const raw = Array.isArray(answer?.itens) ? answer.itens : [];
-    const itens = raw.map((x) => ler(input.folha, x)).filter((c) => serve(input.folha, c)).slice(0, FORMAS[input.folha].max);
+    const material = [input.plano, input.projecto, input.caderno].filter(Boolean).join('\n');
+    const daqui = G.proprias(material);
+    const itens = raw.map((x) => ler(input.folha, x)).filter((c) => serve(input.folha, c) && !deTodos(c, material, daqui)).slice(0, FORMAS[input.folha].max);
     return { result: { itens, summary: `${itens.length} caixas para decidir.` }, dropped: raw.length - itens.length };
   },
   inputError: ({ input }) => (!FORMAS[input?.folha] ? 'Folha desconhecida.' : linha(`${input.plano}${input.projecto}`, 200).length < 60 ? 'Ainda há pouco por onde começar. Junte o plano, ou responda ao canvas.' : ''),
@@ -75,7 +85,8 @@ const cadernoLer = {
     // A new box has to point at what a person said: a code that is there, or the words of a note.
     const notas = String(input.notas || '').toLowerCase();
     const temOrigem = (c) => (c.porque.match(/\b[A-Z]\d+\b/g) || []).some((x) => ha.has(x)) || (c.porque.match(/«([^»]{6,})»/g) || []).some((q) => notas.includes(q.slice(1, -1).toLowerCase()));
-    const caixas = raw.filter((x) => FORMAS[x?.folha] && x.folha !== 'pagina').map((x) => ler(x.folha, x)).filter((c) => serve(c.folha, c) && c.porque && temOrigem(c)).slice(0, 12);
+    const daqui = G.proprias(input.caderno);
+    const caixas = raw.filter((x) => FORMAS[x?.folha] && x.folha !== 'pagina').map((x) => ler(x.folha, x)).filter((c) => serve(c.folha, c) && !deTodos(c, input.caderno, daqui) && c.porque && temOrigem(c)).slice(0, 12);
     return { result: { resumo: linha(answer?.resumo, 1000), caixas, conversa: linhas(answer?.conversa, 5, 300).filter((q) => q.endsWith('?')), summary: `${caixas.length} caixas novas.` }, dropped: raw.length - caixas.length };
   },
   inputError: ({ input }) => (input?.respostas ? '' : 'Ainda não há respostas nem notas para ler. Marque algumas caixas primeiro.'),

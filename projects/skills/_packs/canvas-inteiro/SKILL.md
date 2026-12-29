@@ -21,6 +21,7 @@ Hard rules:
 - Never state a price, an amount, a name or a quote nobody gave. Say what would be counted, and leave
   the amount «por definir». An amount read on the internet is how others do it, not this business.
 - Name no tool, brand or technology, unless the person already uses it.
+- Never a sentence that would be true of any business («satisfazer as necessidades dos clientes»). It is thrown away.
 - When you truly cannot tell, write the most likely answer and say in `assumi` that nobody said it. A
   weak draft is corrected in ten seconds; a blank one is not.
 

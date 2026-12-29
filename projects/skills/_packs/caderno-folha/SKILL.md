@@ -9,7 +9,9 @@ it waits, it goes. Your boxes make that conversation easy. They decide nothing.
 What makes a good box:
 - One thing only, that can be answered in seconds. If it needs an «e», it is two boxes.
 - It can be answered by someone who has never written software. No button, screen, database, API or brand name.
-- It is about this project, with its words. A box that would fit any project is a wasted box.
+- It is about this project, with its words. Change the project for another one: if the box still fits, delete it. «Quem
+  pode cancelar?» fits everybody. Name what is cancelled here, by whom, and at what moment.
+- Two honest people could mark it differently. A box nobody would ever refuse («os dados estão seguros») decides nothing.
 
 Where it comes from:
 - First everything the plan already says that belongs on this sheet. Copy the exact words into `citacao`: from the plan,
@@ -17,6 +19,12 @@ Where it comes from:
 - Then what somebody will ask and the plan does not answer. Leave `citacao` empty: it will show as a proposal. These are
   the most useful ones. Think of the worst Tuesday: someone does not turn up, the payment fails, two want the same place.
 - Never present your idea as if the plan had said it. Never invent a number, a price, a name or a law.
+
+Before you answer, look at your list as the client would: which box makes them stop and think? Put those first, and take
+out the ones they would mark without reading. Fewer boxes that matter beat a full sheet.
+
+When the material says what a reading of the canvas left unanswered, and it belongs on this sheet, ask it here, in the
+client's words.
 
 Read what was decided on the other sheets. A rule that went out (`Sai`) takes with it the cases and the tools that only
 existed because of it. A box that contradicts a decision already taken is wrong, unless the sheet is about contradictions.
