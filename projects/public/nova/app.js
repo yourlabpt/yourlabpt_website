@@ -285,6 +285,9 @@ function desenhar() {
   const el = document.getElementById('app');
   const campo = ['q', 'busca'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
   const foco = campo ? document.activeElement.selectionStart : null;
+  // Nem o sítio onde se estava a escrever.
+  const aEscrever = document.activeElement?.matches?.('#app textarea[id]') ? document.activeElement : null;
+  const cursor = aEscrever && [aEscrever.id, aEscrever.selectionStart, aEscrever.selectionEnd];
   let html;
   if (!S.user) html = ecraEntrar();
   else if (!S.pid) html = S.user.role === 'client' ? `<main><div class="dentro">${marca()}${paginaTodos()}<div class="fila">${S.pag === 'Definições' ? bt('Voltar aos projectos', () => ir({ pag: 'Hoje' })) : bt('A minha conta', () => ir({ pag: 'Definições' }))}${bt('Sair', sair)}</div></div></main>` : moldura1(paginaTodos());
@@ -292,6 +295,8 @@ function desenhar() {
   else html = moldura1(pagina());
   el.innerHTML = html;
   for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }
+  crescerTodos();
+  if (cursor) { const x = document.getElementById(cursor[0]); x?.focus({ preventScroll: true }); x?.setSelectionRange(cursor[1], cursor[2]); }
   for (const x of el.querySelectorAll('.abas .t[aria-pressed=true]')) x.parentElement.scrollLeft = Math.max(0, x.offsetLeft - x.parentElement.offsetLeft - 60);
   document.title = S.pid && S.d.projecto ? `${S.pag}, ${S.d.projecto.name}` : 'Projectos, YourLab';
   if (foco !== null) { const i = el.querySelector(`[data-m=${campo}]`); if (i) { i.focus(); i.setSelectionRange(foco, foco); } }

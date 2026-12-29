@@ -78,6 +78,15 @@ describe('trabalhar com a IA numa página', () => {
     assert.ok(ids.includes('requisito:r1'));
     assert.ok(!ids.includes('requisito:r2'));
   });
+  it('um texto colado chega inteiro à IA, e um que não cabe diz-se em vez de se cortar', () => {
+    const { montar } = require('../lib/nova-ia');
+    const longo = `${'Uma linha colada de uma conversa.\n'.repeat(300)}o fim`;
+    const { pack, input } = montar(projecto(), { pedido: 'pagina', pagina: 'Plano', texto: longo });
+    assert.equal(input.texto, longo);
+    assert.match(PACKS[pack].change({ input }), /o fim$/);
+    assert.ok(PACKS[pack].changeMax > 12000 && PACKS.preparar_pedido.changeMax > 12000);
+    assert.throws(() => montar(projecto(), { pedido: 'pagina', pagina: 'Plano', texto: 'a'.repeat(12001) }), /cabem 12000/);
+  });
   it('só passa uma proposta para um alvo da lista, com o texto de agora que está guardado', () => {
     const input = { pagina: 'Plano', texto: 'muda a meta', alvos: [{ id: 'ciclo:meta', nome: 'A meta', agora: 'Marcar sozinha' }] };
     const ver = (a) => PACKS.trabalhar_pagina.validate({ entendi: 'x', ...a }, { input }).result;

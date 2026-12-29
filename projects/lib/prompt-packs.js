@@ -383,6 +383,7 @@ PACKS.preparar_pedido = {
   skill: '_packs/preparar-pedido',
   sliceLabel: 'O projecto:',
   slice: ({ input }) => input.projecto,
+  changeMax: 14000,
   change: ({ input }) => `O pedido: ${input.texto}`,
   contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"titulo":"<até dez palavras>","tamanho":"<pequena|normal|grande>","porque":"<uma ou duas frases>","onde":["<id do bloco>"],"quando":["<um caso que se experimenta>"],"adivinhei":["<o que assumiu sem lho dizerem>"],"nao_muda":["<o que fica igual>"]}',
   validate(answer, { input }) {
@@ -422,6 +423,7 @@ PACKS.trabalhar_pagina = {
   sliceLabel: 'O que a página mostra:',
   sliceMax: 20000,
   slice: ({ input }) => `${input.projecto || 'Ainda não há nada escrito.'}\n\nO que pode propor mudar, e mais nada:\n${(input.alvos || []).map((a) => `${a.id} | ${a.nome}${a.agora ? ` | agora: ${a.agora}` : ' | ainda vazio'}`).join('\n') || 'Nada: nesta página só responde e pergunta.'}`,
+  changeMax: 14000,
   change: ({ input }) => `Página: ${input.pagina}. A pessoa escreveu: ${input.texto}${input.recusada ? `\nJá propôs isto, e a pessoa não quis: ${input.recusada}\nPorquê: ${input.motivo || 'não disse'}` : ''}`,
   contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"entendi":"<o que a pessoa quer, numa frase>","tipo":"<resposta|proposta|pedido>","resposta":"<a resposta, até quatro frases>","alvo":"<um id da lista, ou vazio>","depois":"<o texto inteiro como deve ficar>","porque":"<uma ou duas frases>","de":"<de onde vem, com as palavras do projecto>","aprender":"<uma frase que ajude a pessoa a fazer melhor da próxima vez>"}',
   validate(answer, { input }) {

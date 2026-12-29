@@ -275,8 +275,9 @@ h3 small{font-weight:400;color:var(--claro)}
 .dobra>summary{font-size:16px}.dobra[open]{display:flex;flex-direction:column;gap:14px}.dobra>.b{margin-top:14px}
 
 /* Trabalhar com a IA nesta página. */
-.conversa{gap:14px}.escrever{display:flex;align-items:flex-end;gap:8px;width:100%;padding:5px;border-radius:26px;background:var(--menu)}.escrever:focus-within{box-shadow:0 0 0 3px var(--accao-claro)}.b .escrever textarea{flex:1;min-height:44px;max-height:180px;padding:10px 14px;border:0;background:none;box-shadow:none;resize:none}.redondo{flex:none;width:44px;min-height:44px;padding:0}
-.conversa textarea{font-weight:400;font-size:16px;field-sizing:content}
+.conversa{gap:14px}.escrever{display:flex;align-items:flex-end;gap:8px;width:100%;padding:5px;border-radius:26px;background:var(--menu)}.escrever:focus-within{box-shadow:0 0 0 3px var(--accao-claro)}.b .escrever textarea{flex:1;min-height:44px;padding:10px 14px;line-height:24px;overflow:hidden;border:0;background:none;box-shadow:none;resize:none}.redondo{flex:none;width:44px;min-height:44px;padding:0}
+.conversa textarea{font-weight:400;font-size:16px}
+.escrever textarea{height:44px}.escrever:not(.grande) textarea::placeholder{white-space:nowrap;text-overflow:ellipsis}.escrever small{display:none}.escrever.grande{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:8px;border-radius:22px;border:1px solid var(--traco);background:var(--branco)}.escrever.grande textarea{grid-column:1/-1;min-height:168px;background:none}.escrever.grande small{display:block;padding-left:14px}.escrever.grande .redondo{grid-column:2}.escrever.grande small{grid-column:1;grid-row:2}
 .cv-r{display:flex;flex-direction:column;gap:12px;width:100%;padding:16px 18px;border-radius:var(--r-peca);background:var(--menu)}.cv-r.bem{background:var(--ok-fundo)}.cv-r.mal{background:var(--aviso-fundo)}.cv-r .k,.cv-r .s{background:var(--branco)}
 .cv-lados{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}.cv-lados>div{padding:12px 14px;border-radius:var(--r-peca);background:var(--branco)}.cv-lados .novo{outline:2px solid var(--accao)}
 

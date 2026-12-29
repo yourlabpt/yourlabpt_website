@@ -77,6 +77,9 @@ async function perguntarPagina(pag, texto, { recusada = '', motivo = '' } = {}) 
   const c = cv(pag);
   const t = String(texto || '').trim();
   if (t.length < 4) throw new Error('Escreva primeiro o que quer saber ou mudar.');
+  // Foi: a caixa fica livre. «Mudar o que escrevi» traz o texto de volta.
+  const el = document.querySelector('.conversa [data-enviar]');
+  if (el?.value.trim() === t) el.value = '';
   Object.assign(c, { texto: t, r: null, feito: null, erro: '', aPensar: true, explica: null });
   desenhar();
   try { c.r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'pagina', pagina: pag, texto: t, sub: S.sub, recusada, motivo } }); } catch (e) { c.erro = e.message; }
@@ -119,7 +122,7 @@ function cartaoResposta(pag, c) {
 ${r.porque && quem ? `<p><b>Porquê.</b> ${h(r.porque)}</p>` : ''}${r.de ? `<p class="m"><b>De onde veio.</b> ${h(r.de)}</p>` : ''}${r.aprender ? `<p class="m"><b>Para a próxima.</b> ${h(r.aprender)}</p>` : ''}
 ${c.explica ? `<div class="caixa"><p><b>Para perceber melhor.</b> ${h(c.explica.ideia)}</p>${c.explica.exemplo ? `<p>${h(c.explica.exemplo)}</p>` : ''}${c.explica.cuidado ? `<p class="m"><b>Cuidado.</b> ${h(c.explica.cuidado)}</p>` : ''}${c.explica.pergunta ? `<p class="m"><b>Pergunte-se:</b> ${h(c.explica.pergunta)}</p>` : ''}</div>` : ''}
 ${c.repete ? `<div class="alerta calma"><p>Já disse «${h(c.repete)}» mais do que uma vez. Falta alguma regra que a IA devia ler sempre?</p><div class="fila junta">${bt('Escrever uma regra do negócio', () => escreverRegra())}${S.user.role === 'super_admin' ? bt('Escrever uma regra da casa', daCasa) : ''}</div></div>` : ''}
-<div class="fila">${quem ? bt('Está certo, escrever', () => aceitarPagina(pag), 'p') : r.tipo === 'pedido' ? bt('Fazer disto um pedido', () => pedirAlgo({ para: 'produto', texto: r.resposta || c.texto }), 'p') : ''}${c.explica ? '' : bt('Explicar melhor', explicar1, 's')}${quem ? '' : bt('Outra pergunta', () => { CV.de[cvChave(pag)] = {}; desenhar(); }, 's')}</div>
+<div class="fila">${quem ? bt('Está certo, escrever', () => aceitarPagina(pag), 'p') : r.tipo === 'pedido' ? bt('Fazer disto um pedido', () => pedirAlgo({ para: 'produto', texto: r.resposta || c.texto }), 'p') : ''}${c.explica ? '' : bt('Explicar melhor', explicar1, 's')}${bt('Mudar o que escrevi', () => { CV.de[cvChave(pag)] = { texto: c.texto }; desenhar(); const el = document.querySelector('.conversa [data-enviar]'); el?.focus(); })}${quem ? '' : bt('Outra pergunta', () => { CV.de[cvChave(pag)] = {}; desenhar(); }, 's')}</div>
 <details class="dentro1"><summary>Não está bem</summary><p class="m">Diga porquê, e a IA tenta de outra maneira.</p><div class="fila junta">${RAZOES.map((x) => bt(x, () => recusarPagina(pag, x))).join('')}</div></details></div>`;
 }
 /** O bloco, no fim de cada página. */
@@ -130,8 +133,36 @@ function blocoIA(pag) {
   const id = `cv-${pag.toLowerCase().replace(/[^a-z]/g, '')}`;
   const enviar = () => perguntarPagina(pag, campoDe(id));
   return `<section class="b conversa" aria-label="Trabalhar com a IA nesta página"><h3>Trabalhar com a IA nesta página</h3>${cartaoResposta(pag, c)}
-<div class="escrever"><textarea id="${id}" rows="1" data-enviar aria-label="Pergunte, ou diga o que quer mudar" placeholder="Pergunte, ou diga o que quer mudar">${h(c.r || c.feito || c.aPensar ? '' : c.texto || '')}</textarea><button type="button" class="p redondo" aria-label="Enviar" ${faz(enviar)}>${icone('enviar')}</button></div>
+<div class="escrever" data-crescer><textarea id="${id}" rows="1" data-enviar aria-label="Pergunte, ou diga o que quer mudar" placeholder="Pergunte, ou diga o que quer mudar">${h(c.r || c.feito || c.aPensar ? '' : c.texto || '')}</textarea><button type="button" class="p redondo" aria-label="Enviar" ${faz(enviar)}>${icone('enviar')}</button><small class="m">${matchMedia('(pointer:coarse)').matches ? '' : `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} e Enter envia. Enter muda de linha.`}</small></div>
 <div class="fila junta">${x.usos().map(([t, fn]) => bt(t, fn || (() => perguntarPagina(pag, t)))).join('')}</div><p class="m"><b>Lê</b> ${h(x.le)}. <b>Pode mudar</b> ${h(x.muda)}. Nada entra sem o seu sim.</p></section>`;
 }
-/** «Enter» envia, como numa conversa. «Shift» com «Enter» muda de linha. */
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target.matches?.('textarea[data-enviar]')) { ev.preventDefault(); ev.target.parentElement.querySelector('button').click(); } });
+/**
+ * Uma linha é uma pergunta: «Enter» envia. À segunda linha a caixa abre, com o texto todo à vista, e
+ * passa a ser um sítio para escrever: «Enter» muda de linha, e envia-se no botão ou com Ctrl e Enter.
+ * Fica aberta até se esvaziar, para não saltar enquanto se corrige.
+ */
+function crescer(el) {
+  const casa = el.closest('[data-crescer]');
+  if (!casa) return;
+  const topo = window.scrollY;
+  if (!el.value) { casa.classList.remove('grande'); el.style.height = ''; return; }
+  el.style.height = '0px';
+  // Uma linha tem 24 px de texto e 20 de margem.
+  if (el.scrollHeight > 58) { casa.classList.add('grande'); el.style.height = '0px'; }
+  el.style.height = `${el.scrollHeight}px`;
+  if (window.scrollY !== topo) window.scrollTo(0, topo);
+  // Quem escreve no fim continua a ver o fim, acima da barra do telemóvel.
+  if (document.activeElement !== el || el.selectionEnd < el.value.length) return;
+  const passa = casa.getBoundingClientRect().bottom - (window.innerHeight - (window.innerWidth <= 820 ? 100 : 16));
+  if (passa > 0) window.scrollBy(0, passa);
+}
+const crescerTodos = () => document.querySelectorAll('[data-crescer] textarea').forEach(crescer);
+document.addEventListener('input', (ev) => { if (ev.target.matches?.('[data-crescer] textarea')) crescer(ev.target); });
+window.addEventListener('resize', crescerTodos);
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing || !ev.target.matches?.('textarea[data-enviar]')) return;
+  const casa = ev.target.parentElement;
+  if (casa.classList.contains('grande') && !ev.ctrlKey && !ev.metaKey) return;
+  ev.preventDefault();
+  casa.querySelector('button').click();
+});

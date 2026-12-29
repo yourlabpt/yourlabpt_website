@@ -83,6 +83,8 @@ Está em `public/nova/conversa.js`, com o pedido `pagina` em `lib/nova-ia.js` e 
 - **Uma correcção que serve para sempre** volta como «Para a próxima», e passa a regra com um toque.
 - **No Desenho a lista está vazia:** ali a IA compara, pergunta e explica.
 
+**A caixa onde se escreve** tem uma linha enquanto a pergunta couber nela, e «Enter» envia. À segunda linha abre: mostra o texto todo, colado ou escrito, e «Enter» passa a mudar de linha (envia-se no botão, ou com Ctrl e Enter). Depois da resposta, «Mudar o que escrevi» traz o texto de volta. Cabem 12 000 letras; acima disso diz-se, e nada se corta em silêncio.
+
 ### As sequências
 
 Pedido do Tulio, 29-12-2026: pensar em como as partes se ligam e falam, com ciclos e outros caminhos, e passar isso a pedidos.
