@@ -94,6 +94,14 @@ if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files yourlab.ser
     echo "ERROR: yourlab service failed to start. Check: sudo journalctl -u yourlab -n 40" >&2
     exit 1
   fi
+else
+  echo "WARNING: no yourlab.service on this machine. The files are new, but the server still runs the old code: restart it." >&2
+fi
+
+# The files and the process are two things: say which commit is really answering.
+RUNNING="$(curl -s --max-time 5 http://127.0.0.1:3000/api/projects/version | grep -o '"running":"[^"]*"' | cut -d'"' -f4 || true)"
+if [[ -n "$RUNNING" && "$RUNNING" != "$AFTER_SHA" ]]; then
+  echo "WARNING: the server is running ${RUNNING}, not ${AFTER_SHA}. Restart it." >&2
 fi
 
 echo ""

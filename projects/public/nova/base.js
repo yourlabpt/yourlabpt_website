@@ -40,7 +40,7 @@ async function api(caminho, { method = 'GET', body } = {}) {
   const r = await fetch(API + caminho, { method, headers, body: body ? (form ? body : JSON.stringify(body)) : undefined });
   const t = await r.text();
   let j = null;
-  try { j = t ? JSON.parse(t) : null; } catch { j = { message: 'O servidor respondeu de uma forma que não se percebe.' }; }
+  try { j = t ? JSON.parse(t) : null; } catch { j = { message: r.status === 404 ? 'Esta página é mais nova do que o servidor. O código foi instalado, e falta reiniciar o serviço.' : 'O servidor não respondeu como devia. Tente outra vez daqui a um minuto.' }; }
   if (r.status === 401 && S.user) { S.user = null; S.token = ''; desenhar(); throw new Error('A sessão terminou. Entre outra vez.'); }
   if (!r.ok) { const e = new Error(j?.message || `Erro ${r.status}`); e.status = r.status; e.dados = j; throw e; }
   if (r.status === 202 && j?.jobId) return esperar(j.jobId);

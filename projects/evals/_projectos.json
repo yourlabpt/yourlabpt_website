@@ -740,6 +740,8 @@
   ],
   "workspace": {
    "snapshot": {
+    "files": [{ "path": "yourlab/canvas.md", "sha": "c0c1c2c3c4c5" }],
+    "approvals": [{ "file": "yourlab/canvas.md", "version": 1, "sha": "c0c1c2c3c4c5", "at": "2026-12-01T10:00:00Z", "by": "Marta" }],
     "canvas": {
      "blocks": {
       "case": {
@@ -893,5 +895,102 @@
     }
    }
   }
- }
+ },
+  "lavandaria_em_uso": {
+    "name": "Lavandaria do bairro",
+    "projectType": "cliente",
+    "clientName": "Lavandaria de exemplo",
+    "description": "Quem deixa roupa na lavandaria sabe quando a pode ir buscar.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Avisar quando a roupa está pronta",
+        "type": "functional",
+        "status": "approved"
+      }
+    ],
+    "workspace": {
+      "snapshot": {
+        "project": {
+          "name": "Lavandaria do bairro",
+          "stage": "operations",
+          "purpose": "Quem deixa roupa na lavandaria recebe uma mensagem quando ela está pronta.",
+          "context": "- Preços: a lavagem custa 8 € por saco, e a passagem a ferro 12 €.\n- Pessoas: a dona e dois empregados, de segunda a sábado.\n- Limite: aceitam-se 40 sacos por dia. Não há recolha em casa.",
+          "risks": [
+            "Uma só máquina de secar: se avaria, a roupa sai um dia mais tarde."
+          ],
+          "assumptions": [
+            "Os clientes lêem a mensagem no próprio dia."
+          ],
+          "success": [],
+          "characteristics": [],
+          "deferred": []
+        },
+        "decisions": [],
+        "diagrams": [],
+        "requirements": [],
+        "workflows": [],
+        "files": [],
+        "approvals": {},
+        "phases": [
+          {
+            "number": 2,
+            "file": "yourlab/phases/02-hoteis.md",
+            "title": "Hotéis da rua",
+            "status": "in_progress",
+            "weeks": 2,
+            "objective": "Os dois hotéis da rua deixam a roupa todos os dias, e a carrinha recolhe em casa dos clientes.",
+            "features": [],
+            "deliverables": [
+              "O preço por peso, para os hotéis"
+            ],
+            "closeCriteria": [
+              "Uma semana inteira sem roupa trocada entre os dois hotéis"
+            ]
+          }
+        ],
+        "questions": [
+          {
+            "question": "Quanto tempo se guarda a roupa que ninguém vem buscar?",
+            "state": "answered",
+            "answer": "60 dias, e depois dá-se.",
+            "notes": ""
+          },
+          {
+            "question": "Quem paga quando uma peça se estraga?",
+            "state": "open",
+            "answer": "",
+            "notes": ""
+          }
+        ],
+        "ideas": []
+      }
+    },
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Só leva a roupa quem traz o talão",
+          "quem": "a dona"
+        }
+      ],
+      "cadernos": {
+        "": {
+          "id": "cad_1",
+          "v": 1,
+          "em": "2026-12-01T10:00:00Z",
+          "plano": {
+            "nome": "",
+            "texto": ""
+          },
+          "personas": [
+            "Cliente",
+            "Empregado"
+          ],
+          "caixas": [],
+          "notas": []
+        }
+      }
+    }
+  }
 }

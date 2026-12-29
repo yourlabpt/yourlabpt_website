@@ -1112,8 +1112,11 @@ function registerRequirementsPlatform(app, options) {
   app.get('/projects/:projectId/tasks/:taskId', serveNova);
   app.get('/projects/:projectId/tasks/requests/:requestId/plan', serveNova);
 
+  // The files are read at every request and the code only when the process starts: after a deploy that did
+  // not restart it, the page is new and the server is not. `running` is what this process was started with.
+  const versionPath = path.join(platformDir, 'public', 'build-version.txt');
+  const running = fs.readFile(versionPath, 'utf8').then((v) => v.trim(), () => '');
   app.get('/api/projects/version', async (req, res) => {
-    const versionPath = path.join(platformDir, 'public', 'build-version.txt');
     let gitSha = '';
     try {
       gitSha = String(await fs.readFile(versionPath, 'utf8')).trim();
@@ -1122,6 +1125,7 @@ function registerRequirementsPlatform(app, options) {
     }
     return res.json({
       gitSha: gitSha || 'unknown',
+      running: (await running) || 'unknown',
       platform: 'projects',
     });
   });

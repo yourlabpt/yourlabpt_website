@@ -9,6 +9,7 @@ const nova = require('./nova');
 const { mexer } = require('./nova-pacote');
 const Caderno = require('../public/nova/caderno');
 const comercial = require('./nova-comercial');
+const { documentos } = require('./canvas-leitura');
 
 const PARADO_MS = 6 * 60 * 1000;
 const novoId = (p) => `${p}_${crypto.randomUUID().slice(0, 8)}`;
@@ -17,7 +18,6 @@ const texto = (v, max = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slic
 /** Sem limite: cortar o plano aqui fazia passar por «proposta» tudo o que ele diz depois das primeiras linhas. */
 const chave = (v) => texto(v, Infinity).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const erro = (m) => { throw new Error(m); };
-const deModelo = (l) => l.length === 3 && ['mvp validavel', 'operacao e relatorios', 'integracoes finais'].every((n, i) => chave(l[i].name).replace(/^fase \d+ /, '') === n);
 
 // ---- to begin with ---------------------------------------------------------------------------
 /** What the project already has, in boxes, each tied to the thing it came from: deciding here changes that thing. */
@@ -40,10 +40,11 @@ function daPlataforma(project, sub = '') {
   // A journey drawn by hand, with choices and arrows back, is not turned into a list to be marked: it stays where it is.
   for (const r of lista(project.requirements).filter((x) => ['functional', 'stakeholder'].includes(x.type) && x.source !== 'openspec' && (sub ? n.etiquetas[x.id] === sub : !n.etiquetas[x.id])).slice(0, 40)) junta('casos', { titulo: r.title, feito: r.verification || r.shall || '' }, r.id, 'requisito');
   for (const e of n.entidades.filter(aqui)) junta('guarda', { titulo: e.nome, texto: e.guarda, quem: e.pessoal ? 'pessoas' : '', escolha: [], opcoes: e.prazo ? [e.prazo] : [], plano: e.prazo ? [e.prazo] : [] }, e.id, 'entidade');
-  if (!sub && !deModelo(lista(project.phases))) for (const f of comercial.fasesDe(project)) junta('marcos', { titulo: f.nome, opcoes: f.entregas, feito: f.criterios.join('; '), outro: f.semanas ? String(f.semanas) : '' }, f.chave, 'fase');
+  if (!sub) for (const f of comercial.fasesDe(project).filter((x) => !comercial.faseDeModelo(x.nome))) junta('marcos', { titulo: f.nome, opcoes: f.entregas, feito: f.criterios.join('; '), outro: f.semanas ? String(f.semanas) : '' }, f.chave, 'fase');
   for (const d of n.adiadas.filter(aqui)) junta('depois', { titulo: d.titulo }, d.id, 'adiada');
   for (const d of n.abertas.filter(aqui)) junta('abertas', { titulo: d.titulo, opcoes: d.opcoes.map((o) => o.nome), pesa: d.opcoes.map((o) => o.custa).filter(Boolean)[0] || '' }, d.id, 'aberta');
-  if (!sub) for (const q of lista(project.clarificationQuestions).filter((x) => !x.answer).slice(0, 30)) junta('perguntas', { titulo: q.question }, q.id, 'pergunta');
+  const respondidas = new Set(lista(project.workspace?.snapshot?.questions).filter((q) => q.state === 'answered').map((q) => chave(q.question)));
+  if (!sub) for (const q of lista(project.clarificationQuestions).filter((x) => !x.answer && !respondidas.has(chave(x.question))).slice(0, 30)) junta('perguntas', { titulo: q.question }, q.id, 'pergunta');
   for (const [nome, t] of [['Funciona sem falhar', 'A acção principal acaba bem quase sempre.'], ['Usa-se sem ajuda', 'Ninguém precisa de telefonar a perguntar como se faz.'], ['Os dados das pessoas ficam protegidos', 'Cada um só vê o que é seu.'], ['Troca-se de fornecedor sem refazer tudo', 'O que é de fora está atrás de uma porta.'], ['Cresce sem começar de novo', 'Mais pessoas, ou outra área, cabem no que já existe.']]) junta('qualidades', { titulo: nome, texto: t, de: 'proposta' });
   return caixas;
 }
@@ -70,25 +71,25 @@ function noPlano(plano, citacao) {
   return c.length > 8 && chave(plano).includes(c);
 }
 /** The page of the project: its questions are there already, and the AI answers the ones nobody answered. */
-function responderPagina(c, vindas) {
+function responderPagina(c, vindas, documentos = '') {
   let postas = 0;
   for (const v of lista(vindas)) {
     const i = c.caixas.findIndex((x) => x.folha === 'pagina' && x.codigo === texto(v.titulo) && Caderno.porEscrever(x));
     if (i < 0 || !texto(v.texto)) continue;
-    c.caixas[i] = Caderno.caixa({ ...c.caixas[i], texto: v.texto, ref: v.ref, de: noPlano(c.plano.texto, v.citacao) ? 'plano' : 'proposta' });
+    c.caixas[i] = Caderno.caixa({ ...c.caixas[i], texto: v.texto, ref: v.ref, de: noPlano(`${c.plano.texto}\n${documentos}`, v.citacao) ? 'plano' : 'proposta' });
     postas += 1;
   }
   return postas;
 }
 /** New boxes from the AI, without the ones that are there already in other letters. */
-function juntarCaixas(c, vindas) {
+function juntarCaixas(c, vindas, documentos = '') {
   const ha = new Set(c.caixas.map((x) => `${x.folha}/${chave(x.titulo)}`));
   let postas = 0;
   for (const v of lista(vindas)) {
     const k = `${v.folha}/${chave(v.titulo)}`;
     if (!Caderno.folha(v.folha)?.letra || !chave(v.titulo) || ha.has(k) || c.caixas.filter((x) => x.folha === v.folha).length >= Caderno.MAX.porFolha || c.caixas.length >= Caderno.MAX.caixas) continue;
     ha.add(k);
-    const x = Caderno.caixa({ ...v, id: novoId('cx'), codigo: Caderno.codigoNovo(c, v.folha), de: noPlano(c.plano.texto, v.citacao) ? 'plano' : 'proposta', marca: '', escolha: [], outro: '', resposta: '', foi: null });
+    const x = Caderno.caixa({ ...v, id: novoId('cx'), codigo: Caderno.codigoNovo(c, v.folha), de: noPlano(`${c.plano.texto}\n${documentos}`, v.citacao) ? 'plano' : 'proposta', marca: '', escolha: [], outro: '', resposta: '', foi: null });
     // A value the plan has is shown as the plan's, and nobody has chosen it yet.
     x.plano = x.plano.filter((p) => x.opcoes.includes(p));
     c.caixas.push(x);
@@ -120,6 +121,7 @@ async function escrever({ gravar, runPack, projectId, sub = '' }) {
     let mal = '';
     let parar = false;
     let custo = 0;
+    const docs = sub ? '' : documentos(p.workspace?.snapshot);
     try {
       // With every question of the first page answered there is nothing to ask the AI.
       if (f !== 'pagina' || Caderno.daFolha(nova.ler(p).cadernos[sub], f).some(Caderno.porEscrever)) {
@@ -138,7 +140,7 @@ async function escrever({ gravar, runPack, projectId, sub = '' }) {
       if (parar) { Object.assign(w, { estado: 'parado', erro: mal }); return; }
       if (mal) w.mal.push(`${Caderno.folha(f).nome}: ${mal}`);
       w.faltam = w.faltam.filter((x) => x !== f);
-      if (f === 'pagina') responderPagina(c, itens); else juntarCaixas(c, itens.map((x) => ({ ...x, folha: f })));
+      if (f === 'pagina') responderPagina(c, itens, docs); else juntarCaixas(c, itens.map((x) => ({ ...x, folha: f })), docs);
       c.v += 1;
     }));
     if (parar) return;
@@ -276,7 +278,7 @@ function porUnidade(project, c, u, { sub, fazer, quem, novoRequisito }) {
     }
     case 'marcos': {
       if (comercial.fasesDe(project).some((f) => f.deOnde === 'repositorio')) erro('As fases deste projecto vivem no repositório. Mude-as em Plano, Fases.');
-      if (deModelo(lista(project.phases))) project.phases = [];
+      if (lista(project.phases).length === 3 && project.phases.every((f) => comercial.faseDeModelo(f.name))) project.phases = [];
       const corpo = { name: x.titulo, objective: x.resposta || x.texto, deliverables: x.escolha.length ? x.escolha : x.opcoes, acceptanceCriteria: x.feito ? [x.feito] : [], durationWeeks: Number(String(x.outro).replace(',', '.').match(/\d+(\.\d+)?/)?.[0]) || 0 };
       const antes = lista(project.phases).find((f) => f.id === foi.id);
       if (antes) { Object.assign(antes, corpo); return { id: antes.id, tipo: 'fase' }; }

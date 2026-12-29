@@ -180,8 +180,10 @@ async function pushRequirements(deps, project, actorUserId) {
   const files = [];
   for (const spec of specs) {
     const filePath = openspecFormat.specPath(spec.capability);
-    const content = openspecFormat.serializeSpec(spec);
     const current = await reader.readFile(filePath).catch(() => '');
+    // What the part is for lives only in the file: the platform keeps the requirements, and never writes over it.
+    const purpose = current ? openspecFormat.parseSpec(current, { capability: spec.capability }).purpose : '';
+    const content = openspecFormat.serializeSpec({ ...spec, purpose });
     if (current !== content) files.push({ path: filePath, content });
   }
   if (files.length) await writeFiles(deps.dataDir, repository, files, 'requisitos');

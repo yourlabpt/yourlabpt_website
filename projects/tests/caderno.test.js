@@ -300,3 +300,39 @@ test('the client may answer several at once, and still changes nothing but answe
   cliente({ varias: [{ id: a, marca: 'fica', titulo: 'Outra coisa' }, { id: b, marca: 'sai' }] });
   assert.deepEqual(Caderno.daFolha(cad(p), 'casos').map((x) => [x.titulo, x.marca, x.cliente]), [['Uma', 'fica', true], ['Duas', 'sai', true]]);
 });
+
+// ---- a sheet made with a stamp ---------------------------------------------------------------------
+// Each of these came from a real notebook the AI wrote with the same mistakes, told here about a laundry.
+const LAVANDARIA = '[project.md, Contexto]\nA lavagem custa 8 € por saco. Aceitam-se 40 sacos por dia. Não há recolha em casa.\n\n[Fase em curso, Hotéis]\nA carrinha recolhe em casa dos clientes, e os hotéis deixam a roupa todos os dias.';
+const folhaDe = (folha, itens, mais = {}) => cadernoFolha.validate({ itens }, { input: { folha, plano: '', projecto: '', documentos: LAVANDARIA, ...mais } }).result.itens;
+
+test('a clash is two parts of the material, each with its words: what is missing is not a clash', () => {
+  const bom = { titulo: 'Recolhe-se a roupa em casa?', texto: 'Não há recolha em casa.', contra: 'A carrinha recolhe em casa dos clientes.', citacao: 'Não há recolha em casa', citacao2: 'A carrinha recolhe em casa dos clientes', opcoes: ['Só aos hotéis', 'A todos'] };
+  assert.equal(folhaDe('choques', [bom]).length, 1);
+  assert.equal(folhaDe('choques', [{ ...bom, contra: 'O plano não diz quem recolhe a roupa.', citacao2: '' }]).length, 0);
+  assert.equal(folhaDe('choques', [{ ...bom, citacao2: bom.citacao }]).length, 0, 'the same words twice');
+});
+
+test('a value is the plan\'s only when the plan has it', () => {
+  const [a, b] = folhaDe('numeros', [{ titulo: 'Sacos por dia', opcoes: ['40', '60'], plano: ['40'] }, { titulo: 'Clientes da lavandaria', opcoes: ['500', '1000'], plano: ['1000'] }]);
+  assert.deepEqual([a.plano, b.plano], [['40'], []]);
+});
+
+test('the same answers everywhere, the same beginning, and a question of another sheet do not reach the client', () => {
+  const iguais = ['Suspender', 'Limitar', 'Avisar'];
+  assert.equal(folhaDe('abertas', [{ titulo: 'E se a carrinha avaria com a roupa dos hotéis?', opcoes: iguais }, { titulo: 'E se um saco de roupa se perde?', opcoes: iguais }]).length, 1);
+  const quem = ['o preço do saco', 'a hora da carrinha', 'a roupa dos hotéis', 'os sacos por dia', 'a recolha em casa'].map((x) => ({ titulo: `Quem pode mudar ${x}?` }));
+  assert.equal(folhaDe('perguntas', quem).length, 3);
+  assert.equal(folhaDe('perguntas', quem.slice(0, 2), { ditas: ['Quem pode mudar o preço do saco?'] }).length, 1);
+});
+
+test('with the project in use, the AI reads its documents and is told what is live', () => {
+  const montar = require('../lib/nova-ia').montar;
+  const p = JSON.parse(JSON.stringify(require('../evals/_projectos.json').lavandaria_em_uso));
+  p.id = 'p'; p.nova = nova.normalizar(p.nova);
+  const { input } = montar(p, { pedido: 'caderno_folha', folha: 'abertas', sub: '' });
+  assert.ok(input.emUso);
+  assert.match(input.documentos, /a lavagem custa 8 €/);
+  assert.match(input.documentos, /Quanto tempo se guarda a roupa que ninguém vem buscar\? 60 dias/);
+  assert.match(cadernoFolha.change({ input }), /já está em uso/);
+});

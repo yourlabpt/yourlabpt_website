@@ -11,6 +11,10 @@ const texto = (v, max = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slic
 const semAcento = (t) => texto(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 /** «Fase 2 - Relatórios» and «Relatórios» are the same phase. */
 const nomeCurto = (t) => texto(t, 160).replace(/^\s*fase\s*\d+\s*[-–·:.]\s*/i, '') || texto(t, 160);
+/** The three phases every project was born with, still in their first words (proposal-generator.js, defaultPlanPhases): an example, and nobody's plan. */
+const MODELO = new Set(['mvp validavel', 'operacao e relatorios', 'integracoes finais']);
+const faseDeModelo = (nome) => MODELO.has(nomeIgual(nome));
+const deModelo = (fases) => fases.length === 3 && fases.every((f) => faseDeModelo(f.nome));
 const nomeIgual = (t) => semAcento(nomeCurto(t)).replace(/[^a-z0-9]+/g, ' ').trim();
 
 const ESTADOS = ['rascunho', 'enviada', 'aceite', 'recusada', 'substituida'];
@@ -111,9 +115,6 @@ function diferencas(comercial, fases) {
   return l;
 }
 
-/** The three a project is born with (proposal-generator.js, defaultPlanPhases): an example, and nobody's plan. */
-const deModelo = (fases) => fases.length === 3 && ['mvp validavel', 'operacao e relatorios', 'integracoes finais'].every((n, i) => nomeIgual(fases[i].nome) === n);
-
 /** The phase a task belongs to: by the requirements it answers, else the one being worked on now. */
 function faseDaTarefa(project, tarefa) {
   const fases = fasesDe(project);
@@ -131,4 +132,4 @@ function faseDaTarefa(project, tarefa) {
   };
 }
 
-module.exports = { ESTADOS, fasesDe, paraProposta, normalizar, daConfig, aceite, pagamentos, diferencas, faseDaTarefa, nomeIgual };
+module.exports = { faseDeModelo, ESTADOS, fasesDe, paraProposta, normalizar, daConfig, aceite, pagamentos, diferencas, faseDaTarefa, nomeIgual };

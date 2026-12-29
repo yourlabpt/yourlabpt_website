@@ -158,3 +158,34 @@ test('the searches cover the eight aspects, and a page counts once', async () =>
   await pesquisa.procurar(dir, 'x y z', { sitios: ['a.example'], fetchImpl: async (_, o) => { corpo = JSON.parse(o.body); return { ok: true, status: 200, json: async () => ({ results: [] }) }; } });
   assert.deepEqual(corpo.include_domains, ['a.example']);
 });
+
+test('the reading gets the documents whole: the price in the second line, the option left out, what the diagram explains', () => {
+  const { readWorkspace } = require('../lib/workspace-format');
+  const snapshot = readWorkspace([
+    { path: 'yourlab/project.md', content: '---\nname: Lavandaria\ntype: ideia\nstage: operations\n---\n\n## Propósito\nA roupa sai no dia certo.\n\n## Contexto\n- Quem lá trabalha são três pessoas.\n- Preços: 8 € por saco.\n\n## Características\n- Confiança: ninguém leva a roupa de outro — cada saco tem um talão\n\n## Assunções\n- Os clientes lêem as mensagens.\n' },
+    { path: 'yourlab/decisions/0001-x.md', content: '---\nstatus: aceite\nkind: estrutura\napproved_by: Ana\n---\n\n# 1. Um talão por saco\n\n## Contexto\nA roupa trocava-se.\n\nAlternativas:\n- Etiquetas cosidas: estragam a roupa.\n\n## Decisão\nVamos dar um talão a cada saco.\n\n## Consequências\nQuem perde o talão espera.\n' },
+    { path: 'yourlab/decisions/0002-y.md', content: '---\nstatus: proposta\nkind: estrutura\n---\n\n# 2. Mensagens só de dia\n\n## Contexto\nX.\n\n## Decisão\nVamos avisar só de dia.\n' },
+  ]);
+  const p = projecto({}, { workspace: { snapshot } });
+  const de = (id) => leitura.fontesDe(p, nova.ler(p), id, []);
+  assert.match(de('case').find((f) => /Contexto/.test(f.onde)).texto, /8 € por saco/, 'a line with a colon is something a person wrote');
+  const arch = de('arch');
+  const [um, dois] = arch.filter((f) => /^Decisão/.test(f.onde));
+  assert.match(um.texto, /Etiquetas cosidas: estragam a roupa/); assert.match(um.onde, /aceite/); assert.equal(um.provadas.length, 1);
+  assert.match(dois.onde, /proposta, por aceitar/); assert.equal(dois.provadas.length, 0);
+  assert.match(de('qual').map((f) => f.texto).join('\n'), /Confiança: ninguém leva a roupa de outro\. Verifica-se: cada saco tem um talão/);
+  assert.match(de('risk').find((f) => /Assunções/.test(f.onde)).onde, /ninguém as confirmou/);
+  const docs = leitura.documentos(snapshot);
+  assert.equal(docs.split('8 € por saco').length, 2, 'each document once');
+});
+
+test('what an AI wrote in canvas.md is not confirmed until a person approves the file', () => {
+  const p = JSON.parse(JSON.stringify(require('../evals/_projectos.json').cozinha));
+  p.id = 'p'; p.nova = nova.normalizar(p.nova);
+  const provadas = () => leitura.fontesDe(p, nova.ler(p), 'qual', []).find((f) => /Metas de qualidade/.test(f.onde)).provadas;
+  assert.ok(provadas().length);
+  p.workspace.snapshot.approvals = [];
+  assert.deepEqual(provadas(), []);
+  // An AI that says «confirmado» only said that it is written: the mark is ours to give.
+  assert.equal(ler({ pontos: [{ id: 'gente', nivel: 'confirmado', diz: 'Duas irmãs, ao fim do dia.', cita: 'Duas irmãs, ao fim do dia', fonte: 1 }] }).result.pontos.gente.nivel, 'concreto');
+});

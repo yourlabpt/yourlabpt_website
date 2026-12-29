@@ -28,6 +28,13 @@ again, do not count them, do not say that something «is important» or «must b
 
 The test for every sentence: change the project's name for another one. If the sentence still holds, delete it.
 
+A source marked «proposta, por aceitar» is what somebody wants, not what is decided; one marked «ninguém as confirmou» is a
+guess. Say so when a point stands only on one of these. When a rule or an answer describes another product than the
+documents do, that is a clash, and it is the most useful thing on the page: say both sides.
+
+Prefer the business fact to the technical one. A command, a file name or a folder is a proof, never the message: «se a
+versão nova não responde, o servidor volta sozinho à de antes», and not the name of the script.
+
 `muda`: how a fact of this aspect, here, forces something in another one. Start from the fact («Como só há uma pessoa…»).
 `choques`: two sources that cannot both be true. A thing not yet decided is not a clash.
 `degraus`: only what exists today, seen by whoever uses it. A plan, a requirement or a drawing is not there yet.

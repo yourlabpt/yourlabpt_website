@@ -77,6 +77,11 @@ test('an edit on the platform is pushed as the changed spec files only, then rea
   const again = await io.pushRequirements(deps, store.projects[0], 'u1');
   assert.deepEqual(again.written, [], 'nothing changed, nothing written');
   assert.equal(host.commits.length, 1);
+  // A person says what this part is for, in the file: the next push does not take it out.
+  const mao = fakeHost({ 'yourlab/project.md': '---\nname: A\n---\n\n## Propósito\nA.\n', 'openspec/specs/backend/spec.md': '# Backend Specification\n\n## Purpose\n\nQuem marca sabe a que horas vem.\n\n## Requirements\n' });
+  io.factory.remoteClient = async () => mao;
+  await io.pushRequirements({ ...deps, updateStore: async (fn) => fn({ projects: [JSON.parse(JSON.stringify(project))] }) }, project, 'u1');
+  assert.match(await mao.readFile('o', 'n', 'openspec/specs/backend/spec.md'), /Quem marca sabe a que horas vem\.[\s\S]*DEVE criar/);
 });
 
 test('Actualizar on a hand-written spec keeps its capability and writes nothing back', async () => {

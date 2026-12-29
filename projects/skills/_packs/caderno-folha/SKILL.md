@@ -20,6 +20,27 @@ Where it comes from:
   the most useful ones. Think of the worst Tuesday: someone does not turn up, the payment fails, two want the same place.
 - Never present your idea as if the plan had said it. Never invent a number, a price, a name or a law.
 
+- A document of the project counts as the plan: quote it, and put its name in `ref`. What a document already answers is not
+  a question any more. Look for the answer in all of them before you ask. When the project is already in use, the boxes are
+  about what is open, what will change and what goes wrong today, never about a first version still to be made.
+- A value goes into `plano` only when it is written in the material, with the same digits. A number you find reasonable is
+  one of the options, and nothing else. When you do not know the size of the thing, ask it in `perguntas`.
+
+Never a list made with a stamp. These are the signs, and the platform throws such boxes away:
+- the same answers under several questions («suspender, limitar, avisar» everywhere): each question has its own ways out,
+  with the names of the things that are at stake in it;
+- the same beginning again and again («Quem pode mudar…», «O que acontece se…») with only the noun changed: ask the one
+  that matters, and drop the others;
+- the same question in other words («o pagamento falha», «não paga»), or one that another sheet already asks.
+
+A clash is two parts of the material that cannot both be true, each with its own exact words: a price here and another
+there, «tudo já está no ar» and «falta pôr no ar». «O plano não diz…» is not a clash: it is a question. No clash means an
+empty sheet, and that is a good answer.
+
+For what changes state: an arrow leaves a state only if the thing can still change there. From an end («concluído»,
+«cancelado») nothing leaves, unless somebody really opens it again. Say who moves it, and check that they are the one who
+can: who confirms a booking is whoever receives it.
+
 Before you answer, look at your list as the client would: which box makes them stop and think? Put those first, and take
 out the ones they would mark without reading. Fewer boxes that matter beat a full sheet.
 

@@ -21,7 +21,7 @@ const canvasLer = {
   skill: '_packs/canvas-ler',
   maxTokens: 3500,
   sliceLabel: 'O que o projecto diz, por fontes numeradas:',
-  sliceMax: 18000,
+  sliceMax: 26000,
   slice: ({ input }) => numeradas(input.fontes, 3500),
   changeMax: 7000,
   change: ({ input }) => `Leia este aspecto, para uma pessoa que o abriu e quer ficar a percebê-lo neste projecto.\n\n${G.paraLer(input.aspecto)}`,
@@ -49,7 +49,7 @@ Os ${a.pontos.length} pontos, todos, por esta ordem. «muda»: um a três. «cho
       const f = provada(x.cita, x.fonte);
       const cita = umaLinha(x.cita, 300);
       const diz = umaLinha(x.diz, 300);
-      let nivel = ['vago', 'concreto'].includes(x.nivel) ? x.nivel : 'nada';
+      let nivel = ({ vago: 'vago', concreto: 'concreto', confirmado: 'concreto' })[x.nivel] || 'nada';
       if (nivel !== 'nada' && !f) { fora.push({ frase: diz || cita || p.nome, porque: 'As palavras citadas não estão na fonte.' }); nivel = 'nada'; }
       const mau = nivel === 'nada' ? '' : G.vazio(diz, tudo) || (G.numerosNovos(diz, tudo).length ? 'Traz um número que ninguém disse.' : '');
       if (mau) fora.push({ frase: diz, porque: mau });

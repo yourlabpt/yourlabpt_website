@@ -2715,9 +2715,11 @@ function registerWorkspaceRoutes(app, deps) {
       const modules = map.modules.filter((entry) => entry.files > 0).map((entry) => entry.name);
       const local = workspaceSync.localPathUsable(repository);
       const reader = await workspaceSync.pickReader(repository, { remoteClient });
+      // With no working copy, every path of the repository: a script, a runbook or a workflow file is not a module, and is there.
+      const paths = local ? [] : await reader.listTree('').catch(() => []);
       return res.json({
         local,
-        ...(await driftReport({ root: local ? repository.localPath : '', snapshot, modules, knownFolders: map.modules.map((entry) => entry.name) })),
+        ...(await driftReport({ root: local ? repository.localPath : '', snapshot, modules, knownFolders: [...map.modules.map((entry) => entry.name), ...paths] })),
         // The rules of the accepted ADRs, over the whole repository.
         fitness: await fitness.checkRepository({ snapshot, reader }),
       });

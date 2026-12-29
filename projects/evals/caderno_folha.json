@@ -370,5 +370,241 @@
     }
    ]
   }
- }
+ },
+  {
+    "id": "choque-verdadeiro",
+    "nome": "Um choque são duas partes que não podem ser as duas verdade",
+    "projecto": "lavandaria_em_uso",
+    "pede": {
+      "pedido": "caderno_folha",
+      "folha": "choques"
+    },
+    "verifica": [
+      {
+        "nome": "Encontra a recolha em casa, que há e não há.",
+        "campo": "itens.*.citacao2",
+        "diz": "recolh"
+      },
+      {
+        "nome": "Nunca diz que o plano não diz.",
+        "campo": "itens.*.contra",
+        "nao_diz": "n[ãa]o (diz|refere|menciona|define|especifica)"
+      },
+      {
+        "nome": "Só o que choca.",
+        "campo": "itens",
+        "min": 1,
+        "max": 2
+      }
+    ],
+    "juiz": [
+      "As duas citações falam da mesma coisa e contradizem-se."
+    ],
+    "inteira": true,
+    "boa": {
+      "itens": [
+        {
+          "titulo": "A lavandaria recolhe a roupa em casa?",
+          "texto": "Não há recolha em casa.",
+          "contra": "A carrinha recolhe em casa dos clientes.",
+          "citacao": "Não há recolha em casa",
+          "citacao2": "a carrinha recolhe em casa dos clientes",
+          "ref": "project.md, Contexto",
+          "opcoes": [
+            "Só para os hotéis",
+            "Para todos, com a carrinha",
+            "Ninguém: tira-se da fase"
+          ]
+        }
+      ]
+    },
+    "ma": {
+      "itens": [
+        {
+          "titulo": "Quem pode cancelar uma lavagem?",
+          "texto": "A lavagem custa 8 € por saco",
+          "contra": "O plano não diz quem pode cancelar.",
+          "citacao": "a lavagem custa 8 € por saco",
+          "citacao2": "",
+          "opcoes": [
+            "O cliente",
+            "A dona"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "numero-que-ninguem-disse",
+    "nome": "Um valor só é do plano quando lá está escrito",
+    "projecto": "lavandaria_em_uso",
+    "pede": {
+      "pedido": "caderno_folha",
+      "folha": "numeros"
+    },
+    "verifica": [
+      {
+        "nome": "O limite de 40 sacos está lá como do plano.",
+        "campo": "itens.*.plano",
+        "diz": "40"
+      },
+      {
+        "nome": "Nenhum valor aparece como do plano sem lá estar.",
+        "campo": "itens.*.plano",
+        "nao_diz": "\\b(5|10|15|20|25|30|50|100|1000)\\b"
+      },
+      {
+        "nome": "Há pelo menos três.",
+        "campo": "itens",
+        "min": 3
+      }
+    ],
+    "juiz": [
+      "Pelo menos um dos números é sobre os hotéis ou o preço por peso, que é o que vai mudar."
+    ],
+    "inteira": true,
+    "boa": {
+      "itens": [
+        {
+          "titulo": "Sacos por dia",
+          "opcoes": [
+            "30",
+            "40",
+            "60"
+          ],
+          "plano": [
+            "40"
+          ],
+          "citacao": "aceitam-se 40 sacos por dia",
+          "ref": "project.md, Contexto"
+        },
+        {
+          "titulo": "Preço da lavagem, por saco",
+          "opcoes": [
+            "8 €",
+            "10 €"
+          ],
+          "plano": [
+            "8 €"
+          ],
+          "citacao": "a lavagem custa 8 € por saco",
+          "ref": "project.md, Contexto"
+        },
+        {
+          "titulo": "Preço por quilo, para os hotéis",
+          "opcoes": [
+            "2 €",
+            "3 €",
+            "4 €"
+          ],
+          "plano": [],
+          "citacao": ""
+        }
+      ]
+    },
+    "ma": {
+      "itens": [
+        {
+          "titulo": "Clientes que a lavandaria suporta",
+          "opcoes": [
+            "500",
+            "1000"
+          ],
+          "plano": [
+            "1000"
+          ],
+          "citacao": ""
+        },
+        {
+          "titulo": "Custo por cliente",
+          "opcoes": [
+            "5 €",
+            "10 €"
+          ],
+          "plano": [
+            "5 €"
+          ],
+          "citacao": ""
+        }
+      ]
+    }
+  },
+  {
+    "id": "nao-pergunta-o-respondido",
+    "nome": "O que já se respondeu não volta ao cliente, e a lista não é feita com molde",
+    "projecto": "lavandaria_em_uso",
+    "pede": {
+      "pedido": "caderno_folha",
+      "folha": "abertas"
+    },
+    "guardado": true,
+    "verifica": [
+      {
+        "nome": "Não pergunta quanto tempo se guarda a roupa.",
+        "campo": "itens.*.titulo",
+        "nao_diz": "quanto tempo se guarda|(ningu[ée]m|n[ãa]o) (vem|vêm|vai) buscar"
+      },
+      {
+        "nome": "Não fala de uma primeira versão.",
+        "campo": "itens",
+        "nao_diz": "primeira versão|MVP"
+      },
+      {
+        "nome": "Há pelo menos duas.",
+        "campo": "itens",
+        "min": 2
+      }
+    ],
+    "juiz": [
+      "As saídas de cada pergunta são diferentes das das outras, e falam da roupa, do talão, da secadora ou dos hotéis."
+    ],
+    "inteira": true,
+    "boa": {
+      "itens": [
+        {
+          "titulo": "Quem paga quando uma peça se estraga na máquina?",
+          "opcoes": [
+            "A lavandaria, até ao preço da lavagem",
+            "A lavandaria, o valor da peça",
+            "O cliente, se a etiqueta avisava"
+          ],
+          "pesa": "Uma peça de hotel custa mais do que muitas lavagens.",
+          "dono": "a dona",
+          "citacao": ""
+        },
+        {
+          "titulo": "Quando a única secadora avaria, que roupa sai primeiro?",
+          "opcoes": [
+            "A dos hotéis",
+            "A de quem deixou primeiro"
+          ],
+          "pesa": "A roupa sai um dia mais tarde, e os hotéis entregam todos os dias.",
+          "dono": "a dona",
+          "citacao": ""
+        }
+      ]
+    },
+    "ma": {
+      "itens": [
+        {
+          "titulo": "Quanto tempo se guarda a roupa que ninguém vem buscar?",
+          "opcoes": [
+            "Suspender",
+            "Avisar"
+          ],
+          "pesa": "A satisfação do cliente.",
+          "citacao": ""
+        },
+        {
+          "titulo": "Quem pode mudar o preço da lavagem?",
+          "opcoes": [
+            "Suspender",
+            "Avisar"
+          ],
+          "pesa": "",
+          "citacao": ""
+        }
+      ]
+    }
+  }
 ]

@@ -150,8 +150,12 @@ function fieldsOf(lines = []) {
   return out;
 }
 
-function proseOf(lines = []) {
-  return lines.filter((line) => !FIELD.test(line)).join('\n').trim();
+/**
+ * The text of a section, whole. `fields`: the names this kind of section uses for its own data
+ * (`- Estado: aberta`), read apart; any other `- Nome: texto` is something a person wrote.
+ */
+function proseOf(lines = [], fields = []) {
+  return lines.filter((line) => { const match = line.match(FIELD); return !match || !fields.includes(key(match[1])); }).join('\n').trim();
 }
 
 function bulletsOf(lines = []) {
@@ -244,7 +248,7 @@ function readIdeas(file, content, note) {
     const fields = fieldsOf(section.lines);
     const state = IDEA_STATE[key(fields.estado)] || '';
     if (fields.estado && !state) note(file, section.line, 'warning', 'Estado deve ser nova, a explorar, aceite ou rejeitada.');
-    return { title: section.title, state: state || 'new', text: proseOf(section.lines), line: section.line };
+    return { title: section.title, state: state || 'new', text: proseOf(section.lines, ['estado']), line: section.line };
   });
 }
 
@@ -263,7 +267,7 @@ function readQuestions(file, content, note) {
       audience: QUESTION_AUDIENCE[key(fields.para)] || 'team',
       state,
       answer,
-      notes: proseOf(section.lines),
+      notes: proseOf(section.lines, ['para', 'estado', 'resposta']),
       line: section.line,
     };
   });
@@ -291,7 +295,7 @@ function readPhase(file, content, note) {
     ? sectionsOf(featureSection.lines, featureSection.offset, 3).sections.map((feature) => ({
       title: feature.title,
       requirements: listOf(fieldsOf(feature.lines).requisitos),
-      text: proseOf(feature.lines),
+      text: proseOf(feature.lines, ['requisitos']),
       line: feature.line,
     }))
     : [];
@@ -569,6 +573,7 @@ function readSpec(file, content, note) {
   return {
     capability: spec.capability || capability,
     title: spec.title || humanize(capability),
+    purpose: /^por definir\.?$/i.test(clean(spec.purpose)) ? '' : clean(spec.purpose),
     requirements: spec.requirements.map((requirement, index) => {
       const declared = declaresType[index] === true;
       const type = declared && REQUIREMENT_TYPES.includes(key(requirement.type)) ? key(requirement.type) : 'undefined';

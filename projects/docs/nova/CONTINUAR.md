@@ -137,7 +137,8 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 1. O dono experimenta com um projecto real e confirma os desvios da `ESPECIFICACAO.md`.
 2. Experimentar «Rever e juntar» com uma mudança real do Claude.
 3. Pedir uma crítica com a chave verdadeira da DeepInfra e ler as perguntas: se derem a resposta ou forem vagas, afinar o método em `skills/_packs/criticar-desenho/SKILL.md`.
-4. Experimentar com a chave verdadeira: opções para decidir, separar uma ata, rascunho do canvas, protótipo. Foram experimentadas só com respostas simuladas.
+4. Correr os exames com a chave verdadeira (`node projects/scripts/avaliar-ia.js canvas_ler`, `canvas_concorrente`, `caderno_folha`) e afinar os métodos com o que falhar. O primeiro caderno escrito por uma IA verdadeira já deu três exames novos.
+   Experimentar também: opções para decidir, separar uma ata, rascunho do canvas, protótipo. Foram experimentadas só com respostas simuladas.
 5. **Depois de o dono conferir:** apagam-se as páginas antigas (`public/index.html` e os seus scripts). **Não apague** os que estão em `data-oficina` no `public/nova/index.html`, nem `task-state.js`: a nova usa-os. As rotas do servidor também ficam.
 6. Ligar um servidor: Publicar › Ambientes › «Ligar o servidor» tem os três passos. Comece pelo teste e por «Ver registos», que não muda nada.
 7. Ligar a pesquisa: Definições › Plataforma › «Pesquisa na internet».
@@ -170,6 +171,13 @@ Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `proj
 - O histórico de um projecto lia as últimas 400 acções de todos os projectos, e depois escolhia as dele: num projecto parado aparecia vazio.
 - Os números do menu mudavam de página para página, conforme o que cada uma já tinha lido.
 - Aprovar um segundo ecrã escrevia por cima do primeiro.
+
+- **Uma linha «- Nome: texto» escrita por uma pessoa desaparecia ao ler** o Contexto, uma decisão ou uma fase: era tomada por um campo. Perdiam-se assim preços e as alternativas das decisões.
+- O «para que serve» de cada parte dos requisitos voltava a «Por definir.» a cada gravação feita na plataforma.
+- Sem cópia local, «verificar» dizia que não existiam scripts, manuais e ficheiros fora das pastas de código.
+- As fases de modelo contavam como plano quando já havia uma quarta.
+- Uma pergunta respondida em `questions.md` continuava por responder no caderno.
+- Depois de instalar sem reiniciar, a página nova falava com o servidor antigo, e o erro não dizia porquê. Agora a página di-lo, `/api/projects/version` traz o que está mesmo a correr (`running`), e o script de instalação avisa quando não é o mesmo.
 
 ## O que foi apagado neste ramo
 

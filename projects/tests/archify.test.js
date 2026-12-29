@@ -361,3 +361,11 @@ test('a save is checked by reading the JSON: what cannot be drawn is named, at o
   assert.match(ArchifyEditor.problems(JSON.stringify(tree)).join(), /dentro de si próprio/);
   assert.deepEqual(archify.checkFiles([{ path: 'yourlab/project.md', content: 'x' }, { path: 'yourlab/diagrams/ok.json', content: ArchifyDiagram.template('erd', 'X') }]), []);
 });
+
+test('without a working copy, a file that is not a module still exists', async () => {
+  const { driftReport } = require('../lib/artefact-drift');
+  const source = JSON.stringify({ schema_version: 1, diagram_type: 'architecture', meta: { title: 'X' }, components: [{ id: 'a', type: 'backend', label: 'Deploy', sources: [{ path: 'scripts/deploy.sh' }] }, { id: 'b', type: 'backend', label: 'Outro', sources: [{ path: 'nao/existe.js' }] }], connections: [] });
+  const snapshot = { diagrams: [{ file: 'yourlab/diagrams/x.json', title: 'X', format: 'archify', source }], workflows: [], findings: [] };
+  const r = await driftReport({ snapshot, modules: ['server'], knownFolders: ['server', 'server/a.js', 'scripts/deploy.sh', '.github/workflows/testes.yml'] });
+  assert.deepEqual(r.missing.map((x) => x.folder), ['nao/existe.js']);
+});

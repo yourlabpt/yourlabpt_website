@@ -224,7 +224,7 @@
       const flow = flowOf(snap);
       return flow ? { say: `${some(flow.into.length, 'lado usa', 'lados usam')} ${flow.name}, e ${flow.name} depende de ${some(flow.out.length, 'serviço', 'serviços')} de fora.`, mean: '', cards: adrs.filter((adr) => adr.topic === 'integracoes').map(adrCard) } : empty;
     }
-    if (id === 'org') return { say: first(project.context), mean: rest(project.context).slice(0, 700), cards: [] };
+    if (id === 'org') { const texto = String(project.context || '').replace(/^\s*[-*]\s+/gm, ''); return { say: first(texto), mean: rest(texto).slice(0, 700), cards: [] }; }
     if (id === 'qual') {
       const list = project.characteristics || [];
       return list.length ? { say: `Primeiro ${list.map((entry) => entry.name.toLowerCase()).join(', depois ')}.`, mean: '', cards: list.map((entry) => card(entry.name, entry.why, [], entry.check, entry.check ? '' : 'Falta dizer como se verifica.')) } : empty;

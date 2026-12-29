@@ -19,7 +19,7 @@ const FORMAS = {
   regras: { max: 18, forma: '{"titulo":"<uma frase que valeria mesmo só com papel>","opcoes":["<quem a pode mudar: um papel, ou «a lei»>"]', nota: 'Primeiro as do plano. Depois as que alguém vai perguntar e o plano não diz: quem falta, quem cancela, o que se devolve, quem vê o quê.', ok: (x) => x.titulo && !/\b(sistema|ecr[ãa]|bot[ãa]o|base de dados|aplicação)\b/i.test(x.titulo) },
   versao: { max: 16, forma: '{"titulo":"<o tema, uma ou duas palavras>","texto":"<o que se decidiu para esta versão>"', nota: 'O que só vale agora: dimensão, mercado, acesso, formato, prazo. Nunca uma regra do negócio.', ok: (x) => x.titulo && x.texto },
   numeros: { max: 16, forma: '{"titulo":"<o que se mede ou limita>","opcoes":["<de três a cinco valores possíveis, por ordem>"],"plano":["<o valor que o plano já tem, igual a uma das opções; vazio se não tem>"]', nota: 'Tudo o que é um valor e pode mudar: preços, prazos, limites, durações, antecedências.', ok: (x) => x.titulo && x.opcoes.length > 1 },
-  choques: { max: 10, forma: '{"titulo":"<a pergunta, curta>","texto":"<o que uma parte do plano diz>","contra":"<o que outra parte diz, ou o que falta, e não bate certo>","opcoes":["<duas ou três saídas, até seis palavras cada>"]', nota: 'Só contradições e buracos verdadeiros, que obrigam a escolher. Diga as duas partes com as palavras delas.', ok: (x) => x.titulo && x.texto && x.contra && x.opcoes.length > 1 },
+  choques: { max: 10, forma: '{"titulo":"<a pergunta, curta>","texto":"<o que uma parte do plano diz>","contra":"<o que outra parte diz, e que não pode ser verdade ao mesmo tempo>","citacao2":"<as palavras exactas dessa outra parte>","opcoes":["<duas ou três saídas, até seis palavras cada>"]', nota: 'Só contradições: duas partes do material que não podem ser as duas verdade, cada uma com as suas palavras exactas. O que falta dizer não é uma contradição: vai para as Perguntas ou para as Decisões em aberto. Se não houver nenhuma, responda {"itens":[]}.', ok: (x) => x.titulo && x.texto && x.contra && x.opcoes.length > 1 },
   estados: { max: 5, forma: '{"titulo":"<uma coisa que muda de estado: uma encomenda, um pagamento>","passos":["<Estado> -> <Estado>: <quem ou o que a faz andar>"]', nota: 'O caminho em que tudo corre bem primeiro, e depois os desvios (expirou, cancelada, recusado).', ok: (x) => x.titulo && x.passos.length > 1 },
   casos: { max: 30, forma: '{"titulo":"<o que a pessoa faz, começa por um verbo, sem falar de botões>","quem":"<quem>","feito":"<como se vê que acabou>","ese":"<a pergunta incómoda: o que acontece se…>"', nota: 'Por pessoa. Todas as pessoas que entram, incluindo quem trata do que corre mal. O «ese» é uma situação concreta que o plano não responde.', ok: (x) => x.titulo && x.quem && x.feito && x.ese },
   falhas: { max: 12, forma: '{"titulo":"<o que acontece, numa frase curta>","opcoes":["<duas ou três coisas que se podem fazer>"]', nota: 'O que vai mesmo acontecer: alguém falta, cai a net, o pagamento falha, dois querem o mesmo.', ok: (x) => x.titulo && x.opcoes.length > 1 },
@@ -34,11 +34,58 @@ const FORMAS = {
 };
 /** One box as the AI wrote it, in the shape the sheet has. */
 function ler(folha, x) {
-  const c = { titulo: linha(x?.titulo, 300), texto: linha(x?.texto, 600), quem: linha(x?.quem, 80), feito: linha(x?.feito).replace(/^feito quando\s+/i, ''), ese: linha(x?.ese), contra: linha(x?.contra), passa: linha(x?.passa, 160), tipo: linha(x?.tipo, 10), grupo: linha(x?.grupo, 120), pesa: linha(x?.pesa), dono: linha(x?.dono, 80), pede: linha(x?.pede, 120), opcoes: linhas(x?.opcoes, 10), plano: linhas(x?.plano, 3), passos: Estados.deLinhas((Array.isArray(x?.passos) ? x.passos : []).join('\n')), ve: {}, citacao: linha(x?.citacao, 600), ref: linha(x?.ref, 40), porque: linha(x?.porque) };
+  const c = { titulo: linha(x?.titulo, 300), texto: linha(x?.texto, 600), quem: linha(x?.quem, 80), feito: linha(x?.feito).replace(/^feito quando\s+/i, ''), ese: linha(x?.ese), contra: linha(x?.contra), passa: linha(x?.passa, 160), tipo: linha(x?.tipo, 10), grupo: linha(x?.grupo, 120), pesa: linha(x?.pesa), dono: linha(x?.dono, 80), pede: linha(x?.pede, 120), opcoes: linhas(x?.opcoes, 10), plano: linhas(x?.plano, 3), passos: Estados.deLinhas((Array.isArray(x?.passos) ? x.passos : []).join('\n')), ve: {}, citacao: linha(x?.citacao, 600), citacao2: linha(x?.citacao2, 600), ref: linha(x?.ref, 40), porque: linha(x?.porque) };
   for (const [p, v] of Object.entries(x?.ve && typeof x.ve === 'object' ? x.ve : {})) if (Caderno.VE.some(([k]) => k === v)) c.ve[linha(p, 60)] = v;
   return { ...c, folha };
 }
 const serve = (folha, c) => (FORMAS[folha].ok || ((x) => x.titulo))(c);
+const chave = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const LIGA = new Set('que se com por para dos das uma uns umas nos nas ele ela isto isso este esta quando quem qual quais como onde quanto quantos pode podem deve devem acontece'.split(' '));
+const deDentro = (t) => new Set(chave(t).split(' ').filter((p) => p.length > 2 && !LIGA.has(p)));
+/** The same thing asked twice, in almost the same words. */
+function igual(a, b) {
+  const x = deDentro(a); const y = deDentro(b);
+  if (!x.size || !y.size) return false;
+  const juntas = [...x].filter((p) => y.has(p)).length;
+  return juntas / Math.max(x.size, y.size) >= 0.75;
+}
+/** Sheets that ask: the same question on two of them is asked twice to the client. */
+const PERGUNTAM = new Set(['choques', 'abertas', 'perguntas']);
+const MAX_MOLDE = 3;
+const algarismos = (t) => String(t || '').match(/\d+(?:[.,]\d+)?/g) || [];
+
+/**
+ * What one box cannot see and the whole sheet shows: a list made with a stamp. The same answers
+ * under every question, «Quem pode mudar…» eight times, the same thing in other words. And two
+ * things only the material can say: that two parts of it clash, and what value it has.
+ */
+function daFolhaInteira(folha, itens, { material, ditas = [] }) {
+  const ficam = [];
+  const moldes = {};
+  const respostas = {};
+  const tem = new Set(algarismos(material));
+  for (const c of itens) {
+    if (folha === 'choques' && !(G.citado(c.citacao, material) && G.citado(c.citacao2, material) && !igual(c.citacao, c.citacao2))) continue;
+    if (folha !== 'pagina' && ficam.some((x) => igual(x.titulo, c.titulo) && igual(x.texto || c.texto, c.texto || x.texto))) continue;
+    if (PERGUNTAM.has(folha)) {
+      if (ditas.some((t) => chave(t) === chave(c.titulo))) continue;
+      const molde = chave(c.titulo).split(' ').slice(0, 3).join(' ');
+      moldes[molde] = (moldes[molde] || 0) + 1;
+      if (moldes[molde] > MAX_MOLDE) continue;
+    }
+    if (['choques', 'abertas', 'falhas'].includes(folha)) {
+      const r = c.opcoes.map(chave).sort().join('/');
+      respostas[r] = (respostas[r] || 0) + 1;
+      if (respostas[r] > 1) continue;
+    }
+    // «O plano diz 50 €» only when it does.
+    if (folha === 'numeros') c.plano = c.plano.filter((v) => { const n = algarismos(v); return n.length ? n.every((x) => tem.has(x)) : chave(material).includes(chave(v)); });
+    if (c.pesa && G.vazio(c.pesa, material)) c.pesa = '';
+    ficam.push(c);
+  }
+  return ficam;
+}
+
 /** Sheets whose boxes are about something that happens here: one that would fit any project wastes the client's time. */
 const DAQUI = new Set(['regras', 'casos', 'falhas', 'choques', 'perguntas', 'abertas']);
 /** A box nobody would miss: a stock phrase, or not one word of what this project says. A quote of the plan is always from here. */
@@ -52,20 +99,23 @@ const cadernoFolha = {
   describe: { slice: 'O plano, o que o projecto já diz, e as folhas já escritas.', change: 'Que folha, e o que ela já tem.' },
   skill: '_packs/caderno-folha',
   sliceLabel: 'O plano e o projecto:',
-  sliceMax: 52000,
+  sliceMax: 78000,
   maxTokens: 8192,
-  slice: ({ input }) => [input.plano && `O plano (é o que manda):\n<<<\n${input.plano}\n>>>`, input.projecto, input.caderno && `As folhas já escritas, com o que se decidiu:\n${input.caderno}`].filter(Boolean).join('\n\n'),
+  slice: ({ input }) => [input.plano && `O plano (é o que manda):\n<<<\n${input.plano}\n>>>`, input.documentos && `Os documentos do projecto, cada um com o seu nome. Valem como o plano: cite as palavras deles e ponha o nome em «ref»:\n${input.documentos}`, input.projecto, input.caderno && `As folhas já escritas, com o que se decidiu:\n${input.caderno}`].filter(Boolean).join('\n\n'),
   changeMax: 8000,
-  change: ({ input }) => `Escreva a folha «${Caderno.folha(input.folha)?.nome}». ${FORMAS[input.folha]?.nota || ''}\nA pergunta que a pessoa vai fazer a cada caixa: ${Caderno.folha(input.folha)?.pergunta}\n${input.folha === 'pagina' ? 'As perguntas, cada uma com o seu código' : 'Já existem, não repita'}:\n${input.jaTem || '(nenhuma)'}`,
+  change: ({ input }) => `Escreva a folha «${Caderno.folha(input.folha)?.nome}». ${FORMAS[input.folha]?.nota || ''}\n${input.emUso ? 'Este projecto já está em uso, com pessoas. O que os documentos dizem que existe já foi decidido: não o pergunte outra vez, e não fale de uma primeira versão por fazer. Pergunte o que ainda está em aberto, o que vai mudar, e o que hoje corre mal.\n' : ''}A pergunta que a pessoa vai fazer a cada caixa: ${Caderno.folha(input.folha)?.pergunta}\n${input.folha === 'pagina' ? 'As perguntas, cada uma com o seu código' : 'Já existem, não repita'}:\n${input.jaTem || '(nenhuma)'}`,
   contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[${FORMAS[input.folha]?.forma || '{'},${COMUM}}]}\nNo máximo ${FORMAS[input.folha]?.max || 5}.`,
   validate(answer, { input }) {
     const raw = Array.isArray(answer?.itens) ? answer.itens : [];
-    const material = [input.plano, input.projecto, input.caderno].filter(Boolean).join('\n');
+    // The other sheets are read too, but they prove nothing: a proposal there is still a proposal.
+    const fontes = [input.plano, input.documentos, input.projecto].filter(Boolean).join('\n');
+    const material = [fontes, input.caderno].filter(Boolean).join('\n');
     const daqui = G.proprias(material);
-    const itens = raw.map((x) => ler(input.folha, x)).filter((c) => serve(input.folha, c) && !deTodos(c, material, daqui)).slice(0, FORMAS[input.folha].max);
+    const boas = raw.map((x) => ler(input.folha, x)).filter((c) => serve(input.folha, c) && !deTodos(c, material, daqui));
+    const itens = daFolhaInteira(input.folha, boas, { material: fontes, ditas: input.ditas }).slice(0, FORMAS[input.folha].max);
     return { result: { itens, summary: `${itens.length} caixas para decidir.` }, dropped: raw.length - itens.length };
   },
-  inputError: ({ input }) => (!FORMAS[input?.folha] ? 'Folha desconhecida.' : linha(`${input.plano}${input.projecto}`, 200).length < 60 ? 'Ainda há pouco por onde começar. Junte o plano, ou responda ao canvas.' : ''),
+  inputError: ({ input }) => (!FORMAS[input?.folha] ? 'Folha desconhecida.' : linha(`${input.plano}${input.documentos || ''}${input.projecto}`, 200).length < 60 ? 'Ainda há pouco por onde começar. Junte o plano, ou responda ao canvas.' : ''),
 };
 
 /** The answers and the notes, read together: what they imply that nobody has decided yet. */
