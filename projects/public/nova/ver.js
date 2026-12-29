@@ -26,7 +26,7 @@ function mostrarAplicacao(url, { titulo, casos = [], como = '', botoes = [] }) {
 ${passos ? `<details ${window.innerWidth > 900 ? 'open' : ''}><summary>O que experimentar</summary>${como ? `<p>${h(como)}</p>` : ''}${casos.length ? `<ul>${casos.map((c) => `<li>${h(c)}</li>`).join('')}</ul>` : ''}</details>` : ''}
 <div class="casa-ver"></div>${botoes.length ? `<footer><p class="m">Já experimentou?</p><div class="fila">${botoes.map((b, i) => `<button type="button" class="${b[2]}" data-b="${i}">${h(b[0])}</button>`).join('')}</div></footer>` : ''}`;
   const casa = d.querySelector('.casa-ver');
-  const por = () => { casa.replaceChildren(); const f = document.createElement('iframe'); f.title = titulo; f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups'); f.name = memoriaVer(VER.chave); f.src = url; casa.append(f); };
+  const por = () => { casa.replaceChildren(); const f = document.createElement('iframe'); f.title = titulo; f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups allow-downloads'); f.name = memoriaVer(VER.chave); f.src = url; casa.append(f); };
   const medida = () => { casa.classList.toggle('tele', VER.tele && window.innerWidth > 900); d.querySelector('[data-v=tele]')?.setAttribute('aria-pressed', VER.tele); d.querySelector('[data-v=largo]')?.setAttribute('aria-pressed', !VER.tele); };
   d.onclick = (ev) => {
     const b = ev.target.closest('button');

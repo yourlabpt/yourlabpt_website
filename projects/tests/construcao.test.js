@@ -79,6 +79,8 @@ test('an application opened from a branch: its own files, never the platform', a
   const app = { 'public/index.html': '<html><head><title>x</title></head><body><script src="/app.js"></script><a href="//fora.pt">y</a></body></html>', 'public/app.js': '1' };
   const ler = async (f) => (app[f] ? Buffer.from(app[f]) : null);
   assert.deepEqual(await verApp.encontrar(ler), { raiz: 'public', servidor: false, comando: '' });
+  const comDemo = async (f) => (f === 'package.json' ? Buffer.from(JSON.stringify({ scripts: { start: 'node a.js', demo: 'node demo.js' } })) : null);
+  assert.equal((await verApp.encontrar(comDemo)).comando, 'npm install && npm run demo'); // com dados inventados: é o que serve a quem quer experimentar
   assert.deepEqual(await verApp.encontrar(async (f) => (f === 'index.html' ? Buffer.from('<script type="module" src="/src/main.tsx"></script>') : null)), { raiz: null, porMontar: true, servidor: false, comando: '' });
   assert.equal(verApp.caminhoDe('public', '/'), 'public/index.html');
   for (const mau of ['/.env', '/a/.git/config', '/%2e%2e/%2e%2e/.env', '/..%5c.env', '/chave.pem', '/%']) assert.equal(verApp.caminhoDe('', mau), null, mau);
@@ -89,5 +91,7 @@ test('an application opened from a branch: its own files, never the platform', a
   assert.match(String(corpo), /href="\/\/fora\.pt"/);
   assert.ok(String(corpo).indexOf('localStorage') < String(corpo).indexOf('<title>'), 'the memory is there before its scripts run');
   assert.match(verApp.CABECALHOS['Content-Security-Policy'], /^sandbox /);
+  assert.match(verApp.CABECALHOS['Content-Security-Policy'], /allow-downloads/); // «Levar para o Excel» tem de funcionar também aqui
+  assert.doesNotMatch(verApp.CABECALHOS['Content-Security-Policy'], /allow-same-origin/);
   assert.doesNotMatch(verApp.CABECALHOS['Content-Security-Policy'], /allow-same-origin/);
 });

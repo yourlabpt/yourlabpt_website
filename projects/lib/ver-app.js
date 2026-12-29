@@ -12,7 +12,7 @@ const path = require('path');
 const RAIZES = ['', 'public', 'dist', 'build', 'docs', 'www', 'app', 'web', 'site', 'src', 'frontend', 'client'];
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4' };
 const CABECALHOS = {
-  'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-modals allow-popups',
+  'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads',
   // Its own files are another origin to it: fetch() and module scripts need this. Nothing here is secret beyond the ticket in the address.
   'Access-Control-Allow-Origin': '*',
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex',
@@ -55,7 +55,8 @@ async function precisaDeServidor(ler, raiz, html) {
   const deps = Object.keys(pacote?.dependencies || {});
   const servidor = /\b(node|tsx|nodemon|next|python3?|uvicorn|flask|gunicorn)\b/.test(comeca) && !/\b(serve|http-server|live-server|vite)\b/.test(comeca)
     || deps.some((d) => /^(express|fastify|koa|hono|next|better-sqlite3|pg|mysql2|@nestjs\/core)$/.test(d));
-  if (servidor) return { servidor: true, comando: comeca ? 'npm install && npm start' : 'npm install' };
+  // «demo»: the same application with invented data, which is what somebody trying it needs.
+  if (servidor) return { servidor: true, comando: pacote?.scripts?.demo ? 'npm install && npm run demo' : comeca ? 'npm install && npm start' : 'npm install' };
   // Its own script asks an /api/ of its own: there is a server, whatever it is written in.
   const guioes = [...html.matchAll(/<script[^>]+src=["']([^"':]+\.m?js)["']/gi)].map((x) => x[1].replace(/^[./]+/, '')).slice(0, 6);
   for (const g of guioes) if (/fetch\(\s*[`"']\/?api\//.test(await texto(path.posix.join(raiz, g)))) return { servidor: true, comando: '' };
@@ -81,6 +82,6 @@ function responder(file, bytes, base) {
 }
 
 /** The page around the application of «Mostrar»: it keeps what the application keeps, and says what this is. */
-const moldura = (nome, chave) => `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${nome}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><script>(function(){var C=${JSON.stringify(`ylVer:${chave}`)};var f=document.createElement('iframe');f.title=${JSON.stringify(nome).replace(/</g, '\\u003c')};f.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups');try{f.name=localStorage.getItem(C)||''}catch(e){}f.src=location.pathname.replace(/\\/?$/,'/')+'app/';document.body.appendChild(f);addEventListener('message',function(ev){if(ev.source!==f.contentWindow||!ev.data||typeof ev.data.ylVer!=='string'||ev.data.ylVer.length>2000000)return;try{localStorage.setItem(C,ev.data.ylVer)}catch(e){}})})()</script></body></html>`;
+const moldura = (nome, chave) => `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${nome}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><script>(function(){var C=${JSON.stringify(`ylVer:${chave}`)};var f=document.createElement('iframe');f.title=${JSON.stringify(nome).replace(/</g, '\\u003c')};f.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups allow-downloads');try{f.name=localStorage.getItem(C)||''}catch(e){}f.src=location.pathname.replace(/\\/?$/,'/')+'app/';document.body.appendChild(f);addEventListener('message',function(ev){if(ev.source!==f.contentWindow||!ev.data||typeof ev.data.ylVer!=='string'||ev.data.ylVer.length>2000000)return;try{localStorage.setItem(C,ev.data.ylVer)}catch(e){}})})()</script></body></html>`;
 
 module.exports = { FECHADO, moldura, encontrar, caminhoDe, responder, CABECALHOS };
