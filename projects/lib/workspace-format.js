@@ -302,7 +302,7 @@ function readPhase(file, content, note) {
     title,
     weeks: weeksValid ? weeks : 0,
     status: status || 'planned',
-    objective: proseOf(map.get('objetivo')?.lines),
+    objective: proseOf((map.get('objetivo') || map.get('objectivo'))?.lines),
     features,
     deliverables: bulletsOf(map.get('entregaveis')?.lines),
     // What must be true to close it; on close, what was learnt and measured (plan I7).

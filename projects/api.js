@@ -952,7 +952,7 @@ function registerRequirementsPlatform(app, options) {
       description: project.description || '',
       status: project.status || 'active',
       proposalCode: project.proposalCode || '',
-      subtitle: project.subtitle || 'Proposta Comercial e Tecnica',
+      subtitle: project.subtitle || 'Proposta comercial e técnica',
       language: project.language || 'pt-PT',
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
@@ -1544,7 +1544,7 @@ function registerRequirementsPlatform(app, options) {
         productType: buildPolicies.normalizeProductType(body.productType),
         intake: normalizeProjectIntake(body.intake),
         proposalCode: String(body.proposalCode || ''),
-        subtitle: String(body.subtitle || 'Proposta Comercial e Tecnica'),
+        subtitle: String(body.subtitle || 'Proposta comercial e técnica'),
         currency: String(body.currency || 'EUR'),
         language: String(body.language || 'pt-PT'),
         createdAt: nowIso(),
@@ -3681,6 +3681,23 @@ function registerRequirementsPlatform(app, options) {
     return res.json({ config, paymentPreview });
   });
 
+  // The amounts of every proposal, for a person who manages the project. Never for an access key: the AI does not work from prices.
+  app.get('/api/projects/projects/:projectId/proposals', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    if (req.auth.viaAccessKey || !projectAccess.canManageProject(req.auth.user, req.loadedProject)) return res.status(403).json({ message: 'As propostas são de quem gere o projecto.' });
+    const project = req.loadedProject;
+    const proposals = [];
+    const semRegisto = [];
+    for (const entry of ensureArray(project.generated).filter((item) => item.mode === 'commercial')) {
+      const config = await loadProposalConfigSnapshot(rootBase, entry, project);
+      const payment = config ? proposalGenerator.computePaymentMilestones(config) : null;
+      // A proposal from before the phases were joined to it: keep what it promised, once.
+      if (config && !project.nova?.comercial?.propostas?.[entry.id]) semRegisto.push([entry.id, { ...config, payment }, entry.generatedAt]);
+      proposals.push({ id: entry.id, at: entry.generatedAt, currency: payment?.currency || 'EUR', total: payment?.total || 0, validityDays: config?.validityDays || 0, phases: ensureArray(config?.phases).map(({ id, name, durationWeeks, amount }) => ({ id, name, durationWeeks, amount })), milestones: ensureArray(payment?.milestones).map(({ key, amount, percent }) => ({ key, amount, percent })) });
+    }
+    if (semRegisto.length) await updateStore(async (store) => { const alvo = store.projects.find((item) => item.id === project.id); if (alvo) for (const [id, config, em] of semRegisto) require('./lib/nova').registarProposta(alvo, id, config, em); });
+    return res.json({ proposals, registou: semRegisto.length });
+  });
+
   app.get('/api/projects/projects/:projectId/generated/:genId/:format', authMiddleware, loadProjectForUser, async (req, res) => {
     try {
       if (!projectAccess.canManageProject(req.auth.user, req.loadedProject)) {
@@ -3694,6 +3711,8 @@ function registerRequirementsPlatform(app, options) {
       if (!entry) {
         return res.status(404).json({ message: 'Geracao nao encontrada.' });
       }
+      // The document carries the prices: like /proposals, it is for a person and not for a key.
+      if (req.auth.viaAccessKey && entry.mode === 'commercial') return res.status(403).json({ message: 'As propostas são de quem gere o projecto.' });
 
       const slug = sanitizeFileName(project.name) || 'proposta';
       const normalizedFormat = String(format || '').toLowerCase();
@@ -3753,6 +3772,7 @@ function registerRequirementsPlatform(app, options) {
       }
 
       project.generated = generated.filter((item) => item.id !== genId);
+      if (project.nova?.comercial?.propostas) delete project.nova.comercial.propostas[genId];
       project.updatedAt = nowIso();
 
       await updateStore(async (store) => {
@@ -3922,6 +3942,8 @@ function registerRequirementsPlatform(app, options) {
         mutableProject.generated = mutableProject.generated.slice(0, 50);
         // The configurator is the one place terms are edited: the next proposal starts from these.
         if (proposalConfigSnapshot) mutableProject.commercialTerms = normalizeCommercialTerms(proposalConfigSnapshot);
+        // What was promised, phase by phase, without the amounts: the plan and the payments follow it.
+        if (proposalConfigSnapshot) require('./lib/nova').registarProposta(mutableProject, genId, proposalConfigSnapshot, nowIso());
         mutableProject.updatedAt = nowIso();
 
         appendActivity(mutableStore, {
@@ -4686,7 +4708,7 @@ Esquema mínimo esperado:
     "description": "...",
     "status": "active",
     "proposalCode": "${project.proposalCode || ''}",
-    "subtitle": "${project.subtitle || 'Proposta Comercial e Tecnica'}",
+    "subtitle": "${project.subtitle || 'Proposta comercial e técnica'}",
     "currency": "${project.currency || 'EUR'}",
     "language": "${project.language || 'pt-PT'}"
   },
@@ -4838,7 +4860,7 @@ function buildProposalFromProject(project, mode, options = {}) {
 
   const subtitle = mode === 'technical'
     ? 'Documento Tecnico de Requisitos e Implementacao'
-    : (project.subtitle || 'Proposta Comercial e Tecnica');
+    : (project.subtitle || 'Proposta comercial e técnica');
 
   const scopedLabel = requestedModules.length ? ` (Escopo Modular: ${requestedModules.join(', ')})` : '';
   const scopedSubtitle = `${subtitle}${scopedLabel}`;

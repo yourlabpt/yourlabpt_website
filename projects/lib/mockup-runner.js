@@ -14,6 +14,7 @@
  */
 const llmCall = require('./llm-call');
 const { contextText } = require('./project-context');
+const Principios = require('../public/nova/principios');
 
 const MOCKUP_CAMADA = 0;
 
@@ -38,6 +39,8 @@ function instructionsFor({ project = null, session, requestText, previousHtml })
     );
   }
   lines.push(
+    '',
+    Principios.paraEcra(),
     '',
     'Regras, sem excepção:',
     '- Um único documento HTML completo, nada mais na resposta.',

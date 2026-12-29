@@ -60,7 +60,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ecras: {}, vistorias: {}, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ecras: {}, vistorias: {}, fases: [], pagamentos: [], diferencas: [], comercial: { propostas: {} }, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),
@@ -76,6 +76,7 @@ const FONTES = {
   intencao: () => api(`${Q()}/intake`),
   temas: () => api(`${Q()}/epics`),
   servidor: () => api(`${Q()}/nova/ordens`),
+  propostas: () => api(`${P()}/proposals`),
   mockups: () => api(`${Q()}/mockups`).then((r) => r.sessions),
   sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
   deriva: () => api(`${Q()}/workspace/drift`),
@@ -92,7 +93,7 @@ const FONTES = {
   casa: () => api('/nova-casa').then((r) => r.casa),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor', 'propostas'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {

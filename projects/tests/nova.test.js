@@ -281,7 +281,7 @@ describe('a crítica da IA ao desenho', () => {
 
   it('a tarefa leva o desenho, e a regra de parar entre aplicações', () => {
     const { p, a } = desenhado();
-    assert.equal(nova.desenhoDaTarefa(projecto(), 't1'), null);
+    assert.deepEqual(Object.keys(nova.desenhoDaTarefa(projecto(), 't1')), ['principios']);
     const sub = fazer(p, 'sub_criar', { nome: 'Agenda', bloco: a }).id;
     fazer(p, 'bloco_criar', { nome: 'Leitor', frase: 'Percebe o texto', pai: a });
     fazer(p, 'etiquetar', { ids: ['t1'], sub });

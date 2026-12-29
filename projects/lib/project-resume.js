@@ -12,6 +12,10 @@ const workItems = require('./work-items');
 const gitRepositories = require('./git-repositories');
 const agentPersonas = require('./agent-personas');
 const nova = require('./nova');
+const comercial = require('./nova-comercial');
+
+/** The two every project is born with. They are the house's starting points, and wait for nobody (public/nova/guiado.js, daCasa1). */
+const DA_CASA = /^(Monólito modular, SQLite até medir|Porque não uma ferramenta que já existe\?)$/;
 const { eDeModelo } = require('../public/nova/construcao');
 
 // An Execução in one of these is stopped and will not move without a person.
@@ -42,6 +46,15 @@ function personaLabel(personaId) {
   const id = textOr(personaId);
   if (!id) return '';
   return agentPersonas.listPersonas().find((persona) => persona.id === id)?.label || id;
+}
+
+/** What is live: the last version recorded, or what the address answered when it was opened. Null when nobody said. */
+function noArDe(project) {
+  const n = project.nova || {};
+  const pub = (n.publicacoes || []).find((p) => p.ambiente === 'producao');
+  const visto = (n.sinais?.pontos || []).find((p) => p.ambiente !== 'teste' && (p.codigo || p.erro));
+  const fora = textOr(n.alojamento?.programa);
+  return pub || visto || fora ? { versao: pub?.versao || '', em: pub?.em || '', fora, respondeu: visto ? !visto.erro && visto.codigo < 500 : null, vistoEm: visto?.em || '' } : null;
 }
 
 /** The canvas asks a person something: the same rule as the project's own page (public/nova/paginas.js, aEspera). */
@@ -103,13 +116,15 @@ function summarizeProject(project) {
   const hoje = new Date().toISOString().slice(0, 10);
   const espera = (id) => !(project.nova?.adiamentos?.[`e:${id}`] > hoje);
   const porEstado = (...estados) => items.filter((item) => estados.includes(item.status) && espera(item.id)).length;
-  const adrs = lista(project.workspace?.snapshot?.decisions).filter((d) => d.status === 'proposed' && !items.some((item) => item.id === d.task && item.change?.status === 'open') && espera(d.file)).length;
+  const adrs = lista(project.workspace?.snapshot?.decisions).filter((d) => d.status === 'proposed' && !DA_CASA.test(textOr(d.title)) && !items.some((item) => item.id === d.task && item.change?.status === 'open') && espera(d.file)).length;
   const daIA = items.filter((item) => item.change?.status !== 'open').flatMap((item) => lista(item.updates)).filter((u) => u.decision?.status === 'proposed' && u.decision.proposal && espera(u.id)).length;
   const esperam = {
     rever: porEstado('waiting_review'),
     responder: porEstado('waiting_input'),
     paradas: porEstado('failed', 'blocked'),
     decidir: lista(project.nova?.abertas).filter((d) => espera(d.id)).length + adrs + daIA,
+    // Payments of the accepted proposal that can be asked for: the phase they were waiting for is closed.
+    receber: comercial.pagamentos(project.nova?.comercial, comercial.fasesDe(project)).filter((m) => m.estado === 'por_pedir' && espera(`pg${m.id}`)).length,
     problemas: lista(project.nova?.problemas).filter((p) => p.estado === 'aberto' && espera(p.id)).length,
     revisoes: lista(project.nova?.revisoes).filter((r) => espera(r.id)).length,
     ecras: lista(project.mockupSessions).filter((m) => { const ultima = lista(m.iterations).at(-1); return m.status !== 'discarded' && ultima && ultima.id !== m.approvedIterationId && ultima.verdict !== 'changes' && espera(`ec${m.id}`); }).length,
@@ -124,6 +139,9 @@ function summarizeProject(project) {
     construir,
     esperam,
     comecado,
+    // What runs for real people, as far as the platform was told or saw by itself.
+    noAr: noArDe(project),
+    produtos: lista(project.nova?.subs).filter((s) => !s.arquivado).map((s) => ({ id: s.id, nome: s.nome })),
     // Whole phases that came with the project: they are not work anybody asked for.
     deModelo: vivas.filter(eDeModelo).length,
     porFazer: vivas.length,

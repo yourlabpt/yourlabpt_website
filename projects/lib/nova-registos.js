@@ -12,6 +12,7 @@ const PARTES = ['title', 'condition', 'shall', 'measure', 'rationale', 'verifica
 const MAX_PONTOS = 300;
 
 const Campos = require('../public/nova/pacote-campos');
+const comercial = require('./nova-comercial');
 
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
@@ -54,6 +55,10 @@ module.exports = function registos(h) {
       },
       // Each screen, by its id (a session) or its file (`repo:index.html`): where it belongs, what was said of it, who understood it.
       ecras: Object.fromEntries(Object.entries(n.ecras || {}).filter(([k, e]) => texto(k) && e && typeof e === 'object').slice(-200).map(([k, e]) => [texto(k, 120), ecra(e)])),
+      // The proposals made from the phases: their state, what each phase promised, and the payments by name. No amounts.
+      comercial: comercial.normalizar(n.comercial),
+      // O que se aprendeu, numa frase, sem ser de uma semana nem de um problema.
+      licoes: lista(n.licoes).map((x) => (x && texto(x.texto) ? { id: texto(x.id, 60), texto: texto(x.texto, 400), sub: texto(x.sub, 60), por: texto(x.por, 80), em: texto(x.em, 40) } : null)).filter(Boolean).slice(0, 100),
       // What a person ticked while trying a change, for that version of it only.
       vistorias: Object.fromEntries(Object.entries(n.vistorias || {}).filter(([k, v]) => texto(k) && v?.versao).slice(-60).map(([k, v]) => [texto(k, 80), { versao: texto(v.versao, 200), casos: lista(v.casos).map((x) => texto(x, 300)).filter(Boolean).slice(0, 40), regras: lista(v.regras).map((x) => texto(x, 300)).filter(Boolean).slice(0, 40), por: texto(v.por, 80), em: texto(v.em, 40) }])),
     };
@@ -258,6 +263,35 @@ module.exports = function registos(h) {
       e.prova = { sim, quem: texto(a.quem, 120), nota: texto(a.nota, 600), versao: texto(a.versao, 120), por: ctx.nome, em: ctx.agora };
       if (!sim) e.notas.push({ id: novoId('nt'), parte: '', texto: texto(a.nota, 600), quem: texto(a.quem, 80) || ctx.nome, em: ctx.agora, tratada: false });
       return { aviso: sim ? '' : 'Guardado nos comentários do ecrã.' };
+    },
+    licao_guardar(n, a, ctx) {
+      const frase = texto(a.texto, 400) || erro('Escreva o que aprendeu, numa frase.');
+      if (n.licoes.some((x) => x.texto.toLowerCase() === frase.toLowerCase())) erro('Essa já está escrita.');
+      n.licoes.unshift({ id: novoId('lic'), texto: frase, sub: subValido(n, a.sub), por: ctx.nome, em: ctx.agora });
+      return { aviso: 'Guardado. Se se repetir, torne-o uma regra.' };
+    },
+    licao_apagar(n, a) {
+      const antes = n.licoes.length;
+      n.licoes = n.licoes.filter((x) => x.id !== a.id);
+      if (n.licoes.length === antes) erro('Lição não encontrada.');
+      return { aviso: 'Apagada.' };
+    },
+    /** Sent, accepted, refused: a person says it. One proposal is accepted at a time; the one before gives way. */
+    proposta_estado(n, a, ctx) {
+      if (!ctx.quemId) erro('O estado de uma proposta é uma pessoa que o diz.');
+      const p = n.comercial.propostas[texto(a.id, 80)] || erro('Proposta não encontrada.');
+      if (!['rascunho', 'enviada', 'aceite', 'recusada'].includes(a.estado)) erro('Diga em que ponto está a proposta.');
+      if (a.estado === 'aceite') for (const x of Object.values(n.comercial.propostas)) if (x !== p && x.estado === 'aceite') x.estado = 'substituida';
+      Object.assign(p, { estado: a.estado, em: ctx.agora, por: ctx.nome, nota: a.nota === undefined ? p.nota : texto(a.nota, 600) });
+      return { aviso: { rascunho: 'Voltou a rascunho.', enviada: 'Marcada como enviada.', aceite: 'Aceite. As fases e os pagamentos seguem esta proposta.', recusada: 'Fica guardada como recusada.' }[a.estado] };
+    },
+    pagamento_estado(n, a, ctx) {
+      if (!ctx.quemId) erro('Um pagamento é uma pessoa que o confirma.');
+      const p = n.comercial.propostas[texto(a.proposta, 80)] || erro('Proposta não encontrada.');
+      if (p.estado !== 'aceite') erro('Só se pede um pagamento de uma proposta aceite.');
+      const m = p.marcos.find((x) => x.id === a.id) || erro('Pagamento não encontrado.');
+      Object.assign(m, { estado: ['pedido', 'recebido'].includes(a.estado) ? a.estado : '', em: ctx.agora, por: ctx.nome });
+      return { aviso: { pedido: 'Marcado como pedido.', recebido: 'Recebido.' }[m.estado] || 'Voltou ao que estava.' };
     },
     /** What a person tried and saw on one version of a change. Another version starts from nothing. */
     vistoria_guardar(n, a, ctx) {

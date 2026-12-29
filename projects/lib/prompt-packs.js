@@ -161,6 +161,7 @@ const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
 const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
 const Guia = require('../public/nova/guia');
+const Principios = require('../public/nova/principios');
 
 const PACKS = {
   impact: {
@@ -422,11 +423,11 @@ PACKS.trabalhar_pagina = {
   sliceMax: 20000,
   slice: ({ input }) => `${input.projecto || 'Ainda não há nada escrito.'}\n\nO que pode propor mudar, e mais nada:\n${(input.alvos || []).map((a) => `${a.id} | ${a.nome}${a.agora ? ` | agora: ${a.agora}` : ' | ainda vazio'}`).join('\n') || 'Nada: nesta página só responde e pergunta.'}`,
   change: ({ input }) => `Página: ${input.pagina}. A pessoa escreveu: ${input.texto}${input.recusada ? `\nJá propôs isto, e a pessoa não quis: ${input.recusada}\nPorquê: ${input.motivo || 'não disse'}` : ''}`,
-  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"entendi":"<o que a pessoa quer, numa frase>","tipo":"<resposta|proposta|pedido>","resposta":"<a resposta, até quatro frases>","alvo":"<um id da lista, ou vazio>","depois":"<o texto inteiro como deve ficar>","porque":"<uma ou duas frases>","de":"<de onde vem, com as palavras do projecto>"}',
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"entendi":"<o que a pessoa quer, numa frase>","tipo":"<resposta|proposta|pedido>","resposta":"<a resposta, até quatro frases>","alvo":"<um id da lista, ou vazio>","depois":"<o texto inteiro como deve ficar>","porque":"<uma ou duas frases>","de":"<de onde vem, com as palavras do projecto>","aprender":"<uma frase que ajude a pessoa a fazer melhor da próxima vez>"}',
   validate(answer, { input }) {
     const alvo = (input.alvos || []).find((a) => a.id === answer?.alvo);
     const depois = porLinhas(answer?.depois, 3000);
-    const r = { entendi: umaLinha(answer?.entendi, 300), resposta: porLinhas(answer?.resposta, 1600), porque: umaLinha(answer?.porque, 600), de: umaLinha(answer?.de, 400) };
+    const r = { entendi: umaLinha(answer?.entendi, 300), resposta: porLinhas(answer?.resposta, 1600), porque: umaLinha(answer?.porque, 600), de: umaLinha(answer?.de, 400), aprender: umaLinha(answer?.aprender, 400) };
     // Only what is on the list may be proposed, and only when it changes something.
     if (answer?.tipo === 'proposta' && alvo && depois && depois !== alvo.agora.trim()) return { result: { ...r, tipo: 'proposta', alvo: alvo.id, nome: alvo.nome, agora: alvo.agora, depois, summary: r.entendi }, dropped: 0 };
     const tipo = answer?.tipo === 'pedido' ? 'pedido' : 'resposta';
@@ -803,7 +804,7 @@ function buildInstructions(packId, context, methodOverride = '') {
     method,
     '---',
     ...(pack.semProjecto ? [] : [contextText(context.project, context), '---']),
-    ...[guiaDe(packId, context)].filter(Boolean).flatMap((guia) => [guia, '---']),
+    ...[guiaDe(packId, context), Principios.paraIA(principiosDe(packId, context))].filter(Boolean).flatMap((guia) => [guia, '---']),
     pack.sliceLabel || 'O projecto (só nomes e títulos):',
     cap(pack.slice(context), pack.sliceMax || MAX_SLICE_CHARS),
     '---',
@@ -851,6 +852,14 @@ const GUIA = {
 const GUIA_PAGINA = { Canvas: ['canvas', 'regras'], Requisitos: ['requisitos'], Desenho: ['desenho'], 'Decisões': ['decisoes'], Plano: ['ciclo'], Trabalho: ['tarefas'], Observar: ['observar'], Publicar: ['publicar'] };
 GUIA.trabalhar_pagina = ({ input }) => GUIA_PAGINA[input?.pagina];
 const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cada parte do projecto, para saber onde pertence cada coisa:\n${Guia.indice()}` : Guia.paraIA(GUIA[packId]?.(context)));
+
+// And the principle of each page a request writes for (public/nova/principios.js).
+const PRINCIPIOS_DE = {
+  canvas_ajuda: ['Canvas'], canvas_inteiro: ['Canvas'], opcoes_decisao: ['Decisões'], comparar_fontes: ['Decisões'], desenhar: ['Desenho'], criticar_desenho: ['Desenho'],
+  preparar_pedido: ['Trabalho', 'Ecrãs'], split_task: ['Plano', 'Trabalho'], dividir_pecas: ['Plano', 'Trabalho'],
+};
+const DO_RASCUNHO = { jornadas: 'Requisitos', requisitos: 'Requisitos', dados: 'Desenho', ciclo: 'Plano' };
+const principiosDe = (packId, { input } = {}) => (packId === 'trabalhar_pagina' ? [input?.pagina] : packId === 'rascunho_pagina' ? [DO_RASCUNHO[input?.tipo]] : PRINCIPIOS_DE[packId] || []);
 
 PACKS.canvas_inteiro = canvasInteiro;
 PACKS.perguntas_pesquisa = perguntasPesquisa;

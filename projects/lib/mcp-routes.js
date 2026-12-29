@@ -19,6 +19,7 @@ const path = require('path');
 const promptRegistry = require('./prompt-registry');
 const claudePrompts = require('./claude-prompts');
 const Guia = require('../public/nova/guia');
+const Principios = require('../public/nova/principios');
 
 // Not editable: the platform refuses to merge without it (lib/trace.js), so Claude is always told.
 const MASTER = 'REGRA-MESTRA: o trabalho deixa sempre os seus artefactos. Código, requisitos e decisões chegam com a documentação que os descreve, no mesmo ramo. No fim, concluir_tarefa diz os testes e, se nenhum artefacto mudou, porquê. Não escreva registos de sessão em ficheiros. Sem isso a plataforma não deixa juntar: `missing`, na resposta, diz o que falta.';
@@ -386,7 +387,7 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     },
     async ler_guia(req, args) {
       if (args.artefacto && !Guia.de(args.artefacto)) throw new Error('Esse artefacto não existe. Chame ler_guia sem artefacto para ver a lista.');
-      return args.artefacto ? { guia: Guia.paraIA([args.artefacto]) } : { artefactos: Guia.indice(), ordem: Guia.PASSOS.map((p, i) => `${i + 1}. ${p.nome}: ${p.texto}`).join('\n') };
+      return args.artefacto ? { guia: Guia.paraIA([args.artefacto]), principio: Principios.paraIA([Guia.de(args.artefacto).pag]) } : { principios: Principios.paraCodigo(), artefactos: Guia.indice(), ordem: Guia.PASSOS.map((p, i) => `${i + 1}. ${p.nome}: ${p.texto}`).join('\n') };
     },
     async perguntar_pessoa(req, args) {
       const id = await projectId(req, args.projeto);

@@ -177,10 +177,10 @@ function cartaoDoRepo(calmo = false) {
   if (!porTrazer() || !['Hoje', 'Canvas', 'Requisitos', 'Desenho'].includes(S.pag) || S.d.pasta === undefined) return '';
   const f = foto();
   const erro = falhou('pasta');
-  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, calmo ? 's' : 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'ouro');
+  if (erro || !lista(f.files).length) return cartao(`<h2>O repositório está ligado, mas ainda não foi lido</h2><p>${h(erro || 'Se já tem a pasta yourlab/ escrita, as páginas enchem-se a partir dela.')}</p><div class="fila">${bt('Ler o repositório', relerRepo, calmo ? 's' : 'p')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'foco');
   const reqs = lista(f.requirements).reduce((s, x) => s + lista(x.requirements).length, 0);
   const tem = [lista(f.diagrams).length && conta(lista(f.diagrams).length, 'diagrama', 'diagramas'), lista(f.workflows).length && conta(lista(f.workflows).length, 'fluxo', 'fluxos'), reqs && conta(reqs, 'requisito', 'requisitos'), lista(f.phases).length && conta(lista(f.phases).length, 'fase', 'fases'), lista(f.questions).length && conta(lista(f.questions).length, 'pergunta', 'perguntas')].filter(Boolean);
-  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, calmo ? 's' : 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'O que a IA lê' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'ouro') : '';
+  return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, calmo ? 's' : 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'O que a IA lê' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'foco') : '';
 }
 
 // ---- ecrãs escritos no repositório -------------------------------------------------------
@@ -203,7 +203,7 @@ async function escolherRepo(titulo, fim, sugestoes = []) {
   let erro = '';
   const ler1 = async (q) => { l = null; erro = ''; desenhar(); try { l = lista((await api(`/git-provider/repositories?q=${encodeURIComponent(q)}`)).repositories); } catch (e) { erro = e.message; l = []; } desenhar(); };
   const um = (r) => ({ id: `rp${r.fullName}`, nome: r.fullName, desc: r.description || '', estado: r.private ? 'Privado' : 'Público', accoes: [ac('Escolher', () => fim(r.fullName))] });
-  abrirEcra(titulo, () => (sugestoes.length ? cartao(`<h3>Já têm a documentação escrita</h3><p>Trazem o nome, o tipo e o que lá estiver.</p>${linhas(sugestoes.map((s) => ({ id: `sg${s.repository}`, nome: s.name || s.repository, desc: s.repository, accoes: [ac('Trazer', () => fim(s.repository))] })))}`, 'ouro') : '')
+  abrirEcra(titulo, () => (sugestoes.length ? cartao(`<h3>Já têm a documentação escrita</h3><p>Trazem o nome, o tipo e o que lá estiver.</p>${linhas(sugestoes.map((s) => ({ id: `sg${s.repository}`, nome: s.name || s.repository, desc: s.repository, accoes: [ac('Trazer', () => fim(s.repository))] })))}`, 'foco') : '')
     + cartao(`<label class="campo">Procurar nos repositórios da conta<input class="i" id="procura-repo" type="search" placeholder="Parte do nome" /></label><div class="fila">${bt('Procurar', () => ler1(campoDe('procura-repo')), 's')}${bt('Escrever o nome à mão', () => janela('Dono e nome', [{ id: 'repository', nome: 'Repositório', obrigatorio: true, ajuda: 'Exemplo: a-minha-conta/o-meu-projecto' }], (v) => fim(v.repository), { botao: 'Escolher' }), 's')}</div>${l === null ? '<p class="m">A ler os repositórios…</p>' : erro ? `<p>${h(erro)}</p><p class="m">Pode escrever o nome à mão.</p>` : linhas(l.slice(0, 40).map(um), 'Nenhum com esse nome.')}`));
   await ler1('');
 }
@@ -285,7 +285,7 @@ function cartaoResultado(t, fim) {
   if (t.origin !== 'agent' || t.status !== 'waiting_review') return cartao(`<details><summary>O resultado</summary>${lerMarkdown(r)}</details>`);
   const decidir = (action, aviso) => async (feedbackMarkdown = '') => { await api(`${T(t)}/review`, { method: 'POST', body: { action, feedbackMarkdown } }); avisar(aviso); await fim(); };
   const comMotivo = (titulo, action, aviso) => () => janela(titulo, [{ id: 'm', nome: 'O que está mal, ou o que falta?', tipo: 'texto', obrigatorio: true }], (v) => decidir(action, aviso)(v.m));
-  return cartao(`<h2>O resultado está à espera de si</h2>${lerMarkdown(r)}<div class="fila">${bt('Aprovar', () => decidir('approved', 'Aprovado.')(), 'p')}${bt('Pedir alterações', comMotivo('Pedir alterações', 'changes_requested', 'Pedido.'), 's')}${bt('Rejeitar', comMotivo('Rejeitar o resultado', 'rejected', 'Rejeitado.'), 's')}</div>`, 'ouro');
+  return cartao(`<h2>O resultado está à espera de si</h2>${lerMarkdown(r)}<div class="fila">${bt('Aprovar', () => decidir('approved', 'Aprovado.')(), 'p')}${bt('Pedir alterações', comMotivo('Pedir alterações', 'changes_requested', 'Pedido.'), 's')}${bt('Rejeitar', comMotivo('Rejeitar o resultado', 'rejected', 'Rejeitado.'), 's')}</div>`, 'foco');
 }
 /** De que requisito, ficheiro ou conversa vem, em que tarefas se divide, e do que depende. */
 function ligacoesTarefa(t) {

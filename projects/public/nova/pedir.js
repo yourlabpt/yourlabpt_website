@@ -61,7 +61,7 @@ async function abrirTrabalho(t) {
 // ---- acompanhar ------------------------------------------------------------------------
 const aCorrer = () => lista(S.d.tarefas).filter((t) => TaskState.laneOf(t) === 'ai');
 /** No menu, em todas as páginas: pedir, e o que a IA está a fazer agora. */
-const menuPedir = () => {
+const menuPedir = () => { // o botão fica no telemóvel ao pé do polegar (barra, em app.js)
   const l = aCorrer();
   return `<div class="pedir">${bt('Pedir', () => pedirAlgo(), 'p')}${l.length ? `<button type="button" class="n anda" ${faz(() => (l.length === 1 ? abrirTrabalho(l[0]) : ir({ pag: 'Trabalho', tarefa: '', vista: 'guiado' })))}><span>${l.length === 1 ? h(curto(l[0].title, 44)) : `A IA está em ${l.length} tarefas`}</span></button>` : ''}</div>`;
 };
@@ -90,7 +90,7 @@ function vigiarPedidos() {
     if (aberta) { Object.assign(S.d, { aberta: null, mudanca: null }); await abrirTarefa(); vigiarPedidos(); } else if (AO_VIVO.includes(S.pag) || (S.pag === 'Canvas' && S.vista === 'quadro')) desenhar(); else { refazerMenu(); vigiarPedidos(); }
   }, 6000);
 }
-const refazerMenu = () => { const n = document.querySelector('nav.menu'); if (n && !n.contains(document.activeElement)) n.outerHTML = menu(); };
+const refazerMenu = () => { const n = document.querySelector('nav.menu'); if (n && !n.contains(document.activeElement)) n.outerHTML = menu(); const b = document.querySelector('nav.atalhos1'); if (b) { b.nextElementSibling?.remove(); b.outerHTML = barra(); } const t = document.querySelector('.topo-tel'); if (t) t.outerHTML = topoTel(); };
 function avisarAcabadas(antes, novas) {
   const corria = new Set(antes.filter((t) => TaskState.laneOf(t) === 'ai').map((t) => t.id));
   const t = novas.find((x) => corria.has(x.id) && TaskState.laneOf(x) === 'you');

@@ -63,11 +63,11 @@ function cartaoTarefa(t, onde) {
 /** Uma só coisa para fazer agora, a que mais desbloqueia as outras. */
 function proximoPasso(voce, ai, todo) {
   const outra = (cls = 's') => bt('Pedir uma mudança', pedirMudanca, cls);
-  if (voce[0]) { const t = voce[0]; const e = esperaDe(t); return cartao(`<p class="m">O próximo passo é seu</p><h2>${h(curto(t.title, 140))}</h2><p>${h(e.frase)}</p><div class="fila">${bt(e.botao, () => abrirTrabalho(t), 'p')}${outra()}</div>`, `passo ${e.presa ? 'laranja' : 'ouro'}`); }
+  if (voce[0]) { const t = voce[0]; const e = esperaDe(t); return cartao(`<p class="m">O próximo passo é seu</p><h2>${h(curto(t.title, 140))}</h2><p>${h(e.frase)}</p><div class="fila">${bt(e.botao, () => abrirTrabalho(t), 'p')}${outra()}</div>`, `passo ${e.presa ? 'laranja' : 'foco'}`); }
   if (ai.length) return cartao(`<h2>A IA está a trabalhar. Não precisa de fazer nada.</h2><p>Pode sair desta página. Quando acabar, ou se tiver uma dúvida, aparece aqui e em Hoje.</p><div class="fila">${bt('Ver o que está a fazer', () => abrirTrabalho(ai[0]), 's')}${outra()}</div>`, 'passo');
   const t = todo.find((x) => !x.canvasBox && x.status !== 'in_progress');
-  if (t) return cartao(`<p class="m">Nada à sua espera. A seguir, por esta ordem</p><h2>${h(curto(t.title, 140))}</h2><p>${N().servem?.[t.id] ? `Serve: ${h(curto(N().servem[t.id], 160))}` : 'A IA faz numa cópia à parte, e nada muda até você ver e juntar.'}</p><div class="fila">${bt('Começar com a IA', comecar1(t), 'p')}${outra()}</div>`, 'passo ouro');
-  return cartao(`<h2>O que quer mudar no projecto?</h2><p>Escreva numa frase. A IA faz numa cópia à parte, e nada muda até você ver e juntar.</p><div class="fila">${outra('p')}</div>`, 'passo ouro');
+  if (t) return cartao(`<p class="m">Nada à sua espera. A seguir, por esta ordem</p><h2>${h(curto(t.title, 140))}</h2><p>${N().servem?.[t.id] ? `Serve: ${h(curto(N().servem[t.id], 160))}` : 'A IA faz numa cópia à parte, e nada muda até você ver e juntar.'}</p><div class="fila">${bt('Começar com a IA', comecar1(t), 'p')}${outra()}</div>`, 'passo foco');
+  return cartao(`<h2>O que quer mudar no projecto?</h2><p>Escreva numa frase. A IA faz numa cópia à parte, e nada muda até você ver e juntar.</p><div class="fila">${outra('p')}</div>`, 'passo foco');
 }
 function guiadoTrabalho() {
   if (S.tarefa === 'nova') return ecraPedir();
@@ -192,7 +192,7 @@ function cartaoPresa(t, rv, porLer, relerT) {
   const vezes = t.change.desbloqueios || 0;
   const talvez = !daIa.length && presos.some((b) => b.ia);
   // Só faltam escolhas: não está presa, está à espera de uma resposta.
-  if (presos.every((b) => b.kind === 'decisoes')) return cartao(`<h2>${presos[0].title.startsWith('Uma') ? 'Uma escolha é sua' : 'Umas escolhas são suas'}</h2>${linhaPresa(presos[0], t, porLer, relerT).replace(/^<li>[\s\S]*?<\/p>/, '').replace(/<\/li>$/, '')}`, 'decide ouro');
+  if (presos.every((b) => b.kind === 'decisoes')) return cartao(`<h2>${presos[0].title.startsWith('Uma') ? 'Uma escolha é sua' : 'Umas escolhas são suas'}</h2>${linhaPresa(presos[0], t, porLer, relerT).replace(/^<li>[\s\S]*?<\/p>/, '').replace(/<\/li>$/, '')}`, 'decide foco');
   const resolver = (cls) => bt(daIa.length > 1 ? `Resolver as ${daIa.length} com a IA` : 'Resolver com a IA', () => pedirDesbloqueio(t, relerT), cls);
   const principal = fechar ? bt('Fechar a tarefa', () => juntarMudanca(t, relerT), 'p') : daIa.length ? resolver('p') : podeTentar ? `${bt('Tentar juntar outra vez', () => juntarMudanca(t, relerT), 'p')}${talvez ? resolver('s') : ''}` : '';
   return cartao(`<h2>${fechar ? 'Já está no projecto' : podeTentar ? 'Não se juntou' : 'Ainda falta uma coisa para juntar'}</h2><ol class="presos">${presos.map((b) => linhaPresa(b, t, porLer, relerT)).join('')}</ol>

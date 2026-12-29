@@ -4,6 +4,7 @@
  * anything else is thrown away, and the text of «Agora» is the one that is stored. Pure.
  */
 const nova = require('./nova');
+const comercial = require('./nova-comercial');
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const corta = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -19,14 +20,14 @@ const PAGINAS = {
   // The engineer draws: here the AI compares, asks and explains, and has nothing to write in.
   Desenho: { le: ['desenho', 'regras', 'requisitos'], alvos: [] },
   'Decisões': { le: ['regras', 'decisoes', 'canvas'], alvos: ['pergunta'] },
-  Plano: { le: ['ciclo', 'espera', 'requisitos'], alvos: ['ciclo'] },
+  Plano: { le: ['ciclo', 'fases', 'espera', 'requisitos'], alvos: ['ciclo'] },
   Trabalho: { le: ['espera', 'ciclo', 'regras'], alvos: ['pergunta'] },
   Publicar: { le: ['versoes', 'espera', 'ciclo'], alvos: ['versoes'] },
   Observar: { le: ['problemas', 'requisitos', 'versoes'], alvos: ['problema', 'regras'] },
   Biblioteca: { le: ['documentos', 'regras'], alvos: ['pergunta'] },
   'Definições': { le: ['casa', 'regras'], alvos: ['casa'] },
 };
-const NOME_LIDO = { canvas: 'o canvas', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
+const NOME_LIDO = { canvas: 'o canvas', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
 
 function pagina(project, qual, sub = '') {
   const p = PAGINAS[qual];
@@ -48,6 +49,8 @@ function pagina(project, qual, sub = '') {
     canvas: () => perguntas.filter((q) => respostas[q.id]?.texto).map((q) => `- ${q.pergunta} ${respostas[q.id].texto} (${{ provado: 'provado', caiu: 'caiu', perguntar: 'por perguntar' }[respostas[q.id].prova] || 'ainda é palpite'})`).join('\n'),
     regras: () => linhas(nova.regrasDe(project).filter(aqui), (r) => r.texto),
     espera: () => linhas(tarefas, (t) => `${corta(t.title, 160)} (${{ waiting_review: 'para rever', waiting_input: 'espera uma resposta', failed: 'parou', blocked: 'parou', in_progress: 'em curso' }[t.status] || 'por começar'})`, 40),
+    // As mesmas fases da proposta ao cliente. Sem valores: a IA não precisa deles.
+    fases: () => { const l = comercial.fasesDe(project); return [linhas(l, (f) => corta(`${f.numero}. ${f.nome} (${{ por_comecar: 'por começar', em_curso: 'em curso', fechada: 'fechada' }[f.estado]}). ${f.objectivo} Entrega: ${f.entregas.join('; ') || 'por dizer'}. Fecha quando: ${f.criterios.join('; ') || 'por dizer'}.`, 700), 20), linhas(comercial.diferencas(n.comercial, l), (d) => `Já não diz o mesmo que a proposta aceite, em ${d.fase}: aceite «${corta(d.proposta, 200)}», plano «${corta(d.plano, 200)}».`, 10)].filter(Boolean).join('\n'); },
     ciclo: () => (ciclo ? `- Meta: ${ciclo.meta}${ciclo.ate ? `, até ${ciclo.ate}` : ''}` : ''),
     perguntas: () => linhas(lista(project.clarificationQuestions).filter((q) => !q.answer), (q) => corta(q.question, 240), 30),
     requisitos: () => linhas([...reqs.map((r) => r.title), ...doRepo], (t) => corta(t, 200), 80),
@@ -56,7 +59,7 @@ function pagina(project, qual, sub = '') {
     desenho: () => nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''),
     decisoes: () => [...n.abertas.filter(aqui).map((d) => `- Em aberto: ${d.titulo} Opções: ${d.opcoes.map((o) => o.nome).join(', ')}`), ...n.adiadas.filter(aqui).map((d) => `- Adiada: ${d.titulo} até ${d.sinal}`), ...lista(project.workspace?.snapshot?.decisions).slice(0, 20).map((d) => `- ${d.status === 'accepted' ? 'Aceite' : 'Escrita'}: ${corta(d.title, 160)}. ${corta(d.decision, 240)}`)].join('\n'),
     versoes: () => linhas(n.publicacoes, (v) => `${v.versao}, ${v.ambiente === 'teste' ? 'em teste' : 'no ar'}: ${corta(v.notas, 200)}`, 8),
-    problemas: () => linhas(n.problemas.filter(aqui), (x) => `${x.titulo}${x.licao ? ` Lição: ${x.licao}` : ' (aberto)'}`, 20),
+    problemas: () => [linhas(n.problemas.filter(aqui), (x) => `${x.titulo}${x.licao ? ` Lição: ${x.licao}` : ' (aberto)'}`, 20), linhas(n.licoes.filter(aqui), (x) => `Aprendido: ${x.texto}`, 20)].filter(Boolean).join('\n'),
     documentos: () => linhas(lista(project.documents), (d) => corta(d.title || d.originalName, 160), 30),
     casa: () => linhas(casa.split('\n').filter((x) => x.trim()), (x) => x.replace(/^[-*]\s*/, ''), 40),
   };

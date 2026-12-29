@@ -124,7 +124,7 @@ function umaCaixa(id) {
   const falta1 = d.gaps.length + (S.sub ? 0 : CM.inside(id).reduce((s, x) => s + CM.gapsOf(foto(), x.id).filter((g) => g.kind !== 'write').length, 0));
   const sinal = sinalDe(id) || CM.inside(id).map((x) => sinalDe(x.id)).find(Boolean) || '';
   const vazia = !d.say && !d.flow?.name;
-  const pe = m ? m[1] : sinal ? sinal : d.vem ? `Vem de ${S.d.projecto?.name}` : falta1 ? `${falta1} por resolver` : d.say ? '' : 'Por escrever';
+  const pe = m ? m[1] : sinal ? sinal : d.vem ? `Vem de ${S.d.projecto?.name}` : falta1 ? `${falta1} por resolver` : d.say ? 'Nada por resolver' : 'Por escrever';
   return `<button type="button" class="cx cx-${d.tone} ${m ? m[0] : sinal ? 'cx-pede' : ''} ${vazia ? 'cx-vazia' : falta1 ? 'cx-palpite' : 'cx-certa'}" style="grid-area:${id}" data-caixa="${id}" ${faz(() => abrirCaixa(id))}>${risco(id)}<b>${h(d.name)}</b><span class="${d.say ? '' : 'm'}">${h(curto(semMarcas(d.say || d.question), 220))}</span>${correnteDe(d.flow)}<small>${h(pe)}</small></button>`;
 }
 function quadroCanvas() {

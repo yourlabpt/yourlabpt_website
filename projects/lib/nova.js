@@ -139,7 +139,7 @@ function normalizar(raw) {
     revisoes: lista(n.revisoes).map((r) => (r && texto(r.id) ? { id: texto(r.id, 60), pagina: texto(r.pagina, 40), sub: texto(r.sub, 60), texto: texto(r.texto, 300), porque: texto(r.porque, 300), em: texto(r.em, 40) } : null)).filter(Boolean),
     ciclos: lista(n.ciclos).map((c) => (c && texto(c.id) ? {
       id: texto(c.id, 60), numero: Math.round(numero(c.numero, 1)), meta: texto(c.meta, 300), ate: texto(c.ate, 20), estado: ESTADOS_CICLO.includes(c.estado) ? c.estado : 'em_curso',
-      tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), serve: texto(c.serve, 200), mostrar: texto(c.mostrar, 120), custou: texto(c.custou, 1000), cedo: texto(c.cedo, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
+      tarefas: [...new Set(lista(c.tarefas).map((t) => texto(t, 80)).filter(Boolean))], licao: texto(c.licao, 1000), ordem: Boolean(c.ordem), serve: texto(c.serve, 200), mostrar: texto(c.mostrar, 120), custou: texto(c.custou, 1000), cedo: texto(c.cedo, 1000), cumprida: c.cumprida === true, em: texto(c.em, 40), fechadoEm: texto(c.fechadoEm, 40),
     } : null)).filter(Boolean),
     // Quando se trouxe para as páginas o que o repositório já tinha, ou se disse que não.
     trazido: texto(n.trazido, 40),
@@ -250,6 +250,8 @@ function pessoasReais(n, a, ctx) {
 const ordens = require('./nova-ordens')({ pessoasReais, texto, lista, novoId, erro, achar, get CONFIRMACOES() { return CONFIRMACOES; } });
 /** What a server reports: it happens while people work, so it never makes their next click fail. */
 const SEM_REV = new Set(['sinal_registar', 'ordem_levar', 'ordem_acabar']);
+const comercial = require('./nova-comercial');
+const Principios = require('../public/nova/principios');
 const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
 
 /** Every change a person can make. Each gets (n, args, ctx) and answers with what to tell them. */
@@ -625,6 +627,7 @@ const OPS = {
     if (a.ate !== undefined) c.ate = texto(a.ate, 20);
     if (a.serve !== undefined) c.serve = texto(a.serve, 200);
     if (a.mostrar !== undefined) c.mostrar = texto(a.mostrar, 120);
+    if (a.ordem !== undefined) c.ordem = Boolean(a.ordem);
     if (a.tarefas) c.tarefas = [...new Set(lista(a.tarefas).map((t) => texto(t, 80)).filter(Boolean))];
     return { aviso: 'Guardado.' };
   },
@@ -838,7 +841,11 @@ function regrasParaIA(project, n, taskId, sub = '') {
 function desenhoDaTarefa(project, taskId) {
   const n = ler(project);
   const sub = n.subs.find((s) => s.id === n.etiquetas[taskId]);
-  const primeiro = regrasParaIA(project, n, taskId, sub?.id || '');
+  const fase = comercial.faseDaTarefa(project, lista(project.workItems).find((t) => t.id === taskId));
+  const regrasPrimeiro = regrasParaIA(project, n, taskId, sub?.id || '');
+  // The house rules, the phase and the principles go with every task, drawn or not. The business rules come first.
+  const antes = { ...(regrasPrimeiro || {}), ...(fase ? { fase } : {}), ...(casa.regras ? { regrasDaCasa: casa.regras } : {}) };
+  const primeiro = { ...antes, principios: Principios.paraCodigo() };
   if (!n.blocos.length) return primeiro;
   const bloco = sub && n.blocos.find((b) => b.sub === sub.id);
   const dentro = bloco && n.blocos.some((b) => b.pai === bloco.id);
@@ -847,7 +854,6 @@ function desenhoDaTarefa(project, taskId) {
     aplicacoes: nivelEmTexto(n, ''),
     ...(sub ? { subprojecto: { nome: sub.nome, faz: sub.frase, pasta: sub.pasta } } : {}),
     ...(dentro ? { pecas: nivelEmTexto(n, bloco.id) } : {}),
-    ...(casa.regras ? { regrasDaCasa: casa.regras } : {}),
     regra: 'Este desenho é do engenheiro. Se a tarefa exigir uma ligação nova entre aplicações, uma aplicação nova ou um serviço externo que não está aqui, não pare: faça primeiro o que não depende disso; para o resto use a forma mais simples, atrás de uma fronteira que se troque num só sítio, e diga-o em decisoes (tipo estrutura ou dependencias) para uma pessoa aceitar ou rejeitar na revisão. Só use perguntar_pessoa se contrariar uma decisão aceite ou custar dinheiro. Uma regra do negócio nunca precisa de uma ferramenta: quem fala com a ferramenta é um tradutor. Se só mudar as peças dentro de uma aplicação, siga, e diga-o em decisoes para a pessoa ver na revisão.',
   };
 }
@@ -1023,7 +1029,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */
@@ -1042,4 +1048,12 @@ const pronto = (project) => PRONTO.pronto(project, ler(project));
 
 const regrasDe = (project) => PRONTO.regrasDe(project, ler(project));
 
-module.exports = { pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
+/** A proposal was written: keep what it promised, with the state it starts in. */
+function registarProposta(project, id, config, agora = new Date().toISOString()) {
+  const n = ler(project);
+  n.comercial.propostas[id] = comercial.normalizar({ propostas: { [id]: comercial.daConfig(config, agora) } }).propostas[id];
+  n.rev += 1;
+  project.nova = n;
+}
+
+module.exports = { registarProposta, pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };

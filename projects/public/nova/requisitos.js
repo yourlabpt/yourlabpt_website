@@ -262,11 +262,13 @@ const aprovaveis = () => requisitos().filter((r) => r.source !== 'openspec' && r
 /** Lêem-se todos na mesma janela, e só depois se diz que sim. */
 const aprovarOsQueConferem = () => { const l = aprovaveis(); janela(l.length === 1 ? 'Aprovar este requisito?' : `Aprovar estes ${l.length} requisitos?`, [], async () => { for (const r of l) await api(`${P()}/requirements/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: { status: 'approved' } }); esquecer('projecto', 'historico'); await carregar(); avisar(l.length === 1 ? 'Aprovado.' : 'Aprovados.'); }, { botao: l.length === 1 ? 'Aprovar' : 'Aprovar todos', texto: 'Todos dizem quando acontecem, o que fazem e como se testam. Leia-os: aprovar é dizer que é mesmo isto.' }); document.querySelector('#janela header')?.insertAdjacentHTML('beforeend', filas(l.map((r) => `<b>${h(r.title)}.</b> ${h(textoRequisito(r) || '')}`))); };
 
-/** Requisitos, em Guiado: o editor, e as jornadas de onde eles vêm. */
+/** Requisitos, em Guiado: a lista que se lê, o editor para os escrever, e as jornadas de onde vêm. */
 function requisitosGuiado() {
   if (S.d.pasta === undefined && S.d.projecto?.workspace !== null && !(S.d.falhas || {}).pasta) return cartao('<p>A ler os requisitos…</p>');
-  const vista = R1.vista || (todosRequisitos().length ? 'req' : 'jor');
-  return `<nav class="abas" aria-label="O que ver">${[['jor', 'Jornadas'], ['req', 'Requisitos']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${faz(async () => { await largarJornada(); R1.vista = k; desenhar(); })}>${t}</button>`).join('')}</nav>${vista === 'req' ? editorRequisitos() : jornadasNoQuadro()}`;
+  const vista = R1.vista || (todosRequisitos().length ? 'lista' : 'jor');
+  const troca = (k) => faz(async () => { await largarJornada(); R1.vista = k; desenhar(); });
+  if (vista === 'req') return `<div>${bt('‹ Ver a lista', async () => { R1.vista = 'lista'; desenhar(); })}</div>${editorRequisitos()}`;
+  return `<nav class="abas" aria-label="O que ver">${[['lista', 'Requisitos'], ['jor', 'Jornadas']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${troca(k)}>${t}</button>`).join('')}</nav>${vista === 'lista' ? listaRequisitos() : jornadasNoQuadro()}`;
 }
 
 // Escrever não volta a desenhar a página: só a frase, o que falta e os botões.

@@ -18,7 +18,7 @@ const CONVERSA = {
   Ecrãs: { le: 'os requisitos, as jornadas e os comentários dos ecrãs', muda: 'nada no ecrã. Pode deixar um comentário nele, para a próxima versão', usos: () => [['O que acontece neste ecrã se correr mal?'], ['Desenhar um ecrã novo', () => gerarEcra()]] },
   Desenho: { le: 'o desenho, as regras e os requisitos', muda: 'nada. Aqui desenha você: a IA compara, pergunta e explica. Um primeiro desenho pede-se em cima', usos: () => [['Que parte sofre mais se mudar o negócio?'], ['Comparar com o código', irComparar()], ['Explica-me este desenho como a um cliente']] },
   Decisões: { le: 'as regras, as decisões tomadas, abertas e adiadas, e o canvas', muda: 'nada decidido. Pode guardar uma pergunta', usos: () => [['Qual destas é mais cara de desfazer?'], ['Que decisão pode esperar?'], ['Preparar as opções de uma decisão', () => prepararOpcoes()]] },
-  Plano: { le: 'a meta da semana, as tarefas por acabar e os requisitos', muda: 'a meta da semana', usos: () => [['Esta meta mostra-se a funcionar?'], ['O que é mais arriscado, para fazer primeiro?'], ['Propor uma meta', rascunhoDe('ciclo')]] },
+  Plano: { le: 'a meta da semana, as fases, as tarefas por acabar e os requisitos', muda: 'a meta da semana', usos: () => (S.pl && S.pl !== 'semana' && !S.sub ? [['Que fase dá mais cedo uma coisa que o cliente usa?'], ['O que é que o cliente não vai perceber nestas fases?'], ['Que risco falta dizer na proposta?']] : [['Esta meta mostra-se a funcionar?'], ['O que é mais arriscado, para fazer primeiro?'], ['Propor uma meta', rascunhoDe('ciclo')]]) },
   Trabalho: { le: 'as tarefas por acabar, a meta da semana e as regras', muda: 'nada sozinha. O que mudar a aplicação passa a pedido', usos: () => [['O que está parado, e porquê?'], ['Que tarefas fazem o mesmo?'], ['Pedir uma mudança', pedirMudanca]] },
   Publicar: { le: 'as versões, as tarefas por acabar e a meta', muda: 'as notas de uma versão', usos: () => [['Escreve as notas desta versão para quem usa'], ['O que pode correr mal ao publicar agora?']] },
   Observar: { le: 'os problemas, as lições, os requisitos e as versões', muda: 'um problema por registar, ou uma regra', usos: () => [['Que problemas se repetem?'], ['Que lição devia passar a regra?'], ['Registar um problema', () => novoProblema()]] },
@@ -116,7 +116,7 @@ function cartaoResposta(pag, c) {
   return `<div class="cv-r">${r.entendi ? `<p class="m">Percebi assim: ${h(r.entendi)}</p>` : ''}${quem
     ? `<p><b>${h(r.nome)}</b></p><div class="cv-lados"><div><span class="m">Agora</span><p class="dito">${h(r.agora || 'Está vazio.')}</p></div><div class="novo"><span class="m">A IA propõe</span><p class="dito">${h(r.depois)}</p></div></div>`
     : `<p class="dito">${h(r.resposta)}</p>`}
-${r.porque && quem ? `<p><b>Porquê.</b> ${h(r.porque)}</p>` : ''}${r.de ? `<p class="m"><b>De onde veio.</b> ${h(r.de)}</p>` : ''}
+${r.porque && quem ? `<p><b>Porquê.</b> ${h(r.porque)}</p>` : ''}${r.de ? `<p class="m"><b>De onde veio.</b> ${h(r.de)}</p>` : ''}${r.aprender ? `<p class="m"><b>Para a próxima.</b> ${h(r.aprender)}</p>` : ''}
 ${c.explica ? `<div class="caixa"><p><b>Para perceber melhor.</b> ${h(c.explica.ideia)}</p>${c.explica.exemplo ? `<p>${h(c.explica.exemplo)}</p>` : ''}${c.explica.cuidado ? `<p class="m"><b>Cuidado.</b> ${h(c.explica.cuidado)}</p>` : ''}${c.explica.pergunta ? `<p class="m"><b>Pergunte-se:</b> ${h(c.explica.pergunta)}</p>` : ''}</div>` : ''}
 ${c.repete ? `<div class="alerta calma"><p>Já disse «${h(c.repete)}» mais do que uma vez. Falta alguma regra que a IA devia ler sempre?</p><div class="fila junta">${bt('Escrever uma regra do negócio', () => escreverRegra())}${S.user.role === 'super_admin' ? bt('Escrever uma regra da casa', daCasa) : ''}</div></div>` : ''}
 <div class="fila">${quem ? bt('Está certo, escrever', () => aceitarPagina(pag), 'p') : r.tipo === 'pedido' ? bt('Fazer disto um pedido', () => pedirAlgo({ para: 'produto', texto: r.resposta || c.texto }), 'p') : ''}${c.explica ? '' : bt('Explicar melhor', explicar1, 's')}${quem ? '' : bt('Outra pergunta', () => { CV.de[cvChave(pag)] = {}; desenhar(); }, 's')}</div>
@@ -128,7 +128,10 @@ function blocoIA(pag) {
   if (!x || !S.pid || ehCliente()) return '';
   const c = cv(pag);
   const id = `cv-${pag.toLowerCase().replace(/[^a-z]/g, '')}`;
-  return `<section class="b conversa" aria-label="Trabalhar com a IA nesta página"><h3>Trabalhar com a IA nesta página</h3><p class="m"><b>Vai ler:</b> ${h(x.le)}. <b>Pode mudar:</b> ${h(x.muda)}. Nada entra sem o seu sim.</p>${cartaoResposta(pag, c)}
-<div class="fila junta">${x.usos().map(([t, fn]) => bt(t, fn || (() => perguntarPagina(pag, t)))).join('')}</div>
-<label class="campo">Pergunte, ou diga o que quer mudar<textarea id="${id}" rows="2" placeholder="Escreva como diria a uma pessoa">${h(c.r || c.feito || c.aPensar ? '' : c.texto || '')}</textarea></label><div>${bt('Enviar', () => perguntarPagina(pag, campoDe(id)), 's')}</div></section>`;
+  const enviar = () => perguntarPagina(pag, campoDe(id));
+  return `<section class="b conversa" aria-label="Trabalhar com a IA nesta página"><h3>Trabalhar com a IA nesta página</h3>${cartaoResposta(pag, c)}
+<div class="escrever"><textarea id="${id}" rows="1" data-enviar aria-label="Pergunte, ou diga o que quer mudar" placeholder="Pergunte, ou diga o que quer mudar">${h(c.r || c.feito || c.aPensar ? '' : c.texto || '')}</textarea><button type="button" class="p redondo" aria-label="Enviar" ${faz(enviar)}>${icone('enviar')}</button></div>
+<div class="fila junta">${x.usos().map(([t, fn]) => bt(t, fn || (() => perguntarPagina(pag, t)))).join('')}</div><p class="m"><b>Lê</b> ${h(x.le)}. <b>Pode mudar</b> ${h(x.muda)}. Nada entra sem o seu sim.</p></section>`;
 }
+/** «Enter» envia, como numa conversa. «Shift» com «Enter» muda de linha. */
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target.matches?.('textarea[data-enviar]')) { ev.preventDefault(); ev.target.parentElement.querySelector('button').click(); } });

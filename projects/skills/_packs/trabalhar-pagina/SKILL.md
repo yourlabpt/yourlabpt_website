@@ -20,6 +20,8 @@ First choose `tipo`:
 - `porque`: why this is the right change, in one or two sentences, naming who it helps.
 - `de`: the words of the project this comes from. When nothing there supports it, write
   «É um palpite» and say what would confirm it. Never present a guess as a fact.
+- `aprender`: one sentence that helps this person do it better next time, about their text and not
+  about you. Leave it empty when there is nothing worth saying.
 
 Hard rules:
 - On a page with nothing to propose, never offer to change it: compare, ask, or explain. When they

@@ -23,6 +23,10 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/paginas.js` | `PAGINAS`: as doze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
 | `projects/public/nova/fontes.js` | Os números do menu, contados num só sítio; de onde vem cada página; o que não diz o mesmo em dois sítios; o estado agora |
+| `projects/public/nova/principios.js` | Um princípio por página, para as pessoas e para a IA. Uma só fonte. Puro |
+| `projects/lib/nova-comercial.js`, `projects/public/nova/fases.js` | As fases do plano, a proposta que nasce delas, os pagamentos por fase e as diferenças. O modelo é puro |
+| `projects/public/nova/lista-req.js` | Requisitos em Guiado: a lista que se lê, e um requisito aberto |
+| `projects/public/nova/icones.js` | Os ícones do menu e da barra |
 | `projects/public/nova/hoje.js` | Hoje num projecto e em todos, e «Novo projecto» |
 | `projects/public/nova/ecras.js` | A página Ecrãs, e as molduras onde a aplicação corre dentro de uma página |
 | `projects/public/nova/rever.js` | Rever uma mudança, do que se vê até ao código |
@@ -54,7 +58,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/funcoes.js` | O que cada página faz: separar textos, comparar versões, protótipos, fases, quadro, sinais, propostas |
 | `projects/public/nova/definicoes.js` | Definições |
 | `projects/public/nova/app.js` | Entrar, lista de projectos, menu, endereço, vista do cliente, procurar |
-| `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro; `nova-paginas.test.js` cobre os ecrãs, a revisão, a IA nas páginas, as promessas e as contagens |
+| `projects/tests/nova.test.js`, `nova-perguntas.test.js` | Os testes do modelo; `nova-ordens.test.js` corre o `publicar.sh` verdadeiro; `nova-paginas.test.js` cobre os ecrãs, a revisão, a IA nas páginas, as promessas e as contagens; `nova-comercial.test.js` as fases e a proposta; `principios.test.js` os princípios e as lições |
 | `projects/api.js` | Só quatro sítios: registo das rotas, `/projects/nova`, e as listas que escondem o lixo e o arquivado |
 
 ## Como acrescentar uma função
@@ -108,6 +112,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] O caminho refeito depois de construir três aplicações na plataforma verdadeira (28-12-2026): contar, ler, cortar, construir, experimentar e confirmar, sem becos. Ensaiado do princípio ao fim numa cópia, com uma IA e um Claude a fingir. Falta com os verdadeiros, e criar o repositório no GitHub verdadeiro ao começar
 - [x] Arquivar projectos e pessoas (28-12-2026)
 - [x] As páginas refeitas pelo novo desenho (29-12-2026): fonte e estado em cada uma, Ecrãs, rever pela ordem do que se vê, e a IA em cada página. Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira e com projectos verdadeiros
+- [x] O aspecto da DIGITU com peças do iOS, um princípio por página, os requisitos numa lista que se lê, e as fases ligadas à proposta e aos pagamentos (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro. Falta com projectos verdadeiros
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

@@ -54,7 +54,7 @@ describe('pronto para construir', () => {
 describe('as regras do negócio', () => {
   it('vão no princípio do que a IA recebe, com o que a tarefa serve', () => {
     const p = projecto({ workItems: [{ id: 't1', title: 'Marcar' }] });
-    assert.equal(nova.desenhoDaTarefa(p, 't1'), null, 'um projecto vazio não acrescenta nada');
+    assert.deepEqual(Object.keys(nova.desenhoDaTarefa(p, 't1')), ['principios'], 'um projecto vazio só leva os princípios');
     fazer(p, 'regra_guardar', { texto: 'Cada hora é só de uma pessoa' });
     fazer(p, 'servir', { tarefa: 't1', serve: 'Marcar uma hora' });
     const d = nova.desenhoDaTarefa(p, 't1');
