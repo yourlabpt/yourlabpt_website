@@ -11,11 +11,12 @@ const linhasSvg = (l, x, y, cls = '', ancora = 'middle', dy = 15) => l.map((t, i
 let nMarca = 0;
 const pontaSvg = () => { nMarca += 1; const id = `ng${nMarca}`; return [id, `<defs><marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"></path></marker></defs>`]; };
 
-function svgEstados(passos) {
+/** `vivo`: cada caixa e cada seta podem tocar-se, e uma seta sem dono pergunta por ele. */
+function svgEstados(passos, vivo = false) {
   if (!passos.length) return '<p class="m">Ainda sem passos.</p>';
   const c = ES.cena(passos);
   const [id, defs] = pontaSvg();
-  return `<svg class="ng" style="min-width:${Math.round(c.largura * 0.74)}px" width="${c.largura}" viewBox="0 0 ${c.largura} ${c.altura}" role="img" aria-label="${h(ES.paraLinhas(passos))}">${defs}${c.setas.map((s) => `<path class="fio ${s.desvio ? 'desvio' : ''}" d="${s.d}" marker-end="url(#${id})"></path>`).join('')}${c.setas.map((s) => { const l = partirT(s.quando, s.inicio ? 20 : 15, 3); return s.quando ? linhasSvg(l, s.tx, s.ty - (s.inicio ? (l.length - 1) * 6 : (l.length - 1) * 13), 'dito', s.inicio ? 'start' : 'middle', 13) : ''; }).join('')}${c.caixas.map((b) => { const l = partirT(b.nome, 17, 2); return `<g class="${b.desvio ? 'desvio' : ''}"><rect x="${b.x}" y="${b.y}" width="${c.w}" height="${c.h}" rx="${b.desvio ? 8 : 22}"></rect>${linhasSvg(l, b.x + c.w / 2, b.y + c.h / 2 + 5 - (l.length - 1) * 7, 'nome', 'middle', 14)}</g>`; }).join('')}</svg>`;
+  return `<svg class="ng" style="min-width:${Math.round(c.largura * 0.74)}px" width="${c.largura}" viewBox="0 0 ${c.largura} ${c.altura}" role="img" aria-label="${h(ES.paraLinhas(passos))}">${defs}${c.setas.map((s) => `<path class="fio ${s.desvio ? 'desvio' : ''}" d="${s.d}" marker-end="url(#${id})"></path>`).join('')}${c.setas.map((s0, i) => { const s = vivo && !s0.quando ? { ...s0, quando: 'Quem a faz andar?' } : s0; const l = partirT(s.quando, s.inicio ? 20 : 15, 3); return s.quando ? `${vivo ? `<g role="button" tabindex="0" data-cd="seta:${i}" data-seta="${i}">` : ''}${linhasSvg(l, s.tx, s.ty - (s.inicio ? (l.length - 1) * 6 : (l.length - 1) * 13), 'dito', s.inicio ? 'start' : 'middle', 13)}${vivo ? '</g>' : ''}` : ''; }).join('')}${c.caixas.map((b) => { const l = partirT(b.nome, 17, 2); return `<g class="${b.desvio ? 'desvio' : ''}" ${vivo ? `role="button" tabindex="0" data-cd="no:${h(b.nome)}" data-no="${h(b.nome)}"` : ''}><rect x="${b.x}" y="${b.y}" width="${c.w}" height="${c.h}" rx="${b.desvio ? 8 : 22}"></rect>${linhasSvg(l, b.x + c.w / 2, b.y + c.h / 2 + 5 - (l.length - 1) * 7, 'nome', 'middle', 14)}</g>`; }).join('')}</svg>`;
 }
 /** Um percurso: uma raia por pessoa, da esquerda para a direita. As setas que voltam atrás passam por baixo. */
 function svgPercurso(d) {

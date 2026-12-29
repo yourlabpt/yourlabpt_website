@@ -202,6 +202,8 @@ module.exports = function registos(h) {
       const mudado = Object.fromEntries([...f.campos, 've'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
       const nova = Caderno.caixa({ ...(antes || { id: novoId('cx'), folha: f.id, codigo: Caderno.codigoNovo(c, f.id), de: 'nova', em: ctx.agora, por: ctx.nome }), ...mudado });
       if (antes) c.caixas[c.caixas.indexOf(antes)] = nova; else c.caixas.push(nova);
+      // Dropped between two others: `antes` is the one it comes before, or nothing for the end of its group.
+      if (a.antes !== undefined) porAntes(c, nova, texto(a.antes));
       c.v += 1;
       return { id: nova.id, codigo: nova.codigo, aviso: '' };
     },
@@ -218,6 +220,26 @@ module.exports = function registos(h) {
       const l = c.caixas.filter((y) => y.folha === x.folha && y.grupo === x.grupo);
       const viz = l[l.indexOf(x) + (a.por > 0 ? 1 : -1)];
       if (viz) { const [i, j] = [c.caixas.indexOf(x), c.caixas.indexOf(viz)]; [c.caixas[i], c.caixas[j]] = [viz, x]; c.v += 1; }
+      return { aviso: '' };
+    },
+    /** Something a phase delivers goes to another phase, and keeps being chosen if it was. */
+    caderno_entrega(n, a) {
+      const c = oCaderno(n, a.sub);
+      const [x, y] = [achar(c.caixas, a.de, 'Fase'), achar(c.caixas, a.para, 'Fase')];
+      const t = texto(a.texto);
+      if (x.folha !== 'marcos' || y.folha !== 'marcos') erro('Só se muda de fase o que se entrega numa fase.');
+      if (!x.opcoes.includes(t)) erro('Isto já não está nessa fase.');
+      if (x.opcoes.length === 1) erro('A fase ficava sem nada para entregar. Tire a fase, em vez disso.');
+      if (y.opcoes.length >= 12) erro('Essa fase já tem doze entregas. Divida-a em duas.');
+      const ia = !x.escolha.length || x.escolha.includes(t);
+      const tudo = (z) => (z.escolha.length ? z.escolha : z.opcoes);
+      const [ex, ey] = [tudo(x).filter((o) => o !== t), tudo(y)];
+      x.opcoes = x.opcoes.filter((o) => o !== t);
+      x.escolha = ex.length === x.opcoes.length ? [] : ex;
+      if (!y.opcoes.includes(t)) y.opcoes = [...y.opcoes, t];
+      const fica = ia ? [...new Set([...ey, t])] : ey;
+      y.escolha = fica.length === y.opcoes.length ? [] : fica;
+      c.v += 1;
       return { aviso: '' };
     },
     caderno_marcar: (n, a, ctx) => marcar(n, a, ctx, false),
@@ -444,10 +466,18 @@ module.exports = function registos(h) {
 
   /** Written only by the routes: a client's answer, and what the server or the check measured. */
   const oCaderno = (n, sub) => n.cadernos[texto(sub)] || erro('Este projecto ainda não tem caderno.');
-  /** One answer in one box. The last one to speak wins, and the box says who it was. */
+  function porAntes(c, x, antes) {
+    const resto = c.caixas.filter((y) => y !== x);
+    const i = antes ? resto.findIndex((y) => y.id === antes && y.folha === x.folha) : -1;
+    const fim = resto.map((y) => y.folha === x.folha && y.grupo === x.grupo).lastIndexOf(true) + 1 || resto.length;
+    resto.splice(i >= 0 ? i : fim, 0, x);
+    c.caixas = resto;
+  }
+  /** One answer in one box, or several at once (`varias`). The last one to speak wins, and the box says who it was. */
   function marcar(n, a, ctx, cliente) {
     const c = oCaderno(n, a.sub);
     if (cliente && !c.partilhado) erro('Este caderno não está partilhado consigo.');
+    if (Array.isArray(a.varias)) { for (const y of a.varias.slice(0, Caderno.MAX.porFolha)) marcar(n, { ...y, varias: null, sub: a.sub }, ctx, cliente); return { aviso: '' }; }
     const x = achar(c.caixas, a.id, 'Caixa');
     const nova = Caderno.caixa({ ...x, ...Object.fromEntries(['marca', 'escolha', 'outro', 'resposta', 've'].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])) });
     if (JSON.stringify(nova) === JSON.stringify(x)) return { aviso: '' };

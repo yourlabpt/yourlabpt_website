@@ -16,7 +16,7 @@ function contador(p) {
   if (!S.pid || !S.d.nova) return 0;
   if (['Hoje', 'Trabalho', 'Decisões', 'Ecrãs'].includes(p) && porLer(...PARA_CONTAR)) return null;
   if (p === 'Hoje') return aEspera().length;
-  const seus = { Caderno: () => (oCaderno() ? KD.porPassar(oCaderno()).length : 0), Trabalho: () => tarefasDe('waiting_review', 'waiting_input', 'failed', 'blocked').length, Decisões: () => porEscolher().filter((x) => !daCasa1(x)).length, Ecrãs: () => ecrasPorVer().length, Observar: () => N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub)).length, Canvas: () => porResponder().length, Plano: () => (S.sub ? 0 : pagamentosPor('por_pedir').length + (lista(N().diferencas).length ? 1 : 0)) };
+  const seus = { Caderno: () => (oCaderno() ? KD.decididasPorPassar(oCaderno()).length : 0), Trabalho: () => tarefasDe('waiting_review', 'waiting_input', 'failed', 'blocked').length, Decisões: () => porEscolher().filter((x) => !daCasa1(x)).length, Ecrãs: () => ecrasPorVer().length, Observar: () => N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub)).length, Canvas: () => porResponder().length, Plano: () => (S.sub ? 0 : pagamentosPor('por_pedir').length + (lista(N().diferencas).length ? 1 : 0)) };
   return revisoes(p).length + (seus[p] ? seus[p]() : 0);
 }
 

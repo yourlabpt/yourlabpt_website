@@ -270,6 +270,7 @@ function pagina() {
   const noQuadro = Boolean(p.quadro) && S.vista === 'quadro';
   const tudo = !mudanca && (S.vista === 'tudo' || !p.guiado);
   const guardado = ['arquivado', 'lixo'].includes(S.d.projecto.status) ? cartao(`<h2>Este projecto está ${S.d.projecto.status === 'lixo' ? 'no lixo' : 'arquivado'}</h2><p>Pode lê-lo. Para trabalhar nele, traga-o de volta.</p>${bt('Trazer de volta', async () => { await api(`${Q()}/nova/estado`, { method: 'POST', body: { estado: 'active' } }); await lerProjectos(); esquecer('projecto', 'nova'); await carregar(); avisar('Está outra vez na lista.'); }, 'p')}`, 'laranja') : '';
+  if (S.pag === 'Caderno' && !tudo && oCaderno()) return paginaCaderno(guardado);
   const rev = revisoes(S.pag);
   const relacao = (t, l) => (l ? `<span class="fila junta"><span class="m">${t}</span>${l.map((x) => bt(x, () => ir({ pag: x }), 'k')).join('')}</span>` : '');
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;

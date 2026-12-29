@@ -101,7 +101,7 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     const folha = String(body.folha || '');
     const outras = { ...c, caixas: c.caixas.filter((x) => x.folha !== folha), notas: [] };
     const reqs = requisitosDe(project, n, sub);
-    return { pack: 'caderno_folha', input: { sub, folha, plano: c.plano.texto.slice(0, 36000), projecto: [`Projecto: ${project.name}. ${project.description || ''}`.trim(), n.ideia && `O que a pessoa contou, pelas palavras dela:\n${n.ideia}`, canvas && `Canvas:\n${canvas}`, regras && `Regras do negócio:\n${regras}`, n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n').slice(0, 9000), caderno: Caderno.paraIA(outras, { max: 9000 }), jaTem: Caderno.daFolha(c, folha).map((x) => `- ${x.codigo}: ${x.titulo}`).join('\n') } };
+    return { pack: 'caderno_folha', input: { sub, folha, plano: c.plano.texto.slice(0, 36000), projecto: [`Projecto: ${project.name}. ${project.description || ''}`.trim(), n.ideia && `O que a pessoa contou, pelas palavras dela:\n${n.ideia}`, canvas && `Canvas:\n${canvas}`, regras && `Regras do negócio:\n${regras}`, n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n').slice(0, 9000), caderno: Caderno.paraIA(outras, { max: 9000 }), jaTem: Caderno.daFolha(c, folha).filter((x) => folha !== 'pagina' || Caderno.porEscrever(x)).map((x) => `- ${x.codigo}: ${x.titulo}`).join('\n') } };
   }
   // The block at the end of every page: a question, or a change to one thing that page keeps.
   if (pedido === 'pagina') {

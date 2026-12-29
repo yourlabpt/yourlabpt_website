@@ -17,7 +17,7 @@ const texto = (v, max = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slic
 /** Sem limite: cortar o plano aqui fazia passar por «proposta» tudo o que ele diz depois das primeiras linhas. */
 const chave = (v) => texto(v, Infinity).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const erro = (m) => { throw new Error(m); };
-const deModelo = (l) => l.length === 3 && ['mvp validavel', 'operacao e relatorios', 'integracoes finais'].every((n, i) => chave(l[i].name) === n);
+const deModelo = (l) => l.length === 3 && ['mvp validavel', 'operacao e relatorios', 'integracoes finais'].every((n, i) => chave(l[i].name).replace(/^fase \d+ /, '') === n);
 
 // ---- to begin with ---------------------------------------------------------------------------
 /** What the project already has, in boxes, each tied to the thing it came from: deciding here changes that thing. */
@@ -62,12 +62,23 @@ function comecar(project, { sub = '', plano = {}, quem }) {
 // ---- the AI writes ------------------------------------------------------------------------------
 const parou = (c, agora = Date.now()) => c?.escrever?.estado === 'a_fazer' && agora - Date.parse(c.escrever.mexeu || 0) > PARADO_MS;
 /** Rules before cases, and tools last: each sheet reads what the ones before it say. */
-const ORDEM = Caderno.COM_CAIXAS.map((f) => f.id).filter((id) => !['pagina', 'qualidades'].includes(id));
+const ORDEM = Caderno.COM_CAIXAS.map((f) => f.id).filter((id) => id !== 'qualidades');
 
 /** What the plan says word for word is «plano»; everything else is a proposal, whatever the AI called it. */
 function noPlano(plano, citacao) {
   const c = chave(citacao);
   return c.length > 8 && chave(plano).includes(c);
+}
+/** The page of the project: its questions are there already, and the AI answers the ones nobody answered. */
+function responderPagina(c, vindas) {
+  let postas = 0;
+  for (const v of lista(vindas)) {
+    const i = c.caixas.findIndex((x) => x.folha === 'pagina' && x.codigo === texto(v.titulo) && Caderno.porEscrever(x));
+    if (i < 0 || !texto(v.texto)) continue;
+    c.caixas[i] = Caderno.caixa({ ...c.caixas[i], texto: v.texto, ref: v.ref, de: noPlano(c.plano.texto, v.citacao) ? 'plano' : 'proposta' });
+    postas += 1;
+  }
+  return postas;
 }
 /** New boxes from the AI, without the ones that are there already in other letters. */
 function juntarCaixas(c, vindas) {
@@ -110,11 +121,14 @@ async function escrever({ gravar, runPack, projectId, sub = '' }) {
     let parar = false;
     let custo = 0;
     try {
-      const { pack, input } = montar(p, { pedido: 'caderno_folha', folha: f, sub });
-      const o = await runPack(pack, { projectId, project: p, snapshot: p.workspace?.snapshot || null, input });
-      custo = Math.max(0, Number(o.costUsd) || 0);
-      if (o.error) throw Object.assign(new Error(o.error), { status: o.status });
-      itens = o.result.itens;
+      // With every question of the first page answered there is nothing to ask the AI.
+      if (f !== 'pagina' || Caderno.daFolha(nova.ler(p).cadernos[sub], f).some(Caderno.porEscrever)) {
+        const { pack, input } = montar(p, { pedido: 'caderno_folha', folha: f, sub });
+        const o = await runPack(pack, { projectId, project: p, snapshot: p.workspace?.snapshot || null, input });
+        custo = Math.max(0, Number(o.costUsd) || 0);
+        if (o.error) throw Object.assign(new Error(o.error), { status: o.status });
+        itens = o.result.itens;
+      }
     } catch (e) { mal = String(e.message || e).slice(0, 200); parar = [402, 409].includes(e.status); }
     await gravar((project) => mexer(project, (n) => {
       const c = n.cadernos[sub];
@@ -124,7 +138,7 @@ async function escrever({ gravar, runPack, projectId, sub = '' }) {
       if (parar) { Object.assign(w, { estado: 'parado', erro: mal }); return; }
       if (mal) w.mal.push(`${Caderno.folha(f).nome}: ${mal}`);
       w.faltam = w.faltam.filter((x) => x !== f);
-      juntarCaixas(c, itens.map((x) => ({ ...x, folha: f })));
+      if (f === 'pagina') responderPagina(c, itens); else juntarCaixas(c, itens.map((x) => ({ ...x, folha: f })));
       c.v += 1;
     }));
     if (parar) return;
@@ -160,6 +174,12 @@ function tirar(project, foi, fazer) {
   if (campo && nova.ler(project)[campo].some((x) => x.id === foi.id)) fazer(TIRAR[foi.tipo], { id: foi.id });
 }
 
+/** One box, one step: what a person marked as one thing is not split in two on the way to the board. */
+function desenhoDoPercurso(vivos) {
+  const raias = [...new Set(vivos.map((x) => x.quem || 'Quem usa'))].map((nome, i) => ({ id: `raia-${i + 1}`, nome }));
+  const passos = vivos.map((x, i) => ({ id: `passo-${i + 1}`, raia: raias.find((r) => r.nome === (x.quem || 'Quem usa')).id, col: i, tipo: 'faz', nome: x.titulo }));
+  return { raias, passos, ligacoes: passos.slice(1).map((p, i) => ({ de: passos[i].id, para: p.id })) };
+}
 /** One decision, where it belongs. Returns what it is tied to from now on. */
 function porUnidade(project, c, u, { sub, fazer, quem, novoRequisito }) {
   const l = u.caixas.map((id) => c.caixas.find((x) => x.id === id));
@@ -221,11 +241,10 @@ function porUnidade(project, c, u, { sub, fazer, quem, novoRequisito }) {
     }
     case 'percurso': {
       const vivos = l.filter((y) => y.marca !== 'sai');
-      const passos = vivos.map((y) => (y.quem ? `${y.quem}: ${y.titulo}` : y.titulo));
       const j = n.jornadas.find((y) => y.id === foi.id);
       // Drawn on by hand since: the drawing wins, and the person is told where to settle it.
       if (j && j.em > foi.em) erro(`A jornada «${j.titulo}» já foi mudada no quadro. Acerte-a em Requisitos, Jornadas.`);
-      return { id: fazer('jornada_guardar', { ...(j ? { id: j.id } : { sub }), titulo: x.grupo || 'O percurso', quem: vivos[0].quem || 'Quem usa', passos }).id, tipo: 'jornada' };
+      return { id: fazer('jornada_guardar', { ...(j ? { id: j.id } : { sub }), titulo: x.grupo || 'O percurso', quem: vivos[0].quem || 'Quem usa', desenho: desenhoDoPercurso(vivos) }).id, tipo: 'jornada' };
     }
     case 'regras': {
       const quemMuda = x.marca === 'nunca' ? 'ninguém: nunca muda' : Caderno.escolhas(x).join(', ') || (x.opcoes.length === 1 ? x.opcoes[0] : 'por dizer');

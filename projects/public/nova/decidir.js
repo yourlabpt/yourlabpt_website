@@ -1,32 +1,38 @@
 /**
- * Nova plataforma, Caderno: as decisões por tomar, em folhas de caixas para marcar, sozinho ou com o
- * cliente à frente. O modelo está em caderno.js; o que uma decisão faz ao projecto, em lib/nova-caderno.js.
+ * Nova plataforma, Caderno: as decisões por tomar, folha a folha, sozinho ou com o cliente à frente. O modelo
+ * está em caderno.js, a forma de cada folha em folhas-caderno.js, os gestos em maos-caderno.js, e o que uma
+ * decisão faz ao projecto em lib/nova-caderno.js. Aqui está a página, e o que se guarda.
  *
- * Marcar é um toque e guarda logo, sem esperar pela página: duas pessoas podem marcar o mesmo caderno ao
- * mesmo tempo, cada uma no seu aparelho. Escrever no caderno não muda o projecto: isso é «Passar para o
- * projecto», que se lê antes.
+ * Decidir vê-se logo e guarda-se atrás: duas pessoas podem marcar o mesmo caderno ao mesmo tempo, cada uma no
+ * seu aparelho. Escrever no caderno não muda o projecto: isso é «Passar para o projecto», que se lê antes.
  */
 /* eslint-disable no-unused-vars, no-undef */
 const KD = window.Caderno;
-const CD = { f: '', quem: '', faltam: false, nota: '', caneta: false, relogio: 0, aCaminho: [], porGuardar: null };
+const CD = { f: '', nota: '', caneta: false, relogio: 0, aCaminho: [], porGuardar: null, aberta: '', carta: '', ent: '', ultima: null, assim: 0, ia: false, zonas: new Set() };
 const veioCliente = () => Boolean(N().cliente);
 const comCliente = () => S.reuniao || ehCliente();
 const subDoCaderno = () => (S.cadCliente ? S.cadCliente.sub : S.sub);
 const oCaderno = () => N().cadernos?.[subDoCaderno()] || null;
 const folhaAgora = () => KD.folha(CD.f) || KD.folha('pagina');
 const caixaDe = (id) => oCaderno()?.caixas.find((x) => x.id === id);
-const COR_QUEM = (c, quem) => { const i = lista(c.personas).findIndex((p) => p.toLowerCase() === String(quem || '').toLowerCase()); return i < 0 ? '' : `cor${(i % 4) + 1}`; };
+const COR_QUEM = (c, quem) => { const i = lista(c.personas).findIndex((p) => p.toLowerCase() === String(quem || '').toLowerCase()); return i < 0 ? '' : `cor${(i % 6) + 1}`; };
 /** O cliente não tem folhas vazias, nem o que é trabalho da equipa. */
 const folhasVisiveis = () => { const c = oCaderno(); return KD.FOLHAS.filter((f) => f.resumo || f.livre || !comCliente() || KD.daFolha(c, f.id).length); };
 
 // ---- guardar ----------------------------------------------------------------------------------
 let filaCad = Promise.resolve();
-/** Uma resposta ou uma nota. Vê-se logo, e guarda-se atrás; se não ficar guardada, a página volta ao que lá está. */
+const porAntesCad = (c, x, antes) => { const resto = c.caixas.filter((y) => y !== x); const i = resto.findIndex((y) => y.id === antes); if (i >= 0) resto.splice(i, 0, x); else resto.splice(resto.map((y) => y.folha === x.folha && y.grupo === x.grupo).lastIndexOf(true) + 1 || resto.length, 0, x); c.caixas = resto; };
+/** O que já se fez neste aparelho, por cima do que o servidor devolveu. */
+function porCimaCad(y) {
+  for (const { id, antes, varias, folha, ...muda } of y.varias || [y]) { const x = caixaDe(id); if (!x) continue; Object.assign(x, muda); if (antes !== undefined) porAntesCad(oCaderno(), x, antes); }
+}
+/** Uma resposta, uma nota, ou o que se mudou numa caixa. Se não ficar guardado, a página volta ao que lá está. */
 function gravarCad(op, args) {
   const pid = S.pid;
   const sub = subDoCaderno();
   const cliente = veioCliente();
-  if (op === 'caderno_marcar') CD.aCaminho.push(args);
+  const conta1 = op === 'caderno_marcar' || (op === 'caderno_caixa' && args.id);
+  if (conta1) CD.aCaminho.push(args);
   const r = filaCad.then(async () => {
     const x = await api(cliente ? `${Q()}/nova/cliente` : `${Q()}/nova`, { method: 'POST', body: { op: cliente ? `${op}_cliente` : op, args: { sub, ...args } } });
     if (S.pid === pid) S.d.nova = x.nova;
@@ -34,111 +40,172 @@ function gravarCad(op, args) {
   }).finally(() => {
     // A resposta a um toque não apaga os toques que vieram depois dele, e que ainda vão a caminho.
     CD.aCaminho = CD.aCaminho.filter((y) => y !== args);
-    for (const y of [...CD.aCaminho, ...(CD.porGuardar ? [{ id: CD.porGuardar.id, [CD.porGuardar.k]: CD.porGuardar.v }] : [])]) if (caixaDe(y.id)) Object.assign(caixaDe(y.id), y);
+    for (const y of [...CD.aCaminho, ...(CD.porGuardar ? [{ id: CD.porGuardar.id, [CD.porGuardar.k]: CD.porGuardar.v }] : [])]) porCimaCad(y);
   });
   filaCad = r.catch(() => null);
   return r.catch(async (e) => { esquecer('nova'); await ler('nova'); desenhar(); throw e; });
 }
+const meuNome = () => ({ por: S.user?.name || '', cliente: veioCliente() });
 function marcarCaixa(id, muda) {
-  const c = caixaDe(id);
-  if (!c) return;
-  Object.assign(c, muda, { por: S.user?.name || '', cliente: veioCliente() });
-  pintarCx(id);
+  if (!caixaDe(id)) return;
+  Object.assign(caixaDe(id), muda, meuNome());
+  pintarFolha();
   correr(() => gravarCad('caderno_marcar', { id, ...muda }));
 }
-/** Só a caixa em que se tocou volta a desenhar-se: o resto da folha não salta. */
-function pintarCx(id) {
-  const el = document.querySelector(`[data-cx="${CSS.escape(id)}"]`);
+/** Várias de uma vez: um só gesto, e uma só gravação. */
+function marcarVarias(varias) {
+  if (!varias.length) return;
+  for (const { id, ...muda } of varias) Object.assign(caixaDe(id), muda, meuNome());
+  pintarFolha();
+  correr(() => gravarCad('caderno_marcar', { varias }));
+}
+/** Mudar a própria caixa (só a equipa). `antes`: a que fica a seguir a ela; vazio, vai para o fim. */
+function mexerCaixa(id, muda, antes) {
+  if (ehCliente() || !caixaDe(id)) return;
+  const args = { id, ...muda, ...(antes === undefined ? {} : { antes }) };
+  porCimaCad(args);
+  pintarFolha();
+  correr(() => gravarCad('caderno_caixa', args));
+}
+async function novaCaixa(folha, titulo, mais = {}, muda = null) {
+  const { antes, ...campos } = mais;
+  const p = folha === 'acessos' ? { ve: Object.fromEntries(KD.pessoasDe(oCaderno()).map((x) => [x, 'nao'])) } : {};
+  const r = await gravarCad('caderno_caixa', { folha, titulo, ...p, ...campos, ...(antes === undefined ? {} : { antes }) });
+  if (muda) marcarCaixa(r.id, muda); else pintarFolha();
+  return r.id;
+}
+
+// ---- decidir ------------------------------------------------------------------------------------
+const lembrarCad = (c) => { CD.ultima = { id: c.id, marca: c.marca, tipo: c.tipo, resposta: c.resposta }; };
+function porNaZona(id, zona, antes) {
   const c = caixaDe(id);
-  if (!el || !c) return;
-  const foco = document.activeElement?.closest?.('[data-cx]') === el ? document.activeElement.dataset.cd || document.activeElement.dataset.cdv : '';
-  const novo = document.createElement('div');
-  novo.innerHTML = desenharCaixa(c);
-  el.replaceWith(novo.firstElementChild);
-  if (foco) document.querySelector(`[data-cx="${CSS.escape(id)}"] [data-cd="${CSS.escape(foco)}"],[data-cx="${CSS.escape(id)}"] [data-cdv="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
+  const [que, v] = [zona.slice(0, zona.indexOf(':')), zona.slice(zona.indexOf(':') + 1)];
+  if (que === 'tipo') {
+    if (ehCliente()) return;
+    if (c.tipo !== v || antes) mexerCaixa(id, { tipo: v }, antes || undefined);
+    if (!c.marca || c.marca === 'sai') marcarCaixa(id, { marca: 'fica' });
+    return;
+  }
+  const muda = c.marca !== v;
+  if (muda) marcarCaixa(id, { marca: v });
+  if (antes && antes !== id && !ehCliente()) mexerCaixa(id, {}, antes);
+}
+/** O cartão de cima vai para um lado: vê-se sair, e aparece o seguinte. */
+function deslizar(lado) {
+  const el = document.querySelector('[data-baralho] .carta');
+  const c = el && caixaDe(el.dataset.cx);
+  const r = c && KD.gestos(c.folha)[lado];
+  if (!r) return;
+  guardarEscrita();
+  const depois = () => { lembrarCad(c); CD.carta = ''; CD.nota = ''; marcarCaixa(c.id, { marca: r[0] }); };
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) { depois(); return; }
+  el.style.transition = 'transform .2s ease-in,opacity .2s';
+  el.style.transform = lado === 'baixo' ? 'translate(0,60vh)' : `translate(${lado === 'direita' ? 110 : -110}%,0) rotate(${lado === 'direita' ? 12 : -12}deg)`;
+  el.style.opacity = '0';
+  setTimeout(depois, 190);
+}
+const porValor = (id, v) => marcarCaixa(id, { escolha: [v], outro: '' });
+const guardarOrdem = (ids) => marcarVarias(ids.map((id, i) => ({ id, escolha: [String(i + 1)] })));
+function passarEntrega(de, para, texto) {
+  const c = oCaderno();
+  const [x, y] = [caixaDe(de), caixaDe(para)];
+  if (x.opcoes.length === 1) throw new Error('A fase ficava sem nada para entregar. Tire a fase, em vez disso.');
+  CD.ent = '';
+  x.opcoes = x.opcoes.filter((o) => o !== texto);
+  x.escolha = x.escolha.filter((o) => o !== texto);
+  y.opcoes = [...y.opcoes, texto];
+  if (y.escolha.length) y.escolha = [...y.escolha, texto];
+  pintarFolha();
+  correr(async () => { await gravarCad('caderno_entrega', { de, para, texto }); pintarFolha(); });
+}
+
+// ---- desenhar outra vez só a folha ----------------------------------------------------------------
+/** A folha volta a desenhar-se, e o que mudou de sítio vê-se ir para lá. */
+function pintarFolha() {
+  const casa = document.querySelector('[data-corpo]');
+  const c = oCaderno();
+  if (!casa || !c) return;
+  const onde = new Map([...casa.querySelectorAll('article[data-cx]')].map((x) => [x.dataset.cx, x.getBoundingClientRect()]));
+  const a = casa.contains(document.activeElement) ? document.activeElement : null;
+  const chaveDe = (el) => ['cd', 'cdv', 'ed', 'nova', 'entrega', 'escala', 'prazo'].filter((k) => el.dataset[k] !== undefined).map((k) => `[data-${k}="${CSS.escape(el.dataset[k])}"]`)[0] || '';
+  const foco = a && chaveDe(a) && [a.closest('[data-cx]')?.dataset.cx || '', chaveDe(a), a.selectionStart, a.selectionEnd];
+  const nota = document.querySelector('[data-nota]')?.value;
+  const escritos = [...casa.querySelectorAll('[data-nova],[data-entrega]')].filter((x) => x.value).map((x) => [chaveDe(x), x.value]);
+  const rolos = [...casa.querySelectorAll('.cd-rolo,.cd-desenho')].map((x) => x.scrollLeft);
+  casa.innerHTML = umaFolha(c, folhaAgora());
+  [...casa.querySelectorAll('.cd-rolo,.cd-desenho')].forEach((x, i) => { x.scrollLeft = rolos[i] || 0; });
+  if (nota && document.querySelector('[data-nota]')) document.querySelector('[data-nota]').value = nota;
+  for (const [k, v] of escritos) { const x = casa.querySelector(k); if (x) x.value = v; }
+  if (foco) { const x = casa.querySelector(`${foco[0] ? `[data-cx="${CSS.escape(foco[0])}"] ` : ''}${foco[1]}`) || casa.querySelector(`[data-cx="${CSS.escape(foco[0])}"] [data-cd]`); x?.focus({ preventScroll: true }); if (x?.matches('textarea') && foco[2] !== undefined) x.setSelectionRange(foco[2], foco[3]); }
   crescerCad();
   dizerCad();
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  for (const x of casa.querySelectorAll('article[data-cx]:not(.carta)')) {
+    const [r, de] = [x.getBoundingClientRect(), onde.get(x.dataset.cx)];
+    if (de && (Math.abs(de.left - r.left) > 3 || Math.abs(de.top - r.top) > 3)) x.animate([{ transform: `translate(${de.left - r.left}px,${de.top - r.top}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
 }
-/** As contagens, sem voltar a desenhar a folha. */
+/** As contagens, sem voltar a desenhar a página. */
 function dizerCad() {
   const c = oCaderno();
   if (!c) return;
-  for (const el of document.querySelectorAll('[data-conta]')) { const { total, feitas } = KD.contar(c, el.dataset.conta); el.textContent = el.dataset.conta ? (total ? (feitas === total ? '✓' : `${feitas}/${total}`) : '') : `${feitas} de ${total}`; }
+  for (const el of document.querySelectorAll('[data-conta]')) { const { total, feitas } = KD.contar(c, el.dataset.conta); el.textContent = !total ? '' : feitas === total ? '✓' : String(total - feitas); el.classList.toggle('feita', total > 0 && feitas === total); }
+  const { total, feitas } = KD.contar(c);
   const b = document.querySelector('[data-progresso]');
-  if (b) { const { total, feitas } = KD.contar(c); b.style.width = `${total ? Math.round((feitas / total) * 100) : 0}%`; }
-  const a = document.querySelector('[data-aviso-folha]');
-  if (a) a.innerHTML = avisoFolha(c, folhaAgora());
+  if (b) { b.style.width = `${total ? Math.round((feitas / total) * 100) : 0}%`; b.parentElement.setAttribute('aria-valuenow', feitas); }
+  const p = document.querySelector('[data-passar]');
+  if (p) { const n = KD.decididasPorPassar(c).length; p.hidden = !n; p.textContent = largoCad() ? `Passar ${n} para o projecto` : `Passar ${n}`; p.setAttribute('aria-label', `Passar ${conta(n, 'decisão', 'decisões')} para o projecto`); }
+  const s = document.querySelector('[data-seguinte]');
+  if (s) { const x = KD.contar(c, folhaAgora().id); s.classList.toggle('p', x.total > 0 && x.feitas === x.total); s.classList.toggle('s', !(x.total > 0 && x.feitas === x.total)); }
 }
-const assentarCad = () => { dizerCad(); crescerCad(); vigiarCad(); for (const x of document.querySelectorAll('.cd-folhas [aria-pressed=true]')) x.parentElement.scrollLeft = Math.max(0, x.offsetLeft - x.parentElement.offsetLeft - 40); };
-const crescerCad = () => { for (const el of document.querySelectorAll('.cd textarea[data-cdv],.cd textarea[data-nota]')) { el.style.height = '0px'; el.style.height = `${el.scrollHeight + 2}px`; } };
+const assentarCad = () => { dizerCad(); crescerCad(); vigiarCad(); };
+const crescerCad = () => { for (const el of document.querySelectorAll('.cd textarea[rows="1"],.cd textarea[data-nota]')) { el.style.height = '0px'; el.style.height = `${el.scrollHeight + 2}px`; } };
 
-// ---- uma caixa -----------------------------------------------------------------------------------
-const chipCad = (k, v, on, plano) => `<button type="button" class="cd-op ${plano ? 'plano' : ''}" data-cd="${k}:${h(v)}" aria-pressed="${on}">${h(v)}</button>`;
-function opcoesDe(c) {
-  const f = KD.folha(c.folha);
-  const l = [...lista(f.fixas), ...c.opcoes.filter((o) => !lista(f.fixas).includes(o))];
-  // Nas fases, o que se entrega está todo escolhido até alguém tirar alguma coisa.
-  const on = (o) => (f.todas && !c.escolha.length ? true : c.escolha.includes(o));
-  return l.map((o) => chipCad('escolha', o, on(o), c.plano.includes(o))).join('');
-}
-/** Um campo só leva o nome por cima quando já tem texto: vazio, o nome está lá dentro, e a folha lê-se de uma vez. */
-const campoCad = (k, valor, rotulo) => `<label class="cd-campo ${k === 'outro' ? 'curto' : ''}">${valor && (k !== 'outro' || rotulo === 'Semanas') ? `<span>${h(rotulo)}</span>` : ''}<textarea rows="1" data-cdv="${k}" aria-label="${h(rotulo)}" placeholder="${h(rotulo)}${/[.…?]$/.test(rotulo) ? '' : '…'}">${h(valor)}</textarea></label>`;
-const ORIGEM = { plano: 'Do plano', proposta: 'Proposta', projecto: 'Já no projecto', nova: 'Nova' };
-function notasDe(c, id) {
-  const l = c.notas.filter((n) => n.caixa === id && !(comCliente() && n.privada));
-  return l.map((n) => `<button type="button" class="cd-nota ${n.tipo}" data-cd="nota:${h(n.id)}"><b>${h(KD.TIPOS_NOTA.find(([k]) => k === n.tipo)[1])}</b>${n.privada ? ' <i>só da equipa</i>' : ''}<span>${h(n.texto)}</span><small>${h(n.por)}</small></button>`).join('');
-}
-function desenharCaixa(c) {
-  const k = oCaderno();
-  const f = KD.folha(c.folha);
-  const op = opcoesDe(c);
-  const nova = f.porCima && c.resposta;
-  const falta = KD.porDizer(c);
-  const linhasT = [
-    c.texto && !(f.id === 'pagina' && nova) && `<p>${KD.nomeCampo(f.id, 'texto') !== 'Em mais palavras' && f.id !== 'pagina' ? `<b>${h(KD.nomeCampo(f.id, 'texto'))}</b> ` : ''}${h(c.texto)}</p>`,
-    c.contra && `<p class="contra"><b>${h(KD.nomeCampo(f.id, 'contra'))}</b> ${h(c.contra)}</p>`,
-    c.passa && f.id === 'volta' && `<p class="m">${c.tipo === 'pessoa' ? '→' : '←'} ${h(c.passa)}</p>`,
-    f.id === 'casos' && c.quem && `<p class="m">${h(c.quem)}</p>`,
-    f.id === 'guarda' && c.quem && `<p class="m">De quem: ${h(c.quem)}</p>`,
-    c.feito && `<p><b>${f.id === 'marcos' ? 'Pronto quando' : 'Feito quando'}</b> ${h(c.feito)}</p>`,
-    c.ese && `<p><b>E se</b> ${h(c.ese.replace(/^e se\s+/i, ''))}</p>`,
-    c.pesa && `<p class="m">O que pesa: ${h(c.pesa)}</p>`, c.dono && `<p class="m">Quem decide: ${h(c.dono)}</p>`, c.pede && `<p class="m">Pedem-no: ${h(c.pede)}</p>`,
-    c.grupo && f.id === 'depois' && `<p class="m">${h(c.grupo)}</p>`,
-    c.porque && c.de === 'proposta' && !comCliente() && `<p class="m">Porquê: ${h(c.porque)}</p>`,
-  ].filter(Boolean).join('');
-  const rotulo = f.rotuloResposta || (f.porCima ? 'Escreva por cima' : c.ese ? 'A vossa resposta' : 'Por palavras');
-  const temOutro = (f.uma && f.id !== 'qualidades') || f.rotuloOutro || ['falhas', 'regras'].includes(f.id);
-  const campos = [
-    op || temOutro ? `<div class="cd-ops" role="group" aria-label="${h(f.rotuloOpcoes || 'Respostas')}">${f.rotuloOpcoes ? `<span class="m">${h(f.rotuloOpcoes)}</span>` : ''}${op}${temOutro ? campoCad('outro', c.outro, f.rotuloOutro || (f.id === 'regras' ? 'Outra pessoa' : 'Outra')) : ''}</div>` : '',
-    ['volta', 'percurso', 'estados', 'depois', 'marcos', 'qualidades', 'numeros'].includes(f.id) && !c.resposta ? '' : campoCad('resposta', c.resposta, rotulo),
-  ].join('');
-  const quem = KD.decidida(c) && c.por ? `<small class="m">${c.cliente ? 'O cliente: ' : ''}${h(c.por)}</small>` : '';
-  return `<article class="cd-cx ${c.de === 'proposta' ? 'prop' : ''} ${KD.decidida(c) ? 'feita' : ''} ${['sai'].includes(c.marca) ? 'fora' : ''} ${COR_QUEM(k, c.quem)}" data-cx="${h(c.id)}">
-<header><b class="cod">${h(c.codigo)}</b><span class="m">${ORIGEM[c.de]}${c.ref ? `, ${h(c.ref)}` : ''}</span>${ehCliente() ? '' : `<button type="button" class="cd-mais" data-cd="editar:" aria-label="Mudar a caixa ${h(c.codigo)}">Mudar</button>`}</header>
-<h3>${nova && f.id !== 'pagina' ? `<s>${h(c.titulo)}</s> ${h(c.resposta)}` : h(c.titulo)}</h3>${nova && f.id === 'pagina' ? `<p><s>${h(c.texto)}</s></p>` : ''}${linhasT}
-${f.vista === 'estados' ? `<div class="cd-desenho">${svgEstados(c.passos)}</div>` : ''}${f.vista === 'acessos' ? acessosDe(k, c) : ''}
-${campos}${falta ? `<p class="cd-falta">${h(falta)}</p>` : ''}${notasDe(k, c.id)}${CD.nota === c.id ? novaNotaDe() : ''}
-<footer>${lista(f.marcas).length ? `<div class="cd-marcas" role="group" aria-label="O que se decide em ${h(c.codigo)}">${f.marcas.map(([v, t]) => `<button type="button" data-cd="marca:${v}" aria-pressed="${c.marca === v}">${h(t)}</button>`).join('')}</div>` : ''}<span class="cd-pe">${quem}${CD.nota === c.id ? '' : '<button type="button" class="cd-mais" data-cd="notar:">+ Nota</button>'}</span></footer></article>`;
-}
-const acessosDe = (k, c) => `<div class="cd-acessos">${[...new Set([...k.personas, ...Object.keys(c.ve)])].map((p) => `<div class="${COR_QUEM(k, p)}"><b>${h(p)}</b><div class="cd-ops">${KD.VE.map(([v, t]) => `<button type="button" class="cd-op" data-cd="ve:${h(`${p}|${v}`)}" aria-pressed="${c.ve[p] === v}">${h(t)}</button>`).join('')}</div></div>`).join('')}</div>`;
-/** Uma nota escreve-se ali mesmo. `n`: a que se está a mudar. */
-function novaNotaDe(n = null) {
-  return `<div class="cd-notar" data-notar="${h(n?.id || '')}"><textarea rows="2" data-nota placeholder="Escreva à vontade. A IA lê as notas com as respostas." aria-label="Nota">${h(n?.texto || '')}</textarea><div class="cd-ops">${KD.TIPOS_NOTA.map(([k, t]) => `<button type="button" class="cd-op" data-cd="tipo:${k}" aria-pressed="${(n?.tipo || 'nota') === k}">${t}</button>`).join('')}${veioCliente() || S.reuniao ? '' : `<button type="button" class="cd-op" data-cd="privada:" aria-pressed="${Boolean(n?.privada)}">Só a equipa vê</button>`}</div><div class="fila junta"><button type="button" class="s" data-cd="guardarnota:">Guardar</button>${n && !veioCliente() ? '<button type="button" class="k" data-cd="apagarnota:">Apagar</button>' : ''}<button type="button" class="k" data-cd="largarnota:">Cancelar</button></div></div>`;
-}
-
-// ---- o que se faz numa caixa ------------------------------------------------------------------------
+// ---- o que cada toque faz ------------------------------------------------------------------------
+const abrirCx = (id) => { guardarEscrita(); CD.aberta = CD.aberta === id ? '' : id; CD.nota = ''; pintarFolha(); };
 const FAZ_CAD = {
-  marca: (id, v) => { const c = caixaDe(id); marcarCaixa(id, { marca: c.marca === v ? '' : v }); },
+  abrir: (id, v, el, ev) => {
+    if (CD.aberta !== id && folhaAgora().id === 'regras' && aTrocar(oCaderno()) && el.closest('.troca')) { marcarCaixa(id, { marca: 'pode' }); return; }
+    const noTexto = ev?.detail && ev.target.closest('h3') && matchMedia('(pointer:fine)').matches;
+    abrirCx(id);
+    const t = document.querySelector(`[data-cx="${CSS.escape(id)}"] .ct-t`);
+    if (noTexto && t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  },
+  fechar: () => abrirCx(CD.aberta),
+  marca: (id, v) => { const c = caixaDe(id); marcarCaixa(id, { marca: c.marca === v || (v === 'certo' && c.marca === 'muda') ? '' : v }); },
+  zona: (id, v) => { const c = caixaDe(id); const z = [...zonasDe(KD.folha(c.folha)), saiDe(KD.folha(c.folha))].find((x) => x?.k === v); if (z.tem(c)) marcarCaixa(id, { marca: '' }); else porNaZona(id, v); },
+  umavez: () => { CD.ultima = null; marcarVarias(KD.deUmaVez(oCaderno(), folhaAgora().id)); },
+  assim: () => { CD.assim = KD.resumo(oCaderno()).nunca.length; pintarFolha(); },
+  desliza: (id, v) => deslizar(v),
+  carta: (id) => { CD.carta = id; pintarFolha(); },
+  saltar: () => { const el = document.querySelector('[data-baralho] .carta'); const f = folhaAgora(); const vez = new Set(KD.deUmaVez(oCaderno(), f.id).map((x) => x.id)); const l = KD.daFolha(oCaderno(), f.id).filter((x) => !KD.decidida(x) && !vez.has(x.id)); CD.carta = l[(l.findIndex((x) => x.id === el?.dataset.cx) + 1) % l.length]?.id || ''; CD.nota = ''; pintarFolha(); },
+  voltar: () => { const u = CD.ultima; CD.ultima = null; if (!u) return; CD.carta = u.id; marcarCaixa(u.id, { marca: u.marca }); },
   escolha: (id, v) => {
     const c = caixaDe(id);
     const f = KD.folha(c.folha);
-    const antes = f.todas && !c.escolha.length ? [...c.opcoes] : c.escolha;
-    const tem = antes.includes(v);
-    marcarCaixa(id, { escolha: f.uma ? (tem ? [] : [v]) : tem ? antes.filter((x) => x !== v) : [...antes, v] });
+    const tem = c.escolha.includes(v);
+    marcarCaixa(id, { escolha: f.uma ? (tem ? [] : [v]) : tem ? c.escolha.filter((x) => x !== v) : [...c.escolha, v] });
   },
-  ve: (id, v) => { const i = v.lastIndexOf('|'); const c = caixaDe(id); marcarCaixa(id, { ve: { ...c.ve, [v.slice(0, i)]: v.slice(i + 1) } }); },
-  notar: (id) => { const antes = CD.nota; CD.nota = id; if (antes && caixaDe(antes)) pintarCx(antes); pintarCx(id); document.querySelector('[data-nota]')?.focus(); },
-  largarnota: (id) => { CD.nota = ''; if (id) pintarCx(id); else desenhar(); },
+  valor: (id, v) => porValor(id, v),
+  ciclo: (id) => { const m = KD.folha('numeros').marcas.map(([k]) => k); const c = caixaDe(id); marcarCaixa(id, { marca: m[(m.indexOf(c.marca) + 1) % m.length] }); },
+  quem: (id, v) => mexerCaixa(id, { quem: v }),
+  casa: (id, p) => { const c = caixaDe(id); const l = KD.VE.map(([k]) => k); const ve = { ...c.ve, [p]: c.ve[p] ? l[(l.indexOf(c.ve[p]) + 1) % l.length] : 'gere' }; marcarCaixa(id, { ve, ...(KD.pessoasDe(oCaderno()).every((x) => ve[x]) ? { marca: 'certo' } : {}) }); },
+  ordemcerta: () => guardarOrdem(porOrdem(KD.daFolha(oCaderno(), 'qualidades')).map((x) => x.id)),
+  no: (id, v) => mexerNo(id, v),
+  seta: (id, v) => mexerSeta(id, Number(v)),
+  entrega: (id, v) => { const k = `${id}|${v}`; CD.ent = CD.ent === k ? '' : k; pintarFolha(); },
+  escolhaent: (id, v) => { const c = caixaDe(id); const antes = c.escolha.length ? c.escolha : c.opcoes; const e = antes.includes(v) ? antes.filter((x) => x !== v) : c.opcoes.filter((x) => antes.includes(x) || x === v); if (!e.length) throw new Error('A fase ficava sem nada para entregar. Tire a fase, em vez disso.'); CD.ent = ''; marcarCaixa(id, { escolha: e.length === c.opcoes.length ? [] : e }); },
+  parafase: (id, v) => { const i = v.indexOf('|'); passarEntrega(id, v.slice(0, i), v.slice(i + 1)); },
+  depoisdeste: async (id) => {
+    const c = caixaDe(id);
+    const l = KD.daFolha(oCaderno(), c.folha).filter((x) => x.grupo === c.grupo);
+    const n = await novaCaixa(c.folha, 'Passo novo', { quem: c.quem, grupo: c.grupo, antes: l[l.indexOf(c) + 1]?.id || '' });
+    CD.aberta = n;
+    pintarFolha();
+    document.querySelector(`[data-cx="${CSS.escape(n)}"] .ct-t`)?.select();
+  },
+  notar: (id) => { CD.nota = id; if (caixaDe(id) && !document.querySelector(`.carta[data-cx="${CSS.escape(id)}"]`) && !['choques', 'abertas', 'estados'].includes(caixaDe(id).folha)) CD.aberta = id; pintarFolha(); document.querySelector('[data-nota]')?.focus(); },
+  largarnota: () => { CD.nota = ''; pintarFolha(); },
   tipo: (id, v, el) => { for (const x of el.parentElement.querySelectorAll('[data-cd^="tipo:"]')) x.setAttribute('aria-pressed', String(x === el)); },
   privada: (id, v, el) => el.setAttribute('aria-pressed', String(el.getAttribute('aria-pressed') !== 'true')),
   guardarnota: async (id, v, el) => {
@@ -150,41 +217,76 @@ const FAZ_CAD = {
     CD.nota = '';
     await gravarCad('caderno_nota', { ...(d.dataset.notar ? { id: d.dataset.notar } : { folha: id ? caixaDe(id).folha : folhaAgora().id, caixa: id || '', ...(CD.sitio || {}) }), texto: t, tipo, ...(veioCliente() ? {} : { privada }) });
     CD.sitio = null;
-    desenhar();
+    pintarFolha();
   },
-  apagarnota: async (id, v, el) => { const n = el.closest('[data-notar]').dataset.notar; CD.nota = ''; await gravarCad('caderno_nota_apagar', { id: n }); desenhar(); },
+  apagarnota: async (id, v, el) => { const n = el.closest('[data-notar]').dataset.notar; CD.nota = ''; await gravarCad('caderno_nota_apagar', { id: n }); pintarFolha(); },
   nota: (id, v, el) => { const n = oCaderno().notas.find((x) => x.id === v); if (!n || (veioCliente() && !n.cliente)) return; const d = document.createElement('div'); d.innerHTML = novaNotaDe(n); el.replaceWith(d.firstElementChild); crescerCad(); document.querySelector('[data-nota]')?.focus(); },
   editar: (id) => editarCaixa(caixaDe(id)),
 };
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest?.('.cd [data-cd]');
-  if (!el) return;
-  const i = el.dataset.cd.indexOf(':');
-  correr(() => FAZ_CAD[el.dataset.cd.slice(0, i)](el.closest('[data-cx]')?.dataset.cx || '', el.dataset.cd.slice(i + 1), el));
+  if (el) {
+    const i = el.dataset.cd.indexOf(':');
+    correr(() => FAZ_CAD[el.dataset.cd.slice(0, i)](el.closest('[data-cx]')?.dataset.cx || '', el.dataset.cd.slice(i + 1), el, ev));
+    return;
+  }
+  // Tocar fora de um cartão aberto fecha-o, e fecha os menus.
+  if (CD.aberta && !CD.nota && ev.target.closest?.('.cd') && !ev.target.closest('[data-cx],button,a,textarea,input,summary')) abrirCx(CD.aberta);
+  for (const d of document.querySelectorAll('details.cd-pop[open]')) if (!d.contains(ev.target) || ev.target.closest('button')) d.open = false;
 });
+document.addEventListener('toggle', (ev) => { const el = ev.target; if (el.matches?.('[data-zona-t]')) CD.zonas[el.open ? 'add' : 'delete'](el.dataset.zonaT); if (el.matches?.('[data-ia]')) CD.ia = el.open; }, true);
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && CD.aberta && ev.target.closest?.('.cd') && !document.getElementById('janela')?.open) { const id = CD.aberta; abrirCx(id); document.querySelector(`[data-cx="${CSS.escape(id)}"] [data-cd]`)?.focus(); return; }
+  if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+  if (ev.target.matches?.('.cd [data-nova],.cd [data-entrega]')) { ev.preventDefault(); correr(() => juntarEscrito(ev.target, true)); } else if (ev.target.matches?.('.cd .ct-t,.cd [data-cdv=outro],.cd [data-ed]')) { ev.preventDefault(); ev.target.blur(); }
+});
+/** O que se escreveu no fim de uma zona passa a cartão nessa zona. `outra`: quem escreve uma escreve a seguinte. */
+async function juntarEscrito(el, outra = false) {
+  const t = el.value.trim();
+  if (!t || el.dataset.indo) return;
+  el.dataset.indo = '1';
+  const f = folhaAgora();
+  const { nova, entrega } = el.dataset;
+  el.value = '';
+  if (entrega) { const c = caixaDe(entrega); mexerCaixa(entrega, { opcoes: [...c.opcoes, t] }); if (c.escolha.length) marcarCaixa(entrega, { escolha: [...c.escolha, t] }); } else {
+    const [que, v] = [nova.slice(0, nova.indexOf(':')), nova.slice(nova.indexOf(':') + 1)];
+    const grupo = que === 'grupo' ? { grupo: v, quem: KD.daFolha(oCaderno(), f.id).filter((x) => x.grupo === v).at(-1)?.quem || '' } : {};
+    const passos = f.id === 'estados' ? { passos: [{ de: 'Começa', para: 'Acaba', quando: '' }] } : {};
+    await novaCaixa(f.id, t, { ...(que === 'tipo' ? { tipo: v } : {}), ...grupo, ...passos }, que === 'tipo' ? { marca: 'fica' } : que === 'marca' && v ? { marca: v } : null);
+  }
+  if (outra) document.querySelector(entrega ? `[data-entrega="${CSS.escape(entrega)}"]` : `[data-nova="${CSS.escape(nova)}"]`)?.focus();
+}
 document.addEventListener('input', (ev) => {
   const el = ev.target;
   if (!el.matches?.('.cd textarea')) return;
   el.style.height = '0px'; el.style.height = `${el.scrollHeight + 2}px`;
   const id = el.closest('[data-cx]')?.dataset.cx;
-  if (!el.dataset.cdv || !id) return;
-  Object.assign(caixaDe(id), { [el.dataset.cdv]: el.value });
+  const k = el.dataset.cdv || el.dataset.ed;
+  if (!k || !id) return;
+  // Voltar ao que o plano dizia é o mesmo que não ter escrito por cima.
+  const v = el.dataset.por !== undefined && el.value.trim() === el.dataset.por ? '' : el.value;
+  if (CD.porGuardar && (CD.porGuardar.id !== id || CD.porGuardar.k !== k)) guardarEscrita();
+  Object.assign(caixaDe(id), { [k]: v }, folhaAgora().id === 'pagina' && v.trim() ? { marca: 'muda' } : {});
   clearTimeout(CD.relogio);
-  CD.porGuardar = { id, k: el.dataset.cdv, v: el.value };
+  CD.porGuardar = { id, k, v, so: Boolean(el.dataset.ed) };
   CD.relogio = setTimeout(guardarEscrita, 900);
 });
 function guardarEscrita() {
   clearTimeout(CD.relogio);
   const p = CD.porGuardar;
   CD.porGuardar = null;
-  if (p) correr(async () => { await gravarCad('caderno_marcar', { id: p.id, [p.k]: p.v }); dizerCad(); });
+  if (!p || (p.k === 'titulo' && !p.v.trim())) return;
+  correr(async () => { await gravarCad(p.so ? 'caderno_caixa' : 'caderno_marcar', { id: p.id, [p.k]: p.v, ...(!p.so && caixaDe(p.id)?.folha === 'pagina' && p.v.trim() ? { marca: 'muda' } : {}) }); dizerCad(); });
 }
 document.addEventListener('focusout', (ev) => {
-  if (!ev.target.matches?.('.cd textarea[data-cdv]')) return;
-  const id = ev.target.closest('[data-cx]')?.dataset.cx;
+  const el = ev.target;
+  if (el.matches?.('.cd [data-nova],.cd [data-entrega]')) { if (el.value.trim() && el.isConnected) correr(() => juntarEscrito(el)); return; }
+  if (!el.matches?.('.cd textarea[data-cdv],.cd textarea[data-ed]')) return;
+  const id = el.closest('[data-cx]')?.dataset.cx;
+  const mudou = Boolean(CD.porGuardar);
   guardarEscrita();
-  // Escrever por cima muda o título, e responder ao «E se» tira o aviso: vê-se quando se sai do campo.
-  setTimeout(() => { if (id && document.activeElement?.closest?.('[data-cx]')?.dataset.cx !== id) pintarCx(id); }, 60);
+  // Uma resposta pode mudar o cartão de sítio: vê-se quando se sai dele, e não enquanto se escreve.
+  if (mudou) setTimeout(() => { if (!mao && document.activeElement?.closest?.('[data-cx]')?.dataset.cx !== id) pintarFolha(); }, 60);
 });
 window.addEventListener('beforeunload', (ev) => { if (CD.porGuardar) { guardarEscrita(); ev.preventDefault(); } });
 
@@ -204,44 +306,24 @@ function editarCaixa(c, folhaId = '') {
   const pe = document.querySelector('#janela footer .fila') || document.querySelector('#janela footer');
   if (!pe) return;
   const b = (t, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'k'; x.textContent = t; x.onclick = () => { document.getElementById('janela').close(); correr(fn); }; pe.append(x); };
-  if (outros.length > 1) { b('↑ Antes', async () => { await gravarCad('caderno_ordem', { id: c.id, por: -1 }); desenhar(); }); b('↓ Depois', async () => { await gravarCad('caderno_ordem', { id: c.id, por: 1 }); desenhar(); }); }
+  if (outros.length > 1) { b('↑ Antes', async () => { await gravarCad('caderno_ordem', { id: c.id, por: -1 }); pintarFolha(); }); b('↓ Depois', async () => { await gravarCad('caderno_ordem', { id: c.id, por: 1 }); pintarFolha(); }); }
   b('Apagar', () => mudar('caderno_caixa_apagar', { sub: S.sub, id: c.id }));
 }
 
-// ---- as folhas ----------------------------------------------------------------------------------------
-function avisoFolha(c, f) {
-  if (f.id === 'regras') { const r = KD.resumo(c); if (r.demais) return `<p class="cd-falta">Já são ${r.nunca.length} as que nunca mudam. Com mais de sete, ninguém as sabe de cor: quais podem mudar?</p>`; }
-  if (f.id === 'depois') { const n = KD.daFolha(c, 'depois').filter((x) => x.marca === 'fica').length; if (n) return `<p class="cd-falta">Puxou ${conta(n, 'coisa', 'coisas')} para agora. O que sai em troca?</p>`; }
-  if (f.id === 'ferramentas' && KD.contar(c, 'regras').feitas < KD.contar(c, 'regras').total) return '<p class="cd-falta">Ainda há regras por decidir. As ferramentas escolhem-se no fim: uma regra que sai leva consigo o que ela pedia.</p>';
-  return '';
-}
-/** Um percurso em raias: quem faz, da esquerda para a direita. */
-function percursoCad(c, l) {
-  const grupos = [...new Set(l.map((x) => x.grupo))];
-  return grupos.map((g) => {
-    const deles = l.filter((x) => x.grupo === g);
-    const quem = [...new Set(deles.map((x) => x.quem || 'Quem?'))];
-    return `<section class="cd-raias"><h3>${h(g || 'O percurso')}</h3><div class="cd-rolo"><div class="cd-grelha" style="grid-template-columns:104px repeat(${deles.length},172px)">${quem.map((q, i) => `<b class="cd-raia ${COR_QUEM(c, q)}" style="grid-row:${i + 1}">${h(q)}</b>`).join('')}${deles.map((x, i) => `<div style="grid-row:${quem.indexOf(x.quem || 'Quem?') + 1};grid-column:${i + 2}">${desenharCaixa(x)}</div>`).join('')}</div></div></section>`;
-  }).join('');
-}
-function voltaCad(c, l) {
-  const col = (t, tipo, frase) => { const x = l.filter((y) => y.tipo === tipo); return `<section class="cd-coluna ${tipo}"><h3>${t}</h3><p class="m">${frase}</p>${x.map(desenharCaixa).join('') || '<p class="m">Ninguém, por agora.</p>'}</section>`; };
-  return `<div class="cd-volta">${col('Quem usa', 'pessoa', 'As pessoas, e o que lhe pedem.')}${col(h(S.d.projecto?.name || 'A aplicação'), 'nosso', 'O que é nosso, e não se compra a ninguém.')}${col('De fora', 'fora', 'Serviços de outros. Podem trocar-se.')}</div>`;
-}
+// ---- a última folha, e a folha livre -----------------------------------------------------------
 function resumoCad(c) {
   const r = KD.resumo(c);
-  const bloco = (t, sub, l, frase = KD.emFrase) => cartao(`<h3>${t}</h3><p class="m">${sub}</p>${l.length ? `<div class="w">${l.map((x) => `<button type="button" class="r" ${faz(() => irFolha(x.folha, x.id))}><span><b class="cod">${h(x.codigo)}</b> ${h(frase(x))}</span></button>`).join('')}</div>` : '<p>Ainda nada.</p>'}`);
-  return `<div class="cd-resumo">${bloco('Nunca muda', 'As regras. No máximo sete.', r.nunca, KD.valor)}${bloco('Fica, e é obrigatório', 'Sem isto, a primeira versão não prova nada.', r.fica)}${bloco('Só nesta versão, e os números', 'Podem mudar depois, sem mexer nas regras.', [...r.versao, ...r.numeros, ...r.escolhido])}${bloco('Sai, ou fica para depois', 'Não se faz agora.', r.fora, (x) => `${x.titulo}${x.marca === 'depois' ? ' (depois)' : ''}`)}${bloco('Por responder', 'O que só alguém sabe.', [...r.perguntar, ...r.semResposta.filter((x) => !r.perguntar.includes(x))], (x) => (KD.porDizer(x) ? `${x.titulo}. ${KD.porDizer(x)}` : x.titulo))}${bloco('Ferramentas a procurar', 'Pela ordem em que podem deitar o plano abaixo.', r.procurar, (x) => x.titulo)}</div>`;
+  const bloco = (t, sub, l, frase = KD.emFrase) => (!l.length && t !== 'Nunca muda' ? '' : cartao(`<h3>${t}</h3><p class="m">${sub}</p>${l.length ? `<div class="w">${l.map((x) => `<button type="button" class="r" ${faz(() => irFolha(x.folha, x.id))}><span><b class="cod">${h(x.codigo)}</b> ${h(frase(x))}</span></button>`).join('')}</div>` : '<p>Ainda nada.</p>'}`));
+  const n = ehCliente() || S.reuniao ? 0 : KD.decididasPorPassar(c).length;
+  return `<div class="cd-resumo">${bloco('Nunca muda', 'As regras. No máximo sete.', r.nunca, KD.valor)}${bloco('Fica, e é obrigatório', 'Sem isto, a primeira versão não prova nada.', r.fica)}${bloco('Só nesta versão, e os números', 'Podem mudar depois, sem mexer nas regras.', [...r.versao, ...r.numeros, ...r.escolhido])}${bloco('Sai, ou fica para depois', 'Não se faz agora.', r.fora, (x) => `${x.titulo}${x.marca === 'depois' ? ' (depois)' : ''}`)}${bloco('Por responder', 'O que só alguém sabe.', [...r.perguntar, ...r.semResposta.filter((x) => !r.perguntar.includes(x))], (x) => (KD.porDizer(x) ? `${x.titulo}. ${KD.porDizer(x)}` : x.titulo))}${bloco('Ferramentas a procurar', 'Pela ordem em que podem deitar o plano abaixo.', r.procurar, (x) => x.titulo)}</div>${n ? `<div class="fila">${bt(`Passar ${conta(n, 'decisão', 'decisões')} para o projecto`, passarCad, 'p')}</div>` : ''}`;
 }
 /** A folha livre: notas que se arrastam, e uma caneta. No telemóvel as notas ficam umas por baixo das outras. */
 function livreCad(c) {
   const l = c.notas.filter((n) => n.folha === 'livre' && !n.caixa && !(comCliente() && n.privada));
   const eq = !veioCliente();
-  return `<div class="cd-livre-barra fila junta"><button type="button" class="s" data-cl="nota">+ Nota</button>${eq ? `<button type="button" class="k" data-cl="caneta" aria-pressed="${CD.caneta}">${CD.caneta ? 'Parar de riscar' : 'Riscar'}</button>${c.riscos.length ? '<button type="button" class="k" data-cl="desfazer">Desfazer o último risco</button><button type="button" class="k" data-cl="limpar">Limpar os riscos</button>' : ''}` : ''}<span class="m">A IA lê as notas. Os riscos ficam para as pessoas.</span></div>
-${CD.nota === 'livre' ? novaNotaDe() : ''}<div class="cd-papel ${CD.caneta ? 'riscar' : ''}" data-papel><svg aria-hidden="true">${c.riscos.map((r) => `<polyline points="${pontosDe(r)}"></polyline>`).join('')}<polyline data-risco points=""></polyline></svg>${l.map((n) => `<div class="cd-solta" data-solta="${h(n.id)}" style="left:${n.x}%;top:${n.y}px">${notasUma(n)}</div>`).join('')}${l.length || c.riscos.length ? '' : '<p class="m cd-vazio">Uma ideia, um receio, uma pergunta. Escreva-os aqui, com os códigos das caixas.</p>'}</div>`;
+  return `<div class="cd-livre-barra fila junta"><button type="button" class="s" data-cl="nota">+ Nota</button>${eq ? `<button type="button" class="k" data-cl="caneta" aria-pressed="${CD.caneta}">${CD.caneta ? 'Parar de riscar' : 'Riscar'}</button>${c.riscos.length ? '<button type="button" class="k" data-cl="desfazer">Desfazer o último risco</button><button type="button" class="k" data-cl="limpar">Limpar os riscos</button>' : ''}` : ''}<span class="m">Toque no papel para escrever. A IA lê as notas, e não os riscos.</span></div>
+<div class="cd-papel ${CD.caneta ? 'riscar' : ''}" data-papel><svg aria-hidden="true">${c.riscos.map((r) => `<polyline points="${pontosDe(r)}"></polyline>`).join('')}<polyline data-risco points=""></polyline></svg>${l.map((n) => `<div class="cd-solta" data-solta="${h(n.id)}" style="left:${n.x}%;top:${n.y}px">${notasUma(n)}</div>`).join('')}${CD.nota === 'livre' ? `<div class="cd-solta" style="left:${CD.sitio?.x || 0}%;top:${CD.sitio?.y || 0}px">${novaNotaDe()}</div>` : ''}${l.length || c.riscos.length || CD.nota ? '' : '<p class="m cd-vazio">Toque onde quiser e escreva. Uma ideia, um receio, uma pergunta.</p>'}</div>`;
 }
-const notasUma = (n) => `<button type="button" class="cd-nota ${n.tipo}" data-cd="nota:${h(n.id)}"><b>${h(KD.TIPOS_NOTA.find(([k]) => k === n.tipo)[1])}</b>${n.privada ? ' <i>só da equipa</i>' : ''}<span>${h(n.texto)}</span><small>${n.cliente ? 'O cliente: ' : ''}${h(n.por)}</small></button>`;
-const pontosDe = (r) => { let s = ''; for (let i = 0; i < r.length; i += 2) s += `${r[i]},${r[i + 1]} `; return s; };
 const NO_LIVRE = {
   nota: () => { const l = oCaderno().notas.filter((n) => n.folha === 'livre' && !n.caixa).length; CD.nota = 'livre'; CD.sitio = { x: 3 + (l % 4) * 24, y: 16 + Math.floor(l / 4) * 150 }; desenhar(); document.querySelector('[data-nota]')?.focus(); },
   caneta: () => { CD.caneta = !CD.caneta; desenhar(); },
@@ -249,58 +331,66 @@ const NO_LIVRE = {
   limpar: () => confirmar('Limpar os riscos?', 'As notas ficam. Os riscos não voltam.', async () => { await gravarCad('caderno_riscar', { apagar: 'tudo' }); desenhar(); }, 'Limpar'),
 };
 document.addEventListener('click', (ev) => { const b = ev.target.closest?.('[data-cl]'); if (b) correr(() => NO_LIVRE[b.dataset.cl]()); });
-let mao = null;
-document.addEventListener('pointerdown', (ev) => {
-  const papel = ev.target.closest?.('[data-papel]');
-  if (!papel || ev.button) return;
-  const r = papel.getBoundingClientRect();
-  if (CD.caneta && !veioCliente()) { ev.preventDefault(); mao = { risco: [Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)], papel }; return; }
-  const s = ev.target.closest('[data-solta]');
-  if (s && ev.pointerType !== 'touch' && !ev.target.closest('textarea,[data-notar]') && !(veioCliente())) mao = { solta: s, papel, x: ev.clientX, y: ev.clientY, l: s.offsetLeft, t: s.offsetTop, anda: false };
-});
-window.addEventListener('pointermove', (ev) => {
-  if (!mao) return;
-  const r = mao.papel.getBoundingClientRect();
-  if (mao.risco) {
-    const [x, y] = [Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)];
-    const n = mao.risco.length;
-    if (Math.hypot(x - mao.risco[n - 2], y - mao.risco[n - 1]) > 4 && n < 780) { mao.risco.push(x, y); mao.papel.querySelector('[data-risco]').setAttribute('points', pontosDe(mao.risco)); }
-    return;
-  }
-  if (!mao.anda && Math.hypot(ev.clientX - mao.x, ev.clientY - mao.y) < 6) return;
-  mao.anda = true;
-  mao.solta.style.left = `${Math.max(0, Math.min(92, ((mao.l + ev.clientX - mao.x) / r.width) * 100))}%`;
-  mao.solta.style.top = `${Math.max(0, mao.t + ev.clientY - mao.y)}px`;
-});
-window.addEventListener('pointerup', () => {
-  const m = mao;
-  mao = null;
-  if (m?.risco?.length >= 4) correr(async () => { await gravarCad('caderno_riscar', { risco: m.risco }); desenhar(); });
-  if (m?.anda) { window.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true }); setTimeout(() => window.dispatchEvent(new Event('fim')), 0); correr(() => gravarCad('caderno_nota', { id: m.solta.dataset.solta, x: parseFloat(m.solta.style.left), y: Math.round(parseFloat(m.solta.style.top)) })); }
-});
 
+// ---- a página -----------------------------------------------------------------------------------------
 function umaFolha(c, f) {
   if (f.resumo) return resumoCad(c);
   if (f.livre) return livreCad(c);
-  let l = KD.daFolha(c, f.id);
-  const todas = l.length;
-  const quem = [...new Set(l.map((x) => x.quem).filter(Boolean))];
-  if (f.id === 'casos' && CD.quem && quem.includes(CD.quem)) l = l.filter((x) => x.quem === CD.quem);
-  if (CD.faltam && !f.vista) l = l.filter((x) => !KD.decidida(x) || KD.porDizer(x));
-  const filtros = f.vista || !todas ? '' : `<div class="cd-ops">${f.id === 'casos' && quem.length > 1 ? [['', 'Todos'], ...quem.map((q) => [q, q])].map(([k, t]) => `<button type="button" class="cd-op ${COR_QUEM(c, k)}" aria-pressed="${CD.quem === k}" ${faz(() => { CD.quem = k; desenhar(); })}>${h(t)}</button>`).join('') : ''}<button type="button" class="cd-op" aria-pressed="${CD.faltam}" ${faz(() => { CD.faltam = !CD.faltam; desenhar(); })}>Só o que falta</button></div>`;
-  const dentro = !todas ? `<p class="m">Esta folha está vazia.${ehCliente() ? '' : ' Escreva a primeira caixa, ou peça à IA que a escreva a partir do plano.'}</p>` : !l.length ? '<p>Está tudo respondido nesta folha.</p>' : f.vista === 'percurso' ? percursoCad(c, l) : f.vista === 'volta' ? voltaCad(c, l) : `<div class="cd-caixas ${['estados', 'acessos'].includes(f.id) ? 'largas' : ''}">${l.map(desenharCaixa).join('')}</div>`;
-  const soltas = c.notas.filter((n) => n.folha === f.id && !n.caixa && !(comCliente() && n.privada));
-  return `<div data-aviso-folha>${avisoFolha(c, f)}</div>${filtros}${dentro}${soltas.map((n) => notasUma(n)).join('')}${ehCliente() ? '' : `<div class="fila">${f.nova === false ? '' : bt(`+ Caixa em «${f.nome}»`, () => editarCaixa(null, f.id), 's')}${S.reuniao || ['pagina', 'qualidades'].includes(f.id) ? '' : bt(todas ? 'Pedir mais à IA' : 'Pedir à IA que a escreva', () => escreverFolhas([f.id]), 'k')}</div>`}`;
+  const l = KD.daFolha(c, f.id);
+  const soltas = `${c.notas.filter((n) => n.folha === f.id && !n.caixa && !(comCliente() && n.privada)).map(notasUma).join('')}${CD.nota === 'folha' ? novaNotaDe() : ''}`;
+  if (!l.length) return `<div class="b"><p>${ehCliente() ? 'Esta folha está vazia.' : 'Esta folha está vazia. Escreva a primeira, ou peça-a à IA.'}</p>${maisNaZona(f.ver === 'volta' ? 'tipo:pessoa' : f.ver === 'percurso' ? 'grupo:' : 'marca:', 'Escrever a primeira…')}${ehCliente() || S.reuniao ? '' : `<div class="fila">${bt('Pedir à IA que a escreva', () => escreverFolhas([f.id]), 's')}</div>`}</div>${soltas}`;
+  return `${avisoFolha(c, f)}${VER_CAD[f.ver](c, f, l)}${soltas}`;
 }
-const irFolha = (f, id = '') => { guardarEscrita(); CD.f = f; CD.nota = ''; CD.caneta = false; if (!ehCliente()) window.history.replaceState(null, '', endereco()); desenhar(); if (id) document.querySelector(`[data-cx="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }); else if (S.reuniao || ehCliente()) window.scrollTo(0, 0); };
-function navFolhas(c) {
+function avisoFolha(c, f) {
+  if (f.id === 'depois') { const n = KD.daFolha(c, 'depois').filter((x) => x.marca === 'fica').length; if (n) return `<p class="cd-falta">Puxou ${conta(n, 'coisa', 'coisas')} para agora. O que sai em troca?</p>`; }
+  if (f.id === 'ferramentas' && KD.contar(c, 'regras').feitas < KD.contar(c, 'regras').total) return '<p class="cd-falta">Ainda há regras por decidir. As ferramentas escolhem-se no fim: uma regra que sai leva consigo o que ela pedia.</p>';
+  return '';
+}
+const irFolha = (f, id = '') => { guardarEscrita(); Object.assign(CD, { f, nota: '', caneta: false, aberta: id, carta: id, ent: '', ultima: null }); if (!ehCliente()) window.history.replaceState(null, '', endereco()); desenhar(); if (id) document.querySelector(`[data-cx="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }); else window.scrollTo(0, 0); };
+/** Dentro de um grupo, começa-se pela primeira folha que ainda tem alguma coisa por decidir. */
+const primeiraDe = (c, l) => l.find((f) => { const { total, feitas } = KD.contar(c, f.id); return f.letra && feitas < total; }) || l[0];
+/** Ao lado, no computador: as partes, e só as folhas da parte em que se está. */
+function listaCad(c) {
   const f = folhaAgora();
   const visiveis = folhasVisiveis();
-  const grupos = KD.GRUPOS.filter(([g]) => visiveis.some((x) => x.g === g));
-  return `<nav class="abas" aria-label="Partes do caderno">${grupos.map(([g, t]) => `<button type="button" class="t" aria-pressed="${f.g === g}" ${faz(() => irFolha(visiveis.find((x) => x.g === g).id))}>${t}</button>`).join('')}</nav>${visiveis.filter((x) => x.g === f.g).length > 1 ? `<nav class="cd-folhas" aria-label="Folhas">${visiveis.filter((x) => x.g === f.g).map((x) => `<button type="button" class="cd-op" aria-pressed="${x === f}" ${faz(() => irFolha(x.id))}>${h(x.nome)}${x.letra ? ` <small data-conta="${x.id}"></small>` : ''}</button>`).join('')}</nav>` : ''}`;
+  return `<nav class="cd-lista" aria-label="Folhas do caderno">${KD.GRUPOS.map(([g, t]) => { const l = visiveis.filter((x) => x.g === g); if (!l.length) return ''; const dentro = f.g === g; return l.length === 1 ? `<button type="button" class="g" ${dentro ? 'aria-current="page"' : ''} ${faz(() => irFolha(l[0].id))}>${h(l[0].nome)}</button>` : `<button type="button" class="g" aria-expanded="${dentro}" ${faz(() => irFolha(primeiraDe(c, l).id))}>${t}</button>${dentro ? l.map((x) => `<button type="button" class="f" ${x === f ? 'aria-current="page"' : ''} ${faz(() => irFolha(x.id))}><span>${h(x.nome)}</span>${x.letra ? `<small data-conta="${x.id}"></small>` : ''}</button>`).join('') : ''}`; }).join('')}</nav>`;
+}
+/** No telemóvel e com o cliente: o nome da folha é também a lista delas. */
+function nomeCad(c, f, l) {
+  const i = l.indexOf(f);
+  const lado = (j, t, nome) => `<button type="button" class="k redondo" aria-label="${nome}" ${l[j] ? faz(() => irFolha(l[j].id)) : 'disabled'}>${t}</button>`;
+  return `<div class="cd-nome">${lado(i - 1, '‹', 'Folha anterior')}<label><h1>${h(f.nome)}</h1><select data-folhas aria-label="Escolher a folha">${KD.GRUPOS.map(([g, t]) => `<optgroup label="${t}">${l.filter((x) => x.g === g).map((x) => { const { total, feitas } = KD.contar(c, x.id); return `<option value="${x.id}" ${x === f ? 'selected' : ''}>${h(x.nome)}${total ? (feitas === total ? ' ✓' : ` (${total - feitas})`) : ''}</option>`; }).join('')}</optgroup>`).join('')}</select></label>${lado(i + 1, '›', 'Folha seguinte')}</div>`;
+}
+document.addEventListener('change', (ev) => { if (ev.target.matches?.('[data-folhas]')) irFolha(ev.target.value); });
+matchMedia('(min-width:900px)').addEventListener('change', () => { if (cadernoAVista()) desenhar(); });
+const ajudaCad = (c, f) => { const p = Principios.PAGINAS.Caderno; const como = COMO_CAD[f.ver]; return `<details class="cd-pop"><summary class="k redondo" aria-label="Como funciona esta folha">?</summary><div>${como ? `<p><b>${h(emCartoes() && como[1] ? como[1] : como[0])}</b></p>` : ''}<p>A tracejado está o que a IA propõe, à espera de um sim.</p>${comCliente() ? '' : `<p>${h(p.frase)} ${h(p.porque)}</p><p class="m">${f.vai ? `O que decidir aqui passa para: ${h(f.vai)}.` : 'Esta folha fica no caderno, e a IA lê-a daqui.'}${c.plano.nome ? ` Escrito a partir de «${h(c.plano.nome)}».` : ''}</p>`}</div></details>`; };
+const menuCad = (c, f) => `<details class="cd-pop"><summary class="k redondo" aria-label="Mais opções">${icone('pontos')}</summary><div class="menu">${[
+  !largoCad() && ['Abrir com o cliente', comecarReuniao], f.livre || f.resumo ? null : ['Escrever uma nota nesta folha', () => { CD.nota = 'folha'; pintarFolha(); const t = document.querySelector('[data-nota]'); t?.scrollIntoView({ block: 'center' }); t?.focus(); }],
+  f.letra && f.id !== 'qualidades' && ['Pedir mais à IA nesta folha', () => escreverFolhas([f.id])], [c.partilhado ? 'Deixar de partilhar com o cliente' : 'Partilhar com o cliente', () => mudar('caderno_partilhar', { sub: S.sub, sim: !c.partilhado })],
+  ['Imprimir, ou guardar em PDF', imprimirCad], ['Trocar o plano', trocarPlano], ['Todas as folhas, notas e conversas', () => ir({ vista: 'tudo' })],
+].filter(Boolean).map(([t, fn]) => `<button type="button" ${faz(fn)}>${t}</button>`).join('')}</div></details>`;
+/** A IA, fechada numa linha: abre com um toque, e fica aberta enquanto houver resposta por ler. */
+function iaCad(c) {
+  const r = cv('Caderno');
+  const novas = c.caixas.filter((x) => KD.decidida(x) && (!c.leitura || x.em > c.leitura.em)).length + c.notas.filter((n) => !n.lida).length;
+  return `<details class="cd-ia" data-ia ${CD.ia || r.r || r.aPensar || r.erro ? 'open' : ''}><summary>Trabalhar com a IA</summary>${cartaoLeitura(c)}${novas ? cartao(`<div class="fila entre"><p>${conta(novas, 'resposta ou nota', 'respostas e notas')} que a IA ainda não leu.</p>${bt('Pedir-lhe que as leia', lerRespostas, 's')}</div>`) : ''}${blocoIA('Caderno')}</details>`;
+}
+const barraCad = (c) => { const { total, feitas } = KD.contar(c); return `<div class="cd-barra" role="progressbar" aria-label="Decidido" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${feitas}"><i data-progresso style="width:${total ? Math.round((feitas / total) * 100) : 0}%"></i></div>`; };
+/** A folha seguinte. Fica a verde quando nesta já não falta nada. */
+const segueCad = (c, f, segue) => { const { total, feitas } = KD.contar(c, f.id); return segue ? `<div class="cd-segue"><button type="button" class="${total && feitas === total ? 'p' : 's'}" data-seguinte ${faz(() => irFolha(segue.id))}>${h(segue.nome)} ›</button></div>` : ''; };
+/** A página: a folha, e quase mais nada. O que ajuda está no «?», e o que se faz de vez em quando nos três pontos. */
+function paginaCaderno(cimo = '') {
+  const c = oCaderno();
+  const f = folhaAgora();
+  const l = folhasVisiveis();
+  const largo = largoCad();
+  const segue = l[l.indexOf(f) + 1];
+  setTimeout(assentarCad, 0);
+  return `<div class="cd cd-casa">${cimo}<div class="cd-topo">${largo ? '' : barraCad(c)}<p class="onde">${h(S.d.projecto.name)}${S.sub ? ` › ${h(nomeSub(S.sub))}` : ''}</p><span><button type="button" class="s" data-passar hidden ${faz(passarCad)}></button>${largo ? bt('Abrir com o cliente', comecarReuniao, 's') : ''}${ajudaCad(c, f)}${menuCad(c, f)}</span></div>${largo ? barraCad(c) : ''}
+<div class="cd-corpo">${largo ? listaCad(c) : ''}<section class="cd-folha"><header>${largo ? `<h1>${h(f.nome)}</h1>` : nomeCad(c, f, l)}<p>${h(f.pergunta)}</p></header>${aEscreverCad(c)}<div data-corpo>${umaFolha(c, f)}</div>${segueCad(c, f, segue)}${iaCad(c)}</section></div></div>`;
 }
 
-// ---- a página -------------------------------------------------------------------------------------------
+// ---- começar, e o que a IA está a fazer ---------------------------------------------------------
 const postCad = async (accao, mais = {}) => { const r = await api(`${Q()}/nova/caderno`, { method: 'POST', body: { accao, sub: S.sub, ...mais } }); S.d.nova = r.nova; esquecer('historico', 'projecto'); if (r.aviso) avisar(r.aviso); await carregar(); vigiarCad(); return r; };
 const escreverFolhas = (folhas) => postCad('escrever', { folhas });
 function comecarCad() {
@@ -308,7 +398,7 @@ function comecarCad() {
   return cartao(`<h2>Decidir tudo antes de construir, com quem sabe</h2><p>Um plano parece completo até alguém ter de escolher. O caderno transforma-o em caixas para marcar: o que nunca muda, o que fica para depois, e o que acontece se correr mal. Marca-se com o cliente à frente, e cada resposta passa para o sítio certo do projecto.</p>
 <label class="campo" for="cd-plano">O plano, a proposta, ou as notas da conversa</label><textarea id="cd-plano" rows="7" placeholder="Cole aqui o texto. Não precisa de estar arrumado."></textarea>
 ${docs.length ? `<label class="campo">Ou um documento que já está na Biblioteca<select id="cd-doc"><option value="">Nenhum</option>${docs.map((d) => `<option value="${h(d.id)}">${h(nomeDoc(d))}</option>`).join('')}</select></label>` : ''}
-<div class="fila">${bt('Escrever o caderno com a IA', () => abrirCad(true), 'p')}${bt('Começar só com o que o projecto já diz', () => abrirCad(false), 's')}</div><p class="m">A IA escreve uma folha de cada vez, e demora alguns minutos. O que o plano diz fica a cheio; o que é ideia dela fica a tracejado, à espera do seu sim.</p>`);
+<div class="fila">${bt('Escrever o caderno com a IA', () => abrirCad(true), 'p')}${bt('Começar só com o que o projecto já diz', () => abrirCad(false), 's')}</div><p class="m">A IA escreve uma folha de cada vez, e demora alguns minutos. O que é ideia dela fica a tracejado, à espera do seu sim.</p>`);
 }
 async function abrirCad(ia) {
   const texto = campoDe('cd-plano');
@@ -318,7 +408,7 @@ async function abrirCad(ia) {
 function aEscreverCad(c) {
   const w = c.escrever;
   if (!w) return '';
-  const total = KD.COM_CAIXAS.length - 2;
+  const total = KD.COM_CAIXAS.length - 1;
   const parou = w.estado === 'a_fazer' && Date.now() - Date.parse(w.mexeu || 0) > 6 * 60000;
   if (w.estado === 'a_fazer' && !parou) return cartao(`<div class="fila entre"><p role="status"><b>A IA está a escrever: ${h(KD.folha(w.agora)?.nome || '')}.</b> ${w.faltam.length > 1 ? `Faltam ${w.faltam.length} folhas. ` : ''}Pode ir marcando as que já lá estão.</p>${bt('Parar', () => postCad('parar'))}</div><progress max="${total}" value="${Math.max(0, total - w.faltam.length)}" aria-label="Folhas escritas"></progress>`);
   if (w.estado === 'parado' || parou) return cartao(`<h3>A IA parou a meio</h3><p>${h(w.erro || 'Deixou de responder.')} O que já escreveu ficou.</p><div class="fila">${bt('Continuar', () => escreverFolhas(w.faltam), 'p')}${/chave|liga|saldo|limite/i.test(w.erro) ? bt('Ver a ligação da IA', () => ir({ pag: 'Definições', tab: 'IA' }), 's') : ''}${bt('Fica assim', () => postCad('parar'))}</div>`, 'laranja');
@@ -331,18 +421,8 @@ function cartaoLeitura(c) {
   return cartao(`<details open><summary>O que a IA leu nas respostas, ${h(quandoHora(r.em))}</summary>${r.resumo ? `<p>${h(r.resumo)}</p>` : ''}${novas.length ? `<div class="w">${novas.slice(0, 8).map((x) => linhaSimples(`<b class="cod">${h(x.codigo)}</b> ${h(x.titulo)}`, 'Decidir', () => irFolha(x.folha, x.id), x.porque)).join('')}</div>` : ''}${r.conversa.length ? `<p><b>Para perguntar na próxima conversa</b></p>${filas(r.conversa.map(h))}` : ''}</details>`);
 }
 const lerRespostas = async () => { avisar('A IA está a ler as respostas e as notas…'); const r = await postCad('ler'); return r; };
-function guiadoCaderno() {
-  const c = oCaderno();
-  if (!c) return comecarCad();
-  const f = folhaAgora();
-  const { total, feitas } = KD.contar(c);
-  const passa = KD.porPassar(c).length;
-  const novas = c.caixas.filter((x) => KD.decidida(x) && (!c.leitura || x.em > c.leitura.em)).length + c.notas.filter((n) => !n.lida).length;
-  setTimeout(assentarCad, 0);
-  return `<div class="cd">${aEscreverCad(c)}${cartao(`<div class="fila entre"><div><h2><span data-conta="">${feitas} de ${total}</span> decididas</h2><p class="m">${c.plano.nome ? `Do plano: ${h(c.plano.nome)}. ` : ''}${c.partilhado ? 'O cliente também o vê e marca. ' : ''}${c.sessoes.length ? `${conta(c.sessoes.length, 'conversa', 'conversas')} até agora.` : ''}</p></div></div><div class="cd-barra"><i data-progresso style="width:${total ? Math.round((feitas / total) * 100) : 0}%"></i></div>
-<div class="fila">${bt('Abrir com o cliente', comecarReuniao, 'p')}${passa ? bt(`Passar ${conta(passa, 'coisa', 'coisas')} para o projecto`, passarCad, 's') : ''}${novas ? bt('Pedir à IA que leia as respostas', lerRespostas, 's') : ''}${bt(c.partilhado ? 'Deixar de partilhar' : 'Partilhar com o cliente', () => mudar('caderno_partilhar', { sub: S.sub, sim: !c.partilhado }))}</div>`)}${cartaoLeitura(c)}
-${navFolhas(c)}<section class="cd-folha"><header><h2>${h(f.nome)}</h2><p class="m">${h(f.pergunta)}</p></header>${umaFolha(c, f)}</section></div>`;
-}
+/** Sem caderno, a página de sempre, com o convite para começar. Com ele, `pagina()` desenha `paginaCaderno`. */
+const guiadoCaderno = () => comecarCad();
 
 // ---- com o cliente ------------------------------------------------------------------------------------------
 /** O ecrã inteiro para a conversa: uma folha, sem menu nem o que é só da equipa. */
@@ -359,6 +439,7 @@ async function sairReuniao() {
   if (s) await mudar('caderno_sessao', { sub: S.sub, acabar: true }, { calado: true, quieto: true });
   S.reuniao = false;
   CD.f = 'decidido';
+  CD.aberta = '';
   desenhar();
   const n = s ? oCaderno().caixas.filter((x) => x.sessao === s.id).length : 0;
   avisar(n ? `Decidiram ${conta(n, 'coisa', 'coisas')} nesta conversa. Leia-as em voz alta antes de sair.` : 'Conversa terminada.');
@@ -366,14 +447,14 @@ async function sairReuniao() {
 function reuniaoCad() {
   const c = oCaderno();
   if (!c) { S.reuniao = false; return ''; }
-  const f = folhaAgora();
   const l = folhasVisiveis();
-  const i = l.indexOf(f);
+  const f = l.includes(folhaAgora()) ? folhaAgora() : l[0];
+  CD.f = f.id;
+  const segue = l[l.indexOf(f) + 1];
   const s = c.sessoes.find((x) => !x.ate);
   setTimeout(assentarCad, 0);
-  const passo = (j, t, cls) => (l[j] ? bt(t.replace('%', l[j].nome), () => irFolha(l[j].id), cls) : '');
-  const fim = veioCliente() ? bt('Voltar', () => { S.cadCliente = null; desenhar(); }) : S.reuniao ? bt('Terminar a conversa', sairReuniao) : bt('Voltar', () => { S.cadCliente = null; desenhar(); });
-  return `<main class="cd-reuniao"><div class="dentro cd"><header class="cd-cimo"><div><p class="onde">${h(S.d.projecto?.name || '')}${s?.com && !ehCliente() ? `, com ${h(s.com)}` : ''}</p><h1>${h(f.nome)}</h1><p class="lead">${h(f.pergunta)}</p></div>${fim}</header>${navFolhas(c)}<section class="cd-folha">${umaFolha(c, f)}</section><footer class="cd-andar">${passo(i - 1, '‹\u00a0%', 's') || '<span></span>'}${passo(i + 1, '%\u00a0›', 'p')}</footer></div></main>`;
+  const fim = veioCliente() || !S.reuniao ? bt('Voltar', () => { S.cadCliente = null; desenhar(); }) : bt('Terminar a conversa', sairReuniao);
+  return `<main class="cd-reuniao"><div class="dentro cd"><div class="cd-topo"><p class="onde">${h(S.d.projecto?.name || '')}${s?.com && !ehCliente() ? `, com ${h(s.com)}` : ''}</p><span>${fim}${ajudaCad(c, f)}</span></div>${barraCad(c)}<section class="cd-folha"><header>${nomeCad(c, f, l)}<p>${h(f.pergunta)}</p></header><div data-corpo>${umaFolha(c, f)}</div>${segueCad(c, f, segue)}</section></div></main>`;
 }
 
 // ---- passar para o projecto ------------------------------------------------------------------------------------
@@ -394,9 +475,13 @@ function passarCad() {
     const agora = KD.porPassar(oCaderno());
     if (!agora.length) return cartao(`<h2>Está tudo no projecto</h2><p>O que mudar no caderno volta a aparecer aqui.</p>`);
     const n = agora.filter((u) => !e.fora.has(u.chave)).length;
-    const sitios = [...new Set(agora.map((u) => u.vai))];
+    const decididas = new Set(KD.decididasPorPassar(oCaderno()).map((u) => u.chave));
+    const abertas = agora.filter((u) => !decididas.has(u.chave));
+    const nd = agora.filter((u) => decididas.has(u.chave) && !e.fora.has(u.chave)).length;
+    const sitios = [...new Set(agora.filter((u) => decididas.has(u.chave)).map((u) => u.vai))];
+    const linhaU = (u) => linhaVisto(`${u.codigos.slice(0, 3).join(', ')}${u.codigos.length > 3 ? '…' : ''}  ${curto(u.frase, 170)}`, !e.fora.has(u.chave), () => { if (e.fora.has(u.chave)) e.fora.delete(u.chave); else e.fora.add(u.chave); desenhar(); }, [NOME_ESTADO[u.estado][0], 'Fica de fora'], e.falhou[u.chave] || (u.caixas.length === 1 && caixaDe(u.caixas[0]).marca === 'depois' ? 'Fica para depois, em Decisões adiadas.' : ''));
     const seg = N().pontos?.seguranca?.texto;
-    return `<div class="cd-passar"><p class="lead">Cada decisão vai para o sítio do projecto que passa a mandar nela, e é daí que a IA a lê. O que não tem outro sítio, como os números e o que só vale nesta versão, fica no caderno, e a IA lê-o de lá.</p>${sitios.map((t) => cartao(`<h3>${h(t)}</h3>${t === 'Quem entra, e quem vê o quê' && seg && agora.find((u) => u.folha === 'acessos')?.estado === 'novo' ? `<p class="m">Fica em vez do que lá está agora: «${h(curto(seg, 160))}»</p>` : ''}<div class="w">${agora.filter((u) => u.vai === t).map((u) => `${linhaVisto(`${u.codigos.slice(0, 3).join(', ')}${u.codigos.length > 3 ? '…' : ''}  ${curto(u.frase, 170)}`, !e.fora.has(u.chave), () => { if (e.fora.has(u.chave)) e.fora.delete(u.chave); else e.fora.add(u.chave); desenhar(); }, [NOME_ESTADO[u.estado][0], 'Fica de fora'], e.falhou[u.chave] || (u.caixas.length === 1 && caixaDe(u.caixas[0]).marca === 'depois' ? 'Fica para depois, em Decisões adiadas.' : ''))}`).join('')}</div>`)).join('')}${cartao(`<div class="fila">${bt(n ? `Passar ${conta(n, 'coisa', 'coisas')}` : 'Nada escolhido', vai, 'p', n ? '' : 'disabled')}</div><p class="m">Se mudar de ideias, mude no caderno e passe outra vez: muda a mesma coisa, não cria outra. O que sair vai para o lixo, de onde se pode recuperar.</p>`)}</div>`;
+    return `<div class="cd-passar"><p class="lead">Cada decisão vai para o sítio do projecto que passa a mandar nela, e é daí que a IA a lê. O que não tem outro sítio, como os números e o que só vale nesta versão, fica no caderno, e a IA lê-o de lá.</p>${sitios.map((t) => cartao(`<h3>${h(t)}</h3>${t === 'Quem entra, e quem vê o quê' && seg && agora.find((u) => u.folha === 'acessos')?.estado === 'novo' ? `<p class="m">Fica em vez do que lá está agora: «${h(curto(seg, 160))}»</p>` : ''}<div class="w">${agora.filter((u) => u.vai === t && decididas.has(u.chave)).map(linhaU).join('')}</div>`)).join('')}${abertas.length ? cartao(`<h3>Ainda por decidir</h3><p class="m">Ninguém respondeu a estas. Passam como perguntas em aberto, para ninguém se esquecer delas.</p><div class="w">${abertas.map(linhaU).join('')}</div>`) : ''}${cartao(`<div class="fila">${bt(n ? `Passar ${[nd ? conta(nd, 'decisão', 'decisões') : '', n - nd ? conta(n - nd, 'pergunta em aberto', 'perguntas em aberto') : ''].filter(Boolean).join(' e ')}` : 'Nada escolhido', vai, 'p', n ? '' : 'disabled')}</div><p class="m">Se mudar de ideias, mude no caderno e passe outra vez: muda a mesma coisa, não cria outra. O que sair vai para o lixo, de onde se pode recuperar.</p>`)}</div>`;
   });
 }
 
@@ -409,7 +494,7 @@ async function espreitarCad() {
   const c = cadernoAVista();
   if (!c) return;
   // Com o campo aberto não se troca a folha debaixo dos dedos de quem escreve.
-  const escreve = document.activeElement?.matches?.('.cd textarea') || document.getElementById('janela')?.open || mao || CD.porGuardar;
+  const escreve = document.activeElement?.matches?.('.cd textarea,.cd input') || document.querySelector('.sobre') || document.getElementById('janela')?.open || mao || CD.porGuardar;
   if (!document.hidden && !escreve && !CD.aCaminho.length) {
     const pid = S.pid;
     const sub = subDoCaderno();
@@ -434,7 +519,7 @@ function imprimirCad() {
   const linhasP = (n) => '<i class="l"></i>'.repeat(n);
   const umaCx = (x) => {
     const f = KD.folha(x.folha);
-    const ops = [...lista(f.fixas), ...x.opcoes.filter((o) => !lista(f.fixas).includes(o))];
+    const ops = [...new Set([...lista(f.fixas), ...x.opcoes, ...x.escolha])];
     return `<article class="${x.de === 'proposta' ? 'prop' : ''}"><small>${h(x.codigo)} ${x.quem ? `· ${h(x.quem)}` : ''}</small><h3>${h(x.titulo)}</h3>${[x.texto && h(x.texto), x.contra && `<b>${h(KD.nomeCampo(f.id, 'contra'))}</b> ${h(x.contra)}`, x.feito && `<b>${f.id === 'marcos' ? 'Pronto quando' : 'Feito quando'}</b> ${h(x.feito)}`, x.ese && `<b>E se</b> ${h(x.ese.replace(/^e se\s+/i, ''))}`, x.passa && h(x.passa), x.pesa && `O que pesa: ${h(x.pesa)}`].filter(Boolean).map((t) => `<p>${t}</p>`).join('')}${f.vista === 'estados' ? svgEstados(x.passos) : ''}${f.vista === 'acessos' ? Object.entries(x.ve).map(([p, v]) => `<p><b>${h(p)}</b> ${KD.VE.map(([k, t]) => quadrado(k === v, t)).join(' ')}</p>`).join('') : ''}${ops.length ? `<p>${ops.map((o) => quadrado(x.escolha.includes(o), o)).join(' ')}</p>` : ''}${lista(f.marcas).length ? `<p class="mk">${f.marcas.map(([k, t]) => quadrado(x.marca === k, t)).join(' ')}</p>` : ''}${x.resposta ? `<p><b>${h(x.resposta)}</b></p>` : linhasP(x.ese || f.id === 'perguntas' ? 2 : 1)}</article>`;
   };
   const folhas = KD.FOLHAS.filter((f) => f.letra && KD.daFolha(c, f.id).length);

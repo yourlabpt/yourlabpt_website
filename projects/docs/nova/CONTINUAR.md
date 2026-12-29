@@ -18,7 +18,9 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/pedir-seq.js` | Pedir ao Claude a partir de uma sequência, e os documentos que faltam |
 | `projects/lib/nova-documentos.js` | Que documentos o projecto devia ter, quais faltam, e os pedidos que os escrevem |
 | `projects/public/nova/caderno.js` | O caderno de decisões: as folhas, o que é uma caixa, o que conta como decidido, o que falta passar, e o que a IA e o cliente lêem. Puro, também no servidor e nos testes |
-| `projects/public/nova/decidir.js` | A página Caderno, a conversa com o cliente, a vista dele, passar para o projecto e imprimir |
+| `projects/public/nova/decidir.js` | A página Caderno: o que cada toque faz, o que se guarda, a conversa com o cliente, a vista dele, passar para o projecto e imprimir |
+| `projects/public/nova/folhas-caderno.js` | Como se vê cada folha: zonas, baralho, tabela, números na frase, percurso, estados, fases. A forma de cada uma está em `ver`, em `caderno.js` |
+| `projects/public/nova/maos-caderno.js` | Os gestos: arrastar, deslizar, puxar um número ou uma seta, e as setas do teclado |
 | `projects/public/nova/estados.js`, `negocio.js` | Os estados por que uma coisa passa (puro), e Desenho › Negócio |
 | `projects/lib/nova-caderno.js`, `packs-caderno.js` | Começar um caderno, a IA que o escreve folha a folha, e o que cada decisão faz ao projecto |
 | `projects/public/nova/jornadas.js` | A página das jornadas: o quadro que guarda sozinho e o painel de cada passo |

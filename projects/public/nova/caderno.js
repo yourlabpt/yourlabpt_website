@@ -28,25 +28,25 @@
    * vazio quer dizer que o caderno é esse sítio, e que a IA o lê daqui.
    */
   const FOLHAS = [
-    { id: 'pagina', g: 'todo', letra: 'C', nome: 'O projecto numa página', pergunta: 'O que já não é verdade? Escreva por cima.', marcas: [['certo', 'Está certo'], ['muda', 'Muda']], campos: ['titulo', 'texto'], porCima: true, vai: 'Canvas', nova: false },
-    { id: 'qualidades', g: 'todo', letra: 'L', nome: 'O que mais pesa', pergunta: 'Ponha por ordem. Se duas chocarem, qual ganha?', campos: ['titulo', 'texto'], fixas: ['1', '2', '3', '4', '5'], uma: true },
-    { id: 'volta', g: 'todo', letra: 'X', nome: 'Quem está à volta', pergunta: 'Quem não entra? Quem falta? O que é mesmo nosso, e não se compra a ninguém?', marcas: FICA, campos: ['titulo', 'texto', 'tipo', 'passa'], vista: 'volta', vai: 'Desenho' },
-    { id: 'percurso', g: 'todo', letra: 'J', nome: 'O percurso', pergunta: 'Falta algum passo? Alguém fica à espera sem saber?', marcas: [['fica', 'Fica'], ['sai', 'Sai']], campos: ['titulo', 'quem', 'grupo'], vista: 'percurso', vai: 'Jornadas' },
-    { id: 'regras', g: 'regras', letra: 'R', nome: 'Regras do negócio', pergunta: 'Seria sempre assim, mesmo só com papel? No máximo sete que nunca mudam.', marcas: [['nunca', 'Nunca muda'], ['pode', 'Pode mudar'], ['sai', 'Sai']], campos: ['titulo', 'opcoes'], porCima: true, rotuloOpcoes: 'Quem a pode mudar', vai: 'Regras do negócio' },
-    { id: 'versao', g: 'regras', letra: 'D', nome: 'O que só vale na primeira versão', pergunta: 'Pode mudar depois? Então não é uma regra do negócio: é uma escolha desta versão.', marcas: MUDA, campos: ['titulo', 'texto'], porCima: true },
-    { id: 'numeros', g: 'regras', letra: 'N', nome: 'Os números que podem mudar', pergunta: 'Que valor? E quem o muda, sem mexer no código?', marcas: [['fixo', 'Fixo'], ['nos', 'Nós mudamos'], ['cada', 'Cada um muda o seu']], campos: ['titulo', 'opcoes', 'plano'], uma: true },
-    { id: 'choques', g: 'regras', letra: 'T', nome: 'Onde o plano não encaixa', pergunta: 'Duas partes do plano que não batem certo. Qual ganha?', campos: ['titulo', 'texto', 'contra', 'opcoes'], uma: true },
-    { id: 'estados', g: 'regras', letra: 'E', nome: 'Os estados por que tudo passa', pergunta: 'Cada seta é uma regra: quem a faz andar?', marcas: [['certo', 'Está certo'], ['sai', 'Sai']], campos: ['titulo', 'passos'], vista: 'estados', vai: 'Desenho, Negócio' },
-    { id: 'casos', g: 'casos', letra: 'U', nome: 'Casos de uso', pergunta: 'Responda ao «E se»: é aí que aparecem as regras que faltam.', marcas: FICA, campos: ['titulo', 'quem', 'feito', 'ese'], vai: 'Requisitos' },
-    { id: 'falhas', g: 'casos', letra: 'F', nome: 'Quando corre mal', pergunta: 'O que se faz? Pode escolher mais do que uma. E já na primeira versão?', marcas: [['fica', 'Já nesta versão'], ['depois', 'Depois']], campos: ['titulo', 'opcoes'], vai: 'Requisitos' },
-    { id: 'acessos', g: 'casos', letra: 'V', nome: 'Quem vê o quê', pergunta: 'Qual é a pior coisa que cada um podia ver ou mudar?', marcas: [['certo', 'Está certo']], campos: ['titulo'], vista: 'acessos', vai: 'Quem entra, e quem vê o quê' },
-    { id: 'guarda', g: 'casos', letra: 'G', nome: 'O que se guarda', pergunta: 'Se isto não se guardasse, o que deixava de funcionar? Sem resposta, não se guarda.', campos: ['titulo', 'texto', 'quem'], fixas: ['não guardar', '30 dias', '6 meses', '1 ano', 'enquanto há conta'], uma: true, vai: 'Dados' },
-    { id: 'marcos', g: 'ambito', letra: 'M', nome: 'As fases', pergunta: 'O que fica em cada uma? E que coisa se abre no fim, para dizer que está pronta?', marcas: MUDA, campos: ['titulo', 'opcoes', 'feito'], todas: true, rotuloOutro: 'Semanas', vai: 'Plano, Fases' },
-    { id: 'medidas', g: 'ambito', letra: 'K', nome: 'Correu bem se', pergunta: 'Como se conta? Uma medida que não se consegue contar não serve.', marcas: MUDA, campos: ['titulo', 'texto'], rotuloResposta: 'Como se conta' },
-    { id: 'depois', g: 'ambito', letra: 'Z', nome: 'Depois da primeira versão', pergunta: '«Já» quer dizer puxar para agora. Por cada um que puxar, o que sai?', marcas: [['fica', 'Já'], ['depois', 'Depois'], ['sai', 'Sai']], campos: ['titulo', 'grupo'], vai: 'Decisões adiadas' },
-    { id: 'abertas', g: 'decidir', letra: 'Q', nome: 'Decisões em aberto', pergunta: 'O que se perdia se fosse decidido daqui a um mês? Se for nada, espere.', campos: ['titulo', 'opcoes', 'pesa', 'dono'], uma: true, rotuloResposta: 'Decidido, e até quando', vai: 'Decisões' },
-    { id: 'perguntas', g: 'decidir', letra: 'P', nome: 'Perguntas', pergunta: 'Escreva a primeira ideia, mesmo incompleta.', campos: ['titulo', 'dono'], rotuloResposta: 'A resposta', vai: 'Perguntas' },
-    { id: 'ferramentas', g: 'decidir', letra: 'W', nome: 'Da regra à ferramenta', pergunta: 'Só no fim. Se uma regra saiu, sai também o que ela pedia.', marcas: [['procurar', 'Procurar fora'], ['nosso', 'Fazemos nós'], ['sai', 'Sai']], campos: ['titulo', 'texto', 'contra', 'pede'], rotuloResposta: 'Candidatos a pesquisar', vai: 'Decisões' },
+    { id: 'pagina', g: 'todo', letra: 'C', nome: 'O projecto numa página', pergunta: 'O que já não é verdade? Escreva por cima.', marcas: [['certo', 'Está certo'], ['muda', 'Muda']], campos: ['titulo', 'texto'], porCima: true, ver: 'pagina', vai: 'Canvas', nova: false },
+    { id: 'qualidades', g: 'todo', letra: 'L', nome: 'O que mais pesa', pergunta: 'Ponha por ordem. Se duas chocarem, qual ganha?', campos: ['titulo', 'texto'], fixas: ['1', '2', '3', '4', '5'], uma: true, ver: 'ordem' },
+    { id: 'volta', g: 'todo', letra: 'X', nome: 'Quem está à volta', pergunta: 'Quem não entra? Quem falta? O que é mesmo nosso, e não se compra a ninguém?', marcas: FICA, campos: ['titulo', 'texto', 'tipo', 'passa'], vista: 'volta', ver: 'volta', vai: 'Desenho' },
+    { id: 'percurso', g: 'todo', letra: 'J', nome: 'O percurso', pergunta: 'Falta algum passo? Alguém fica à espera sem saber?', marcas: [['fica', 'Fica'], ['sai', 'Sai']], campos: ['titulo', 'quem', 'grupo'], vista: 'percurso', ver: 'percurso', vai: 'Jornadas' },
+    { id: 'regras', g: 'regras', letra: 'R', nome: 'Regras do negócio', pergunta: 'Seria sempre assim, mesmo só com papel? No máximo sete que nunca mudam.', marcas: [['nunca', 'Nunca muda'], ['pode', 'Pode mudar'], ['sai', 'Sai']], campos: ['titulo', 'opcoes'], porCima: true, rotuloOpcoes: 'Quem a pode mudar', ver: 'zonas', vai: 'Regras do negócio' },
+    { id: 'versao', g: 'regras', letra: 'D', nome: 'O que só vale na primeira versão', pergunta: 'Pode mudar depois? Então não é uma regra do negócio: é uma escolha desta versão.', marcas: MUDA, campos: ['titulo', 'texto'], porCima: true, ver: 'zonas' },
+    { id: 'numeros', g: 'regras', letra: 'N', nome: 'Os números que podem mudar', pergunta: 'Que valor? E quem o muda, sem mexer no código?', marcas: [['fixo', 'Fixo'], ['nos', 'Nós mudamos'], ['cada', 'Cada um muda o seu']], campos: ['titulo', 'opcoes', 'plano'], uma: true, ver: 'numeros' },
+    { id: 'choques', g: 'regras', letra: 'T', nome: 'Onde o plano não encaixa', pergunta: 'Duas partes do plano que não batem certo. Qual ganha?', campos: ['titulo', 'texto', 'contra', 'opcoes'], uma: true, ver: 'escolha' },
+    { id: 'estados', g: 'regras', letra: 'E', nome: 'Os estados por que tudo passa', pergunta: 'Cada seta é uma regra: quem a faz andar?', marcas: [['certo', 'Está certo'], ['sai', 'Sai']], campos: ['titulo', 'passos'], vista: 'estados', ver: 'estados', vai: 'Desenho, Negócio' },
+    { id: 'casos', g: 'casos', letra: 'U', nome: 'Casos de uso', pergunta: 'Responda ao «E se»: é aí que aparecem as regras que faltam.', marcas: FICA, campos: ['titulo', 'quem', 'feito', 'ese'], ver: 'zonas', vai: 'Requisitos' },
+    { id: 'falhas', g: 'casos', letra: 'F', nome: 'Quando corre mal', pergunta: 'O que se faz? Pode escolher mais do que uma. E já na primeira versão?', marcas: [['fica', 'Já nesta versão'], ['depois', 'Depois']], campos: ['titulo', 'opcoes'], ver: 'zonas', vai: 'Requisitos' },
+    { id: 'acessos', g: 'casos', letra: 'V', nome: 'Quem vê o quê', pergunta: 'Qual é a pior coisa que cada um podia ver ou mudar?', marcas: [['certo', 'Está certo']], campos: ['titulo'], vista: 'acessos', ver: 'acessos', vai: 'Quem entra, e quem vê o quê' },
+    { id: 'guarda', g: 'casos', letra: 'G', nome: 'O que se guarda', pergunta: 'Se isto não se guardasse, o que deixava de funcionar? Sem resposta, não se guarda.', campos: ['titulo', 'texto', 'quem'], fixas: ['não guardar', '30 dias', '6 meses', '1 ano', 'enquanto há conta'], uma: true, ver: 'escolha', vai: 'Dados' },
+    { id: 'marcos', g: 'ambito', letra: 'M', nome: 'As fases', pergunta: 'O que fica em cada uma? E que coisa se abre no fim, para dizer que está pronta?', marcas: MUDA, campos: ['titulo', 'opcoes', 'feito'], todas: true, rotuloOutro: 'Semanas', ver: 'marcos', vai: 'Plano, Fases' },
+    { id: 'medidas', g: 'ambito', letra: 'K', nome: 'Correu bem se', pergunta: 'Como se conta? Uma medida que não se consegue contar não serve.', marcas: MUDA, campos: ['titulo', 'texto'], rotuloResposta: 'Como se conta', ver: 'zonas' },
+    { id: 'depois', g: 'ambito', letra: 'Z', nome: 'Depois da primeira versão', pergunta: '«Já» quer dizer puxar para agora. Por cada um que puxar, o que sai?', marcas: [['fica', 'Já'], ['depois', 'Depois'], ['sai', 'Sai']], campos: ['titulo', 'grupo'], ver: 'zonas', vai: 'Decisões adiadas' },
+    { id: 'abertas', g: 'decidir', letra: 'Q', nome: 'Decisões em aberto', pergunta: 'O que se perdia se fosse decidido daqui a um mês? Se for nada, espere.', campos: ['titulo', 'opcoes', 'pesa', 'dono'], uma: true, rotuloResposta: 'Decidido, e até quando', ver: 'escolha', vai: 'Decisões' },
+    { id: 'perguntas', g: 'decidir', letra: 'P', nome: 'Perguntas', pergunta: 'Escreva a primeira ideia, mesmo incompleta.', campos: ['titulo', 'dono'], rotuloResposta: 'A resposta', ver: 'perguntas', vai: 'Perguntas' },
+    { id: 'ferramentas', g: 'decidir', letra: 'W', nome: 'Da regra à ferramenta', pergunta: 'Só no fim. Se uma regra saiu, sai também o que ela pedia.', marcas: [['procurar', 'Procurar fora'], ['nosso', 'Fazemos nós'], ['sai', 'Sai']], campos: ['titulo', 'texto', 'contra', 'pede'], rotuloResposta: 'Candidatos a pesquisar', ver: 'zonas', vai: 'Decisões' },
     { id: 'decidido', g: 'decidir', nome: 'O que ficou decidido', pergunta: 'Leia em voz alta. É o que fica valer a partir de hoje.', resumo: true },
     { id: 'livre', g: 'livre', nome: 'Folha livre', pergunta: 'Escreva e desenhe à vontade. Use os códigos das caixas.', livre: true },
   ];
@@ -188,6 +188,58 @@
     return out;
   }
   const porPassar = (c) => unidades(c).filter((u) => u.estado !== 'igual');
+  /** Das que faltam passar, as que alguém decidiu. As outras são perguntas que ficam registadas em aberto. */
+  const decididasPorPassar = (c) => porPassar(c).filter((u) => u.caixas.some((id) => decidida(c.caixas.find((x) => x.id === id))));
+
+  // ---- mexer nas coisas em vez de carregar em botões ---------------------------------------------------
+  /** Para onde vai um cartão deslizado: à direita a primeira resposta, à esquerda sai, para baixo a do meio. */
+  function gestos(f) {
+    const m = folha(f).marcas || [];
+    const [a, b] = m.filter(([k]) => k !== 'sai');
+    return { direita: a || null, baixo: b || null, esquerda: m.find(([k]) => k === 'sai') || null };
+  }
+  /** O que uma pessoa confirma de uma vez nesta folha: o que já estava dito. Uma proposta espera sempre por um sim só dela. */
+  function deUmaVez(c, f) {
+    const { ver, marcas = [] } = folha(f);
+    const l = daFolha(c, f).filter((x) => !decidida(x));
+    if (f === 'numeros') return l.filter((x) => x.plano[0]).map((x) => ({ id: x.id, escolha: [x.plano[0]] }));
+    if (f === 'pagina') return l.filter((x) => valor(x)).map((x) => ({ id: x.id, marca: 'certo' }));
+    if (f === 'acessos') { const p = pessoasDe(c); return l.filter((x) => p.every((y) => x.ve[y])).map((x) => ({ id: x.id, marca: 'certo' })); }
+    if (['volta', 'percurso', 'estados', 'marcos'].includes(ver)) return l.map((x) => ({ id: x.id, marca: marcas[0][0] }));
+    if (['versao', 'casos', 'medidas', 'depois'].includes(f)) return l.filter((x) => ['plano', 'projecto'].includes(x.de)).map((x) => ({ id: x.id, marca: f === 'depois' ? 'depois' : 'fica' }));
+    return [];
+  }
+  /** Quem entra na tabela de quem vê o quê: as pessoas que lá estão, e não quem só aparece num percurso. */
+  function pessoasDe(c) {
+    const p = [...new Set(daFolha(c, 'acessos').flatMap((x) => Object.keys(x.ve)))];
+    return p.length ? p : c.personas;
+  }
+  /** Uma pergunta da primeira folha a que ainda ninguém respondeu: só essas é que a IA escreve. */
+  const porEscrever = (x) => !x.texto && !x.resposta && !x.marca;
+  const pessoasDoPercurso = (c) => [...new Set([...daFolha(c, 'percurso').map((x) => x.quem).filter(Boolean), ...c.personas])].slice(0, 8);
+  /** Quem só vê uma coisa, e mais nenhuma: ou foi engano, ou alguém tem de dizer porquê. */
+  function estranhas(l) {
+    if (l.length < 3) return [];
+    return [...new Set(l.flatMap((x) => Object.keys(x.ve)))].map((p) => ({ pessoa: p, em: l.filter((x) => ['ve', 'gere'].includes(x.ve[p])), nada: l.filter((x) => x.ve[p] === 'nao').length })).filter((x) => x.em.length === 1 && x.nada === l.length - 1).map((x) => ({ pessoa: x.pessoa, id: x.em[0].id }));
+  }
+  /**
+   * Os valores por onde se arrasta um número. Quando são todos números com a mesma unidade («15 dias», «30 €»),
+   * a escala é contínua e passa um pouco dos extremos; senão anda de resposta em resposta.
+   */
+  function escala(c) {
+    const actual = escolhas(c)[0] || '';
+    const vistos = [...new Set([...c.opcoes, ...c.plano, actual].filter(Boolean))];
+    const m = vistos.map((v) => v.match(/^(\D*)(\d+)(\D*)$/));
+    const n = m.map((x) => (x ? Number(x[2]) : NaN));
+    if (vistos.length > 1 && m.every((x) => x && x[1] === m[0][1] && x[3] === m[0][3]) && n.every(Number.isSafeInteger)) {
+      const [a, b] = [Math.min(...n), Math.max(...n)];
+      const passo = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000].find((p) => (b - a) / p <= 60 && n.every((x) => (x - a) % p === 0)) || 1;
+      const folga = Math.ceil((b - a) / 4 / passo) * passo;
+      const min = a - folga < 0 ? a % passo : a - folga;
+      return { numerica: true, min, max: b + folga, passo, para: (v) => `${m[0][1]}${v}${m[0][3]}`, de: (t) => Number(String(t).replace(/\D/g, '')) };
+    }
+    return { numerica: false, min: 0, max: Math.max(0, vistos.length - 1), passo: 1, para: (i) => vistos[i] || '', de: (t) => Math.max(0, vistos.indexOf(t)) };
+  }
 
   // ---- o que a IA lê -----------------------------------------------------------------------------------
   /** Só o que manda, para ir com cada tarefa: o que nenhum outro sítio do projecto diz. */
@@ -209,5 +261,5 @@
   /** O que o cliente pode ver: nada do que é só da equipa. */
   const paraCliente = (c) => ({ ...c, plano: { nome: c.plano.nome, texto: '' }, notas: c.notas.filter((n) => !n.privada), caixas: c.caixas.map(({ foi, porque, ...x }) => ({ ...x, foi: null, porque: '' })), escrever: null, leitura: null });
 
-  return { FOLHAS, GRUPOS, COM_CAIXAS, CAMPOS, VE, TIPOS_NOTA, MAX, folha, nomeCampo, normalizar, caixa, codigoNovo, decidida, contar, daFolha, porDizer, semPergunta, nomeMarca, escolhas, valor, emFrase, resumo, impressao, unidades, porPassar, paraTarefa, paraIA, paraCliente, linhasDe };
+  return { FOLHAS, GRUPOS, COM_CAIXAS, CAMPOS, VE, TIPOS_NOTA, MAX, folha, nomeCampo, normalizar, caixa, codigoNovo, decidida, contar, daFolha, porDizer, semPergunta, nomeMarca, escolhas, valor, emFrase, resumo, impressao, unidades, porPassar, decididasPorPassar, gestos, deUmaVez, pessoasDe, porEscrever, pessoasDoPercurso, estranhas, escala, paraTarefa, paraIA, paraCliente, linhasDe };
 }));

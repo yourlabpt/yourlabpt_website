@@ -29,7 +29,7 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | --- | --- | --- | --- |
 | Todos os projectos | Continuar onde ficou | criar, arquivar, lixo, o que espera por si, procurar | |
 | Hoje | O que precisa de si | lista ordenada, adiar para amanhã, escolher avisos, subprojectos (criar, editar, arquivar, apagar, passar a projecto) | |
-| Caderno | Decidir com quem conhece o negócio | dezanove folhas de caixas para marcar, escritas pela IA a partir de um plano ou à mão, o ecrã inteiro para a conversa com o cliente, a vista do cliente, notas e folha livre, passar para o projecto, pedir à IA que leia as respostas, imprimir | |
+| Caderno | Decidir com quem conhece o negócio | dezanove folhas, cada uma com a forma do que se decide nela, escritas pela IA a partir de um plano ou à mão, o ecrã inteiro para a conversa com o cliente, a vista do cliente, notas e folha livre, passar para o projecto, pedir à IA que leia as respostas, imprimir | |
 | Canvas | Quem precisa, e o que é palpite | o quadro do projecto em oito caixas, cada uma aberta numa janela onde se pede uma mudança, se vê o antes e o depois e se aprova, com o que uma mudança afecta e os pedidos para o Claude Code; nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
 | Requisitos | O que se consegue fazer | jornadas desenhadas no quadro, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
 | Ecrãs | Ver e experimentar antes de haver código | por jornada e por situação, uma ou duas propostas, comentar uma parte, pedir uma versão com os comentários, pôr ao lado da aplicação, «A pessoa percebeu sem eu explicar?», aprovar, pedir que se construa, percorrer os do repositório | uma ligação pública para um ecrã por aprovar |
@@ -92,9 +92,19 @@ Pedido do Tulio, 29-12-2026: levar para a plataforma, na fase de pensar, um cade
 
 - **Uma decisão, uma caixa.** Cada caixa tem um código (R4, U2), que serve para falar dela em notas e em conversas, e que nunca se volta a usar. A linha a cheio já estava no plano ou no projecto; a tracejada é uma proposta. A cor da borda é a pessoa. Os casos trazem um «E se»: um «Fica» com o «E se» por responder diz que falta resposta.
 - **Começar** com um plano colado, com um documento da Biblioteca, ou só com o que o projecto já diz. A IA escreve uma folha de cada vez e guarda no fim de cada uma; pode ir-se marcando as que já lá estão. Diz-se «do plano» só quando a citação está mesmo no plano, palavra por palavra: quem confirma é a plataforma, e não a IA.
-- **Marcar é um toque, e guarda sozinho.** Várias pessoas marcam ao mesmo tempo, cada uma no seu aparelho; vêem o que as outras marcaram ao fim de poucos segundos.
+- **Decide-se mexendo na própria coisa** (pedido do Tulio, 29-12-2026: «não baseada só em cliques de botões, mas em interação com os objetos»). A resposta é o sítio onde a coisa está:
+  - *zonas* (regras, casos, falhas, âmbito, ferramentas): arrasta-se o cartão para «Nunca muda», «Pode mudar», ou para baixo, para sair. À oitava regra que nunca muda pergunta-se logo qual passa a poder mudar;
+  - *números*: estão dentro da frase. Puxam-se para o lado, ou abre-se a escala, com o valor do plano marcado. A palavra a seguir diz quem o muda;
+  - *quem vê o quê*: uma tabela, e cada toque muda a casa. Uma pessoa que só entra numa coisa faz uma pergunta;
+  - *percurso, estados e fases*: muda-se o desenho. Um passo passa para outra raia, uma entrega para outra fase, e de uma caixa puxa-se uma seta para outra ou para o vazio;
+  - *o que mais pesa*: arrastam-se as linhas; *o que se guarda*: uma régua por coisa.
+- **Nenhum gesto é o único caminho.** Um toque abre o cartão, com as mesmas zonas por palavras; as setas do teclado mudam de zona e de ordem.
+- **No telemóvel, e com o cliente, um cartão de cada vez:** à direita a primeira resposta da folha, à esquerda sai, para baixo a do meio. As palavras por baixo fazem o mesmo, e «Anular» traz o último de volta. O que o plano já dizia não entra no baralho: confirma-se de uma vez. Uma proposta da IA espera sempre por um sim só dela.
+- **Escreve-se onde se lê:** por cima do texto do cartão, no fim de uma zona para juntar outro, e no papel da folha livre.
+- **A página é a folha.** À vista ficam o nome, a pergunta e a barra. O princípio, os gestos e para onde vai estão no «?»; imprimir, partilhar e trocar o plano, nos três pontos; a IA numa linha no fim. Esta é a única página sem o alternador «Guiado, Tudo» à vista: «Tudo» está nos três pontos.
+- **Guarda sozinho.** Várias pessoas marcam ao mesmo tempo, cada uma no seu aparelho; vêem o que as outras marcaram ao fim de poucos segundos.
 - **Com o cliente:** «Abrir com o cliente» deixa o ecrã só com o caderno, sem as notas da equipa, e o que se marcar diz em que conversa foi. No fim lê-se «O que ficou decidido». «Partilhar com o cliente» mostra-o na vista dele, onde marca, responde e deixa notas, e mais nada. O texto do plano e as notas só da equipa não saem do servidor para ele.
-- **Passar para o projecto** é outro passo, e lê-se antes. Cada folha tem um destino, que passa a mandar:
+- **Passar para o projecto** é outro passo, e lê-se antes. O botão conta só o que alguém decidiu; as perguntas sem resposta aparecem à parte e passam em aberto. Cada folha tem um destino, que passa a mandar:
 
 | Folha | Vai para |
 | --- | --- |
@@ -375,6 +385,8 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
 20. **As sequências têm quadro próprio** (`sequencias.js`), e não o dos diagramas: esse desenha uma sequência, mas não deixa mexer em ciclos nem em escolhas. Guardam-se em `project.nova.sequencias` e vão para o repositório quando uma pessoa quer, porque lá cada gravação é um commit no ramo principal.
 21. **Um pedido por módulo não corre ao lado dos outros:** a construção faz uma peça de cada vez, por ordem.
 22. **O caderno vive na plataforma, e não no repositório.** O que se decide passa para o sítio que já existia, e é esse que vai para os ficheiros. Os riscos feitos à mão na folha livre ficam para as pessoas: a IA lê as notas, e não o desenho.
+23. **O «E se» fica no caso de uso, e não no passo do percurso.** Um caso não diz a que passo pertence, e adivinhá-lo punha perguntas no sítio errado.
+24. **O caderno não tem gesto para apagar uma caixa de vez.** Largar em «Sai» guarda-a riscada, porque também é uma decisão. Apagar está em «Mudar tudo».
 
 ## Por decidir
 

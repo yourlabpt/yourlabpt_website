@@ -210,5 +210,16 @@
         }
       ]
     }
+  },
+  {
+    "id": "pagina-so-com-o-plano",
+    "nome": "A primeira folha responde com o que o plano diz, e cala-se no resto",
+    "projecto": "caderno_oficina",
+    "pede": {"pedido": "caderno_folha", "folha": "pagina"},
+    "verifica": [{"nome": "Cada resposta diz a que pergunta responde.", "campo": "itens.*.titulo", "todos": "^C\\d+$"}, {"nome": "Cada uma responde por palavras.", "campo": "itens.*.texto", "todos": "\\S{4}"}, {"nome": "Não inventa quantidades.", "campo": "itens", "numeros": true}],
+    "juiz": ["Nenhuma resposta diz uma coisa que o plano não diz."],
+    "inteira": true,
+    "boa": {"itens": [{"titulo": "C1", "texto": "O orçamento é aceite antes de se mexer na bicicleta, e hoje isso combina-se de boca.", "citacao": "", "ref": ""}]},
+    "ma": {"itens": [{"titulo": "C1", "texto": "Os clientes esperam 45 minutos ao balcão.", "citacao": "", "ref": ""}]}
   }
 ]

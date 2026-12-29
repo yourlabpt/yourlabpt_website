@@ -12,6 +12,7 @@ const linhas = (v, n = 8, max = 120) => [...new Set((Array.isArray(v) ? v : []).
 const COMUM = '"citacao":"<as palavras exactas do plano; vazio se o plano não o diz>","ref":"<a secção ou o marco do plano, se tiver>"';
 /** What a box of each sheet has, and how many are enough. `ok`: without this it is not a box. */
 const FORMAS = {
+  pagina: { max: 9, forma: '{"titulo":"<o código da pergunta, por exemplo C1>","texto":"<a resposta que o plano dá, em uma ou duas frases>"', nota: 'Responda às perguntas que já lá estão, só com o que o plano ou o projecto dizem. Uma pergunta que nenhum dos dois responde fica de fora: a resposta é de uma pessoa.', ok: (x) => /^C\d+$/.test(x.titulo) && x.texto },
   volta: { max: 14, forma: '{"titulo":"<quem ou que serviço>","tipo":"<pessoa|nosso|fora>","texto":"<o que faz aqui, numa frase>","passa":"<o que passa entre isto e a aplicação>"', nota: 'pessoa: quem usa. nosso: uma responsabilidade que é da aplicação e não se compra. fora: um tipo de serviço de outra empresa (vídeo, pagamento, email), sem escolher a marca, a não ser que o plano a diga.' },
   percurso: { max: 14, forma: '{"titulo":"<uma só acção, até oito palavras, começa pelo verbo>","quem":"<quem a faz>","grupo":"<o nome do percurso, igual em todos os passos dele>"', nota: 'A acção mais importante, do princípio ao fim, por ordem. Um percurso só; dois se o plano tiver duas acções centrais.', ok: (x) => x.titulo && x.quem && x.grupo },
   regras: { max: 18, forma: '{"titulo":"<uma frase que valeria mesmo só com papel>","opcoes":["<quem a pode mudar: um papel, ou «a lei»>"]', nota: 'Primeiro as do plano. Depois as que alguém vai perguntar e o plano não diz: quem falta, quem cancela, o que se devolve, quem vê o quê.', ok: (x) => x.titulo && !/\b(sistema|ecr[ãa]|bot[ãa]o|base de dados|aplicação)\b/i.test(x.titulo) },
@@ -47,7 +48,7 @@ const cadernoFolha = {
   maxTokens: 8192,
   slice: ({ input }) => [input.plano && `O plano (é o que manda):\n<<<\n${input.plano}\n>>>`, input.projecto, input.caderno && `As folhas já escritas, com o que se decidiu:\n${input.caderno}`].filter(Boolean).join('\n\n'),
   changeMax: 8000,
-  change: ({ input }) => `Escreva a folha «${Caderno.folha(input.folha)?.nome}». ${FORMAS[input.folha]?.nota || ''}\nA pergunta que a pessoa vai fazer a cada caixa: ${Caderno.folha(input.folha)?.pergunta}\nJá existem, não repita:\n${input.jaTem || '(nenhuma)'}`,
+  change: ({ input }) => `Escreva a folha «${Caderno.folha(input.folha)?.nome}». ${FORMAS[input.folha]?.nota || ''}\nA pergunta que a pessoa vai fazer a cada caixa: ${Caderno.folha(input.folha)?.pergunta}\n${input.folha === 'pagina' ? 'As perguntas, cada uma com o seu código' : 'Já existem, não repita'}:\n${input.jaTem || '(nenhuma)'}`,
   contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[${FORMAS[input.folha]?.forma || '{'},${COMUM}}]}\nNo máximo ${FORMAS[input.folha]?.max || 5}.`,
   validate(answer, { input }) {
     const raw = Array.isArray(answer?.itens) ? answer.itens : [];
@@ -67,14 +68,14 @@ const cadernoLer = {
   maxTokens: 8192,
   slice: ({ input }) => input.caderno,
   change: ({ input }) => `Leia as respostas e as notas${input.desde ? `. A última leitura foi em ${input.desde}: comece pelo que é novo` : ''}. Diga o que elas obrigam a decidir a seguir.`,
-  contract: `Responda APENAS com este JSON, sem texto antes ou depois:\n{"resumo":"<o que ficou decidido e o que mudou, até três frases>","caixas":[{"folha":"<${Object.keys(FORMAS).join('|')}>","porque":"<os códigos das caixas ou a nota que o obrigam, e a razão, numa frase>", <e os campos dessa folha>}],"conversa":["<uma pergunta para fazer ao cliente na próxima conversa>"]}\nNo máximo 12 caixas e 5 perguntas. Os campos de cada folha:\n${Object.entries(FORMAS).map(([k, f]) => `${k}: ${f.forma}}`).join('\n')}`,
+  contract: `Responda APENAS com este JSON, sem texto antes ou depois:\n{"resumo":"<o que ficou decidido e o que mudou, até três frases>","caixas":[{"folha":"<${Object.keys(FORMAS).filter((k) => k !== 'pagina').join('|')}>","porque":"<os códigos das caixas ou a nota que o obrigam, e a razão, numa frase>", <e os campos dessa folha>}],"conversa":["<uma pergunta para fazer ao cliente na próxima conversa>"]}\nNo máximo 12 caixas e 5 perguntas. Os campos de cada folha:\n${Object.entries(FORMAS).filter(([k]) => k !== 'pagina').map(([k, f]) => `${k}: ${f.forma}}`).join('\n')}`,
   validate(answer, { input }) {
     const raw = Array.isArray(answer?.caixas) ? answer.caixas : [];
     const ha = new Set(input.codigos);
     // A new box has to point at what a person said: a code that is there, or the words of a note.
     const notas = String(input.notas || '').toLowerCase();
     const temOrigem = (c) => (c.porque.match(/\b[A-Z]\d+\b/g) || []).some((x) => ha.has(x)) || (c.porque.match(/«([^»]{6,})»/g) || []).some((q) => notas.includes(q.slice(1, -1).toLowerCase()));
-    const caixas = raw.filter((x) => FORMAS[x?.folha]).map((x) => ler(x.folha, x)).filter((c) => serve(c.folha, c) && c.porque && temOrigem(c)).slice(0, 12);
+    const caixas = raw.filter((x) => FORMAS[x?.folha] && x.folha !== 'pagina').map((x) => ler(x.folha, x)).filter((c) => serve(c.folha, c) && c.porque && temOrigem(c)).slice(0, 12);
     return { result: { resumo: linha(answer?.resumo, 1000), caixas, conversa: linhas(answer?.conversa, 5, 300).filter((q) => q.endsWith('?')), summary: `${caixas.length} caixas novas.` }, dropped: raw.length - caixas.length };
   },
   inputError: ({ input }) => (input?.respostas ? '' : 'Ainda não há respostas nem notas para ler. Marque algumas caixas primeiro.'),

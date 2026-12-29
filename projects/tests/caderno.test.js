@@ -192,3 +192,111 @@ test('a reading only adds boxes that point at what somebody said', () => {
   const f = cadernoFolha.validate({ itens: [{ titulo: 'O sistema envia um aviso' }, { titulo: 'Paga-se ao levantar' }] }, { input: { folha: 'regras' } });
   assert.deepEqual(f.result.itens.map((x) => x.titulo), ['Paga-se ao levantar']);
 });
+
+test('several answers go in one touch, and a card is dropped before another', () => {
+  const p = novo();
+  const [a, b, c] = ['Uma', 'Duas', 'Três'].map((titulo) => caixa(p, 'regras', { titulo }));
+  fazer(p, 'caderno_marcar', { varias: [{ id: a, marca: 'nunca' }, { id: b, marca: 'pode' }] });
+  assert.deepEqual(Caderno.daFolha(cad(p), 'regras').map((x) => x.marca), ['nunca', 'pode', '']);
+  fazer(p, 'caderno_caixa', { id: c, antes: a });
+  assert.deepEqual(Caderno.daFolha(cad(p), 'regras').map((x) => x.id), [c, a, b]);
+  fazer(p, 'caderno_caixa', { id: c, antes: '' });
+  assert.deepEqual(Caderno.daFolha(cad(p), 'regras').map((x) => x.id), [a, b, c]);
+  assert.equal(Caderno.daFolha(cad(p), 'regras')[0].marca, 'nunca');
+});
+
+test('what a phase delivers moves to another phase, and keeps being in or out', () => {
+  const p = novo();
+  const a = caixa(p, 'marcos', { titulo: 'Loja', opcoes: ['Balcão', 'Fila', 'Etiquetas'] });
+  const b = caixa(p, 'marcos', { titulo: 'Casa', opcoes: ['Recolha', 'Entrega'] });
+  marcar(p, a, { escolha: ['Balcão', 'Fila'] });
+  marcar(p, b, { escolha: ['Recolha'] });
+  const de = (id) => cad(p).caixas.find((x) => x.id === id);
+  fazer(p, 'caderno_entrega', { de: a, para: b, texto: 'Etiquetas' });
+  assert.deepEqual([de(a).opcoes, de(a).escolha, de(b).opcoes, de(b).escolha], [['Balcão', 'Fila'], [], ['Recolha', 'Entrega', 'Etiquetas'], ['Recolha']]);
+  fazer(p, 'caderno_entrega', { de: a, para: b, texto: 'Fila' });
+  assert.deepEqual(de(b).escolha, ['Recolha', 'Fila']);
+  assert.throws(() => fazer(p, 'caderno_entrega', { de: a, para: b, texto: 'Balcão' }), /sem nada para entregar/);
+});
+
+test('only what was already said is confirmed at once; an idea of the AI waits for its own yes', () => {
+  const p = novo();
+  const c = cad(p);
+  Cad.juntarCaixas(c, [
+    { folha: 'casos', titulo: 'Deixa a bicicleta', citacao: 'Uma oficina de bicicletas.' }, { folha: 'casos', titulo: 'Pede uma recolha' },
+    { folha: 'numeros', titulo: 'Dias para levantar', opcoes: ['15 dias', '30 dias'], plano: ['15 dias'] }, { folha: 'numeros', titulo: 'Avisos' },
+    { folha: 'regras', titulo: 'Aceitar antes', citacao: 'O cliente aceita o orçamento antes de se mexer na bicicleta.' },
+    { folha: 'acessos', titulo: 'O orçamento', ve: { Dona: 'gere', Cliente: 'seu' } }, { folha: 'acessos', titulo: 'As contas', ve: { Dona: 'gere' } },
+  ]);
+  const vez = (f) => Caderno.deUmaVez(c, f).map((x) => c.caixas.find((y) => y.id === x.id).titulo);
+  assert.deepEqual([vez('casos'), vez('numeros'), vez('regras'), vez('acessos')], [['Deixa a bicicleta'], ['Dias para levantar'], [], ['O orçamento']]);
+  assert.deepEqual(Caderno.deUmaVez(c, 'numeros')[0].escolha, ['15 dias']);
+});
+
+test('a swiped card goes where the sheet has an answer for that side', () => {
+  assert.deepEqual(Object.values(Caderno.gestos('regras')).map((x) => x?.[0]), ['nunca', 'pode', 'sai']);
+  assert.deepEqual(Object.values(Caderno.gestos('falhas')).map((x) => x?.[0]), ['fica', 'depois', undefined]);
+  for (const f of Caderno.COM_CAIXAS) for (const r of Object.values(Caderno.gestos(f.id))) if (r) assert.ok(f.marcas.some(([k]) => k === r[0]));
+});
+
+test('a number is dragged along its own scale, and words go from answer to answer', () => {
+  const e = Caderno.escala(Caderno.caixa({ id: 'a', folha: 'numeros', titulo: 'x', opcoes: ['15 dias', '30 dias', '60 dias'], plano: ['15 dias'] }));
+  assert.ok(e.numerica && e.min >= 0 && e.max > 60 && (15 - e.min) % e.passo === 0);
+  assert.deepEqual([e.para(45), e.de('30 dias')], ['45 dias', 30]);
+  const t = Caderno.escala(Caderno.caixa({ id: 'b', folha: 'numeros', titulo: 'x', opcoes: ['nunca', 'uma vez por ano'] }));
+  assert.deepEqual([t.numerica, t.para(1), t.de('nunca')], [false, 'uma vez por ano', 0]);
+  assert.equal(Caderno.escala(Caderno.caixa({ id: 'c', folha: 'numeros', titulo: 'x' })).max, 0);
+});
+
+test('the table has who is in it, and asks about the one who only gets into one thing', () => {
+  const p = novo();
+  const c = cad(p);
+  Cad.juntarCaixas(c, [['O orçamento', 'nao'], ['As peças', 've'], ['As contas', 'nao']].map(([titulo, v]) => ({ folha: 'acessos', titulo, ve: { Dona: 'gere', Aprendiz: v } })));
+  Cad.juntarCaixas(c, [{ folha: 'percurso', titulo: 'Avisa', quem: 'O sistema', grupo: 'Deixar' }]);
+  assert.deepEqual(Caderno.pessoasDe(c), ['Dona', 'Aprendiz']);
+  assert.deepEqual(Caderno.estranhas(Caderno.daFolha(c, 'acessos')).map((x) => [x.pessoa, c.caixas.find((y) => y.id === x.id).titulo]), [['Aprendiz', 'As peças']]);
+});
+
+test('a step marked as one step is one step in the journey, whatever its words', () => {
+  const p = novo();
+  for (const [quem, titulo] of [['Cliente', 'Chega à loja e deixa a bicicleta'], ['Dona', 'Vê, escreve o orçamento e telefona']]) marcar(p, caixa(p, 'percurso', { quem, titulo, grupo: 'Deixar' }), { marca: 'fica' });
+  passar(p);
+  const d = nova.ler(p).jornadas[0].desenho;
+  assert.deepEqual(d.passos.map((x) => [d.raias.find((r) => r.id === x.raia).nome, x.nome]), [['Cliente', 'Chega à loja e deixa a bicicleta'], ['Dona', 'Vê, escreve o orçamento e telefona']]);
+  assert.equal(d.ligacoes.length, 1);
+});
+
+test('the AI answers the questions of the first page that nobody answered, and only those', async () => {
+  const p = novo();
+  const c1 = cad(p).caixas.filter((x) => x.folha === 'pagina');
+  marcar(p, c1[1].id, { marca: 'muda', resposta: 'A dona.' });
+  Cad.pedirFolhas(p, '', ['pagina']);
+  let pedido = null;
+  await Cad.escrever({
+    projectId: 'p1',
+    gravar: async (fn) => fn(p),
+    runPack: async (pack, { input }) => { pedido = input; return { result: { itens: [{ titulo: 'C1', texto: 'Perde-se a conta às bicicletas.', citacao: '' }, { titulo: 'C2', texto: 'Outra pessoa.' }, { titulo: 'C99', texto: 'Nada.' }] } }; },
+  });
+  const agora = cad(p).caixas.filter((x) => x.folha === 'pagina');
+  assert.match(pedido.jaTem, /C1:/);
+  assert.doesNotMatch(pedido.jaTem, /C2:/);
+  assert.equal(agora.length, c1.length);
+  assert.deepEqual([agora[0].texto, agora[0].de, agora[1].texto, agora[1].resposta], ['Perde-se a conta às bicicletas.', 'proposta', '', 'A dona.']);
+  assert.ok(cadernoFolha.validate({ itens: [{ titulo: 'C1', texto: 'Sim.' }, { titulo: 'Outra', texto: 'Sim.' }] }, { input: { folha: 'pagina' } }).result.itens.length === 1);
+});
+
+test('the phases a new project is born with are not decisions', () => {
+  const p = { id: 'p1', name: 'Oficina', requirements: [], clarificationQuestions: [], phases: ['Fase 1 - MVP validavel', 'Fase 2 - Operacao e relatorios', 'Fase 3 - Integracoes finais'].map((name, i) => ({ id: `F${i}`, name, deliverables: ['x'] })) };
+  Cad.comecar(p, { plano: {}, quem: EU });
+  assert.equal(Caderno.daFolha(cad(p), 'marcos').length, 0);
+});
+
+test('the client may answer several at once, and still changes nothing but answers', () => {
+  const p = novo();
+  const [a, b] = ['Uma', 'Duas'].map((titulo) => caixa(p, 'casos', { titulo }));
+  const cliente = (args) => fazer(p, 'caderno_marcar_cliente', args, { nome: 'Rui', quemId: 'c1', agora: EU.agora }, true);
+  assert.throws(() => cliente({ varias: [{ id: a, marca: 'fica' }] }), /não está partilhado/);
+  fazer(p, 'caderno_partilhar', { sim: true });
+  cliente({ varias: [{ id: a, marca: 'fica', titulo: 'Outra coisa' }, { id: b, marca: 'sai' }] });
+  assert.deepEqual(Caderno.daFolha(cad(p), 'casos').map((x) => [x.titulo, x.marca, x.cliente]), [['Uma', 'fica', true], ['Duas', 'sai', true]]);
+});
