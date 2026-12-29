@@ -176,10 +176,13 @@ function jornadasNoQuadro() {
   const esquecidas = quemJaConhecemos().filter((n) => !comJornada.has(n.toLowerCase())).slice(0, 5);
   const quemFalta = esquecidas.length ? cartao(`<h3>Quem ainda não tem jornada</h3><p class="m">Estão no projecto, e ainda ninguém contou o que fazem.</p><div class="fila junta">${esquecidas.map((n) => bt(n, () => editarJornada(null, n), 's')).join('')}</div>`) : '';
   if (!j) return cartao(`<h2>O que faz cada pessoa, passo a passo</h2><p>Escolha uma pessoa e desenhe o que ela faz do princípio ao fim, com quem está à volta. Sem falar de tecnologia.</p><div class="fila">${bt('Desenhar a primeira', () => editarJornada(null), 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('jornadas'), 's')}</div>`) + quemFalta;
-  prepararJornada(j);
-  const escolher = `<nav class="abas" aria-label="Jornada">${l.map((x) => `<button type="button" class="t" aria-pressed="${x === j}" title="${h(`${x.quem}: ${x.titulo}`)}" ${faz(async () => { await largarJornada(); S.jn = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}<button type="button" class="t" ${faz(() => editarJornada(null))}>+ Nova jornada</button></nav>`;
+  const emSeq = S.jv === 'seq';
+  if (!emSeq) prepararJornada(j);
+  const escolher = `<nav class="abas" aria-label="Jornada">${l.map((x) => `<button type="button" class="t" aria-pressed="${x === j}" title="${h(`${x.quem}: ${x.titulo}`)}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jn = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}<button type="button" class="t" ${faz(() => editarJornada(null))}>+ Nova jornada</button></nav>`;
   const aprovada = j.estado === 'aprovada';
-  return `${escolher}<section class="b mesa-c4"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
+  const modo = `<nav class="abas" aria-label="Como ver esta jornada">${[['', 'Passos'], ['seq', 'Sequência']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.jv || '') === k}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jv = k; desenhar(); })}>${t}</button>`).join('')}</nav>`;
+  if (emSeq) return escolher + modo + sequenciaDaJornada(j);
+  return `${escolher}${modo}<section class="b mesa-c4"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
 <div data-jornada></div>
 <p class="dica"><b>Agora:</b> <span data-dica-jornada>${h(JQ.dica(desenhoAgora(j), j))}</span></p>
 <div class="fila">${aprovada ? bt('Ver o desenho', () => ir({ pag: 'Desenho' }), 'p') : bt('Está certo, aprovar', async () => { await largarJornada(); await mudar('jornada_aprovar', { id: j.id }); }, 'p')}${bt('Mudar o objectivo', () => editarJornada(j), 's')}${bt('Pedir outra à IA', rascunhoDe('jornadas'), 's')}${bt('Apagar', async () => { await largarJornada(); await mudar('jornada_apagar', { id: j.id }); })}</div></section>${quemFalta}`;

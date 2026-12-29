@@ -266,7 +266,7 @@ const aprovarOsQueConferem = () => { const l = aprovaveis(); janela(l.length ===
 function requisitosGuiado() {
   if (S.d.pasta === undefined && S.d.projecto?.workspace !== null && !(S.d.falhas || {}).pasta) return cartao('<p>A ler os requisitos…</p>');
   const vista = R1.vista || (todosRequisitos().length ? 'lista' : 'jor');
-  const troca = (k) => faz(async () => { await largarJornada(); R1.vista = k; desenhar(); });
+  const troca = (k) => faz(async () => { await largarJornada(); await largarSequencia(); R1.vista = k; desenhar(); });
   if (vista === 'req') return `<div>${bt('‹ Ver a lista', async () => { R1.vista = 'lista'; desenhar(); })}</div>${editorRequisitos()}`;
   return `<nav class="abas" aria-label="O que ver">${[['lista', 'Requisitos'], ['jor', 'Jornadas']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${troca(k)}>${t}</button>`).join('')}</nav>${vista === 'lista' ? listaRequisitos() : jornadasNoQuadro()}`;
 }

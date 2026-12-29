@@ -13,6 +13,10 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/lib/nova.js` | O modelo (`project.nova`) e todas as mudanças possíveis (`OPS`). Puro, sem Express |
 | `projects/public/nova/c4.js` | O desenho das páginas no quadro de diagramas, e de volta: níveis C4, tipos de relação, o que mudou. Puro, também nos testes |
 | `projects/public/nova/jornada-quadro.js` | Uma jornada no quadro de diagramas, e de volta; os passos em linhas; o que falta pensar. Puro, também no servidor e nos testes |
+| `projects/public/nova/sequencia.js` | Uma sequência: a árvore, as mudanças, de uma jornada, para o ficheiro e de volta, por palavras, em Mermaid, os casos, o que falta, o confronto com o Desenho e os pedidos. Puro, também no servidor e nos testes |
+| `projects/public/nova/sequencias.js` | O quadro das sequências, no Desenho e nas Jornadas, e o que está à volta dele |
+| `projects/public/nova/pedir-seq.js` | Pedir ao Claude a partir de uma sequência, e os documentos que faltam |
+| `projects/lib/nova-documentos.js` | Que documentos o projecto devia ter, quais faltam, e os pedidos que os escrevem |
 | `projects/public/nova/jornadas.js` | A página das jornadas: o quadro que guarda sozinho e o painel de cada passo |
 | `projects/public/nova/requisitos.js` | O editor de requisitos: lista e formulário lado a lado, do repositório e da plataforma |
 | `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica |
@@ -140,6 +144,8 @@ Sem `KEEP_SERVER_DATA=1`, o script repõe os ficheiros de `projects/data` que es
 3. Abra `/projects`. Não há migração: `project.nova` nasce vazio na primeira mudança.
 
 Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `project.nova`.
+
+**Cuidado ao voltar a uma versão de antes de 29-12-2026:** não conhece as sequências, e a primeira mudança que lá se fizer num projecto apaga-as desse projecto. As que estiverem no repositório ficam lá.
 
 **Cuidado ao voltar a uma versão de antes de 28-12-2026:** ela não conhece as regras, as etiquetas, os papéis dos blocos nem a certeza das decisões, e a primeira mudança que lá se fizer num projecto apaga-os desse projecto. O resto fica.
 

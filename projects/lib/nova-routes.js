@@ -28,6 +28,8 @@ const net = require('net');
 const workItems = require('./work-items');
 const projectAccess = require('./project-access');
 const pesquisa = require('./pesquisa');
+const documentos = require('./nova-documentos');
+const novaPagina = require('./nova-pagina');
 const pecas = require('./nova-pecas');
 
 const MAX_LOCAL = 900;
@@ -209,6 +211,24 @@ function registerNovaRoutes(app, deps) {
         let feitas;
         const r = await mudar(req, 'nova_pecas_criadas', (alvo) => { feitas = pecas.criar(alvo, req.body.pecas, { ...quem(req), trocar: req.body.trocar, frases: req.body.frases }); return { aviso: `${feitas.ids.length === 1 ? 'Uma peça' : `${feitas.ids.length} peças`} em Trabalho, por ordem.${feitas.trocadas ? ` ${feitas.trocadas === 1 ? 'Uma tarefa antiga saiu' : `${feitas.trocadas} tarefas antigas saíram`} do caminho.` : ''}` }; });
         if (run) await promptRegistry.recordOutcome(dataDir, run, 'accepted', project.id).catch(() => null);
+        return res.json({ ...r, ids: feitas.ids });
+      }
+      // From a drawn sequence, or from the documents that are missing: no AI wrote these, and they join the same list.
+      if (accao === 'pedidos') {
+        const n = nova.ler(project);
+        const seq = req.body.sequencia ? n.sequencias.find((s) => s.id === req.body.sequencia) : null;
+        if (req.body.sequencia && !seq) throw new Error('Esta sequência já não existe.');
+        const docs = documentos.pedidos(project, n, { ids: req.body.documentos, velhos: req.body.velhos, sabe: novaPagina.pagina(project, 'Canvas').texto });
+        const vindas = Array.isArray(req.body.pecas) ? req.body.pecas : [];
+        const serve = seq?.jornada ? n.jornadas.find((j) => j.id === seq.jornada)?.titulo || '' : '';
+        // The documents go first: Claude reads them before it touches the code.
+        const todas = [...docs, ...vindas.map((x) => ({ ...x, serve, precisa: (Array.isArray(x.precisa) ? x.precisa : []).map((n1) => Number(n1) + docs.length) }))];
+        let feitas;
+        const r = await mudar(req, 'nova_pecas_criadas', (alvo) => {
+          feitas = pecas.criar(alvo, todas, { ...quem(req), manter: true });
+          if (seq && vindas.length) pacotes.mexer(alvo, (m) => { const s = m.sequencias.find((x) => x.id === seq.id); s.tarefas = [...s.tarefas, ...feitas.ids.slice(docs.length)]; });
+          return { aviso: `${feitas.ids.length === 1 ? 'Um pedido escrito' : `${feitas.ids.length} pedidos escritos`} em Trabalho, por ordem.` };
+        });
         return res.json({ ...r, ids: feitas.ids });
       }
       if (accao === 'largar') return res.json(await mudar(req, 'nova_pecas_largadas', (alvo) => { pacotes.mexer(alvo, (n) => { n.pecas = null; }); return { aviso: 'Deitadas fora.' }; }));

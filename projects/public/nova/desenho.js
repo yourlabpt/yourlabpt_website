@@ -348,6 +348,9 @@ function doRepositorio(nivel) {
 const LEGENDA = [['', 'usa, chama ou lê'], ['forte', 'lê e escreve'], ['trac', 'envia ou avisa, sem esperar'], ['seg', 'dá ou confirma acesso']];
 
 function mesa() {
+  return trilhoDesenho() + (S.dq === 'seq' ? sequenciasNoQuadro() : mesaPartes());
+}
+function mesaPartes() {
   const pai = paiAgora();
   const nivel = C4.nivelDe({ pai, lente: S.lente });
   const topo = !pai && !S.sub;

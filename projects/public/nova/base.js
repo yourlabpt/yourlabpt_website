@@ -60,7 +60,7 @@ async function esperar(id) {
 
 const P = () => `/projects/${encodeURIComponent(S.pid)}`;
 const Q = () => `/${encodeURIComponent(S.pid)}`;
-const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ecras: {}, vistorias: {}, fases: [], pagamentos: [], diferencas: [], comercial: { propostas: {} }, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
+const N = () => S.d.nova || { subs: [], blocos: [], ligacoes: [], pessoas: [], vistas: [], canvas: {}, ciclos: [], revisoes: [], problemas: [], publicacoes: [], lixo: [], adiadas: [], abertas: [], propostas: {}, vistos: '', etiquetas: {}, desenhos: [], alojamento: {}, jornadas: [], sequencias: [], documentos: [], entidades: [], conjuntos: [], aprovacoes: [], mostrar: [], adiamentos: {}, avisos: [], tiposAviso: [], casa: {}, sinais: { limites: {}, pontos: [] }, ecras: {}, vistorias: {}, fases: [], pagamentos: [], diferencas: [], comercial: { propostas: {} }, ordens: [], circulos: [], confirmacoes: [], regras: [], regrasTodas: [], rotulos: {}, servem: {}, respondidas: {}, pontos: {}, alertas: [], pronto: null, perguntas: { projecto: [], sub: [], modelo: [] } };
 
 const FONTES = {
   projecto: () => api(P()).then((r) => r.project),

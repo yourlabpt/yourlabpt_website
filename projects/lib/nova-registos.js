@@ -13,6 +13,7 @@ const MAX_PONTOS = 300;
 
 const Campos = require('../public/nova/pacote-campos');
 const comercial = require('./nova-comercial');
+const SQ = require('../public/nova/sequencia');
 
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
@@ -23,6 +24,7 @@ module.exports = function registos(h) {
   function normalizar(n) {
     return {
       jornadas: lista(n.jornadas).map(jornada).filter(Boolean),
+      sequencias: lista(n.sequencias).map(sequencia).filter(Boolean).slice(0, 60),
       entidades: lista(n.entidades).map((e) => (e && texto(e.id) ? { id: texto(e.id, 60), sub: texto(e.sub, 60), nome: texto(e.nome, 80) || 'Sem nome', guarda: texto(e.guarda, 600), pessoal: e.pessoal === true, prazo: texto(e.prazo, 120), quemVe: texto(e.quemVe, 200), estado: e.estado === 'aprovada' ? 'aprovada' : 'rascunho' } : null)).filter(Boolean),
       conjuntos: lista(n.conjuntos).map((c) => (c && c.v ? { v: Math.round(numero(c.v)), sub: texto(c.sub, 60), em: texto(c.em, 40), por: texto(c.por, 80), motivo: texto(c.motivo, 400), requisitos: lista(c.requisitos).filter((r) => r && texto(r.id)), jornadas: lista(c.jornadas).map(jornada).filter(Boolean) } : null)).filter(Boolean).slice(0, 20),
       aprovacoes: lista(n.aprovacoes).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), texto: texto(a.texto), estado: ['aprovada', 'recusada'].includes(a.estado) ? a.estado : 'pedida', em: texto(a.em, 40), por: texto(a.por, 80), quem: texto(a.quem, 80), resposta: texto(a.resposta, 1000), respondidaEm: texto(a.respondidaEm, 40) } : null)).filter(Boolean),
@@ -68,6 +70,11 @@ module.exports = function registos(h) {
     notas: lista(e.notas).map((x) => (x && texto(x.id) && texto(x.texto) ? { id: texto(x.id, 60), parte: texto(x.parte, 80), texto: texto(x.texto, 600), quem: texto(x.quem, 80), em: texto(x.em, 40), tratada: x.tratada === true } : null)).filter(Boolean).slice(0, 60),
     prova: e.prova?.em ? { sim: e.prova.sim === true, quem: texto(e.prova.quem, 120), nota: texto(e.prova.nota, 600), versao: texto(e.prova.versao, 120), por: texto(e.prova.por, 80), em: texto(e.prova.em, 40) } : null,
   });
+  /** Who talks to whom, in order. `ficheiro` and `escrita`: where it is in the repository, and which drawing went there. */
+  const sequencia = (s) => {
+    if (!s || !texto(s.id)) return null;
+    return { id: texto(s.id, 60), sub: texto(s.sub, 60), titulo: texto(s.titulo, 160) || 'Sem nome', comeca: texto(s.comeca, 300), jornada: texto(s.jornada, 60), jornadaEra: texto(s.jornadaEra, 40), estado: s.estado === 'aprovada' ? 'aprovada' : 'rascunho', ficheiro: /^yourlab\/diagrams\/[a-z0-9-]+\.json$/.test(s.ficheiro || '') ? s.ficheiro : '', escrita: texto(s.escrita, 20), tarefas: lista(s.tarefas).map((x) => texto(x, 80)).filter(Boolean).slice(-60), dispensadas: lista(s.dispensadas).map((x) => texto(x, 140)).filter(Boolean).slice(0, 60), em: texto(s.em, 40), por: texto(s.por, 80), desenho: SQ.normalizar(s.desenho) || { partes: [], passos: [] } };
+  };
   const ecraDe = (n, id) => (n.ecras[id] = n.ecras[id] || ecra());
 
   /** A draft answer waiting for a yes: its text, or the text with what the AI guessed and which run wrote it. */
@@ -120,6 +127,48 @@ module.exports = function registos(h) {
       const j = achar(n.jornadas, a.id, 'Jornada');
       n.jornadas = n.jornadas.filter((x) => x !== j);
       return { aviso: 'Jornada no lixo.', anular: paraLixo(n, 'jornada', j.titulo, j, ctx).id };
+    },
+
+    sequencia_guardar(n, a, ctx) {
+      if (!texto(a.titulo) && !a.id) erro('O que é que acontece? Dê-lhe um nome.');
+      const s = guardarOuCriar(n.sequencias, a.id, 'Sequência', { id: novoId('seq'), sub: subValido(n, a.sub), tarefas: [], dispensadas: [], estado: 'rascunho', desenho: { partes: [], passos: [] } });
+      for (const k of ['titulo', 'comeca', 'jornada', 'jornadaEra', 'ficheiro', 'escrita']) if (a[k] !== undefined) s[k] = a[k];
+      if (a.desenho) s.desenho = SQ.normalizar(a.desenho) || erro('Esta sequência não se consegue ler.');
+      Object.assign(s, { em: ctx.agora, por: ctx.nome });
+      return { id: s.id, aviso: a.id ? 'Guardado.' : '' };
+    },
+    sequencia_desenhar(n, a, ctx) {
+      const s = achar(n.sequencias, a.id, 'Sequência');
+      const desenho = SQ.normalizar(a.desenho) || erro('Esta sequência não se consegue ler.');
+      if (JSON.stringify(desenho) === JSON.stringify(s.desenho)) return { aviso: '' };
+      const era = s.estado;
+      Object.assign(s, { desenho, estado: 'rascunho', em: ctx.agora, por: ctx.nome });
+      return { aviso: era === 'aprovada' ? 'Mudou: a sequência volta a rascunho.' : '' };
+    },
+    sequencia_aprovar(n, a, ctx) {
+      if (!ctx.quemId) erro('Aprovar é de uma pessoa.');
+      const s = achar(n.sequencias, a.id, 'Sequência');
+      const grave = SQ.faltas(s.desenho).find((x) => x.grave);
+      if (grave) erro(grave.texto);
+      s.estado = 'aprovada';
+      return { aviso: 'Aprovada. Já se pode pedir a partir dela.' };
+    },
+    /** Which file it went to, and which drawing it was: so a later change shows. */
+    sequencia_escrita(n, a) {
+      const s = achar(n.sequencias, a.id, 'Sequência');
+      Object.assign(s, { ficheiro: a.ficheiro, escrita: SQ.impressao(s.desenho) });
+      return { aviso: '' };
+    },
+    /** A difference with the drawing that a person says is fine as it is. */
+    sequencia_dispensar(n, a) {
+      const s = achar(n.sequencias, a.id, 'Sequência');
+      s.dispensadas = [...new Set([...s.dispensadas, texto(a.chave, 140)])];
+      return { aviso: 'Fica assim.' };
+    },
+    sequencia_apagar(n, a, ctx) {
+      const s = achar(n.sequencias, a.id, 'Sequência');
+      n.sequencias = n.sequencias.filter((x) => x !== s);
+      return { aviso: 'Sequência no lixo.', anular: paraLixo(n, 'sequencia', s.titulo, s, ctx).id };
     },
 
     entidade_guardar(n, a) {
@@ -331,5 +380,5 @@ module.exports = function registos(h) {
     },
   };
 
-  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', entidade: 'entidades', aprovacao: 'aprovacoes', aberta: 'abertas' }, TIPOS_AVISO };
+  return { normalizar, OPS, DO_SERVIDOR, LIXO: { jornada: 'jornadas', sequencia: 'sequencias', entidade: 'entidades', aprovacao: 'aprovacoes', aberta: 'abertas' }, TIPOS_AVISO };
 };

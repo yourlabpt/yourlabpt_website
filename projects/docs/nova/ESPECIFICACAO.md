@@ -32,7 +32,7 @@ Nenhuma página abre a plataforma antiga. **Falta** é o que o desenho aprovado 
 | Canvas | Quem precisa, e o que é palpite | o quadro do projecto em oito caixas, cada uma aberta numa janela onde se pede uma mudança, se vê o antes e o depois e se aprova, com o que uma mudança afecta e os pedidos para o Claude Code; nove perguntas com exemplo, prova com pessoa e frase, rascunho e perguntas da IA, ver em grande, exportar, guião da conversa, sucesso e limites, regras, riscos, versões lado a lado | |
 | Requisitos | O que se consegue fazer | jornadas desenhadas no quadro, criar, editar, aprovar, importar de um texto, mudar vários, prioridade, fase, dentro de outro, testes, os escritos no repositório, protótipos, versões lado a lado | |
 | Ecrãs | Ver e experimentar antes de haver código | por jornada e por situação, uma ou duas propostas, comentar uma parte, pedir uma versão com os comentários, pôr ao lado da aplicação, «A pessoa percebeu sem eu explicar?», aprovar, pedir que se construa, percorrer os do repositório | uma ligação pública para um ecrã por aprovar |
-| Desenho | De que peças é feito | mesa, níveis, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
+| Desenho | De que peças é feito | mesa, níveis, sequências, acessos, comparar dois tipos de pessoa, vistas, ligações com motivo, dados com prazo, diagramas do repositório, código função a função, código sem lugar no desenho, blocos a partir das pastas, comparar com o código, crítica da IA, versões lado a lado, exportar, apresentar | |
 | Decisões | O que é caro desfazer | escrever, preparar opções com a IA, aceitar, rejeitar, substituir, adiar com sinal, verificações, exportar, o que falta para construir, procurar opções actuais com as páginas de onde vêm, explicar por outras palavras | |
 | Plano | Partes que se acabam | ciclos com a ordem das tarefas, fases (ordem, requisitos, fechar com lição, mudar a ordem e apagar as do repositório), proposta comercial e pagamentos por fase, cronologia, temas | |
 | Trabalho | Nada entra sem ver | pedir, rever, juntar, quadro, mudar várias, comentar, responsável, prioridade, dividir com a IA, copiar instruções, fila, sugestões, pausar e continuar, comparar rondas, pedir só a documentação | |
@@ -53,7 +53,7 @@ Está em `public/nova/guiado.js`. Cada página mostra uma coisa, com os mesmos c
 | Canvas | uma pergunta, a proposta da IA e «Está certo», «Mudar», «Não sei»; no fim, o que pensamos agora |
 | Requisitos | duas partes. **Requisitos:** o primeiro a que falta um caso, com uma pergunta; a lista em palavras de quem lê, por negócio, promessas e engenharia, com o ponto em que cada um está; e cada um aberto com a frase, os casos, a fase, o ecrã e as mudanças. O editor lado a lado abre-se daqui e está em Tudo. **Jornadas:** o quadro, uma raia por pessoa, com o que falta pensar por baixo |
 | Ecrãs | os ecrãs de uma jornada em fila; o escolhido, com a situação, a versão e o tamanho; os comentários; a pergunta que o aprova |
-| Desenho | a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo |
+| Desenho | duas partes. Partes: a mesa, a dica «Agora» por baixo, e o bloco escolhido editado ali mesmo. Sequências: quem fala com quem, por ordem |
 | Decisões | uma lista do que falta decidir; cada uma abre ali mesmo, com as opções e a recomendada; ao decidir pede-se o motivo. À parte, sem contar como espera, os dois pontos de partida da casa. Por fim as já tomadas, e se o código as cumpre |
 | Plano | três partes. **Semana:** a meta, a quem se mostra, e as tarefas, a maior primeiro ou pela ordem da pessoa («Subir»). **Fases:** a de agora, com o que se entrega e quando fecha, e todas por ordem. **Proposta:** a proposta feita das fases, o estado dela, e os pagamentos |
 | Trabalho | em cima, o próximo passo, um só, e a lista das peças com o que já está feito; por baixo, as outras tarefas em três faixas: Precisa de si, A IA está a fazer, A seguir. Cada cartão diz numa frase em que ponto está e tem um botão. Uma mudança tem três passos: Pedir, Construir, Rever |
@@ -82,6 +82,19 @@ Está em `public/nova/conversa.js`, com o pedido `pagina` em `lib/nova-ia.js` e 
 - **Depois do sim,** diz onde ficou, quem o disse e a que horas, e tem «Anular». **Um não** pede o motivo (Inventou, Falta uma coisa, Está comprido) e segue com ele para outra proposta.
 - **Uma correcção que serve para sempre** volta como «Para a próxima», e passa a regra com um toque.
 - **No Desenho a lista está vazia:** ali a IA compara, pergunta e explica.
+
+### As sequências
+
+Pedido do Tulio, 29-12-2026: pensar em como as partes se ligam e falam, com ciclos e outros caminhos, e passar isso a pedidos.
+
+- **O mesmo desenho em dois sítios.** Desenho › Sequências tem todas. Numa jornada, «Passos | Sequência» mostra a dela: nasce dos passos, com as setas que voltam atrás em «Repete» e as escolhas em «Se, senão». Depois é livre, e a jornada não muda. Se a jornada mudar, a sequência diz que ficou para trás.
+- **O que se desenha.** Partes (pessoa, ecrã, serviço, base, fila, de fora), mensagens (pede e espera, responde, avisa sem esperar), notas, e cinco molduras que cabem umas nas outras: Repete, Se/senão, Só às vezes, Ao mesmo tempo, Se correr mal. Toca-se em quem fala e depois em quem ouve. Com o rato também se arrasta; com o dedo a ordem muda-se nos botões. Tudo se faz pelo teclado.
+- **Agora:** diz uma coisa de cada vez. Um ciclo sem fim dito, uma condição por escrever ou uma mensagem sem texto não deixam aprovar.
+- **O Desenho ainda não mostra isto:** uma mensagem entre duas partes que não estão ligadas, ou uma parte que lá não está. Junta-se ao Desenho com um botão, ou diz-se que está certo assim. Uma resposta não conta: quem responde não conhece quem perguntou.
+- **No repositório** fica em `yourlab/diagrams/seq-….json`, no formato do Archify, com a árvore exacta em `meta.canvas.sequencia`. Se o ficheiro mudar lá, pergunta-se qual está certa, e conta em «As fontes não dizem o mesmo». Uma sequência que já lá esteja pode trazer-se.
+- **Pedir ao Claude** só depois de uma pessoa a aprovar. Uma mudança só, ou uma por módulo (quem não depende de ninguém primeiro, e no fim uma que as liga). Cada caminho desenhado é um caso para provar. Lê-se, muda-se ou tira-se cada pedido antes de o criar. A tarefa leva a sequência tal como está na altura (`drawing.sequencia`, por palavras e em Mermaid).
+- **Os documentos que faltam** pedem-se no mesmo ecrã, em Desenho › Tudo › Sequências, ou em Biblioteca › O que a IA lê. A lista está em `lib/nova-documentos.js`: só entra o que o projecto precisa. Juntam-se em até três pedidos (porquê, como, entrega), mais um para os que o código deixou para trás. Não deixam mudar código, e o que ninguém disse fica como pergunta. Vão antes dos pedidos de código.
+- Nenhuma IA escreve estes pedidos: saem do desenho e da lista.
 
 ### Rever uma mudança
 
@@ -326,6 +339,8 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - escolher entre duas versões de um ecrã faz-se em Ecrãs, e não ao criar o projecto;
     - as partes e os acessos do Desenho continuam em `project.nova` (ver o ponto 1).
 19. **O primeiro ecrã aprovado é `yourlab/mockup/index.html`, e cada um dos outros tem o seu ficheiro.** Antes, cada aprovação escrevia por cima da anterior.
+20. **As sequências têm quadro próprio** (`sequencias.js`), e não o dos diagramas: esse desenha uma sequência, mas não deixa mexer em ciclos nem em escolhas. Guardam-se em `project.nova.sequencias` e vão para o repositório quando uma pessoa quer, porque lá cada gravação é um commit no ramo principal.
+21. **Um pedido por módulo não corre ao lado dos outros:** a construção faz uma peça de cada vez, por ordem.
 
 ## Por decidir
 

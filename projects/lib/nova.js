@@ -251,6 +251,7 @@ const ordens = require('./nova-ordens')({ pessoasReais, texto, lista, novoId, er
 /** What a server reports: it happens while people work, so it never makes their next click fail. */
 const SEM_REV = new Set(['sinal_registar', 'ordem_levar', 'ordem_acabar']);
 const comercial = require('./nova-comercial');
+const SQ = require('../public/nova/sequencia');
 const Principios = require('../public/nova/principios');
 const registos = require('./nova-registos')({ texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever });
 
@@ -844,7 +845,9 @@ function desenhoDaTarefa(project, taskId) {
   const fase = comercial.faseDaTarefa(project, lista(project.workItems).find((t) => t.id === taskId));
   const regrasPrimeiro = regrasParaIA(project, n, taskId, sub?.id || '');
   // The house rules, the phase and the principles go with every task, drawn or not. The business rules come first.
-  const antes = { ...(regrasPrimeiro || {}), ...(fase ? { fase } : {}), ...(casa.regras ? { regrasDaCasa: casa.regras } : {}) };
+  // The sequence it was asked from, as it is drawn now: words to follow, and the same in Mermaid.
+  const seq = n.sequencias.find((s) => s.tarefas.includes(taskId));
+  const antes = { ...(regrasPrimeiro || {}), ...(fase ? { fase } : {}), ...(seq ? { sequencia: { titulo: seq.titulo, comeca: seq.comeca, porOrdem: SQ.palavras(seq.desenho), mermaid: SQ.mermaid(seq.desenho), ficheiro: seq.ficheiro || undefined, manda: 'Siga esta ordem, e trate cada moldura (repete, se, se correr mal). Se o código pedir outra ordem, não a troque em silêncio: diga-o em decisoes.' } } : {}), ...(casa.regras ? { regrasDaCasa: casa.regras } : {}) };
   const primeiro = { ...antes, principios: Principios.paraCodigo() };
   if (!n.blocos.length) return primeiro;
   const bloco = sub && n.blocos.find((b) => b.sub === sub.id);
@@ -903,7 +906,7 @@ function separar(origem, destino, subId, { nome = '', agora = new Date().toISOSt
   for (const r of lista(destino.requirements)) if (de.rotulos[r.id]) para.rotulos[r.id] = de.rotulos[r.id];
   for (const t of vao) if (de.servem[t.id]) para.servem[t.id] = de.servem[t.id];
   const semSub = (l) => l.filter((x) => x.sub === s.id).map((x) => ({ ...x, sub: '' }));
-  for (const k of ['jornadas', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
+  for (const k of ['jornadas', 'sequencias', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
   // What it still uses from where it came: said in the new project, so nobody forgets it.
   const usa = raiz ? de.ligacoes.filter((l) => l.de === raiz.id).map((l) => de.blocos.find((b) => b.id === l.para)?.nome).filter(Boolean) : [];
   usa.forEach((u, i) => para.blocos.push({ id: novoId('blc'), nome: u, frase: `Vem de ${origem.name}`, tipo: 'externo', pai: '', sub: '', ficheiros: [], x: 8 + i * 160, y: 8 }));
@@ -1029,7 +1032,7 @@ function paraQuemVe(project, user) {
       aprovacoes: n.aprovacoes.map(({ id, titulo, texto: t, estado, resposta }) => ({ id, titulo, texto: t, estado, resposta })),
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
-  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */

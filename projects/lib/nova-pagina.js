@@ -5,6 +5,7 @@
  */
 const nova = require('./nova');
 const comercial = require('./nova-comercial');
+const SQ = require('../public/nova/sequencia');
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const corta = (v, max) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -15,10 +16,10 @@ const NOVA_PERGUNTA = { id: 'pergunta:nova', nome: 'Uma pergunta por fazer a alg
 const PAGINAS = {
   Hoje: { le: ['canvas', 'regras', 'espera', 'ciclo'], alvos: ['pergunta'] },
   Canvas: { le: ['canvas', 'regras', 'perguntas'], alvos: ['canvas', 'regras', 'pergunta'] },
-  Requisitos: { le: ['canvas', 'regras', 'requisitos', 'jornadas'], alvos: ['requisitos', 'regras', 'pergunta'] },
+  Requisitos: { le: ['canvas', 'regras', 'requisitos', 'jornadas', 'sequencias'], alvos: ['requisitos', 'regras', 'pergunta'] },
   'Ecrãs': { le: ['requisitos', 'jornadas', 'ecras'], alvos: ['ecras', 'pergunta'] },
   // The engineer draws: here the AI compares, asks and explains, and has nothing to write in.
-  Desenho: { le: ['desenho', 'regras', 'requisitos'], alvos: [] },
+  Desenho: { le: ['desenho', 'sequencias', 'regras', 'requisitos'], alvos: [] },
   'Decisões': { le: ['regras', 'decisoes', 'canvas'], alvos: ['pergunta'] },
   Plano: { le: ['ciclo', 'fases', 'espera', 'requisitos'], alvos: ['ciclo'] },
   Trabalho: { le: ['espera', 'ciclo', 'regras'], alvos: ['pergunta'] },
@@ -27,7 +28,7 @@ const PAGINAS = {
   Biblioteca: { le: ['documentos', 'regras'], alvos: ['pergunta'] },
   'Definições': { le: ['casa', 'regras'], alvos: ['casa'] },
 };
-const NOME_LIDO = { canvas: 'o canvas', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
+const NOME_LIDO = { canvas: 'o canvas', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', sequencias: 'as sequências, quem fala com quem por ordem', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
 
 function pagina(project, qual, sub = '') {
   const p = PAGINAS[qual];
@@ -55,6 +56,7 @@ function pagina(project, qual, sub = '') {
     perguntas: () => linhas(lista(project.clarificationQuestions).filter((q) => !q.answer), (q) => corta(q.question, 240), 30),
     requisitos: () => linhas([...reqs.map((r) => r.title), ...doRepo], (t) => corta(t, 200), 80),
     jornadas: () => linhas(n.jornadas.filter(aqui), (j) => `${j.titulo}: ${j.passos.join('; ')}`.slice(0, 600), 10),
+    sequencias: () => n.sequencias.filter(aqui).slice(0, 8).map((s) => `${s.titulo}${s.comeca ? ` (começa quando ${s.comeca})` : ''}:\n${SQ.palavras(s.desenho)}`.slice(0, 2400)).join('\n\n'),
     ecras: () => linhas(Object.values(n.ecras).flatMap((e) => e.notas.filter((x) => !x.tratada)), (x) => `${x.parte ? `${x.parte}: ` : ''}${x.texto}`, 30),
     desenho: () => nova.paraCriticar(project, n.blocos.find((b) => sub && b.sub === sub)?.id || ''),
     decisoes: () => [...n.abertas.filter(aqui).map((d) => `- Em aberto: ${d.titulo} Opções: ${d.opcoes.map((o) => o.nome).join(', ')}`), ...n.adiadas.filter(aqui).map((d) => `- Adiada: ${d.titulo} até ${d.sinal}`), ...lista(project.workspace?.snapshot?.decisions).slice(0, 20).map((d) => `- ${d.status === 'accepted' ? 'Aceite' : 'Escrita'}: ${corta(d.title, 160)}. ${corta(d.decision, 240)}`)].join('\n'),

@@ -60,8 +60,8 @@ function paraDividir(project, { parte = '', primeiro = '' } = {}) {
 /** The pieces a person left on the page, in the shape a task is made from. Throws in words for them. */
 function limpar(pecas) {
   const l = lista(pecas).slice(0, 20).map((x) => ({
-    titulo: texto(x?.titulo, 160), faz: texto(x?.faz, 1000), experimentar: texto(x?.experimentar, 800), tamanho: x?.tamanho === 'normal' ? 'normal' : 'pequena',
-    pronto: lista(x?.pronto).map((c) => texto(c, 300)).filter(Boolean).slice(0, 8), requisitos: lista(x?.requisitos).map((r) => texto(r, 80)).filter(Boolean), precisa: lista(x?.precisa).map(Number),
+    titulo: texto(x?.titulo, 160), faz: texto(x?.faz, 9000), experimentar: texto(x?.experimentar, 800), serve: texto(x?.serve, 200), tamanho: x?.tamanho === 'normal' ? 'normal' : 'pequena',
+    pronto: lista(x?.pronto).map((c) => texto(c, 300)).filter(Boolean).slice(0, 16), requisitos: lista(x?.requisitos).map((r) => texto(r, 80)).filter(Boolean), precisa: lista(x?.precisa).map(Number),
   }));
   if (!l.length) throw new Error('Não ficou nenhuma peça. Deixe pelo menos uma.');
   for (const [i, x] of l.entries()) {
@@ -82,9 +82,9 @@ const porTrocar = (project) => {
 
 /**
  * The accepted pieces become tasks, each waiting for the ones it needs, and join the building list in
- * order. `trocar`: the old generated tasks go to «cancelled» — they stay readable, and out of the way.
+ * order. `manter`: these come from a drawing, and the pieces the AI proposed stay waiting. `trocar`: the old generated tasks go to «cancelled» — they stay readable, and out of the way.
  */
-function criar(project, vindas, { trocar = [], frases: ditas = [], nome = '', quemId = '', agora = new Date().toISOString() } = {}) {
+function criar(project, vindas, { trocar = [], manter = false, frases: ditas = [], nome = '', quemId = '', agora = new Date().toISOString() } = {}) {
   const pecas = limpar(vindas);
   const ids = pecas.map(() => `witem_${crypto.randomUUID()}`);
   const regras = nova.regrasDe(project);
@@ -103,14 +103,14 @@ function criar(project, vindas, { trocar = [], frases: ditas = [], nome = '', qu
   });
   workItems.setWorkItems(project, [...novas, ...antes]);
   for (const [i, x] of pecas.entries()) {
-    const serve = titulos.get(x.requisitos[0]) || (regras.length === 1 ? regras[0].texto : '');
+    const serve = x.serve || titulos.get(x.requisitos[0]) || (regras.length === 1 ? regras[0].texto : '');
     if (serve) nova.aplicar(project, { op: 'servir', args: { tarefa: ids[i], serve } }, { nome, quemId, agora });
   }
   const n = nova.ler(project);
   const vivas = new Set(workItems.getWorkItems(project).filter(aberta).map((t) => t.id));
   n.construcao = { ...n.construcao, tarefas: [...n.construcao.tarefas.filter((id) => vivas.has(id) || !trocadas), ...ids], estado: n.construcao.estado === 'ligada' ? 'ligada' : 'parada', motivo: '' };
   // Each sentence of the idea now points at the tasks that do it. What a person typed in for a sentence counts too.
-  const frases = lista(n.pecas?.frases);
+  const frases = manter ? [] : lista(n.pecas?.frases);
   if (frases.length) {
     // `k`: the number a piece had when the AI proposed it. `ditas`: the same sentences as the person left them, tied to other pieces or put off.
     const novas1 = frases.map((f, i) => {
@@ -123,7 +123,7 @@ function criar(project, vindas, { trocar = [], frases: ditas = [], nome = '', qu
     const antes1 = new Map(n.cobertura.map((c) => [c.frase, c]));
     n.cobertura = novas1.map((c) => { const a = antes1.get(c.frase); const t = [...new Set([...(a?.tarefas || []), ...c.tarefas])]; return { ...c, tarefas: t, fica: t.length ? '' : c.fica }; });
   }
-  n.pecas = null;
+  if (!manter) n.pecas = null;
   n.rev += 1;
   project.nova = nova.normalizar(n);
   // The week counts the same work as the list of pieces: one goal, and these are its tasks.
