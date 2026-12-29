@@ -88,13 +88,22 @@ async function commitAndPush(root, paths, message) {
     : { committed: true, pushed: false, commit: sha, message: `Commit feito; o envio falhou: ${push.err.split('\n')[0]}` };
 }
 
+/** Every path with changes not committed yet; a folder git does not know ends in «/». */
+async function pendingPaths(root) {
+  const { out } = await run(root, ['-c', 'core.quotePath=false', 'status', '--porcelain']);
+  return String(out || '').split('\n').flatMap((linha) => linha.replace(/^\s*\S{1,2}\s+/, '').split(' -> ')).map((p) => p.replace(/^"|"$/g, '')).filter(Boolean);
+}
+
 /**
  * When a path last changed (seconds) and in which commit. Uncommitted or untracked
  * changes count as «now»: they are the newest thing there is.
  */
-async function lastChange(root, relative) {
+async function lastChange(root, relative, porCommitar = null) {
   if (!isRepo(root)) return { at: 0, commit: '' };
-  const pending = await run(root, ['status', '--porcelain', '--', relative]);
+  // Asked about many paths, the caller reads what is pending once (pendingPaths) and passes it.
+  const pending = porCommitar
+    ? { out: porCommitar.some((p) => p === relative || p.startsWith(`${relative}/`) || (p.endsWith('/') && relative.startsWith(p))) }
+    : await run(root, ['status', '--porcelain', '--', relative]);
   // One fixed «now» for every pending change, so two pending things are never a second apart.
   if (pending.out) return { at: Number.MAX_SAFE_INTEGER, commit: 'por commitar' };
   const result = await run(root, ['log', '-1', '--format=%ct %h', '--', relative]);
@@ -171,4 +180,4 @@ async function recentChanges(root, limit = 12) {
   return out;
 }
 
-module.exports = { isRepo, recentChanges, status, pull, commitAndPush, lastChange, originAndHead, log, show };
+module.exports = { isRepo, recentChanges, status, pull, commitAndPush, pendingPaths, lastChange, originAndHead, log, show };

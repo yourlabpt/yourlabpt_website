@@ -18,7 +18,7 @@ const APROVADO = new Set(['approved', 'planned', 'in_development', 'validated', 
 
 /** The project's rules, wherever they were written: marked on the canvas, or as a requirement. */
 function regrasDe(project, n) {
-  const daqui = n.regras.map((r) => ({ id: r.id, texto: r.texto, quem: r.quem, de: r.de, sub: r.sub }));
+  const daqui = n.regras.map((r) => ({ id: r.id, texto: r.texto, quem: r.quem, de: r.de, por: r.por, sub: r.sub }));
   const doReq = lista(project?.requirements).filter((r) => n.rotulos[r.id]?.etiqueta === 'regra').map((r) => ({ id: r.id, texto: r.title, quem: n.rotulos[r.id].quem, de: 'Requisitos', requisito: true, sub: n.etiquetas[r.id] || '' }));
   const doRepo = lista(project?.workspace?.snapshot?.requirements).flatMap((s) => lista(s.requirements).map((r) => ({ chave: `${s.capability}/${r.id || r.title}`, r })))
     .filter((x) => n.rotulos[x.chave]?.etiqueta === 'regra').map((x) => ({ id: x.chave, texto: x.r.title, quem: n.rotulos[x.chave].quem, de: 'Requisitos', requisito: true, sub: '' }));

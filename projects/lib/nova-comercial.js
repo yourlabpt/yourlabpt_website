@@ -132,4 +132,4 @@ function faseDaTarefa(project, tarefa) {
   };
 }
 
-module.exports = { faseDeModelo, ESTADOS, fasesDe, paraProposta, normalizar, daConfig, aceite, pagamentos, diferencas, faseDaTarefa, nomeIgual };
+module.exports = { faseDeModelo, deModelo, ESTADOS, fasesDe, paraProposta, normalizar, daConfig, aceite, pagamentos, diferencas, faseDaTarefa, nomeIgual };

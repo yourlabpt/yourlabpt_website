@@ -37,7 +37,10 @@ const ac = (nome, fn, dica = '') => ({ nome, fn, dica });
 async function api(caminho, { method = 'GET', body } = {}) {
   const form = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = { ...(S.token ? { Authorization: `Bearer ${S.token}` } : {}), ...(form ? {} : { 'Content-Type': 'application/json' }), ...(method === 'POST' ? { 'X-Prefer-Async': '1' } : {}) };
-  const r = await fetch(API + caminho, { method, headers, body: body ? (form ? body : JSON.stringify(body)) : undefined });
+  const vai = () => fetch(API + caminho, { method, headers, body: body ? (form ? body : JSON.stringify(body)) : undefined });
+  // Uma leitura que não chegou lá tenta-se outra vez. Uma mudança não: podia ficar feita duas vezes.
+  const r = await vai().catch((e) => (method === 'GET' ? new Promise((ok) => { setTimeout(ok, 800); }).then(vai) : Promise.reject(e)))
+    .catch(() => { throw new Error(method === 'GET' ? 'Não consegui falar com a plataforma. Veja se tem internet, e tente outra vez.' : 'Não consegui falar com a plataforma, e não sei se ficou guardado. Recarregue a página para ver.'); });
   const t = await r.text();
   let j = null;
   try { j = t ? JSON.parse(t) : null; } catch { j = { message: r.status === 404 ? 'Esta página é mais nova do que o servidor. O código foi instalado, e falta reiniciar o serviço.' : 'O servidor não respondeu como devia. Tente outra vez daqui a um minuto.' }; }
@@ -148,15 +151,27 @@ async function pedir(caminho, opcoes, aviso, ...reler) {
 
 // ---- aviso e janelas -------------------------------------------------------------------
 let relogio = 0;
+let aCorrerAviso = '';
 function avisar(t, accao = null, mau = false) {
   const el = document.getElementById('aviso');
   el.innerHTML = `<div class="${mau ? 'mau' : ''}"><span>${h(t)}</span><button type="button" class="k">${h(accao ? accao[0] : 'Fechar')}</button></div>`;
   el.querySelector('button').onclick = () => { el.innerHTML = ''; if (accao) correr(accao[1]); };
   clearTimeout(relogio);
-  relogio = setTimeout(() => { el.innerHTML = ''; }, accao || mau ? 12000 : 6000);
+  relogio = setTimeout(() => { el.innerHTML = ''; }, accao || mau ? 12000 : /…$/.test(t) ? 120000 : 6000);
+  aCorrerAviso = /…$/.test(t) && !accao ? t : '';
 }
+/** «A ler o código…» fica até acabar o que se estava a fazer, e sai logo a seguir. */
+function largarAviso(meu) { if (meu && aCorrerAviso === meu) { aCorrerAviso = ''; document.getElementById('aviso').innerHTML = ''; } }
 async function correr(fn, ev) {
-  try { await fn(ev); } catch (e) { avisar(e.message, null, true); }
+  const antes = aCorrerAviso;
+  try { await fn(ev); } catch (e) { avisar(dito(e), null, true); }
+  if (aCorrerAviso !== antes) largarAviso(aCorrerAviso);
+}
+/** Um engano do programa não se mostra em inglês a quem o usa: diz-se o que fazer, e o resto fica na consola. */
+function dito(e) {
+  if (!(e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError)) return e.message;
+  console.error(e);
+  return 'Esta parte falhou, e não foi nada que fizesse. Recarregue a página. Se acontecer outra vez, diga à equipa o que estava a fazer.';
 }
 
 /**
@@ -216,7 +231,7 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
   f.addEventListener('change', acertar);
   acertar();
   f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
-  if (perigo) f.querySelector('.p').style.color = 'var(--erro)';
+  if (perigo) f.querySelector('.p').classList.add('perigo');
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     const b = f.querySelector('.p');
@@ -229,14 +244,16 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
       const r = await fim(v);
       if (rascunho) guardarRascunho(rascunho, null);
       if (r !== false && f.isConnected) d.close();
-    } catch (e) { dizerErro(e.message); }
+    } catch (e) { dizerErro(dito(e)); }
     b.disabled = false;
   };
   if (!d.open) d.showModal();
   // O cursor vai para o primeiro campo, e não para a zona que desliza.
   if (escreve) f.querySelector('.campos textarea, .campos input:not([type=radio]), .campos select')?.focus();
 }
-const confirmar = (titulo, texto, fim, botao = 'Apagar') => janela(titulo, [], fim, { botao, texto, perigo: true });
+/** Só fica a vermelho o que tira alguma coisa. Aceitar, repor ou criar é um botão como os outros. */
+const TIRA = /^(Apagar|Tirar|Retirar|Deitar|Desligar|Esvaziar|Revogar|Arquivar|Limpar|Começar do zero|Rejeitar)/;
+const confirmar = (titulo, texto, fim, botao = 'Apagar') => janela(titulo, [], fim, { botao, texto, perigo: TIRA.test(botao) });
 
 // ---- peças de ecrã ---------------------------------------------------------------------
 const AMARELO = /falta|rever|espera|falh|aberto|parad|rascunho|proposta|c[ií]rculo|sem frase/i;

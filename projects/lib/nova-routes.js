@@ -17,6 +17,7 @@ const promptRegistry = require('./prompt-registry');
 const aiCases = require('./ai-cases');
 const { trazer, completarJornadas } = require('./nova-trazer');
 const codeMap = require('./code-map');
+const { emParalelo } = require('./em-paralelo');
 const workspaceSync = require('./workspace-sync');
 const workspaceIo = require('./workspace-io');
 const gitRepositories = require('./git-repositories');
@@ -43,6 +44,14 @@ const ESTADOS = new Set(['active', 'on_hold', 'arquivado', 'lixo']);
 const DIAGRAMA = /^yourlab\/diagrams\/[\w.-]+\.json$/;
 const TESTE = /(\.|\/)(test|spec|tests|__tests__)(\.|\/)/;
 
+/** What passed, by its name: a question nobody answered is not a decision. */
+function dizerPassadas(feitas) {
+  const perguntas = feitas.filter((u) => u.aberta).length;
+  const decisoes = feitas.length - perguntas;
+  const partes = [decisoes && (decisoes === 1 ? 'uma decisão' : `${decisoes} decisões`), perguntas && (perguntas === 1 ? 'uma pergunta em aberto' : `${perguntas} perguntas em aberto`)].filter(Boolean);
+  return partes.length ? `${feitas.length === 1 ? 'Passou' : 'Passaram'} ${partes.join(' e ')} para o projecto.` : 'Nada passou.';
+}
+
 function registerNovaRoutes(app, deps) {
   const { runPack, authMiddleware, requireRole, loadProjectForUser, requireProjectEditor, requireProjectManager, updateStore, appendActivity, dataDir, textoDoDocumento = async (doc) => doc, novoRequisito = null } = deps;
   const remoteClient = () => workspaceIo.remoteClient(dataDir);
@@ -57,12 +66,12 @@ function registerNovaRoutes(app, deps) {
       const r = await mutator(project);
       project.updatedAt = new Date().toISOString();
       // Every tick in a caderno is not news: the box itself says who and when.
-      if (!/^nova_caderno_(marcar|nota|riscar|ordem)/.test(accao)) appendActivity(store, { actorUserId: req.auth.user.id, projectId: project.id, action: accao, details: { aviso: r?.aviso || '' } });
+      if (!/^nova_caderno_(marcar|nota|riscar|ordem)/.test(accao)) appendActivity(store, { actorUserId: req.auth.user.id, projectId: project.id, action: accao, details: { aviso: r?.aviso || r?.registo || '' } });
       resposta = { ...r, nova: nova.paraQuemVe(project, req.auth.user) };
     });
     return resposta;
   }
-  const quem = (req) => ({ nome: req.auth.user.name || req.auth.user.email || '', quemId: req.auth.viaAccessKey ? '' : req.auth.user.id });
+  const quem = (req) => ({ nome: `${req.auth.user.name || req.auth.user.email || ''}${req.auth.assistente ? ', pela IA' : ''}`, quemId: req.auth.viaAccessKey ? '' : req.auth.user.id });
   const falhou = (res, error) => res.status(error.status || 400).json({ message: error.message });
 
   async function leitor(project) {
@@ -311,7 +320,7 @@ function registerNovaRoutes(app, deps) {
       }
       if (accao === 'passar') {
         let saiu;
-        const r = await mudar(req, 'nova_caderno_passar', (project) => { saiu = cadernos.passar(project, { sub, chaves: Array.isArray(req.body?.chaves) ? req.body.chaves.map(String) : [] }, { ...de, novoRequisito }); return { aviso: saiu.feitas.length ? `${saiu.feitas.length === 1 ? 'Passou uma decisão' : `Passaram ${saiu.feitas.length} decisões`} para o projecto.` : 'Nada passou.' }; });
+        const r = await mudar(req, 'nova_caderno_passar', (project) => { saiu = cadernos.passar(project, { sub, chaves: Array.isArray(req.body?.chaves) ? req.body.chaves.map(String) : [] }, { ...de, novoRequisito }); return { aviso: dizerPassadas(saiu.feitas) }; });
         return res.json({ ...r, falhou: saiu.falhou, feitas: saiu.feitas.length });
       }
       throw new Error('Acção desconhecida.');
@@ -503,10 +512,13 @@ function registerNovaRoutes(app, deps) {
       if (!prefixos.length) return res.status(409).json({ message: 'Nenhum bloco deste nível diz onde está o seu código. Escolha um bloco e escreva a pasta ou o ficheiro.' });
       const reader = await leitor(req.loadedProject);
       const tecto = reader.kind === 'local' ? MAX_LOCAL : MAX_REMOTO;
-      const todos = (await reader.listTree('', { limit: 20000 })).filter((p) => codeMap.SOURCE.test(p) && !TESTE.test(p) && prefixos.some((x) => p === x || p.startsWith(`${x}/`)));
-      const files = [];
-      for (const path of todos.slice(0, tecto)) files.push({ path, content: String(await reader.readFile(path).catch(() => '')).slice(0, MAX_CARACTERES) });
-      const semCodigo = prefixos.filter((x) => !todos.some((p) => p === x || p.startsWith(`${x}/`)));
+      const arvore = await reader.listTree('', { limit: 20000 });
+      const todos = arvore.filter((p) => codeMap.SOURCE.test(p) && !TESTE.test(p) && prefixos.some((x) => p === x || p.startsWith(`${x}/`)));
+      const files = await emParalelo(todos.slice(0, tecto), async (path) => ({ path, content: String(await reader.readFile(path).catch(() => '')).slice(0, MAX_CARACTERES) }));
+      // A style sheet, a page or a runbook is there, and imports nothing: only what is in no place at all is missing.
+      const semNada = prefixos.filter((x) => !arvore.some((p) => p === x || p.startsWith(`${x}/`)));
+      const ha = await emParalelo(semNada, async (x) => Boolean(await reader.readFile(x).catch(() => '')) || (await reader.listTree(`${x}/`).catch(() => [])).length > 0);
+      const semCodigo = semNada.filter((_, i) => !ha[i]);
       return res.json({ ...nova.comparar(blocos, n.ligacoes, files, codeMap), incompleta: todos.length > tecto, total: todos.length, semCodigo });
     } catch (error) {
       return falhou(res, error);

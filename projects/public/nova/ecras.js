@@ -103,7 +103,7 @@ const construirEcra = (e) => { S.ecraPedido = e.id; return pedirAlgo({ para: 'pr
 function guiadoEcras() {
   const l = todosEcras();
   if (porLer('mockups')) return '<p class="espera">A ler os ecrãs…</p>';
-  const jornadas1 = N().jornadas.filter((j) => aqui(j.sub));
+  const jornadas1 = jornadasUnicas();
   if (!l.length) {
     // Por onde começar: o que as pessoas fazem, passo a passo; senão, o que o negócio pede.
     const deReq = todosRequisitos().filter((r) => deNegocio(r) && r.type === 'functional').slice(0, 6).map((r) => [r.title, 'Um requisito', { serve: r.title }]);

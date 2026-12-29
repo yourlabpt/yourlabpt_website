@@ -74,6 +74,7 @@ header.topo h1{font-size:34px;font-weight:700;line-height:1.12;letter-spacing:-.
 .p:active,.s:active,.k:active{transform:scale(.98)}
 .p,.s{min-height:46px;padding:0 22px}
 .p{background:var(--accao);color:var(--sob-accao)}.p:hover{background:var(--accao-toque)}
+.p.perigo,.p.perigo:hover{background:var(--erro);color:#fff}
 .s,.k{background:var(--branco);border-color:var(--traco)}.s:hover,.k:hover{background:var(--cinza)}
 .k{min-height:38px;padding:0 15px;font-size:14.5px}
 .s[aria-pressed=true],.k[aria-pressed=true]{background:var(--accao-claro);border-color:transparent;color:var(--ligacao)}
@@ -312,3 +313,5 @@ h3 small{font-weight:400;color:var(--claro)}
 .abas small.so-n{color:inherit;opacity:.65;font-weight:600}
 .enviar1{display:flex;gap:8px;width:100%;align-items:center}.enviar1 .i{flex:1;min-width:0}
 @media(max-width:820px){.niveis{overflow-x:auto;scrollbar-width:none;border-radius:var(--r-peca)}.niveis::-webkit-scrollbar{display:none}.niveis button{flex:0 0 auto;max-width:150px}}
+/* Textos que mudaram, para ler: a linha dobra em vez de fugir do ecrã. */
+.textos1 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:16px;line-height:1.5}

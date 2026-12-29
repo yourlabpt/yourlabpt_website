@@ -1719,7 +1719,7 @@ function registerWorkspaceRoutes(app, deps) {
   app.post('/api/projects/:projectId/work-items/:workItemId/claude/start', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
     if (!task) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-    if (!task.forClaude || !['planned', 'ready', 'in_progress', 'failed'].includes(task.status)) return res.status(409).json({ message: 'Esta tarefa não está na fila do Claude.' });
+    if (!task.forClaude || !['planned', 'ready', 'in_progress', 'failed'].includes(task.status)) return res.status(409).json({ message: task.forClaude ? 'Esta tarefa já não está à espera de ser começada.' : 'Esta tarefa não está na fila do Claude. Ponha-a na fila com por_na_fila, e comece-a a seguir.' });
     const run = taskState.activeRun(task);
     if (run && !run.startedAt) await claudeSessions.confirm(dataDir, req.loadedProject.id).catch(() => null);
     if (run && !run.startedAt) await setForClaude(req.loadedProject.id, task.id, req.auth.user.id, true, { note: 'O Claude leu a tarefa.', patch: (item, now) => ({ runs: item.runs.map((entry) => (entry.at === run.at ? { ...entry, startedAt: now } : entry)) }) });

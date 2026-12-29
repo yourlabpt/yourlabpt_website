@@ -8,6 +8,17 @@ const JQ = window.JornadaQuadro;
 /** Os nomes que são nossos: num texto em linhas, o que eles fazem é o sistema a responder. */
 const nomesNossos = () => [S.d.projecto?.name, ...N().subs.map((s) => s.nome), ...N().blocos.filter((b) => !DE_FORA.includes(b.tipo)).map((b) => b.nome)].filter(Boolean);
 const jornadasAqui = () => N().jornadas.filter((j) => aqui(j.sub));
+/** A mesma jornada escrita duas vezes, quase sempre uma daqui e outra trazida do repositório: grupos com o mesmo nome. */
+const nomeIgualJ = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const passosDeJ = (j) => lista(j.desenho?.passos).length || lista(j.passos).length;
+const jornadasRepetidas = () => Object.values(Object.groupBy ? Object.groupBy(jornadasAqui(), (j) => nomeIgualJ(j.titulo)) : jornadasAqui().reduce((g, j) => { (g[nomeIgualJ(j.titulo)] ||= []).push(j); return g; }, {})).filter((g) => g.length > 1).map((g) => [...g].sort((a, b) => Number(b.estado === 'aprovada') - Number(a.estado === 'aprovada') || passosDeJ(b) - passosDeJ(a)));
+/** Uma de cada: das repetidas, a aprovada, ou a que tem mais passos. */
+const jornadasUnicas = () => { const amais = new Set(jornadasRepetidas().flatMap((g) => g.slice(1)).map((j) => j.id)); return jornadasAqui().filter((j) => !amais.has(j.id)); };
+function cartaoRepetidas() {
+  const g = jornadasRepetidas()[0];
+  if (!g) return '';
+  return cartao(`<h3>«${h(g[0].titulo)}» está escrita ${g.length} vezes</h3><p class="m">Fique com uma. As outras vão para o lixo, de onde se podem recuperar.</p><div class="w">${g.map((j, i) => linhaSimples(`<b>${conta(passosDeJ(j), 'passo', 'passos')}</b>`, 'Ficar com esta', () => confirmar(`Ficar com a de ${conta(passosDeJ(j), 'passo', 'passos')}?`, `${g.length === 2 ? 'A outra vai' : 'As outras vão'} para o lixo.`, async () => { for (const x of g) if (x !== j) await mudar('jornada_apagar', { id: x.id }, { calado: true }); S.jn = j.id; desenhar(); avisar('Ficou uma.'); }, 'Ficar com esta'), `${j.quem || 'Sem pessoa'}. ${j.estado === 'aprovada' ? 'Aprovada' : 'Rascunho'}.${i ? '' : ' A mais completa.'}`)).join('')}</div>`, 'laranja');
+}
 const jornadaAgora = () => jornadasAqui().find((j) => j.id === S.jn) || jornadasAqui()[0] || null;
 const desenhoAgora = (j) => JQ.desenhoDe(j, nomesNossos());
 
@@ -181,8 +192,8 @@ function jornadasNoQuadro() {
   const escolher = `<nav class="abas" aria-label="Jornada">${l.map((x) => `<button type="button" class="t" aria-pressed="${x === j}" title="${h(`${x.quem}: ${x.titulo}`)}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jn = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}<button type="button" class="t" ${faz(() => editarJornada(null))}>+ Nova jornada</button></nav>`;
   const aprovada = j.estado === 'aprovada';
   const modo = `<nav class="abas" aria-label="Como ver esta jornada">${[['', 'Passos'], ['seq', 'Sequência']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.jv || '') === k}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jv = k; desenhar(); })}>${t}</button>`).join('')}</nav>`;
-  if (emSeq) return escolher + modo + sequenciaDaJornada(j);
-  return `${escolher}${modo}<section class="b mesa-c4"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
+  if (emSeq) return cartaoRepetidas() + escolher + modo + sequenciaDaJornada(j);
+  return `${cartaoRepetidas()}${escolher}${modo}<section class="b mesa-c4"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
 <div data-jornada></div>
 <p class="dica"><b>Agora:</b> <span data-dica-jornada>${h(JQ.dica(desenhoAgora(j), j))}</span></p>
 <div class="fila">${aprovada ? bt('Ver o desenho', () => ir({ pag: 'Desenho' }), 'p') : bt('Está certo, aprovar', async () => { await largarJornada(); await mudar('jornada_aprovar', { id: j.id }); }, 'p')}${bt('Mudar o objectivo', () => editarJornada(j), 's')}${bt('Pedir outra à IA', rascunhoDe('jornadas'), 's')}${bt('Apagar', async () => { await largarJornada(); await mudar('jornada_apagar', { id: j.id }); })}</div></section>${quemFalta}`;

@@ -161,7 +161,9 @@ async function syncProject({ dataDir, updateStore, appendActivity }, projectId, 
     if (pulled) agreed.set(projectId, requirementsHash(pulled));
     if (changed) {
       target.updatedAt = workspace.syncedAt;
-      if (activity) appendActivity(store, { projectId, actorUserId, ...activity(snapshot, source) });
+      // Some callers write their own line («Decisão aceite»): a line with no name says nothing to anybody.
+      const linha = activity?.(snapshot, source);
+      if (linha?.action) appendActivity(store, { projectId, actorUserId, ...linha });
     }
   });
   return workspace;

@@ -5,6 +5,7 @@
  */
 const posix = require('path').posix;
 const { summarizeModules } = require('./repo-survey');
+const { emParalelo } = require('./em-paralelo');
 const { moduleOf, moduleNodeId: nodeId, compareWithCode } = require('../public/artefact-edit');
 
 // Imports are followed for JS/TS and Python; the other languages still count as modules.
@@ -86,17 +87,9 @@ async function buildCodeMap(reader, survey, { maxFiles = 200 } = {}) {
     // configuration and tests are not.
     names.push(...paths.filter((p) => !p.includes('/') && !/\.(config|test|spec)\.[a-z]+$/i.test(p)));
   }
-  const files = [];
-  for (const name of names) {
-    if (files.length >= maxFiles) break;
-    // A module is a folder, or one source file at the root.
-    const paths = SOURCE.test(name) ? [name] : (await reader.listTree(`${name}/`).catch(() => [])).filter((p) => SOURCE.test(p)).sort().slice(0, MAX_PER_MODULE);
-    for (const filePath of paths) {
-      if (files.length >= maxFiles) break;
-      const content = await reader.readFile(filePath).catch(() => '');
-      files.push({ path: filePath, content: String(content).slice(0, MAX_FILE_CHARS) });
-    }
-  }
+  // A module is a folder, or one source file at the root.
+  const porModulo = await emParalelo(names, async (name) => (SOURCE.test(name) ? [name] : (await reader.listTree(`${name}/`).catch(() => [])).filter((p) => SOURCE.test(p)).sort().slice(0, MAX_PER_MODULE)));
+  const files = await emParalelo(porModulo.flat().slice(0, maxFiles), async (filePath) => ({ path: filePath, content: String(await reader.readFile(filePath).catch(() => '')).slice(0, MAX_FILE_CHARS) }));
   const graph = graphFromFiles(files, names);
   // Which files each module has, for the studio's «código ligado» list.
   const filesByModule = Object.fromEntries(names.map((name) => [name, files.filter((file) => moduleOf(file.path, names) === name).map((file) => file.path)]));

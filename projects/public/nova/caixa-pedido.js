@@ -164,7 +164,7 @@ function escolhaEscrita(c, outra, lado) {
   return `<div class="cx-ponto">${outra ? '' : `<span class="cx-etiq">${lado ? 'Entra' : 'Sai'}</span>`}<h5>${h(c.title)}</h5>${c.why ? `<p>${par(c.why, outra?.why || '')}</p>` : ''}${factos.length ? filas(factos) : ''}${c.decision ? `<p><b>Decisão:</b> ${par(c.decision, outra?.decision || '')}</p>` : ''}${c.open ? `<p class="cx-aberto">Em aberto: ${par(c.open, outra?.open || '')}</p>` : ''}</div>`;
 }
 /** Uma caixa, antes e depois. Só aparecem as escolhas que mudaram; das outras diz-se quantas ficam. */
-function comparar(id, antes, depois, varias, rotulo) {
+function compararCaixa(id, antes, depois, varias, rotulo) {
   const vazio = { say: '', mean: '', cards: [] };
   const [a, d] = [antes || { ...vazio, say: caixa(id).say }, depois || vazio];
   const igual = (c, l) => l.some((x) => JSON.stringify(x) === JSON.stringify(c));
@@ -180,7 +180,7 @@ function antesEDepois(rv) {
   const mudou = f ? CM.changedBoxes(f.before, f.after) : [];
   // Com um conflito, o texto do projecto já não é o que a IA leu: não se lhe chama «Hoje».
   const rotulo = lista(rv.blocks).some((b) => /conflito/.test(b.kind)) ? 'Como estava' : 'Hoje';
-  return `${mudou.map((x) => comparar(x, antes[x], depois[x], mudou.length > 1, rotulo)).join('')}${outros.length ? `<details><summary>Também ${outros.length === 1 ? 'muda um ficheiro' : `mudam ${outros.length} ficheiros`}</summary>${outros.map((x) => `<h4>${h(x.path)}, ${h(x.status)}</h4>${deUnificado(x.diff)}`).join('')}</details>` : ''}${f || outros.length ? '' : '<p>Esta alteração não muda nenhum ficheiro.</p>'}`;
+  return `${mudou.map((x) => compararCaixa(x, antes[x], depois[x], mudou.length > 1, rotulo)).join('')}${outros.length ? `<details><summary>Também ${outros.length === 1 ? 'muda um ficheiro' : `mudam ${outros.length} ficheiros`}</summary>${outros.map((x) => `<h4>${h(x.path)}, ${h(x.status)}</h4>${deUnificado(x.diff)}`).join('')}</details>` : ''}${f || outros.length ? '' : '<p>Esta alteração não muda nenhum ficheiro.</p>'}`;
 }
 const pedidoDito = (id) => { const pediu = CM.askedOf(PX.lidas[pedidoDe(id)?.id]?.t?.descriptionMarkdown); return pediu ? `<p class="m">Pediu: ${h(curto(pediu, 240))}</p>` : ''; };
 const campoPedido = (id, rotulo, exemplo) => `<label class="campo" for="cxPedido">${rotulo}</label><textarea id="cxPedido" rows="3" placeholder="${h(exemplo)}">${h(px(id).texto)}</textarea>`;

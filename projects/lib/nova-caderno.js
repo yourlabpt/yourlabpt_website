@@ -250,7 +250,7 @@ function porUnidade(project, c, u, { sub, fazer, quem, novoRequisito }) {
     }
     case 'regras': {
       const quemMuda = x.marca === 'nunca' ? 'ninguém: nunca muda' : Caderno.escolhas(x).join(', ') || (x.opcoes.length === 1 ? x.opcoes[0] : 'por dizer');
-      return { id: fazer('regra_guardar', { ...(vive('regras') ? { id: foi.id } : { sub, de }), texto: Caderno.valor(x).slice(0, 300), quem: quemMuda }).id, tipo: 'regra' };
+      return { id: fazer('regra_guardar', { ...(vive('regras') ? { id: foi.id } : { sub }), de, texto: Caderno.valor(x).slice(0, 300), quem: quemMuda }).id, tipo: 'regra' };
     }
     case 'estados': return { id: fazer('estado_guardar', { ...(vive('estados') ? { id: foi.id } : { sub }), nome: x.titulo, passos: x.passos }).id, tipo: 'estado' };
     case 'casos': case 'depois': {
@@ -317,11 +317,17 @@ function passar(project, { sub = '', chaves = [] }, { nome = '', quemId = '', ag
   const feitas = [];
   const falhou = [];
   const quer = new Set(chaves);
+  // The same question asked on two sheets passes once, and both boxes point at it.
+  const chaveIgual = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const passadas = new Map();
   for (const u of Caderno.porPassar(c).filter((x) => quer.has(x.chave))) {
     try {
       let foi = { id: '', tipo: 'fora' };
-      if (u.estado === 'tirar') tirar(project, u.foi, fazer); else foi = porUnidade(project, c, u, { sub, fazer, quem, novoRequisito });
-      feitas.push({ ...u, foi: { em: agora, id: foi.id || '', tipo: foi.tipo || '', marca: u.marca } });
+      const x = c.caixas.find((y) => y.id === u.caixas[0]);
+      const aberta = ['abertas', 'perguntas'].includes(u.folha) && !Caderno.decidida(x) && !u.foi ? chaveIgual(x.titulo) : '';
+      if (u.estado === 'tirar') tirar(project, u.foi, fazer); else foi = (aberta && passadas.get(aberta)) || porUnidade(project, c, u, { sub, fazer, quem, novoRequisito });
+      if (aberta) passadas.set(aberta, foi);
+      feitas.push({ ...u, aberta: Boolean(aberta), foi: { em: agora, id: foi.id || '', tipo: foi.tipo || '', marca: u.marca } });
     } catch (e) { falhou.push({ chave: u.chave, codigos: u.codigos, porque: e.message }); }
   }
   mexer(project, (n) => {

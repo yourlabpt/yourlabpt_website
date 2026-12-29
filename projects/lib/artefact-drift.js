@@ -12,6 +12,7 @@ const path = require('path');
 const edit = require('../public/artefact-edit');
 const archifyDiagram = require('../public/archify-diagram');
 const gitLocal = require('./git-local');
+const { emParalelo } = require('./em-paralelo');
 
 /** Every link the artefacts declare: diagram nodes and workflows, with their folder. */
 function linksOf(snapshot) {
@@ -57,12 +58,14 @@ async function driftReport({ root = '', snapshot, modules = [], knownFolders = m
   const stale = [];
   const git = Boolean(root) && gitLocal.isRepo(root);
   if (git) {
-    const artefactTimes = new Map();
-    for (const link of links) {
-      if (!exists(link.folder)) continue;
-      if (!artefactTimes.has(link.artefact)) artefactTimes.set(link.artefact, await gitLocal.lastChange(root, link.artefact));
-      const code = await gitLocal.lastChange(root, link.folder);
-      const art = artefactTimes.get(link.artefact);
+    // Many parts point at the same folder: git is asked once for each path, not once for each arrow.
+    const vivas = links.filter((link) => exists(link.folder));
+    const caminhos = [...new Set(vivas.flatMap((link) => [link.artefact, link.folder]))];
+    const porCommitar = await gitLocal.pendingPaths(root);
+    const mudou = new Map((await emParalelo(caminhos, (p) => gitLocal.lastChange(root, p, porCommitar))).map((quando, i) => [caminhos[i], quando]));
+    for (const link of vivas) {
+      const code = mudou.get(link.folder);
+      const art = mudou.get(link.artefact);
       if (code.at && code.at > art.at) stale.push({ ...link, codeCommit: code.commit, codeAt: code.at, artefactAt: art.at });
     }
   }

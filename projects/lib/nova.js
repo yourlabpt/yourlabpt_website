@@ -144,12 +144,14 @@ function normalizar(raw) {
     // Quando se trouxe para as páginas o que o repositório já tinha, ou se disse que não.
     trazido: texto(n.trazido, 40),
     problemas: lista(n.problemas).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), titulo: texto(p.titulo, 200), detalhe: texto(p.detalhe), sub: texto(p.sub, 60), estado: p.estado === 'fechado' ? 'fechado' : 'aberto', licao: texto(p.licao, 1000), falhou: ['regra', 'ferramenta'].includes(p.falhou) ? p.falhou : '', em: texto(p.em, 40) } : null)).filter(Boolean),
-    publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), porDecidir: texto(p.porDecidir, 600), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
+    publicacoes: lista(n.publicacoes).map((p) => (p && texto(p.id) ? { id: texto(p.id, 60), versao: texto(p.versao, 40), ambiente: p.ambiente === 'producao' ? 'producao' : 'teste', notas: texto(p.notas), em: texto(p.em, 40), por: texto(p.por, 80), confirmacoes: lista(p.confirmacoes).map((c) => texto(c, 200)), jaEstava: p.jaEstava === true, porDecidir: texto(p.porDecidir, 600), commit: /^[0-9a-f]{7,40}$/.test(p.commit || '') ? p.commit : '' } : null)).filter(Boolean),
     ordens: ordens.normalizar(n.ordens),
     alojamento: { sitio: texto(n.alojamento?.sitio, 200), custo: texto(n.alojamento?.custo, 100), teste: texto(n.alojamento?.teste, 300), producao: texto(n.alojamento?.producao, 300), motivo: texto(n.alojamento?.motivo, 600), programa: texto(n.alojamento?.programa, 200) },
     adiadas: lista(n.adiadas).map((a) => (a && texto(a.id) ? { id: texto(a.id, 60), titulo: texto(a.titulo, 200), sinal: texto(a.sinal, 300), sub: texto(a.sub, 60), perguntar: a.perguntar === true, caro: a.caro === true, em: texto(a.em, 40) } : null)).filter(Boolean),
     // The few rules nothing may break. They go at the top of every request to the AI.
-    regras: lista(n.regras).map((r) => (r && texto(r.id) && texto(r.texto) ? { id: texto(r.id, 60), texto: texto(r.texto, 300), quem: texto(r.quem, 160), de: texto(r.de, 80), sub: texto(r.sub, 60), em: texto(r.em, 40) } : null)).filter(Boolean).slice(0, 60),
+    regras: lista(n.regras).map((r) => (r && texto(r.id) && texto(r.texto) ? { id: texto(r.id, 60), texto: texto(r.texto, 300), quem: texto(r.quem, 160), de: texto(r.de, 80), por: texto(r.por, 80), sub: texto(r.sub, 60), em: texto(r.em, 40) } : null)).filter(Boolean).slice(0, 60),
+    // Requirements that were already true when they were written down: the code came first. Said by a person.
+    existem: Object.fromEntries(Object.entries(n.existem || {}).filter(([k, v]) => texto(k) && v).slice(0, 4000).map(([k, v]) => [texto(k, 200), { em: texto(v.em, 40), por: texto(v.por, 80) }])),
     // What a requirement is and what it serves, by its id (or capability/id in the repository). The requirement itself is not changed.
     rotulos: Object.fromEntries(Object.entries(n.rotulos || {}).map(([k, v]) => [texto(k, 200), { etiqueta: Ideias.ETIQUETAS.some((e) => e.id === v?.etiqueta) ? v.etiqueta : '', quem: texto(v?.quem, 160), serve: texto(v?.serve, 200) }]).filter(([k, v]) => k && (v.etiqueta || v.quem || v.serve))),
     // The need of the business behind a task.
@@ -395,11 +397,21 @@ const OPS = {
     const antes = a.id && achar(n.regras, a.id, 'Regra');
     if (n.regras.some((r) => r !== antes && r.texto.toLowerCase() === t.toLowerCase())) erro('Essa regra já está escrita.');
     const r = antes || { id: novoId('reg'), de: texto(a.de, 80), sub: subValido(n, a.sub) };
-    Object.assign(r, { texto: t, quem: a.quem !== undefined ? texto(a.quem, 160) : r.quem || '', em: ctx.agora });
+    // A decision taken in the caderno replaces where the rule first came from: it is no longer the AI's guess.
+    Object.assign(r, { texto: t, quem: a.quem !== undefined ? texto(a.quem, 160) : r.quem || '', em: ctx.agora, por: ctx.nome, ...(antes && a.de ? { de: texto(a.de, 80) } : {}) });
     if (!antes) n.regras.push(r);
     if (a.chave) n.respondidas[texto(a.chave, 200)] = { resposta: 'É uma regra', em: ctx.agora };
     if (antes) porRever(n, [['Requisitos', 'Os requisitos ainda cumprem esta regra?'], ['Trabalho', 'As tarefas por começar ainda a cumprem?']], `Mudou uma regra do projecto: ${t}`, ctx.agora, r.sub);
     return { id: r.id, aviso: 'É uma regra do projecto. Vai no princípio de cada pedido à IA.' };
+  },
+  /** «Já existe»: the code had it before the platform did. A person says so, one or a whole area at a time. */
+  requisitos_existem(n, a, ctx) {
+    if (!ctx.quemId) erro('Só uma pessoa diz o que já está feito.');
+    const chaves = [...new Set(lista(a.chaves).map((c) => texto(c, 200)).filter(Boolean))].slice(0, 2000);
+    if (!chaves.length) erro('Diga quais.');
+    for (const c of chaves) if (a.sim === false) delete n.existem[c]; else n.existem[c] = { em: ctx.agora, por: ctx.nome };
+    const quantos = chaves.length === 1 ? 'Um requisito' : `${chaves.length} requisitos`;
+    return { aviso: a.sim === false ? `${quantos}: volta a dizer «Por construir».` : `${quantos}: já ${chaves.length === 1 ? 'existe' : 'existem'} no código.` };
   },
   regra_apagar(n, a, ctx) {
     const r = achar(n.regras, a.id, 'Regra');
@@ -692,9 +704,16 @@ const OPS = {
   publicacao_registar(n, a, ctx) {
     const ambiente = a.ambiente === 'producao' ? 'producao' : 'teste';
     const versao = texto(a.versao, 40) || erro('Que versão saiu?');
-    if (ambiente === 'producao' && lista(a.confirmacoes).length < CONFIRMACOES.length) erro('Falta confirmar a lista antes de publicar.');
-    if (ambiente === 'producao') pessoasReais(n, a, ctx);
-    n.publicacoes.unshift({ id: novoId('pub'), versao, ambiente, porDecidir: texto(a.porDecidir, 600), notas: texto(a.notas), em: ctx.agora, por: ctx.nome, confirmacoes: lista(a.confirmacoes) });
+    // It was live before anybody wrote it here: nothing is being released, so nothing is confirmed, and that is said.
+    const antiga = ambiente === 'producao' && a.jaEstava === true;
+    const desde = antiga ? Date.parse(`${texto(a.desde, 10)}T12:00:00Z`) : NaN;
+    if (antiga && !(desde <= Date.parse(ctx.agora) + 86400000)) erro('Desde que dia está no ar?');
+    if (ambiente === 'producao' && !antiga && lista(a.confirmacoes).length < CONFIRMACOES.length) erro('Falta confirmar a lista antes de publicar.');
+    if (ambiente === 'producao' && !antiga) pessoasReais(n, a, ctx);
+    const nova1 = { id: novoId('pub'), versao, ambiente, porDecidir: texto(a.porDecidir, 600), notas: texto(a.notas), em: antiga ? new Date(Math.min(desde, Date.parse(ctx.agora))).toISOString() : ctx.agora, por: ctx.nome, confirmacoes: antiga ? [] : lista(a.confirmacoes), jaEstava: antiga };
+    // The newest first, by the day it went live: that is what «No ar» reads.
+    const sitio = n.publicacoes.findIndex((p) => p.em <= nova1.em);
+    n.publicacoes.splice(sitio < 0 ? n.publicacoes.length : sitio, 0, nova1);
     return { aviso: `Versão ${versao} registada em ${ambiente === 'producao' ? 'produção' : 'teste'}.` };
   },
   publicacao_editar(n, a) {
@@ -989,6 +1008,8 @@ function blocoDe(blocos, ficheiro) {
  * [{ path, content }]; imports come from code-map. Says what it could not see: a block
  * with no files, and services that arrive through a shared object, never show here.
  */
+/** One block's folder holds the other's: a whole and its part. That is not one needing the other. */
+const inclui = (todo, parte) => todo.ficheiros.some((t) => parte.ficheiros.some((p) => p.startsWith(`${t.replace(/\/$/, '')}/`)));
 function comparar(blocos, ligacoes, files, { importsOf, resolveImport }) {
   const existe = new Set(files.map((f) => f.path));
   const ids = new Set(blocos.map((b) => b.id));
@@ -1003,7 +1024,7 @@ function comparar(blocos, ligacoes, files, { importsOf, resolveImport }) {
       if (!alvo) continue;
       const real = [alvo, `${alvo}.js`, `${alvo}.ts`, `${alvo}.tsx`, `${alvo}.mjs`, `${alvo}.py`, `${alvo}/index.js`, `${alvo}/index.ts`].find((p) => existe.has(p)) || alvo;
       const para = blocoDe(blocos, real);
-      if (!para || para === de) continue;
+      if (!para || para === de || inclui(de, para) || inclui(para, de)) continue;
       const k = `${de.id}>${para.id}`;
       if (!provas.has(k)) provas.set(k, { de: de.id, para: para.id, vezes: 0, onde: [] });
       const p = provas.get(k);
@@ -1055,7 +1076,7 @@ function paraQuemVe(project, user) {
   const cadernos = Object.fromEntries(Object.entries(n.cadernos).map(([k, x]) => [k, { ...x, plano: { nome: x.plano.nome, letras: x.plano.texto.length } }]));
   // A reading made from words that changed since says so: it is read again, never trusted.
   const leituras = Object.fromEntries(Object.entries(n.leituras).map(([k, l]) => [k, { ...l, velha: leitura.marcaDe(leitura.fontesDe(project, n, k, perguntasDoCanvas(project))) !== l.marca }]));
-  return { ...base, ...n, leituras, cadernos, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
+  return { ...base, ...n, leituras, cadernos, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, fasesDeModelo: comercial.deModelo(comercial.fasesDe({ phases: project?.phases })), pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };
 }
 
 /** Renumbering requirements gives them other ids: what points at them here follows. */

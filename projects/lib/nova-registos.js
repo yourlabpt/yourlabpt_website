@@ -205,7 +205,7 @@ module.exports = function registos(h) {
       // Dropped between two others: `antes` is the one it comes before, or nothing for the end of its group.
       if (a.antes !== undefined) porAntes(c, nova, texto(a.antes));
       c.v += 1;
-      return { id: nova.id, codigo: nova.codigo, aviso: '' };
+      return { id: nova.id, codigo: nova.codigo, aviso: '', registo: `Caderno, ${nova.codigo} ${antes ? 'mudou' : 'escrita'}: ${texto(nova.titulo, 120)}` };
     },
     caderno_caixa_apagar(n, a, ctx) {
       const c = oCaderno(n, a.sub);

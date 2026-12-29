@@ -255,7 +255,8 @@ test('without a working copy it reads through the git provider, at the default b
   );
   assert.equal(source, 'remote');
   assert.equal(ref, 'main');
-  assert.deepEqual(calls.map((c) => c[2]), ['main', 'main']);
+  // One reading of the tree serves every folder: the host sends it whole each time.
+  assert.deepEqual(calls, [['list', '', 'main']]);
   assert.equal(snapshot.contentHash, format.readWorkspace(FILES).contentHash);
 });
 

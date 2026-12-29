@@ -16,6 +16,7 @@ const { builtinModules } = require('module');
 const codeMap = require('./code-map');
 const format = require('./workspace-format');
 const { linksOf } = require('./artefact-drift');
+const { emParalelo } = require('./em-paralelo');
 
 // ponytail: fixed limits; per-project settings once real changes show where they bite (I8 measures it).
 const LIMITS = { files: 8, lines: 400 };
@@ -196,20 +197,15 @@ async function checkChange({ files = [], before = new Map(), snapshot = null, de
 async function checkRepository({ snapshot, reader, maxFiles = 400 }) {
   const rules = rulesOf(snapshot);
   const results = [];
-  for (const rule of rules) {
-    if (rule.kind === 'exists') {
-      const found = Boolean(await reader.readFile(rule.path).catch(() => ''))
-        || (await reader.listTree(`${rule.path}/`).catch(() => [])).length > 0;
-      if (!found) results.push({ id: 'exists', level: 'error', file: rule.adr, line: 0, source: rule.source, message: `${rule.path} não existe, e o ${rule.source} diz que tem de existir.` });
-    }
-  }
+  const existem = rules.filter((rule) => rule.kind === 'exists');
+  const achados = await emParalelo(existem, async (rule) => Boolean(await reader.readFile(rule.path).catch(() => ''))
+    || (await reader.listTree(`${rule.path}/`).catch(() => [])).length > 0);
+  existem.forEach((rule, i) => { if (!achados[i]) results.push({ id: 'exists', level: 'error', file: rule.adr, line: 0, source: rule.source, message: `${rule.path} não existe, e o ${rule.source} diz que tem de existir.` }); });
   const boundaries = rules.filter((rule) => rule.kind === 'boundary');
   for (const from of [...new Set(boundaries.map((rule) => rule.from))]) {
     const paths = (await reader.listTree(`${from}/`).catch(() => [])).filter((file) => codeMap.SOURCE.test(file)).slice(0, maxFiles);
-    for (const file of paths) {
-      const content = await reader.readFile(file).catch(() => '');
-      if (content) results.push(...boundaryIn(file, content, boundaries));
-    }
+    const textos = await emParalelo(paths, (file) => reader.readFile(file).catch(() => ''));
+    textos.forEach((content, i) => { if (content) results.push(...boundaryIn(paths[i], content, boundaries)); });
   }
   return summarise(results, rules.length ? ['exists', 'boundary'].filter((kind) => rules.some((rule) => rule.kind === kind)) : []);
 }

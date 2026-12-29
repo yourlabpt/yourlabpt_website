@@ -24,7 +24,13 @@ function todosRequisitos() {
   const repo = lista(foto().requirements).flatMap((s) => lista(s.requirements).map((r) => ({ ...r, capability: s.capability, repo: true, chave: `${s.capability}/${r.id || r.title}` })));
   return [...repo, ...requisitos().filter((r) => r.source !== 'openspec').map((r) => ({ ...r, repo: false, chave: r.id }))].filter((r) => aqui(subDe(r.id)));
 }
-const nomeCapacidade = (c) => { const t = String(c || '').replace(/-/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+/** O nome escrito no ficheiro, se alguém o escreveu; senão, o da pasta, com os acentos que uma pasta não leva. */
+const ACENTOS = { acoes: 'acções', accoes: 'acções', financas: 'finanças', ligacoes: 'ligações', marcacoes: 'marcações', automaticos: 'automáticos', dominio: 'domínio', dominios: 'domínios', cartao: 'cartão', paginas: 'páginas', pagina: 'página', publicacoes: 'publicações', notificacoes: 'notificações', definicoes: 'definições', sessao: 'sessão', sessoes: 'sessões', gestao: 'gestão', autenticacao: 'autenticação', integracoes: 'integrações', relatorios: 'relatórios', servicos: 'serviços', orcamentos: 'orçamentos', historico: 'histórico', seguranca: 'segurança', negocio: 'negócio', negocios: 'negócios', operacao: 'operação', area: 'área', areas: 'áreas', google: 'Google', instagram: 'Instagram', whatsapp: 'WhatsApp', mcp: 'MCP', api: 'API' };
+const nomeCapacidade = (c) => {
+  const escrito = String(lista(foto().requirements).find((s) => s.capability === c)?.title || '').replace(/\s+Specification$/i, '').trim();
+  const t = escrito && escrito !== c && !/^(backend|frontend|system|capacidade|spec)$/i.test(escrito) ? escrito : String(c || '').replace(/-/g, ' ').replace(/[a-z]+/g, (x) => ACENTOS[x] || x);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 const fasesReq = () => new Map([...doProjecto('phases'), ...lista(foto().phases)].map((f) => [f.id || f.file, f.name || f.title]));
 const COMO = [['etiqueta', 'Negócio e engenharia'], ['capacidade', 'Funcionalidade'], ['tipo', 'Tipo'], ['modulo', 'Parte do sistema'], ['prioridade', 'Prioridade'], ['fase', 'Fase'], ['estado', 'Estado']];
 /** Quatro perguntas diferentes: o que faz, quão bem, como se constrói, e com que ferramentas. */

@@ -797,13 +797,15 @@ function registerRequirementsPlatform(app, options) {
 
   // Whoever is behind this request: a key is Claude or a server, and the history must not sign it as its owner.
   const quemPede = new AsyncLocalStorage();
+  /** Not the person's own hands: an access key, or an AI using this person's browser. The record says which. */
+  const viaDe = () => { const q = quemPede.getStore(); return q?.viaAccessKey ? 'chave' : q?.assistente ? 'assistente' : ''; };
 
   function appendActivity(store, entry) {
     const record = {
       id: `act_${crypto.randomUUID()}`,
       at: nowIso(),
       ...entry,
-      ...(quemPede.getStore()?.viaAccessKey ? { details: { ...entry.details, via: 'chave' } } : {}),
+      ...(viaDe() ? { details: { ...entry.details, via: viaDe() } } : {}),
     };
     if (isHybridStorage(store)) {
       sqliteStore.appendActivity(record);
@@ -853,8 +855,8 @@ function registerRequirementsPlatform(app, options) {
       }
 
       session.expiresAt = Date.now() + SESSION_TTL_MS;
-      req.auth = { token, user };
-      return next();
+      req.auth = { token, user, assistente: session.assistente === true };
+      return session.assistente ? quemPede.run({ assistente: true }, next) : next();
     } catch (error) {
       return res.status(500).json({ message: `Erro de autenticacao: ${error.message}` });
     }
@@ -1229,8 +1231,19 @@ function registerRequirementsPlatform(app, options) {
 
   app.get('/api/projects/auth/me', authMiddleware, async (req, res) => {
     return res.json({
-      user: sanitizeUser(req.auth.user),
+      user: { ...sanitizeUser(req.auth.user), assistente: req.auth.assistente === true },
     });
+  });
+
+  /**
+   * «Uma IA vai usar esta sessão por mim»: the person says so before handing the browser over, and until they take
+   * it back everything done here is recorded as the AI's, in their name. It changes the record, never the access.
+   */
+  app.post('/api/projects/auth/assistente', authMiddleware, async (req, res) => {
+    const session = sessions.get(req.auth.token);
+    if (req.auth.viaAccessKey || !session) return res.status(403).json({ message: 'Uma chave já fica registada como da IA.' });
+    session.assistente = req.body?.ligado === true;
+    return res.json({ assistente: session.assistente });
   });
 
   /**
@@ -5034,7 +5047,8 @@ function assertUniquePhaseNames(phases) {
 function normalizePhases(phases) {
   const normalized = proposalGenerator.normalizePlanPhases(phases);
   if (normalized.length) return normalized;
-  return proposalGenerator.defaultPlanPhases();
+  // An empty list is an answer: somebody took the example phases out. Only a project that never had a list gets them.
+  return Array.isArray(phases) ? [] : proposalGenerator.defaultPlanPhases();
 }
 
 function defaultPhases() {

@@ -407,8 +407,8 @@ function stripBudgetFromProject(project) {
       phases: ensureArray(project.proposal.phases).map((p) => ({ ...p, value: 0 })),
     };
   }
-  project.phases = normalizePlanPhases(project.phases);
-  if (!project.phases.length) project.phases = defaultPlanPhases();
+  // Emptied on purpose stays empty (the repository's phases count then); never had a list gets the example.
+  project.phases = Array.isArray(project.phases) ? normalizePlanPhases(project.phases) : defaultPlanPhases();
   return project;
 }
 

@@ -32,7 +32,7 @@ function cartaoVolta(comBotao) {
   return cartao(`<h3>Este ciclo</h3>${c ? `<p>${h(c.meta)}${c.ate ? ` <span class="m">Até ${h(new Date(`${c.ate}T12:00`).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }))}.</span>` : ''}</p>` : `<p class="m">Ainda não há uma meta para esta semana. ${elo('Escrever uma', () => ir({ pag: 'Plano', vista: 'guiado' }))}</p>`}<div class="w">${l.map((x, i) => { const [t, cls] = st(x, i); return linhaSimples(`<b>${x.nome}</b>`, t, i === k ? x.fazer : onde[x.nome], diz[x.nome], cls ? `e ${cls}` : 'm'); }).join('')}</div>${c && doCiclo(c).some((t) => t.status !== 'completed') ? `<h3>As tarefas desta semana</h3><div class="w">${doCiclo(c).filter((t) => t.status !== 'completed').slice(0, 3).map((t) => linhaSimples(`<b>${h(semMarcas(t.title))}</b>`, estadoTarefa(t).label, () => ir({ pag: 'Trabalho', tarefa: t.id }))).join('')}</div>` : ''}${comBotao || !jaAbre ? '' : `<div class="fila">${bt('Abrir a aplicação', verAplicacao(), 's')}</div>`}`, 'completo');
 }
 /** O passo seguinte, quando nada espera por uma pessoa. */
-function cartaoPasso() {
+function cartaoPasso(maisEsperam = false) {
   if (S.sub || !S.d.tarefas) return '';
   const l = oCaminho();
   const p = l[Math.max(0, l.findIndex((x) => !x.ok))];
@@ -40,34 +40,35 @@ function cartaoPasso() {
   const anda = p.calmo || (p.nome === 'Construir' && N().construcao?.estado === 'ligada' && !o.paraVer.length);
   // «0 de 0 peças» não quer dizer nada: sem peças, constrói-se pedindo uma mudança.
   const semPecas = p.nome === 'Construir' && !o.pecas.length;
-  const [titulo, texto1, botao, fazer] = semPecas ? ['Nada à sua espera', 'Peça a próxima mudança, ou corte o que falta em peças.', 'Pedir uma mudança', pedirMudanca] : [p.titulo, p.texto, p.botao, p.fazer];
+  const [titulo, texto1, botao, fazer] = semPecas ? [maisEsperam ? 'Nada urgente' : 'Nada à sua espera', 'Peça a próxima mudança, ou corte o que falta em peças.', 'Pedir uma mudança', pedirMudanca] : [p.titulo, p.texto, p.botao, p.fazer];
   return cartao(`<p class="m">${anda ? 'Não precisa de fazer nada' : 'O próximo passo'}</p><h2>${h(titulo)}</h2><p>${h(texto1)}</p><div class="fila">${bt(botao, fazer, anda ? 's' : 'p')}${semPecas && temQueDividir() ? bt('Cortar em peças', dividirEmPecas, 's') : ''}${o.feitas.length ? bt('Abrir a aplicação', verAplicacao(), 's') : ''}${p.nome === 'A ideia' && !oPacote() ? bt('Responder eu, pergunta a pergunta', () => ir({ pag: 'Canvas', vista: 'guiado' }), 's') : ''}</div>`, `passo ${anda ? '' : 'foco'}`);
 }
 /** O que os outros, a IA e o servidor fizeram desde a última vez que disse «já vi». */
 function cartaoDesde() {
   if (S.sub || porLer('historico')) return '';
   const visto = N().vistos || new Date(Date.now() - 7 * 86400000).toISOString();
-  const l = lista(S.d.historico?.activity).filter((a) => a.actorUserId !== S.user?.id || a.details?.via === 'chave').filter((a) => String(a.at || a.createdAt) > visto).sort((a, b) => String(b.at || b.createdAt).localeCompare(String(a.at || a.createdAt)));
+  const l = lista(S.d.historico?.activity).filter((a) => a.actorUserId !== S.user?.id || EM_NOME[a.details?.via]).filter((a) => String(a.at || a.createdAt) > visto).sort((a, b) => String(b.at || b.createdAt).localeCompare(String(a.at || a.createdAt)));
   if (!l.length) return '';
   // A mesma coisa muitas vezes seguidas é uma linha, com quantas vezes foi.
   const juntas = l.reduce((g, a) => { const u = g.at(-1); const mesma = u && nomeActo(u.a) === nomeActo(a) && quemFez(u.a) === quemFez(a) && (u.a.details?.workItemId || '') === (a.details?.workItemId || ''); if (mesma) u.n += 1; else g.push({ a, n: 1 }); return g; }, []);
   return cartao(`<div class="fila entre"><h3>Desde a sua última visita</h3>${bt('Já vi', () => mudar('avisos_vistos', {}, { calado: true }))}</div><div class="w">${juntas.slice(0, 4).map(({ a, n }) => { const t = a.details?.workItemId || a.details?.taskId; return linhaSimples(`<b>${h(nomeActo(a))}</b>`, quandoHora(a.at || a.createdAt), () => (t ? ir({ pag: 'Trabalho', tarefa: t }) : ir({ pag: 'Biblioteca', tab: 'Histórico' })), `${quemFez(a)}${n > 1 ? `, ${n} vezes` : ''}`); }).join('')}</div>${juntas.length > 4 ? elo(`Ver ${conta(l.length, 'coisa', 'coisas')}`, () => ir({ tab: 'Desde a última visita' })) : ''}`, 'junto');
 }
+/** O que esta página mostra, e o número que o menu diz: a mesma lista. «Rever o que a IA preparou» e o canvas de um projecto por começar já são o próximo passo do caminho. */
+const esperaEmHoje = () => aEspera().filter((x) => !['e:pacote', ...(porComecar() ? ['e:canvas'] : [])].includes(x.id));
 function guiadoHoje() {
   const nada = { nome: 'Nada à espera de si', desc: 'Pode pedir uma mudança, ou voltar a outro subprojecto.', botao: 'Pedir uma mudança', fazer: pedirMudanca };
   const s = N().subs.find((x) => x.id === S.sub);
   const subs = N().subs.filter((x) => !x.arquivado);
   // Antes de ler tudo, não se diz que não há nada.
   if (porLer(...PARA_CONTAR)) return cartaoEstado() + cartao('<h2>A ver o que espera por si…</h2><p class="m">A ler as tarefas, as decisões e os ecrãs.</p>', 'passo') + blocoIA('Hoje');
-  if (S.sub) return cartaoAgora(aEspera().filter((x) => x.id !== 'e:pacote'), nada) + cartaoAcordar() + cartao(`<h3>${h(s.nome)}</h3><p>${h(s.frase || 'Falta dizer, numa frase, o que faz.')}</p><p class="m">Estado: ${h(estadoSub(s))}</p>`) + blocoIA('Hoje');
-  // «Rever o que a IA preparou» e o canvas de um projecto por começar já são o próximo passo do caminho.
-  const l = aEspera().filter((x) => !['e:pacote', ...(porComecar() ? ['e:canvas'] : [])].includes(x.id));
+  if (S.sub) return cartaoAgora(esperaEmHoje(), nada) + cartaoAcordar() + cartao(`<h3>${h(s.nome)}</h3><p>${h(s.frase || 'Falta dizer, numa frase, o que faz.')}</p><p class="m">Estado: ${h(estadoSub(s))}</p>`) + blocoIA('Hoje');
+  const l = esperaEmHoje();
   const urgente = l.filter((x) => !/^e:(canvas|rev|rv)/.test(x.id));
   const mais = urgente.length ? l.filter((x) => x !== urgente[S.saltar % urgente.length]) : l;
   const pronto1 = aConstrucao().pecas.length ? '' : cartaoPronto();
   lerRevisoes(tarefasDe('waiting_review'));
   return cartaoEstado()
-    + (urgente.length ? primeiroIsto(urgente) : cartaoPasso())
+    + (urgente.length ? primeiroIsto(urgente) : cartaoPasso(mais.length > 0))
     + (mais.length ? cartao(`<h3>Também à sua espera: ${mais.length}</h3><div class="w">${mais.slice(0, 5).map((x) => linhaSimples(`<b>${h(curto(semMarcas(x.nome), 120))}</b>`, x.botao, x.fazer, fraseInteira(x.desc || '', 160))).join('')}</div>${mais.length > 5 ? elo(`Ver as ${l.length}`, () => ir({ vista: 'tudo' })) : ''}`, 'junto') : '')
     + cartaoVolta(!urgente.length) + cartaoDesde() + cartaoFontes() + cartaoAcordar() + cartaoDoRepo(true) + blocoIA('Hoje')
     + `<details class="dobra"><summary>Mais sobre este projecto</summary>${N().ideia ? cartao(`<h3>O que contou</h3><p class="dito">${h(curto(N().ideia, 700))}</p>${bt('Ler e mudar', verIdeia, 's')}`) : ''}${oPacote() ? '' : cartaoPreencher()}${pronto1}${cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}</div>`, 'junto')}</details>`;

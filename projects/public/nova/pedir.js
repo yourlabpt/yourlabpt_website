@@ -90,6 +90,35 @@ function vigiarPedidos() {
     if (aberta) { Object.assign(S.d, { aberta: null, mudanca: null }); await abrirTarefa(); vigiarPedidos(); } else if (AO_VIVO.includes(S.pag) || (S.pag === 'Canvas' && S.vista === 'quadro')) desenhar(); else { refazerMenu(); vigiarPedidos(); }
   }, 6000);
 }
+/**
+ * O que outra pessoa, ou a IA pela ligação dela, mudou enquanto esta página estava aberta. Pergunta de meio em meio
+ * minuto, e logo que se volta à página. Nunca mexe no que alguém está a escrever: aí só o menu se acerta.
+ */
+let relogioFora = 0;
+let foraEm = 0;
+function vigiarFora() { clearTimeout(relogioFora); foraEm = foraEm || Date.now(); relogioFora = setTimeout(verFora, 30000); }
+async function verFora() {
+  clearTimeout(relogioFora);
+  if (!S.pid || !S.user || ehCliente() || !S.d.nova || !S.d.tarefas) return;
+  const { pid } = S;
+  const parado = document.hidden || S.ecra || S.reuniao || aEscrever() || document.querySelector('dialog[open]');
+  if (!parado) {
+    foraEm = Date.now();
+    const [nova1, tarefas1, decisoes1] = await Promise.all([FONTES.nova(), FONTES.tarefas(), FONTES.decisoes()].map((x) => x.catch(() => null)));
+    if (pid !== S.pid) return;
+    const outra = (a, b) => a && JSON.stringify(a) !== JSON.stringify(b);
+    const mudou = (nova1 && nova1.rev > N().rev) || outra(tarefas1, S.d.tarefas) || outra(decisoes1, S.d.decisoes);
+    if (mudou && !aEscrever() && !document.querySelector('dialog[open]')) {
+      if (nova1 && nova1.rev >= N().rev) S.d.nova = nova1;
+      if (tarefas1) S.d.tarefas = tarefas1;
+      if (decisoes1) S.d.decisoes = decisoes1;
+      delete S.d.historico;
+      if (['Hoje', 'Trabalho', 'Decisões', 'Requisitos', 'Plano', 'Publicar', 'Observar'].includes(S.pag) && !S.tarefa) { await ler(...PAGINAS[S.pag].fontes); if (pid === S.pid && !aEscrever()) desenhar(); } else refazerMenu();
+    }
+  }
+  vigiarFora();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - foraEm > 10000) correr(verFora); });
 const refazerMenu = () => { const n = document.querySelector('nav.menu'); if (n && !n.contains(document.activeElement)) n.outerHTML = menu(); const b = document.querySelector('nav.atalhos1'); if (b) { b.nextElementSibling?.remove(); b.outerHTML = barra(); } const t = document.querySelector('.topo-tel'); if (t) t.outerHTML = topoTel(); };
 function avisarAcabadas(antes, novas) {
   const corria = new Set(antes.filter((t) => TaskState.laneOf(t) === 'ai').map((t) => t.id));

@@ -12,7 +12,7 @@ const TR = { lidas: {}, aLer: false, textos: {}, conteudo: {} };
 const versaoDe = (t) => [t.change?.headSha, t.change?.round, t.change?.updatedAt, t.updatedAt].join('|');
 /** O que os ficheiros da mudança dizem agora. O que a pessoa viu vale para isto, e não para o que vier depois. */
 const conteudoDe = (t) => TR.conteudo[t.id] || versaoDe(t);
-const guardarRevisao = (t, m) => { TR.conteudo[t.id] = m.versao; TR.lidas[t.id] = { versao: versaoDe(t), pode: m.gate.canMerge, presos: lista(m.blocks) }; };
+const guardarRevisao = (t, m) => { TR.conteudo[t.id] = m.versao; TR.lidas[t.id] = { versao: versaoDe(t), pode: m.gate.canMerge, presos: lista(m.blocks), soTextos: lista(m.files).length > 0 && m.files.every((f) => f.artefact) }; };
 const revisaoDe = (t) => (TR.lidas[t.id]?.versao === versaoDe(t) ? TR.lidas[t.id] : null);
 /** Lê o que falta, uma de cada vez, e volta a desenhar no fim. Uma que falhe não pára as outras. */
 async function lerRevisoes(l) {
@@ -36,6 +36,7 @@ function esperaDe(t) {
     const r = revisaoDe(t);
     if (!r) return { frase: 'A IA acabou. A ver se já se pode juntar…', botao: 'Rever' };
     if (r.falhou) return { frase: 'A IA acabou, mas não consegui ler a mudança.', botao: 'Ver porquê', presa: true };
+    if (!r.presos.length && r.soTextos) return { frase: 'Está pronta. Só muda textos: leia-os, e diga se é isto.', botao: 'Ler' };
     if (!r.presos.length) return { frase: 'Está pronta. Abra a aplicação, experimente, e diga se é isto.', botao: 'Experimentar' };
     if (r.presos.every((b) => b.kind === 'decisoes')) return { frase: `Está feita. Antes de juntar, a IA quer saber ${r.presos[0].title.startsWith('Uma') ? 'se uma escolha serve' : 'se umas escolhas servem'}.`, botao: 'Ver e experimentar' };
     const ia = r.presos.some((b) => b.who === 'ia');
@@ -89,7 +90,7 @@ function guiadoTrabalho() {
   const cheias = FAIXAS.filter(([k]) => resto[k].length);
   const guardar = cartao(`${perguntaSemana()}<h3>Guardar uma ideia para depois</h3><form data-f="tarefa" class="tf-nova"><input class="i" name="titulo" autocomplete="off" aria-label="A ideia" placeholder="Exemplo: enviar o resumo do dia à dona" required /><button class="s" type="submit">Guardar</button></form>${regras.length ? `<p class="m">Em tudo o que fizer, a IA tem de respeitar ${elo(conta(regras.length, 'regra do negócio', 'regras do negócio'), () => ir({ pag: 'Canvas', vista: 'quadro', cq: 'regras' }))}</p>` : ''}`, 'junto');
   // Uma escolha por fazer pára o trabalho tanto como uma revisão: conta, e diz-se aqui.
-  const decidir1 = porLer('decisoes') ? [] : porEscolher();
+  const decidir1 = porLer('decisoes') ? [] : decisoesAEspera();
   const outras = decidir1.length ? cartao(`${linhaSimples(`<b>${conta(decidir1.length, 'escolha espera', 'escolhas esperam')} por si</b>`, 'Decidir', () => ir({ pag: 'Decisões', vista: 'guiado' }), fraseInteira(decidir1[0].titulo, 120), 'e av')}`, 'junto') : '';
   return falta('tarefas', 'as tarefas') + (emPecas || (S.d.tarefas ? proximoPasso(de.you, de.ai, de.todo) : '')) + outras + (cheias.length ? `<div class="faixas n${cheias.length}">${cheias.map(([k, nome]) => {
     const l = resto[k];

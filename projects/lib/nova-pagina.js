@@ -46,7 +46,7 @@ function pagina(project, qual, sub = '') {
   const perguntas = [...nova.perguntasDe(project, sub), ...(sub ? [] : nova.perguntasDoModelo().filter((q) => !ha.has(q.id)))];
   const regras = n.regras.filter(aqui);
   const reqs = lista(project.requirements).filter((r) => r.type !== 'test_case' && (!sub || n.etiquetas[r.id] === sub));
-  const doRepo = lista(project.workspace?.snapshot?.requirements).flatMap((s) => lista(s.requirements).map((r) => r.title));
+  const doRepo = lista(project.workspace?.snapshot?.requirements).flatMap((s) => lista(s.requirements).map((r) => `${r.title}${n.existem?.[`${s.capability}/${r.id || r.title}`] ? ' (já existe no código)' : ''}`));
   const tarefas = lista(project.workItems).filter((t) => !['completed', 'cancelled'].includes(t.status) && (!sub || n.etiquetas[t.id] === sub));
   const ciclo = n.ciclos.find((x) => x.estado === 'em_curso');
   const casa = nova.verCasa().regras;

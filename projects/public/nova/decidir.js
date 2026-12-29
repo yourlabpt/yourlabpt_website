@@ -461,7 +461,11 @@ function reuniaoCad() {
 const NOME_ESTADO = { novo: ['Novo', 'ok'], mudou: ['Muda o que lá está', 'av'], tirar: ['Sai do projecto', 'av'] };
 function passarCad() {
   const l = KD.porPassar(oCaderno());
-  const e = { fora: new Set(), falhou: {}, aFazer: false };
+  // A mesma pergunta em duas folhas é uma só: mostra-se uma vez, com os dois números, e passa uma vez.
+  const igualA = (u) => u.frase.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const decididas0 = new Set(KD.decididasPorPassar(oCaderno()).map((u) => u.chave));
+  // O que alguém decidiu vem escolhido. O que ninguém respondeu só passa se se quiser.
+  const e = { fora: new Set(l.filter((u) => !decididas0.has(u.chave)).map((u) => u.chave)), falhou: {}, aFazer: false };
   const vai = async () => {
     if (e.aFazer) return;
     e.aFazer = true;
@@ -474,14 +478,20 @@ function passarCad() {
   abrirEcra('Passar para o projecto', () => {
     const agora = KD.porPassar(oCaderno());
     if (!agora.length) return cartao(`<h2>Está tudo no projecto</h2><p>O que mudar no caderno volta a aparecer aqui.</p>`);
-    const n = agora.filter((u) => !e.fora.has(u.chave)).length;
     const decididas = new Set(KD.decididasPorPassar(oCaderno()).map((u) => u.chave));
-    const abertas = agora.filter((u) => !decididas.has(u.chave));
+    const juntas = new Map();
+    for (const u of agora.filter((x) => !decididas.has(x.chave))) juntas.set(igualA(u), [...(juntas.get(igualA(u)) || []), u]);
+    const abertas = [...juntas.values()];
+    const na = abertas.filter((g) => !e.fora.has(g[0].chave)).length;
     const nd = agora.filter((u) => decididas.has(u.chave) && !e.fora.has(u.chave)).length;
+    const n = nd + na;
+    const passarTodas = () => { const todas = na < abertas.length; for (const g of abertas) for (const u of g) if (todas) e.fora.delete(u.chave); else e.fora.add(u.chave); desenhar(); };
+    const linhaG = (g) => linhaVisto(`${g.flatMap((u) => u.codigos).join(', ')}  ${curto(g[0].frase, 170)}`, !e.fora.has(g[0].chave), () => { const sai = !e.fora.has(g[0].chave); for (const u of g) if (sai) e.fora.add(u.chave); else e.fora.delete(u.chave); desenhar(); }, ['Passa', 'Fica no caderno'], e.falhou[g[0].chave] || '');
+    const nuncas = agora.filter((u) => u.folha === 'regras' && u.estado !== 'tirar' && !e.fora.has(u.chave) && caixaDe(u.caixas[0]).marca === 'nunca').length;
     const sitios = [...new Set(agora.filter((u) => decididas.has(u.chave)).map((u) => u.vai))];
     const linhaU = (u) => linhaVisto(`${u.codigos.slice(0, 3).join(', ')}${u.codigos.length > 3 ? '…' : ''}  ${curto(u.frase, 170)}`, !e.fora.has(u.chave), () => { if (e.fora.has(u.chave)) e.fora.delete(u.chave); else e.fora.add(u.chave); desenhar(); }, [NOME_ESTADO[u.estado][0], 'Fica de fora'], e.falhou[u.chave] || (u.caixas.length === 1 && caixaDe(u.caixas[0]).marca === 'depois' ? 'Fica para depois, em Decisões adiadas.' : ''));
     const seg = N().pontos?.seguranca?.texto;
-    return `<div class="cd-passar"><p class="lead">Cada decisão vai para o sítio do projecto que passa a mandar nela, e é daí que a IA a lê. O que não tem outro sítio, como os números e o que só vale nesta versão, fica no caderno, e a IA lê-o de lá.</p>${sitios.map((t) => cartao(`<h3>${h(t)}</h3>${t === 'Quem entra, e quem vê o quê' && seg && agora.find((u) => u.folha === 'acessos')?.estado === 'novo' ? `<p class="m">Fica em vez do que lá está agora: «${h(curto(seg, 160))}»</p>` : ''}<div class="w">${agora.filter((u) => u.vai === t && decididas.has(u.chave)).map(linhaU).join('')}</div>`)).join('')}${abertas.length ? cartao(`<h3>Ainda por decidir</h3><p class="m">Ninguém respondeu a estas. Passam como perguntas em aberto, para ninguém se esquecer delas.</p><div class="w">${abertas.map(linhaU).join('')}</div>`) : ''}${cartao(`<div class="fila">${bt(n ? `Passar ${[nd ? conta(nd, 'decisão', 'decisões') : '', n - nd ? conta(n - nd, 'pergunta em aberto', 'perguntas em aberto') : ''].filter(Boolean).join(' e ')}` : 'Nada escolhido', vai, 'p', n ? '' : 'disabled')}</div><p class="m">Se mudar de ideias, mude no caderno e passe outra vez: muda a mesma coisa, não cria outra. O que sair vai para o lixo, de onde se pode recuperar.</p>`)}</div>`;
+    return `<div class="cd-passar"><p class="lead">Cada decisão vai para o sítio do projecto que passa a mandar nela, e é daí que a IA a lê. O que não tem outro sítio, como os números e o que só vale nesta versão, fica no caderno, e a IA lê-o de lá.</p>${sitios.map((t) => cartao(`<h3>${h(t)}</h3>${t === 'Quem entra, e quem vê o quê' && seg && agora.find((u) => u.folha === 'acessos')?.estado === 'novo' ? `<p class="m">Fica em vez do que lá está agora: «${h(curto(seg, 160))}»</p>` : ''}<div class="w">${agora.filter((u) => u.vai === t && decididas.has(u.chave)).map(linhaU).join('')}</div>`)).join('')}${abertas.length ? cartao(`<h3>Ainda por decidir</h3><p class="m">Ninguém respondeu a estas. As que escolher passam como perguntas em aberto. As outras ficam no caderno.</p><div>${bt(na < abertas.length ? 'Escolher todas' : 'Não passar nenhuma', passarTodas)}</div><div class="w">${abertas.map(linhaG).join('')}</div>`) : ''}${nuncas ? cartao(`<p><b>${nuncas === 1 ? 'Uma regra passa' : `${nuncas} regras passam`} como «nunca muda».</b> ${nuncas === 1 ? 'Vai' : 'Vão'} no princípio de cada pedido à IA, e nada ${nuncas === 1 ? 'a' : 'as'} pode partir. Se alguma pode mudar um dia, marque-a no caderno como «Pode mudar».</p>`, 'ouro') : ''}${cartao(`<div class="fila">${bt(n ? `Passar ${[nd ? conta(nd, 'decisão', 'decisões') : '', na ? conta(na, 'pergunta em aberto', 'perguntas em aberto') : ''].filter(Boolean).join(' e ')}` : 'Nada escolhido', vai, 'p', n ? '' : 'disabled')}</div><p class="m">Se mudar de ideias, mude no caderno e passe outra vez: muda a mesma coisa, não cria outra. O que sair vai para o lixo, de onde se pode recuperar.</p>`)}</div>`;
   });
 }
 

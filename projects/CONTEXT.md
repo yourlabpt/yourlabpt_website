@@ -389,3 +389,18 @@ The way back of `impactOfEdit`: from a file of code to the parts that import it,
 link to it and the canvas boxes those speak for (`lib/canvas-impact.js`; the Canvas page and
 `yourlab.js impact`). It is facts from links, imports and git. A link means «look here», not «this is
 wrong»: whether a text still holds is judged by a person or by Claude (skill `yourlab-canvas`).
+
+## What a real project taught (Digitu, 29-12-2026)
+- **«Já existe».** A project that had code before the platform showed every requirement as «Por construir». A
+  person says which ones already exist, one or a whole area (`requisitos_existem`, `nova.existem`); a key cannot.
+  A linked task still wins: a change being built says so.
+- **An empty list is an answer.** `phases: []` stays empty; only a project that never had a list gets the three
+  example phases, and those never count as disagreeing with the repository (`fasesDeModelo`).
+- **Who did it.** An access key is recorded as `via: 'chave'`. An AI using a person's browser is `via: 'assistente'`,
+  from the switch in Definições, A minha conta. It changes what is written down, never what is allowed.
+- **A version that was already live** is recorded with its day and no confirmations (`jaEstava`), and says so.
+- **One number.** What waits is counted once: `esperaEmHoje` (Hoje and the menu) and `decisoesAEspera` (Decisões,
+  Trabalho). A page that counts by itself ends up disagreeing.
+- **Global names.** The pages are plain scripts: two with the same name, and the last loaded wins in silence. That is
+  how «Comparar com o código» never ran. `tests/nova-dificuldades.test.js` refuses it.
+- **Reading a repository** goes a few files at a time (`lib/em-paralelo.js`), and each path once.

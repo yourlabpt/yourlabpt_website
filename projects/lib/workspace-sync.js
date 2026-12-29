@@ -70,10 +70,13 @@ function createLocalReader(root) {
 
 function createRemoteReader(client, repository, ref = '') {
   const branch = ref || repository.defaultBranch;
+  // The host sends the whole tree whatever the folder asked for: one reading serves every folder of this reader.
+  let arvore = null;
+  const tudo = () => { arvore = arvore || Promise.resolve(client.listTree(repository.owner, repository.name, '', branch)).catch((e) => { arvore = null; throw e; }); return arvore; };
   return {
     kind: 'remote',
     ref: branch,
-    listTree: (prefix) => client.listTree(repository.owner, repository.name, prefix, branch),
+    listTree: async (prefix = '') => (repository.provider === 'gitlab' ? client.listTree(repository.owner, repository.name, prefix, branch) : (await tudo()).filter((p) => p.startsWith(prefix))),
     readFile: async (relative) => (await client.readFile(repository.owner, repository.name, relative, branch)) || '',
   };
 }

@@ -46,7 +46,12 @@ function limparProjecto() {
 }
 
 /** Com que vista abre uma página: o quadro inteiro, quando a página o tem e já há o que lá pôr; senão, uma coisa de cada vez. */
-const comeca = (pag) => (PAGINAS[pag].quadro && (!S.d.nova || N().blocos.length || ligada() || Object.values(canvasDe(S.sub).emUso?.respostas || canvasDe(S.sub).rascunho?.respostas || {}).some((r) => r.texto)) ? 'quadro' : 'guiado');
+const VISTAS = 'nova_vistas';
+const vistasDaqui = () => { try { return JSON.parse(localStorage.getItem(VISTAS) || '{}') || {}; } catch { return {}; } };
+/** Quem escolhe «Tudo» numa página volta a encontrá-la assim. Uma ligação que pede uma vista continua a mandar. */
+const lembrarVista = (k) => { try { localStorage.setItem(VISTAS, JSON.stringify({ ...vistasDaqui(), [S.pag]: k })); } catch { /* sem armazenamento */ } };
+const comeca = (pag) => { const v = vistasDaqui()[pag]; return v && PAGINAS[pag].guiado && (v !== 'quadro' || PAGINAS[pag].quadro) ? v : comecaPor(pag); };
+const comecaPor = (pag) => (PAGINAS[pag].quadro && (!S.d.nova || N().blocos.length || ligada() || Object.values(canvasDe(S.sub).emUso?.respostas || canvasDe(S.sub).rascunho?.respostas || {}).some((r) => r.texto)) ? 'quadro' : 'guiado');
 
 /** Ir a outro sítio. O que não se diz fica, menos o que só fazia sentido na página de onde se sai. */
 function ir(p) {
@@ -90,7 +95,7 @@ async function carregar() {
   contarPronto();
   if (S.tarefa && S.pag === 'Trabalho') await abrirTarefa();
   // O menu diz o mesmo em todas as páginas: o que espera por si, e o que a IA está a fazer.
-  if (S.user.role !== 'client' && !ehCliente() && await ler(...PARA_CONTAR)) { if (['Hoje', 'Trabalho'].includes(S.pag) && !aEscrever()) desenhar(); else refazerMenu(); vigiarPedidos(); }
+  if (S.user.role !== 'client' && !ehCliente() && await ler(...PARA_CONTAR)) { if (['Hoje', 'Trabalho'].includes(S.pag) && !aEscrever()) desenhar(); else refazerMenu(); vigiarPedidos(); vigiarFora(); }
 }
 
 /** O que falta para construir, contado outra vez, sem ninguém esperar por isso. */
@@ -228,7 +233,10 @@ function barra() {
   return `<nav class="atalhos1" aria-label="Atalhos">${S.pid ? b('Hoje', 'Hoje', 'Hoje', vai('Hoje')) + b('Trabalho', 'Trabalho', 'Trabalho', vai('Trabalho')) + b('', 'mais', 'Pedir', () => pedirAlgo(), 'mais1') + b('Plano', 'Plano', 'Plano', vai('Plano')) : b('Hoje', 'projectos', 'Projectos', vai('Hoje')) + b('', 'mais', 'Novo', novoProjecto, 'mais1') + b('Definições', 'Definições', 'Definições', vai('Definições'))}${b('', 'menu', S.menuAberto ? 'Fechar' : 'Mais', abrirMenu(!S.menuAberto))}</nav><button type="button" class="menu-fundo ${S.menuAberto ? 'aberto' : ''}" aria-label="Fechar o menu" tabindex="-1" ${faz(abrirMenu(false))}></button>`;
 }
 /** A página inteira, com o que a rodeia. */
-const moldura1 = (dentro) => `<div class="quadro">${menu()}<main><div class="dentro">${topoTel()}${dentro}</div></main>${barra()}</div>`;
+/** Enquanto uma IA usa esta sessão, vê-se em todas as páginas, e o que se faz fica escrito como feito por ela. */
+const mudarAssistente = async (ligado) => { const r = await api('/auth/assistente', { method: 'POST', body: { ligado } }); S.user = { ...S.user, assistente: r.assistente }; desenhar(); avisar(r.assistente ? 'A partir de agora, o que se fizer aqui fica escrito como feito pela IA.' : 'Voltou a ser você.'); };
+const faixaAssistente = () => (S.user?.assistente ? `<div class="alerta calma" role="status"><p><b>Uma IA está a usar esta sessão em seu nome.</b> O que ela fizer fica assinalado no histórico.</p><div class="fila junta">${bt('Voltei a ser eu', () => mudarAssistente(false), 's')}</div></div>` : '');
+const moldura1 = (dentro) => `<div class="quadro">${menu()}<main><div class="dentro">${topoTel()}${faixaAssistente()}${dentro}</div></main>${barra()}</div>`;
 /** A versão em uso das três páginas que têm versões. */
 function versaoEmUso() {
   if (!S.pid || !['Canvas', 'Requisitos', 'Desenho'].includes(S.pag)) return '';
@@ -275,7 +283,7 @@ function pagina() {
   const relacao = (t, l) => (l ? `<span class="fila junta"><span class="m">${t}</span>${l.map((x) => bt(x, () => ir({ pag: x }), 'k')).join('')}</span>` : '');
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
   const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Uma mudança${S.sub || subDe(S.tarefa) ? ` em ${nomeSub(S.sub || subDe(S.tarefa))}` : ''}${ronda > 1 ? `, versão ${ronda}` : ''}. Nada entra no projecto sem o seu sim.`;
-  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${versaoEmUso()}`, mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, lead, p.guiado && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[...(p.quadro ? [['quadro', 'Quadro']] : []), ['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : tudo ? 'tudo' : 'guiado')}" ${faz(() => { S.lin = ''; return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '', '')}
+  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${versaoEmUso()}`, mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, lead, p.guiado && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[...(p.quadro ? [['quadro', 'Quadro']] : []), ['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : tudo ? 'tudo' : 'guiado')}" ${faz(() => { S.lin = ''; lembrarVista(k); return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '', '')}
 ${mudanca ? '' : linhaPrincipio(S.pag === 'Plano' && S.pl === 'proposta' && !tudo ? 'Proposta' : S.pag)}${guardado}${mudanca || (S.pag === 'Hoje' && !tudo && !S.sub) ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
 ${mudanca || S.pag === 'Hoje' ? '' : blocoIA(S.pag)}
 ${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}

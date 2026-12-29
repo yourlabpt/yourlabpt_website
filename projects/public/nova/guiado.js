@@ -196,15 +196,18 @@ function porOndeComecar() {
   return l.length ? `<p>Estas são as primeiras a tomar. As que não são para já, adie com um sinal.</p><div class="w">${l.map(([, t, q]) => linhaSimples(`<b>${h(t)}</b>`, 'Abrir', () => prepararOpcoes(t), q)).join('')}</div>` : '';
 }
 /** As duas com que qualquer projecto nasce: são da casa, e não deste negócio. Vêm no fim. */
+/** As da casa são um ponto de partida: não contam como trabalho à espera, em página nenhuma. */
+const decisoesAEspera = () => porEscolher().filter((x) => !daCasa1(x));
 const daCasa1 = (x) => /^(Monólito modular, SQLite até medir|Porque não uma ferramenta que já existe\?)$/.test(x.titulo);
 /** Uma lista, e a que se abre decide-se ali mesmo. O que espera, e o que já se decidiu, fica em baixo. */
 /** Uma decisão tomada só vale enquanto o código a cumpre. Diz-se o que a plataforma confirmou, e o que ninguém confirma. */
+const verificarDecisoes = async () => { avisar('A confirmar no código…'); esquecer('deriva'); await ler('deriva'); desenhar(); avisar(falhou('deriva') ? `Não consegui confirmar: ${S.d.falhas.deriva}` : 'Confirmado no código.', null, Boolean(falhou('deriva'))); };
 function cartaoCumpridas() {
   const l = lista(S.d.decisoes?.adrs).filter((a) => a.status === 'accepted');
   if (!l.length) return '';
   const diz = (a) => { const f = S.d.deriva ? cumpreSe(a) : ''; return !S.d.deriva ? ['Por verificar', 'm'] : /não a cumpre/.test(f) ? ['Não se cumpre', 'e av'] : f ? ['Cumpre-se', 'e ok'] : ['Sem verificação', 'm']; };
   const naOrdem = [...l].sort((a, b) => Number(diz(b)[0] === 'Não se cumpre') - Number(diz(a)[0] === 'Não se cumpre'));
-  return cartao(`<div class="fila entre"><h3>Já tomadas, e a ser cumpridas?</h3>${bt('Verificar agora', async () => { esquecer('deriva'); await ler('deriva'); desenhar(); })}</div><div class="w">${naOrdem.slice(0, 5).map((a) => { const [t, c] = diz(a); return linhaSimples(`<b>${h(curto(semMarcas(a.title), 120))}</b>`, t, () => (t === 'Não se cumpre' ? verTudo('Verificações') : abrirFicheiro(a.file, a.title)), fraseInteira(a.decision, 130), c); }).join('')}</div>`, 'junto');
+  return cartao(`<div class="fila entre"><h3>Já tomadas, e a ser cumpridas?</h3>${bt('Verificar agora', verificarDecisoes)}</div><div class="w">${naOrdem.slice(0, 5).map((a) => { const [t, c] = diz(a); return linhaSimples(`<b>${h(curto(semMarcas(a.title), 120))}</b>`, t, () => (t === 'Não se cumpre' ? verTudo('Verificações') : abrirFicheiro(a.file, a.title)), fraseInteira(a.decision, 130), c); }).join('')}</div>`, 'junto');
 }
 function guiadoDecisoes() {
   const todas = porEscolher();
@@ -386,7 +389,7 @@ function publicarAgora() {
   const onde = `<details><summary>Onde vai correr</summary><p>${a.sitio ? `${h(a.sitio)}${a.custo ? `, ${h(a.custo)}` : ''}. ${h(a.motivo || '')}` : 'Ainda não escolheu. O mais simples que chega é um servidor na Europa.'}</p><div class="fila">${bt(a.sitio ? 'Mudar' : 'Escrever a escolha', mudarAlojamento)}${bt('Comparar outras opções', () => pesquisarOpcoes('Onde alojar uma aplicação web pequena na Europa, e quanto custa por mês'))}</div></details>`;
   const frase = sim.length ? `A plataforma já confirmou: ${sim.join(', ').replace(/, ([^,]*)$/, ' e $1')}.` : 'A plataforma ainda não conseguiu confirmar nada.';
   // Há projectos que se publicam por um programa deles: aqui só se regista o que saiu.
-  if (a.programa && !l[0].ok) return cartao(`<h2>Este projecto publica-se por ${h(a.programa)}</h2><p>A plataforma não o publica. Depois de publicar lá, registe aqui a versão, para o «No ar» dizer a verdade.</p><div class="fila">${bt('Registar o que está no ar', () => registar('producao'), 'p')}${bt('Registar o que está em teste', () => registar('teste'), 's')}${bt('Publicar antes por aqui', ligarPublicacao, 's')}</div>${onde}`, 'foco');
+  if (a.programa && !l[0].ok) return cartao(`<h2>Este projecto publica-se por ${h(a.programa)}</h2><p>A plataforma não o publica. Depois de publicar lá, registe aqui a versão, para o «No ar» dizer a verdade.</p><div class="fila">${N().publicacoes.some((p) => p.ambiente === 'producao') ? bt('Registar o que está no ar', () => registar('producao'), 'p') : `${bt('Dizer que versão já está no ar', registarAntiga, 'p')}${bt('Registar uma que saiu agora', () => registar('producao'), 's')}`}${bt('Registar o que está em teste', () => registar('teste'), 's')}${bt('Publicar antes por aqui', ligarPublicacao, 's')}</div>${onde}`, 'foco');
   if (!l[0].ok) return cartao(`<h2>Falta ligar o servidor de ${nomeAmb(amb)}</h2><p>É ele que vem buscar o pedido e publica. A plataforma não entra nele.</p><div class="fila">${bt('Ligar o servidor', ligarPublicacao, 'p')}${bt('Já publiquei à mão', () => registar(amb), 's')}${bt('Publica-se por outro programa', () => janela('Que programa publica este projecto?', [{ id: 'programa', nome: 'O nome dele', obrigatorio: true, padrao: '', ajuda: 'Exemplo: o painel do próprio servidor' }], (v) => mudar('alojamento', v), { texto: 'A plataforma deixa de pedir para ligar o servidor, e passa a perguntar o que saiu.' }), 's')}</div>${onde}`);
   return cartao(`<h2>Pronto para publicar${amb === 'teste' ? ' em teste' : ''}</h2><p>${h(frase)}</p><p><b>Só falta você:</b> ${amb === 'teste' ? 'vai para o teste, com dados inventados. Quer experimentar?' : 'experimentou a mudança no seu telemóvel?'}</p><div class="fila">${bt('Sim, publicar', () => { S.outraVersao = false; return publicarEm(amb); }, 'p')}${bt('Ainda não', () => verTudo('Antes de publicar'), 's')}${amb === 'producao' && ligacao(a.teste) ? bt('Abrir o teste', ligacao(a.teste), 's', 'target="_blank" rel="noopener"') : ''}</div>${onde}`);
 }
@@ -418,12 +421,18 @@ function cartaoLicoes() {
   }, { botao: 'Tornar regra' });
   return cartao(`<h3>O que aprendemos</h3><div class="enviar1"><label class="so-leitor" for="licao1">O que aprendeu?</label><input class="i" id="licao1" autocomplete="off" placeholder="Uma coisa que da próxima vez faria diferente" />${bt('Guardar', guardar, 's')}</div><div class="w">${l.map(([t, de]) => { const ja = casa.includes(t.toLowerCase()) || lista(N().regrasTodas).some((r) => r.texto.toLowerCase() === t.toLowerCase()); return ja ? `<div class="r"><span><b>${h(t)}</b><br><span class="m">${h(de)}</span></span><span class="lado e ok">Já é regra</span></div>` : linhaSimples(`<b>${h(t)}</b>`, 'Tornar regra', tornar(t), de); }).join('')}</div>`, 'junto');
 }
+/** Uma resposta certa não prova que está bem: diz-se quantas vezes se mediu, e desde quando. */
+function dizMedido() {
+  const l = N().sinais.pontos;
+  const n = l.length;
+  return `<h2>${n < 10 ? (n === 1 ? 'Respondeu na única vez que se mediu' : `Respondeu das ${n} vezes que se mediu`) : 'Está dentro dos limites'}</h2><p>${n < 10 ? 'Ainda é pouco para dizer que está sempre bem. ' : `Em ${n} medições, desde ${quando(l.at(-1).em)}. `}A última foi ${quandoHora(l[0].em)}.</p>`;
+}
 function guiadoObservar() {
   const p = N().problemas.find((x) => x.estado === 'aberto' && aqui(x.sub));
   const mau = S.sub ? null : sinaisMaus()[0];
   const topo = p ? cartao(`<h2>${h(p.titulo)}</h2><p>${h(curto(p.detalhe || `Aberto ${quando(p.em)}.`, 260))}</p>${bt('Ver o que aconteceu', async () => { S.lin = ''; await ir({ tab: 'Problemas' }); S.lin = p.id; desenhar(); }, 'p')}`, 'laranja')
     : mau ? cartao(`<h2>${h(mau.nome)}: acima do limite</h2><p>${h(mau.desc)}</p>${bt('Ver o que aconteceu', () => verTudo('Sinais'), 'p')}`, 'laranja')
-      : N().sinais.pontos.length ? cartao(`<h2>Está dentro dos limites</h2><p>O último número chegou ${quandoHora(N().sinais.pontos[0].em)}.</p><div class="fila">${bt('Ver os sinais', () => verTudo('Sinais'), 'p')}${bt('Registar um problema', () => novoProblema(), 's')}</div>`, 'verde')
+      : N().sinais.pontos.length ? cartao(`${dizMedido()}<div class="fila">${bt('Ver os sinais', () => verTudo('Sinais'), 'p')}${bt('Registar um problema', () => novoProblema(), 's')}</div>`, 'verde')
         // Sem números não se sabe se está bem: nem verde, nem vermelho.
         : cartao(`<h2>Ninguém está a medir</h2><p>Não se sabe se está tudo bem. ${ligacao(N().alojamento?.producao) ? 'O endereço já está escrito: falta abri-lo.' : 'Escreva em Publicar o endereço da aplicação, para a ver daqui.'}</p><div class="fila">${ligacao(N().alojamento?.producao) ? bt('Abrir a produção agora', verAgora('producao'), 'p') : bt('Escrever o endereço', mudarAlojamento, 'p')}${bt('Registar um problema', () => novoProblema(), 's')}</div>`);
   // Cada sinal abre a decisão que está por trás dele, quando há uma.
