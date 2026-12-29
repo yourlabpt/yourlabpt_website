@@ -14,7 +14,8 @@ const PARADO_MS = 6 * 60 * 1000;
 const novoId = (p) => `${p}_${crypto.randomUUID().slice(0, 8)}`;
 const lista = (v) => (Array.isArray(v) ? v : []);
 const texto = (v, max = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-const chave = (v) => texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Sem limite: cortar o plano aqui fazia passar por «proposta» tudo o que ele diz depois das primeiras linhas. */
+const chave = (v) => texto(v, Infinity).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const erro = (m) => { throw new Error(m); };
 const deModelo = (l) => l.length === 3 && ['mvp validavel', 'operacao e relatorios', 'integracoes finais'].every((n, i) => chave(l[i].name) === n);
 

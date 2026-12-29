@@ -36,6 +36,25 @@ test('a box is only «from the plan» when its quote is there word for word', ()
   assert.deepEqual(c.caixas.filter((x) => x.folha === 'regras').map((x) => [x.codigo, x.de, x.marca]), [['R1', 'plano', ''], ['R2', 'proposta', '']]);
 });
 
+test('a quote from far down a long plan is still from the plan', () => {
+  const p = novo();
+  const c = cad(p);
+  c.plano.texto = `${'Uma frase de abertura que enche o princípio. '.repeat(200)}Ninguém paga antes de levantar.`;
+  Cad.juntarCaixas(c, [{ folha: 'regras', titulo: 'Pagar no fim', citacao: 'Ninguém paga antes de levantar.' }]);
+  assert.equal(c.caixas.find((x) => x.titulo === 'Pagar no fim').de, 'plano');
+});
+
+test('«Está certo» on an answer nobody wrote decides nothing', () => {
+  const p = novo();
+  const x = cad(p).caixas.find((y) => y.folha === 'pagina' && !y.texto);
+  marcar(p, x.id, { marca: 'certo' });
+  const y = cad(p).caixas.find((z) => z.id === x.id);
+  assert.equal(Caderno.decidida(y), false);
+  assert.match(Caderno.porDizer(y), /escrever/);
+  marcar(p, x.id, { resposta: 'Perde-se tempo' });
+  assert.equal(Caderno.decidida(cad(p).caixas.find((z) => z.id === x.id)), true);
+});
+
 test('each answer goes to the place that owns it, changes it later, and never makes a second one', () => {
   const p = novo();
   const id = {

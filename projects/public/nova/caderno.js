@@ -109,6 +109,8 @@
     if (['perguntas'].includes(f.id)) return Boolean(c.resposta);
     if (['choques', 'abertas', 'guarda', 'qualidades'].includes(f.id)) return escolhas(c).length > 0 || Boolean(c.resposta);
     if (f.id === 'numeros') return escolhas(c).length > 0;
+    // «Está certo» numa resposta por escrever não decide nada.
+    if (f.id === 'pagina') return Boolean(c.marca && valor(c));
     return Boolean(c.marca);
   }
   const daFolha = (c, f) => c.caixas.filter((x) => x.folha === f);
@@ -116,6 +118,7 @@
   /** O que falta dizer numa caixa já marcada: é aqui que as regras que faltam aparecem. */
   function porDizer(c) {
     if (c.ese && c.marca === 'fica' && !c.resposta) return `E se ${semPergunta(c.ese)}? Ainda não tem resposta.`;
+    if (c.folha === 'pagina' && c.marca && !valor(c)) return 'Falta escrever a resposta.';
     if (c.folha === 'falhas' && c.marca === 'fica' && !escolhas(c).length) return 'Fica nesta versão, e falta dizer o que se faz.';
     if (c.folha === 'medidas' && c.marca === 'fica' && !c.resposta) return 'Como se conta?';
     return '';
