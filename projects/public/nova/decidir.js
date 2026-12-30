@@ -386,7 +386,7 @@ function paginaCaderno(cimo = '') {
   const largo = largoCad();
   const segue = l[l.indexOf(f) + 1];
   setTimeout(assentarCad, 0);
-  return `<div class="cd cd-casa">${cimo}<div class="cd-topo">${largo ? '' : barraCad(c)}<p class="onde">${h(S.d.projecto.name)}${S.sub ? ` › ${h(nomeSub(S.sub))}` : ''}</p><span><button type="button" class="s" data-passar hidden ${faz(passarCad)}></button>${largo ? bt('Abrir com o cliente', comecarReuniao, 's') : ''}${ajudaCad(c, f)}${menuCad(c, f)}</span></div>${largo ? barraCad(c) : ''}
+  return `<div class="cd cd-casa em-foco">${cimo}<div class="cd-topo">${largo ? '' : barraCad(c)}<p class="onde">${h(S.d.projecto.name)}${S.sub ? ` › ${h(nomeSub(S.sub))}` : ''}</p><span><button type="button" class="s" data-passar hidden ${faz(passarCad)}></button>${largo ? bt('Abrir com o cliente', comecarReuniao, 's') : ''}${ajudaCad(c, f)}${menuCad(c, f)}${btEstudio()}</span></div>${largo ? barraCad(c) : ''}
 <div class="cd-corpo">${largo ? listaCad(c) : ''}<section class="cd-folha"><header>${largo ? `<h1>${h(f.nome)}</h1>` : nomeCad(c, f, l)}<p>${h(f.pergunta)}</p></header>${aEscreverCad(c)}<div data-corpo>${umaFolha(c, f)}</div>${segueCad(c, f, segue)}${iaCad(c)}</section></div></div>`;
 }
 

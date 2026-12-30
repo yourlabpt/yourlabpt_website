@@ -32,13 +32,19 @@ function ligarSequencia(tinhaFoco = null) {
   if (q.porMontar) { q.casa.innerHTML = '<div class="sq-barra"></div><div class="sq-palco" tabindex="-1"></div><div class="sq-baixo"></div>'; ligarEventosSeq(q.casa); }
   if (q.porMontar || q.novo || q.largo !== colunaDe(q)) pintarSeq(q, !(tinhaFoco && q.casa.contains(tinhaFoco)));
   Object.assign(q, { porMontar: false, novo: false });
+  olhoSeq.disconnect();
+  olhoSeq.observe(q.casa);
   const palco = q.casa.querySelector('.sq-palco');
   if (q.rolo) [palco.scrollLeft, palco.scrollTop] = q.rolo;
   if (tinhaFoco && q.casa.contains(tinhaFoco)) tinhaFoco.focus({ preventScroll: true });
   dizerSeq(q);
 }
-/** As colunas enchem o quadro. No telemóvel vêem-se duas e meia, e percebe-se que há mais. */
-const colunaDe = (q) => { const w = q.casa.clientWidth || 900; return Math.round(Math.max(w < 600 ? 140 : 168, Math.min(270, (w - 64) / Math.max(1, q.d.partes.length)))); };
+/** Num quadro largo a letra cresce: lê-se de longe, e o espaço não fica vazio. */
+const escalaDe = (q) => { const w = q.casa.clientWidth || 900; return w >= 2000 ? 1.3 : w >= 1500 ? 1.18 : w >= 1200 ? 1.08 : 1; };
+/** As colunas enchem o quadro, de um lado ao outro. No telemóvel vêem-se duas e meia, e percebe-se que há mais. */
+const colunaDe = (q) => { const w = (q.casa.clientWidth || 900) / escalaDe(q); return Math.floor(Math.max(w < 600 ? 140 : 168, (w - 64) / Math.max(1, q.d.partes.length))); };
+/** Se o espaço mudar (a janela, o menu, o estúdio), o desenho volta a enchê-lo. */
+const olhoSeq = new ResizeObserver(() => { const q = mesaSeq; if (q && !q.porMontar && q.casa.isConnected && q.largo !== colunaDe(q)) pintarSeq(q, false); });
 const eParte = (q, id) => q.d.partes.find((p) => p.id === id);
 const passoDe = (q, id) => SQ.todos(q.d).find((e) => e.x.id === id);
 const idNovo = (p) => `${p}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
@@ -100,12 +106,13 @@ function pintarSeq(q, barra = true) {
   const palco = q.casa.querySelector('.sq-palco');
   if (!palco) return;
   q.largo = colunaDe(q);
+  q.escala = escalaDe(q);
   const c = SQ.cena(q.d, { col: q.largo });
   q.cena = c;
   const partes = q.d.partes;
   const linhasT = (l, x, y, cls, ancora = 'middle') => l.map((t, i) => `<text class="${cls}" x="${x}" y="${y + i * 16}" text-anchor="${ancora}">${h(t)}</text>`).join('');
   const curtoEm = (t, w) => curto(t, Math.max(8, Math.floor(w / 7.4)));
-  const cabecas = partes.map((p) => { const x = c.x.get(p.id); const w = q.largo - 18; return `<g class="sq-parte ${q.sel === p.id ? 'sel' : ''} ${q.de === p.id ? 'fala' : ''}" data-parte="${h(p.id)}" tabindex="0" role="button" aria-label="${h(`${p.nome}, ${NOME_TIPO_PARTE[p.tipo]}`)}"><rect x="${x - w / 2}" y="6" width="${w}" height="${c.cabeca - 14}" rx="${p.tipo === 'pessoa' ? 24 : 12}"></rect><text class="nome" x="${x}" y="${28}" text-anchor="middle">${h(curtoEm(p.nome, w - 16))}</text><text class="tipo" x="${x}" y="${44}" text-anchor="middle">${h(p.bloco || p.tipo !== 'servico' ? NOME_TIPO_PARTE[p.tipo] : 'fora do Desenho')}</text></g>`; }).join('');
+  const cabecas = partes.map((p) => { const x = c.x.get(p.id); const w = Math.min(q.largo - 18, 260); return `<g class="sq-parte ${q.sel === p.id ? 'sel' : ''} ${q.de === p.id ? 'fala' : ''}" data-parte="${h(p.id)}" tabindex="0" role="button" aria-label="${h(`${p.nome}, ${NOME_TIPO_PARTE[p.tipo]}`)}"><rect x="${x - w / 2}" y="6" width="${w}" height="${c.cabeca - 14}" rx="${p.tipo === 'pessoa' ? 24 : 12}"></rect><text class="nome" x="${x}" y="${28}" text-anchor="middle">${h(curtoEm(p.nome, w - 16))}</text><text class="tipo" x="${x}" y="${44}" text-anchor="middle">${h(p.bloco || p.tipo !== 'servico' ? NOME_TIPO_PARTE[p.tipo] : 'fora do Desenho')}</text></g>`; }).join('');
   const vidas = partes.map((p) => { const x = c.x.get(p.id); return `<g class="sq-vida ${q.de === p.id ? 'fala' : ''}" data-vida="${h(p.id)}"><rect x="${x - q.largo / 2 + 6}" y="${c.cabeca}" width="${q.largo - 12}" height="${c.altura - c.cabeca}"></rect><line x1="${x}" y1="${c.cabeca}" x2="${x}" y2="${c.altura}"></line></g>`; }).join('');
   const molduras = c.molduras.map((m) => { const f = SQ.moldura(m.p.t); return `<g class="sq-moldura ${m.p.t} ${q.sel === m.p.id ? 'sel' : ''}"><rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" rx="12"></rect>${m.ramos.map((r) => `${r.k ? `<line x1="${m.x}" y1="${r.y}" x2="${m.x + m.w}" y2="${r.y}"></line>` : ''}<g data-passo="${h(m.p.id)}" data-ramo="${r.k}" ${r.k ? '' : `tabindex="0" role="button" aria-label="${h(`${f.nome} ${r.quando}`)}"`}>${r.k ? `<rect class="agarra" x="${m.x}" y="${r.y}" width="${m.w}" height="30"></rect>` : `<path class="agarra" d="M${m.x} ${r.y + 30}v-18a12 12 0 0 1 12-12h${m.w - 24}a12 12 0 0 1 12 12v18z"></path>`}<text x="${m.x + 14}" y="${r.y + 21}"><tspan class="rot">${h(r.k ? (m.p.t === 'junto' ? 'E também' : 'Senão') : f.nome)}</tspan><tspan dx="7" class="${r.quando ? '' : 'falta'}">${h(r.quando ? curtoEm(r.quando, m.w - 130) : r.k && m.p.t === 'se' ? '' : 'escreva quando')}</tspan></text></g>${r.vazio ? `<text class="vazio" x="${m.x + 14}" y="${r.vazio + 18}">Vazio. Ponha aqui uma mensagem.</text>` : ''}`).join('')}</g>`; }).join('');
   let n = 0;
@@ -128,7 +135,7 @@ function pintarSeq(q, barra = true) {
   const defs = '<defs><marker id="sq-cheia" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"></path></marker><marker id="sq-aberta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path class="so" d="M1 1L9 5L1 9"></path></marker></defs>';
   const [sl, st] = [palco.scrollLeft, palco.scrollTop];
   const foco = document.activeElement?.closest?.('.sq-palco') ? document.activeElement.dataset.passo || document.activeElement.dataset.parte : '';
-  palco.innerHTML = partes.length ? `<div class="sq-folha ${q.de ? 'a-ligar' : ''}" style="width:${c.largura}px"><svg class="sq-topo" width="${c.largura}" height="${c.cabeca}" viewBox="0 0 ${c.largura} ${c.cabeca}">${cabecas}</svg><svg class="sq-corpo" width="${c.largura}" height="${c.altura - c.cabeca}" viewBox="0 ${c.cabeca} ${c.largura} ${c.altura - c.cabeca}">${defs}${vidas}${molduras}${passos}<g data-fantasma></g></svg></div>` : '<p class="sq-nada">Junte em baixo quem entra nisto. Depois toque em quem fala, e em quem ouve.</p>';
+  palco.innerHTML = partes.length ? `<div class="sq-folha ${q.de ? 'a-ligar' : ''}" style="width:${Math.floor(c.largura * q.escala)}px"><svg class="sq-topo" width="${Math.floor(c.largura * q.escala)}" height="${c.cabeca * q.escala}" viewBox="0 0 ${c.largura} ${c.cabeca}">${cabecas}</svg><svg class="sq-corpo" width="${Math.floor(c.largura * q.escala)}" height="${(c.altura - c.cabeca) * q.escala}" viewBox="0 ${c.cabeca} ${c.largura} ${c.altura - c.cabeca}">${defs}${vidas}${molduras}${passos}<g data-fantasma></g></svg></div>` : '<p class="sq-nada">Junte em baixo quem entra nisto. Depois toque em quem fala, e em quem ouve.</p>';
   [palco.scrollLeft, palco.scrollTop] = [sl, st];
   if (foco) palco.querySelector(`[data-passo="${CSS.escape(foco)}"][tabindex],[data-parte="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   if (barra) { q.casa.querySelector('.sq-barra').innerHTML = barraSeq(q); q.casa.querySelector('.sq-baixo').innerHTML = baixoSeq(q); }
@@ -198,8 +205,8 @@ function tocarVida(q, id, y) {
   if (!q.de) { Object.assign(q, { de: id, sel: '', ate: '' }); pintarSeq(q); return; }
   novaMensagem(q, q.de, id, SQ.sitioEm(q.cena, y));
 }
-const alturaEm = (q, ev) => { const r = q.casa.querySelector('.sq-corpo').getBoundingClientRect(); return ev.clientY - r.top + q.cena.cabeca; };
-const vidaEm = (q, ev) => { const x = ev.clientX - q.casa.querySelector('.sq-corpo').getBoundingClientRect().left; return [...q.cena.x].reduce((m, [id, v]) => (!m || Math.abs(v - x) < Math.abs(m[1] - x) ? [id, v] : m), null)?.[0]; };
+const alturaEm = (q, ev) => { const r = q.casa.querySelector('.sq-corpo').getBoundingClientRect(); return (ev.clientY - r.top) / q.escala + q.cena.cabeca; };
+const vidaEm = (q, ev) => { const x = (ev.clientX - q.casa.querySelector('.sq-corpo').getBoundingClientRect().left) / q.escala; return [...q.cena.x].reduce((m, [id, v]) => (!m || Math.abs(v - x) < Math.abs(m[1] - x) ? [id, v] : m), null)?.[0]; };
 
 const NO_QUADRO_SEQ = {
   largar: (q) => { q.de = ''; pintarSeq(q); },
@@ -475,14 +482,14 @@ function blocoSequencia(s) {
   const pedidas = s.tarefas.length;
   const aviso1 = velha ? cartao(`<h3>A jornada mudou depois desta sequência</h3><p>Veja se ainda contam a mesma história.</p><div class="fila">${bt('Fazer de novo a partir da jornada', () => confirmar('Fazer a sequência de novo?', 'O que desenhou aqui à mão perde-se: volta a nascer da jornada.', async () => { await largarSequencia(); await mudar('sequencia_guardar', { id: s.id, ...daJornada(j) }, { calado: true }); }, 'Fazer de novo'), 's')}${bt('Continua certa', () => mudar('sequencia_guardar', { id: s.id, jornadaEra: marcaJornada(j) }, { calado: true }))}</div>`, 'laranja') : '';
   const aviso2 = repo.estado === 'outro' ? cartao(`<h3>O ficheiro mudou no repositório</h3><p>Alguém, ou a IA, escreveu outra sequência em ${h(s.ficheiro)}. Qual está certa?</p><div class="fila">${bt('A do repositório', async () => { const desenho = deTexto(ficheiroSeq(s).source); await largarSequencia(); await mudar('sequencia_guardar', { id: s.id, desenho }, { calado: true, quieto: true }); await mudar('sequencia_escrita', { id: s.id, ficheiro: s.ficheiro }, { calado: true }); }, 's')}${bt('A que está aqui: escrever por cima', () => escreverSequencia(s.id), 's')}</div>`, 'laranja') : '';
-  return `${aviso1}${aviso2}<section class="b mesa-c4 mesa-sq"><div class="fila entre"><div><h2>${h(s.titulo)}</h2><p class="m">${s.comeca ? `Começa quando ${h(s.comeca.charAt(0).toLowerCase() + s.comeca.slice(1))}. ` : ''}${aprovada ? 'Aprovada.' : 'Em rascunho.'}${ligada() ? ` ${h(repo.diz)}.` : ''}</p></div><span class="m" data-guardado role="status"></span></div>
+  return `${aviso1}${aviso2}<section class="b mesa-c4 mesa-sq em-foco"><div class="fila entre"><div><h2>${h(s.titulo)}</h2><p class="m">${s.comeca ? `Começa quando ${h(s.comeca.charAt(0).toLowerCase() + s.comeca.slice(1))}. ` : ''}${aprovada ? 'Aprovada.' : 'Em rascunho.'}${ligada() ? ` ${h(repo.diz)}.` : ''}</p></div><span class="m" data-guardado role="status"></span></div>
 <div data-sequencia></div>
 <p class="dica" data-agora-seq></p>
 <div class="fila">${aprovada ? bt('Pedir ao Claude', () => pedirDaSequencia(s.id), 'p') : bt('Está certa, aprovar', async () => { await largarSequencia(); await mudar('sequencia_aprovar', { id: s.id }); }, 'p')}${ligada() && ['so', 'mudou'].includes(repo.estado) ? bt('Guardar no repositório', () => escreverSequencia(s.id), 's') : ''}${bt('Mudar o nome', () => janela(s.titulo, [{ id: 'titulo', nome: 'O que acontece?', valor: s.titulo, obrigatorio: true }, { id: 'comeca', nome: 'O que a faz começar?', valor: s.comeca }], async (v) => { await largarSequencia(); await mudar('sequencia_guardar', { id: s.id, ...v }, { calado: true }); }))}${bt('Apagar', async () => { await largarSequencia(); mesaSeq = null; await mudar('sequencia_apagar', { id: s.id }); })}</div>
 ${pedidas ? `<div class="w">${linhaSimples(`${conta(pedidas, 'pedido saiu', 'pedidos saíram')} daqui`, 'Ver em Trabalho', () => ir({ pag: 'Trabalho' }))}</div>` : ''}
 <div class="sq-pals" data-palavras></div></section><div data-confronto></div>`;
 }
-const trilhoDesenho = () => `<nav class="abas" aria-label="O que desenhar">${[['neg', 'Negócio'], ['', 'Partes'], ['seq', 'Sequências']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.dq || '') === k}" ${faz(async () => { await largarQuadro(); await largarSequencia(); S.dq = k; window.history.replaceState(null, '', endereco()); desenhar(); })}>${t}${k === 'seq' && sequenciasAqui().length ? ` <small class="so-n">${sequenciasAqui().length}</small>` : ''}</button>`).join('')}</nav>`;
+const trilhoDesenho = () => `<nav class="abas vai-barra" aria-label="O que desenhar">${[['neg', 'Negócio'], ['', 'Partes'], ['seq', 'Sequências']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.dq || '') === k}" ${faz(async () => { await largarQuadro(); await largarSequencia(); S.dq = k; window.history.replaceState(null, '', endereco()); desenhar(); })}>${t}${k === 'seq' && sequenciasAqui().length ? ` <small class="so-n">${sequenciasAqui().length}</small>` : ''}</button>`).join('')}</nav>`;
 function sequenciasNoQuadro() {
   const l = sequenciasAqui();
   const s = l.find((x) => x.id === S.sq) || l[0];
@@ -490,7 +497,7 @@ function sequenciasNoQuadro() {
   const js = jornadasAqui().filter((j) => desenhoAgora(j).passos.length && !l.some((x) => x.jornada === j.id));
   const outras = repo.length ? cartao(`<h3>Já desenhadas no repositório</h3><div class="w">${repo.slice(0, 6).map((d) => linhaSimples(h(d.title), 'Trazer', trazerSequencia(d), d.file)).join('')}</div>`) : '';
   if (!s) return cartao(`<h2>Quem fala com quem, e por que ordem</h2><p>As partes dizem de que é feito. A sequência diz o que se passa quando corre: quem pede, quem responde, o que se repete, e o que acontece quando corre mal.</p><p class="m">Comece pela acção mais importante. Cada caminho que desenhar é um caso que o Claude tem de provar.</p><div class="fila">${bt('Desenhar a primeira', () => novaSequencia(), 'p')}${js.slice(0, 3).map((j) => bt(`Da jornada «${curto(j.titulo, 36)}»`, () => novaSequencia(j.id), 's')).join('')}</div>`) + outras;
-  return `<nav class="abas" aria-label="Sequência">${l.map((x) => `<button type="button" class="t" aria-pressed="${x === s}" title="${h(x.titulo)}" ${faz(async () => { await largarSequencia(); S.sq = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}<button type="button" class="t" ${faz(() => novaSequencia())}>+ Nova sequência</button></nav>${blocoSequencia(s)}${outras}`;
+  return `<nav class="abas vai-barra" aria-label="Sequência">${l.map((x) => `<button type="button" class="t" aria-pressed="${x === s}" title="${h(x.titulo)}" ${faz(async () => { await largarSequencia(); S.sq = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}<button type="button" class="t" ${faz(() => novaSequencia())}>+ Nova sequência</button></nav>${blocoSequencia(s)}${outras}`;
 }
 /** Dentro de uma jornada: os passos, ou a mesma história com ciclos e escolhas. */
 function sequenciaDaJornada(j) {

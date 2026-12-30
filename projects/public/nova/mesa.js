@@ -213,7 +213,7 @@ function cartaoArtefactos() {
 function ecraMesa() {
   if (porLer('pasta')) return '<p class="espera">A juntar o projecto…</p>';
   setTimeout(() => { ligarMesaMapa(); vigiarSalto(); }, 0);
-  return `<div class="ms"><div class="ms-esq">${cartaoFrase()}${cartaoModulos()}${cartaoArtefactos()}</div><aside class="ms-dir" id="ms-dir"><section class="b" data-ms-painel aria-label="O pedido">${painelMesa()}</section></aside></div><button type="button" class="ms-salto" ${faz(() => document.getElementById('ms-dir')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}>Ver o pedido <small>${ME.sel.size}</small></button>`;
+  return `<div class="ms em-foco"><div class="ms-esq">${cartaoFrase()}${cartaoModulos()}${cartaoArtefactos()}</div><aside class="ms-dir" id="ms-dir"><section class="b" data-ms-painel aria-label="O pedido">${painelMesa()}</section></aside></div><button type="button" class="ms-salto" ${faz(() => document.getElementById('ms-dir')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}>Ver o pedido <small>${ME.sel.size}</small></button>`;
 }
 /** No telemóvel, o botão que leva ao pedido sai da frente quando já se está nele. */
 let olhoMesa = null;

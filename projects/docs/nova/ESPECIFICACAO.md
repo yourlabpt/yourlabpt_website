@@ -452,6 +452,13 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Onde fica:** a conversa, nas Sequências; os outros, em `yourlab/diagrams/`, com a origem de cada caixa em `meta.canvas.vem`. Só depois de um «Guardar».
     - Uma mudança no produto parte da mesma mesa, e segue para o passo de confirmar que já existia. O texto do Canvas continua a pedir-se em cada caixa.
 
+35. **Os desenhos usam o ecrã todo, e cada página tem um estúdio,** a pedido do Tulio (30-12-2026). (`public/nova/estudio.js`, `sequencias.js`)
+    - **Uma sequência enche a largura que há.** As colunas repartem-na toda, e a partir de 1200 px as letras e as setas crescem com ela. Com muita gente, a coluna não desce de 168 px: rola para o lado. Mudar o tamanho da janela volta a desenhar.
+    - **O estúdio mostra uma coisa só:** sai o menu, o cabeçalho e o que está à volta; fica a peça em que se trabalha, até ao fundo do ecrã, e uma barra com a saída, a página, as vistas dela, «Pedir à IA» e o ecrã inteiro. Cada página diz qual é a sua peça (`em-foco`) e que botões sobem à barra (`vai-barra`). A que não tem peça fica ao centro, sem a moldura.
+    - Nos Requisitos, a peça é o editor: a lista ao lado, um requisito aberto. No telemóvel e em ecrãs baixos, a frase de ajuda sai para o desenho ficar maior.
+    - **«Esc» sai,** menos a meio de um texto ou com uma peça do desenho escolhida. O estúdio fica no endereço (`estudio=1`): recarregar ou partilhar abre-o igual. O cliente não o tem.
+    - Um pedido que falha na mesa de pedido diz-se ali, e já não deixa uma tarefa para desbloquear em Hoje.
+
 ## Por decidir
 
 - As partes, as ligações e os acessos do Desenho passam para ficheiros do repositório? Hoje são a única coisa do desenho que a IA lê da plataforma e não de lá.

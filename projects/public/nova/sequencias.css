@@ -6,7 +6,7 @@
 .sq-barra button{flex:0 0 auto}
 .sq-grupo{display:flex;flex:0 0 auto;gap:2px}.sq-fim{display:flex;flex:0 0 auto;margin-left:auto}
 .sq-diz{flex:1 1 auto;min-width:0;padding-left:6px;font-size:15px}
-.sq-palco{position:relative;min-height:320px;max-height:clamp(420px,calc(100vh - 300px),820px);overflow:auto;background:var(--accao-fraco);outline:0;overscroll-behavior:contain}
+.sq-palco{position:relative;min-height:320px;max-height:max(420px,calc(100vh - 300px));overflow:auto;background:var(--accao-fraco);outline:0;overscroll-behavior:contain}
 .sq-folha{position:relative;min-height:100%;margin:0 auto}
 .sq svg{display:block;font-family:inherit}
 .sq-topo{position:sticky;top:0;z-index:2;background:var(--accao-fraco)}

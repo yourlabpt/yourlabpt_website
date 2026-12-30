@@ -16,6 +16,7 @@ function endereco() {
   if (S.pid && S.pag === 'Mapa' && S.mod) q.set('ver', S.mod);
   if (S.pid && S.pag === 'Caderno' && S.vista === 'guiado' && CD.f) q.set('ver', CD.f);
   if (S.pid && S.pag === 'Plano' && S.vista === 'guiado' && S.pl && S.pl !== 'semana') q.set('ver', S.pl);
+  if (S.pid && S.estudio) q.set('estudio', '1');
   return `/projects${q.size ? `?${q}` : ''}`;
 }
 /** Os endereços da plataforma antiga, em mensagens e marcadores, abrem a página certa desta. */
@@ -35,6 +36,7 @@ function doEndereco() {
   const pid = q.get('projecto') || '';
   if (pid !== S.pid) limparProjecto();
   Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', dq: q.get('pag') === 'Desenho' && ['seq', 'neg'].includes(q.get('ver')) ? q.get('ver') : '', cq: VISTAS_CANVAS.some(([k]) => k === q.get('ver')) ? q.get('ver') : '', pl: ['fases', 'proposta'].includes(q.get('ver')) ? q.get('ver') : '', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null, reuniao: false, mod: q.get('pag') === 'Mapa' ? q.get('ver') || '' : '' });
+  S.estudio = Boolean(pid) && q.get('estudio') === '1';
   CD.f = q.get('pag') === 'Caderno' && KD.folha(q.get('ver')) ? q.get('ver') : '';
   if (q.get('tab')) { const n = NOME_NOVO[`${S.pag}/${q.get('tab')}`]; if (Array.isArray(n)) { [S.pag] = n; S.tab[S.pag] = n[1]; } else S.tab[S.pag] = n || q.get('tab'); }
 }
@@ -245,7 +247,7 @@ function barra() {
 /** Enquanto uma IA usa esta sessão, vê-se em todas as páginas, e o que se faz fica escrito como feito por ela. */
 const mudarAssistente = async (ligado) => { const r = await api('/auth/assistente', { method: 'POST', body: { ligado } }); S.user = { ...S.user, assistente: r.assistente }; desenhar(); avisar(r.assistente ? 'A partir de agora, o que se fizer aqui fica escrito como feito pela IA.' : 'Voltou a ser você.'); };
 const faixaAssistente = () => (S.user?.assistente ? `<div class="alerta calma" role="status"><p><b>Uma IA está a usar esta sessão em seu nome.</b> O que ela fizer fica assinalado no histórico.</p><div class="fila junta">${bt('Voltei a ser eu', () => mudarAssistente(false), 's')}</div></div>` : '');
-const moldura1 = (dentro) => `<div class="quadro">${menu()}<main><div class="dentro">${topoTel()}${faixaAssistente()}${dentro}</div></main>${barra()}</div>`;
+const moldura1 = (dentro) => (S.estudio && S.pid ? emEstudio(`${faixaAssistente()}${dentro}`) : `<div class="quadro">${menu()}<main><div class="dentro">${topoTel()}${faixaAssistente()}${dentro}</div></main>${barra()}</div>`);
 /** A versão em uso das três páginas que têm versões. */
 function versaoEmUso() {
   if (!S.pid || !['Canvas', 'Requisitos', 'Desenho'].includes(S.pag)) return '';
@@ -282,7 +284,7 @@ function pagina() {
   const p = PAGINAS[S.pag];
   if (!S.d.nova || !S.d.projecto) return falta('nova', 'este projecto') || falta('projecto', 'este projecto') || '<p class="espera">A abrir…</p>';
   if (S.busca) return encontrados();
-  if (S.ecra) return `<header class="topo"><div>${bt(S.ecra.antes ? `‹ ${curto(S.ecra.antes.titulo, 44)}` : `‹ Voltar a ${moduloAberto()?.nome || S.pag}`, fecharEcra)}<h1 class="menor">${h(S.ecra.titulo)}</h1></div></header>${S.ecra.desenha()}`;
+  if (S.ecra) return `<header class="topo volta"><div>${bt(S.ecra.antes ? `‹ ${curto(S.ecra.antes.titulo, 44)}` : `‹ Voltar a ${moduloAberto()?.nome || S.pag}`, fecharEcra)}<h1 class="menor">${h(S.ecra.titulo)}</h1></div>${btEstudio()}</header>${S.ecra.desenha()}`;
   const mudanca = S.pag === 'Trabalho' && Boolean(S.tarefa);
   const noQuadro = Boolean(p.quadro) && S.vista === 'quadro';
   const tudo = !mudanca && !p.so && (S.vista === 'tudo' || !p.guiado);
@@ -292,7 +294,7 @@ function pagina() {
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
   const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Uma mudança${S.sub || subDe(S.tarefa) ? ` em ${nomeSub(S.sub || subDe(S.tarefa))}` : ''}${ronda > 1 ? `, versão ${ronda}` : ''}. Nada entra no projecto sem o seu sim.`;
   const mod = moduloAberto();
-  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${mod ? ' › Mapa' : ''}${versaoEmUso()}`, mod ? mod.nome : mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, mod ? maiuscula(semMarcas(mod.frase)) : lead, mudanca || p.so || !p.guiado ? '' : tudo ? bt('‹ Voltar ao essencial', () => { S.lin = ''; lembrarVista('guiado'); return ir({ vista: 'guiado' }); }) : p.quadro ? `<div class="vistas" role="group" aria-label="Vista">${[['quadro', 'Quadro'], ['guiado', 'Guiado']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : 'guiado')}" ${faz(() => { S.lin = ''; lembrarVista(k); return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '', mudanca || tudo ? '' : lidoDoRepo(S.pag))}
+  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${mod ? ' › Mapa' : ''}${versaoEmUso()}`, mod ? mod.nome : mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, mod ? maiuscula(semMarcas(mod.frase)) : lead, `<div class="fila junta topo-lado">${mudanca || p.so || !p.guiado ? '' : tudo ? bt('‹ Voltar ao essencial', () => { S.lin = ''; lembrarVista('guiado'); return ir({ vista: 'guiado' }); }) : p.quadro ? `<div class="vistas vai-barra" role="group" aria-label="Vista">${[['quadro', 'Quadro'], ['guiado', 'Guiado']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : 'guiado')}" ${faz(() => { S.lin = ''; lembrarVista(k); return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : ''}${btEstudio()}</div>`, mudanca || tudo ? '' : lidoDoRepo(S.pag))}
 ${guardado}${mudanca || S.pag === 'Mapa' || (S.pag === 'Hoje' && !tudo && !S.sub) ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
 ${mudanca || S.pag === 'Hoje' ? '' : blocoIA(S.pag)}
 ${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}
@@ -343,6 +345,7 @@ function desenhar() {
   else if (ehCliente()) html = `<main><div class="dentro">${marca()}${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
   else html = moldura1(pagina());
   if (el.querySelector('[data-ecra] iframe')) { const nova1 = document.createElement('template'); nova1.innerHTML = `<div>${html}</div>`; acertarPagina(el, Object.assign(nova1.content.firstChild, { id: el.id, className: el.className })); } else el.innerHTML = html;
+  if (S.estudio) arrumarEstudio();
   for (const id of abertas1) { const x = document.getElementById(id); if (x) x.open = true; }
   for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }
   crescerTodos();

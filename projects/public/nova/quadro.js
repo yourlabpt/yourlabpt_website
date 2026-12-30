@@ -132,7 +132,7 @@ function quadroCanvas() {
   if (S.cq) return abasCanvas() + { modelo: vistaModelo, regras: vistaRegras, eng: vistaEngenharia, mercado: vistaMercado }[S.cq]();
   const p = porResponder();
   const pr = oPronto();
-  return `${abasCanvas()}<div class="cx-pagina">${faixaMudanca()}<div class="cx-quadro">${CM.boxes().map((b) => umaCaixa(b.id)).join('')}</div>
+  return `${abasCanvas()}<div class="cx-pagina em-foco">${faixaMudanca()}<div class="cx-quadro">${CM.boxes().map((b) => umaCaixa(b.id)).join('')}</div>
 <div class="cx-legenda">${Object.entries(CM.TONES).map(([t, x]) => `<span class="cx-${t}">${h(x)}</span>`).join('')}<span class="st st-certa">Nada por resolver</span><span class="st st-palpite">Com coisas por resolver</span><span class="st st-vazia">Por escrever</span></div></div>
 ${linhaLeituras()}
 ${ligada() && !S.sub ? cartao(linhaSimples('<b>Pedir à IA para o canvas inteiro</b>', sinalDe(CM.ALL), () => abrirCaixa(CM.ALL), 'Escrever o que falta, ou rever tudo'), 'junto') : ''}

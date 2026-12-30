@@ -19,6 +19,7 @@ const ICONES = {
   Biblioteca: 'M5 4h5v16H5z|M10 4h4v16h-4z|M15.200 5.200l3.600-.9 3.200 14.500-3.600.9z',
   Guia: 'M12 6.500C10 5 7 4.700 4 5v13c3-.3 6 0 8 1.500 2-1.500 5-1.800 8-1.500V5c-3-.3-6 0-8 1.500z|M12 6.500v13',
   Definições: 'M5 7h9|M18 7h1|M5 17h1|M10 17h9|M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  estudio: 'M4 9V5a1 1 0 0 1 1-1h4|M15 4h4a1 1 0 0 1 1 1v4|M20 15v4a1 1 0 0 1-1 1h-4|M9 20H5a1 1 0 0 1-1-1v-4|M9 12h6', fechar: 'M6 6l12 12|M18 6L6 18',
   mais: 'M12 5v14|M5 12h14', certo: 'M6 12.500l4 4 8.500-9', pontos: 'M6 12h.01|M12 12h.01|M18 12h.01', menu: 'M5 8h14|M5 12h14|M5 16h14', enviar: 'M12 19V6|M6.500 11.500L12 6l5.500 5.500', projectos: 'M4 7.500h6l2 2h8V19H4z',
 };
 const icone = (nome) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(ICONES[nome] || ICONES.menu).split('|').map((d) => `<path d="${d}"/>`).join('')}</svg>`;

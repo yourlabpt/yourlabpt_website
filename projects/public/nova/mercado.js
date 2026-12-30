@@ -104,8 +104,8 @@ ${so.length ? cartao(`<h2>O que só nós mostramos</h2><ul class="cx-filas">${so
 function vistaMercado() {
   if (S.d.pesquisa === undefined && !falhou('pesquisa')) ler('pesquisa').then((leu) => { if (leu) desenhar(); });
   const cs = concorrentes();
-  if (!cs.length) return `<div class="cx-larga">${cartao(`<h2>Quem resolve hoje o mesmo problema?</h2><p>Junte até seis negócios. Cada um fica no mesmo canvas que o seu, e vê-se em que aspectos já vão mais longe, sempre com as palavras e a página que o provam.</p>${bt('Juntar um concorrente', juntarConcorrente, 'p')}`)}</div>`;
+  if (!cs.length) return `<div class="cx-larga em-foco">${cartao(`<h2>Quem resolve hoje o mesmo problema?</h2><p>Junte até seis negócios. Cada um fica no mesmo canvas que o seu, e vê-se em que aspectos já vão mais longe, sempre com as palavras e a página que o provam.</p>${bt('Juntar um concorrente', juntarConcorrente, 'p')}`)}</div>`;
   const c = cs.find((x) => x.id === MC.quem);
   const tab = (id, nome) => `<button type="button" class="t" aria-pressed="${id === (c?.id || '')}" ${faz(() => { MC.quem = id; desenhar(); })}>${h(nome)}${MC.aLer[id] ? ' …' : ''}</button>`;
-  return `<div class="cx-larga mc"><div class="fila entre"><nav class="abas" aria-label="Que negócio ver">${tab('', 'Comparar')}${cs.map((x) => tab(x.id, x.nome)).join('')}</nav>${cs.length < 6 ? bt('Juntar outro', juntarConcorrente, 's') : ''}</div>${c ? quadroDe(c) : comparacao()}</div>`;
+  return `<div class="cx-larga mc em-foco"><div class="fila entre"><nav class="abas" aria-label="Que negócio ver">${tab('', 'Comparar')}${cs.map((x) => tab(x.id, x.nome)).join('')}</nav>${cs.length < 6 ? bt('Juntar outro', juntarConcorrente, 's') : ''}</div>${c ? quadroDe(c) : comparacao()}</div>`;
 }

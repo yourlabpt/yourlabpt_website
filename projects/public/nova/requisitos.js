@@ -266,7 +266,7 @@ function editorRequisitos() {
   const abertoG = (k) => { const e = R1.abertos[`${como}|${k}`]; return e !== undefined ? e : Boolean(S.q) || arrumados.length < 3 || grupos.get(k).some((x) => x.chave === r?.chave); };
   const tipos = [...new Set(todos.map((x) => x.type))];
   const cap = r && r.repo ? r.capability : '';
-  return `<div class="reqs ${r ? 'com-aberto' : ''}"><aside class="b req-lista"><div class="fila junta">${bt('Novo requisito', () => novoRequisitoAqui(cap), 'p')}<details class="req-mais"><summary>Mais</summary><div class="fila junta">${bt('Pedir à IA uma proposta', rascunhoDe('requisitos'))}${bt('Importar de um texto', importarTexto('requisito'))}${daBase().length ? bt('Mudar vários', mudarVarios) : ''}${bt('Exportar', exportarRequisitos)}</div></details></div>
+  return `<div class="reqs em-foco ${r ? 'com-aberto' : ''}"><aside class="b req-lista"><div class="fila junta">${bt('Novo requisito', () => novoRequisitoAqui(cap), 'p')}<details class="req-mais"><summary>Mais</summary><div class="fila junta">${bt('Pedir à IA uma proposta', rascunhoDe('requisitos'))}${bt('Importar de um texto', importarTexto('requisito'))}${daBase().length ? bt('Mudar vários', mudarVarios) : ''}${bt('Exportar', exportarRequisitos)}</div></details></div>
 <input class="i" type="search" data-m="q" value="${h(S.q || '')}" placeholder="Procurar por número, título ou texto" aria-label="Procurar requisitos" />
 <div class="req-linha"><label class="campo">Arrumar por<select data-rq-como>${COMO.map(([k, n]) => `<option value="${k}" ${k === como ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${tipos.length > 1 ? `<label class="campo">Tipo<select data-rq-tipo><option value="">Todos</option>${tipos.map((t) => `<option value="${h(t)}" ${t === R1.tipo ? 'selected' : ''}>${h(NOME_TIPO[t] || t)}</option>`).join('')}</select></label>` : ''}</div>
 <p class="m">${conta(l.length, 'requisito', 'requisitos')}${sujos() ? `, ${sujos()} por guardar` : ''}</p>
@@ -284,8 +284,8 @@ function requisitosGuiado() {
   if (S.d.pasta === undefined && S.d.projecto?.workspace !== null && !(S.d.falhas || {}).pasta) return cartao('<p>A ler os requisitos…</p>');
   const vista = R1.vista || (todosRequisitos().length ? 'lista' : 'jor');
   const troca = (k) => faz(async () => { await largarJornada(); await largarSequencia(); R1.vista = k; desenhar(); });
-  if (vista === 'req') return `<div>${bt('‹ Ver a lista', async () => { R1.vista = 'lista'; desenhar(); })}</div>${editorRequisitos()}`;
-  return `<nav class="abas" aria-label="O que ver">${[['lista', 'Requisitos'], ['jor', 'Jornadas']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === vista}" ${troca(k)}>${t}</button>`).join('')}</nav>${vista === 'lista' ? listaRequisitos() : jornadasNoQuadro()}`;
+  if (vista === 'req' && !S.estudio) return `<div>${bt('‹ Ver a lista', async () => { R1.vista = 'lista'; desenhar(); })}</div>${editorRequisitos()}`;
+  return `<nav class="abas vai-barra" aria-label="O que ver">${[['lista', 'Requisitos'], ['jor', 'Jornadas']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (vista === 'req' ? 'lista' : vista)}" ${troca(k)}>${t}</button>`).join('')}</nav>${vista === 'jor' ? jornadasNoQuadro() : S.estudio ? editorRequisitos() : listaRequisitos()}`; // no estúdio trabalha-se: a lista ao lado, e um requisito aberto
 }
 
 // Escrever não volta a desenhar a página: só a frase, o que falta e os botões.
