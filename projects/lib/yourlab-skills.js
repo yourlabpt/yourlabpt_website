@@ -42,7 +42,7 @@ async function installInto(claudeHome) {
   }
 }
 
-const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup', 'yourlab-canvas', 'yourlab-request'];
+const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup', 'yourlab-canvas', 'yourlab-request', 'yourlab-scan'];
 // Which artefact skill a path needs (the same map as lib/eval-cases.js).
 const BY_PATH = [
   [/^yourlab\/diagrams\/|^yourlab\/database\.md$|^yourlab\/workflows\//, 'yourlab-diagram'],
@@ -62,6 +62,7 @@ const BY_WORDS = [
   [/project\.md|caracter[ií]stica|objetivo|ideia|quest[aã]o/i, 'yourlab-project'],
   [/mockup|ecr[aã]|prot[oó]tipo/i, 'yourlab-mockup'],
   [/\bcanvas\b|\bimpacto\b/i, 'yourlab-canvas'],
+  [/sincroni[sz]\w* o reposit|estado act?ual d[oa]|an[aá]lis\w+ (o|do) (c[oó]digo|reposit)/i, 'yourlab-scan'],
 ];
 
 const skillOfPath = (filePath) => BY_PATH.find(([pattern]) => pattern.test(String(filePath)))?.[1] || '';

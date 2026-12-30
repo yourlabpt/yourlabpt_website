@@ -429,6 +429,12 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **A área e a parte ligam-se pelo código,** e só depois pelo nome: a parte de uma área é aquela que tem o código que os requisitos nomeiam. Um ecrã é da área cujos endereços chama.
     - **O leitor de código** lê uma rota com vários endereços, e o que um módulo recebe pelo objecto `ctx`.
     - Num espaço estreito, o painel do quadro passa para baixo do desenho.
+32. **Sincronizar o repositório lê também o código,** a pedido do Tulio (30-12-2026): o que se fez à mão numa aplicação verdadeira passa a ser um pedido normal, em qualquer repositório. Carrega-se em «Sincronizar», escreve-se «sincroniza o repositório» numa caixa de pedido, ou pede-se ao Claude (`sincronizar_repositorio`).
+    - **Primeiro conta-se, depois dá-se nome.** Um programa encontra as aplicações e as partes: cada ficheiro tem um só dono, e cada seta é o número de ficheiros de uma parte que usam a outra. A IA só diz, em português, o que são as partes novas, e arruma os ficheiros sem dono. Não acrescenta partes, não muda números, e não muda um nome que uma pessoa já deu.
+    - **Sem IA também se faz:** as partes novas ficam com o nome da pasta, e da próxima vez volta-se a perguntar.
+    - **Nada se escreve sem um sim.** Mostra o que entra, sai e muda, o que vai custar a mudar, e que parte cumpre cada área de requisitos. Com o sim, escreve os diagramas e `docs/estado-actual.md` num só gesto, e o Desenho das páginas passa a ser esse. Se alguém mudou um diagrama entretanto, recusa.
+    - **O que já está desenhado é o ponto de partida.** Nomes, frases e ligações entre diagramas ficam enquanto o código existir. Uma ligação que o código não mostra fica, e diz-se que está por confirmar. Ler duas vezes seguidas não muda nada, e não gasta nada.
+    - **Lê** JavaScript, TypeScript, Python e as outras linguagens do leitor: rotas de Express, Flask, FastAPI, Go, Java, C# e PHP. Não lê ainda as rotas de Django, Rails nem as que o Next.js tira do nome dos ficheiros.
 
 ## Por decidir
 

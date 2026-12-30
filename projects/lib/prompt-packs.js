@@ -162,6 +162,7 @@ const { desenhar, melhorarMetodo } = require('./packs-desenho');
 const { cadernoFolha, cadernoLer } = require('./packs-caderno');
 const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
+const { nomearPartes } = require('./packs-leitura');
 const { perguntasPesquisa, resumirPesquisa, canvasInteiro } = require('./packs-pacote');
 const { canvasLer, canvasConcorrente } = require('./packs-canvas');
 const Guia = require('../public/nova/guia');
@@ -935,6 +936,7 @@ PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;
 PACKS.juntar_versoes = juntarVersoes;
+PACKS.nomear_partes = nomearPartes;
 PACKS.dividir_pecas = dividirPecas;
 PACKS.melhorar_metodo = melhorarMetodo;
 

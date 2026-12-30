@@ -129,8 +129,14 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: 'sincronizar_repositorio',
+    description: 'Lê o repositório inteiro, documentos e código, e diz o estado actual: as aplicações, as partes de cada uma (ficheiros, rotas, tabelas), o que cumpre cada área de requisitos, os serviços de fora, o que vai custar a mudar, e o que o desenho tem de diferente do código. Use quando lhe pedem para sincronizar, ler ou analisar o repositório, ou antes de uma mudança grande. Não escreve no repositório: a proposta fica na plataforma à espera do sim de uma pessoa. Se nada mudou, devolve a última leitura sem gastar IA.',
+    inputSchema: { type: 'object', properties: { projeto: projectArg, sem_ia: { type: 'boolean', description: 'true: as partes novas ficam com o nome da pasta, sem custo.' }, outra_vez: { type: 'boolean', description: 'true: lê de novo mesmo que o código não tenha mudado.' } }, required: ['projeto'] },
+    annotations: { destructiveHint: false, idempotentHint: true },
+  },
+  {
     name: 'ler_skill',
-    description: 'O texto de uma skill da YourLab (o método e o formato de cada artefacto), na versão que a plataforma usa: yourlab-build, yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup, yourlab-canvas, yourlab-request. Use quando ler_tarefa (skills.use) pede uma skill que não tem carregada, e antes de escrever um artefacto sem a skill dele. Siga-a como se estivesse carregada.',
+    description: 'O texto de uma skill da YourLab (o método e o formato de cada artefacto), na versão que a plataforma usa: yourlab-build, yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup, yourlab-canvas, yourlab-request, yourlab-scan. Use quando ler_tarefa (skills.use) pede uma skill que não tem carregada, e antes de escrever um artefacto sem a skill dele. Siga-a como se estivesse carregada.',
     inputSchema: { type: 'object', properties: { nome: { type: 'string' }, projeto: projectArg, tarefa: taskArg }, required: ['nome'] },
     annotations: { readOnlyHint: true },
   },
@@ -344,6 +350,11 @@ function registerMcpRoutes(app, { authMiddleware, requireRole, dataDir }) {
     async verificar(req, args) {
       const id = await projectId(req, args.projeto);
       return callApi(req, 'GET', `/${enc(id)}/workspace/drift`);
+    },
+    async sincronizar_repositorio(req, args) {
+      const id = await projectId(req, args.projeto);
+      const { leitura: l } = await callApi(req, 'POST', `/${enc(id)}/nova/sincronizar`, { ia: args.sem_ia !== true, outraVez: args.outra_vez === true });
+      return { ...l, next: l.nada ? 'O desenho diz o mesmo que o código. O texto completo está em docs/estado-actual.md, se já foi escrito.' : 'Há uma proposta à espera de uma pessoa, na plataforma: Desenho, «Ver o que mudou». Conte-lhe o que entra, sai e muda; não escreva os diagramas por ela.' };
     },
     async ler_skill(req, args) {
       const name = encodeURIComponent(String(args.nome || ''));

@@ -70,7 +70,7 @@ function guiadoHoje() {
   return cartaoEstado()
     + (urgente.length ? primeiroIsto(urgente) : cartaoPasso(mais.length > 0))
     + (mais.length ? cartao(`<h3>Também à sua espera: ${mais.length}</h3><div class="w">${mais.slice(0, 5).map((x) => linhaSimples(`<b>${h(curto(semMarcas(x.nome), 120))}</b>`, x.botao, x.fazer, fraseInteira(x.desc || '', 160))).join('')}</div>${mais.length > 5 ? elo(`Ver as ${l.length}`, () => ir({ vista: 'tudo' })) : ''}`, 'junto') : '')
-    + cartaoVolta(!urgente.length) + cartaoDesde() + cartaoFontes() + cartaoAcordar() + cartaoDoRepo(true) + blocoIA('Hoje')
+    + cartaoVolta(!urgente.length) + cartaoDesde() + linhaLeitura() + cartaoFontes() + cartaoAcordar() + cartaoDoRepo(true) + blocoIA('Hoje')
     + `<details class="dobra"><summary>Mais sobre este projecto</summary>${N().ideia ? cartao(`<h3>O que contou</h3><p class="dito">${h(curto(N().ideia, 700))}</p>${bt('Ler e mudar', verIdeia, 's')}`) : ''}${oPacote() ? '' : cartaoPreencher()}${pronto1}${cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}</div>`, 'junto')}</details>`;
 }
 

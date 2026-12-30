@@ -20,7 +20,7 @@ const JS = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte)$/i;
 const PY = /\.py$/i;
 const INDEXED = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte|html?|py|sql|swift|kts?|java|go|dart|rb|php|cs|c|cc|cpp|cxx|h|hpp|hh|rs|sh|bash)$/i;
 const MARKUP = /\.(vue|svelte|html?)$/i;
-const TEST = /(^|\/)(tests?|__tests__|e2e|spec)\/|\.(test|spec)\.[a-z]+$/i;
+const TEST = /(^|\/)(tests?|__tests__|e2e|spec)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py|dart)$|(^|\/)(test_[^/]+|conftest)\.py$|Tests?\.(java|kt|cs|swift|php)$/i;
 const NAME = '[A-Za-z_$][\\w$]*';
 const NOT_A_METHOD = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'with', 'await', 'super', 'typeof', 'new', 'do', 'else']);
 const MAX_FILE_CHARS = 1500000;
@@ -289,6 +289,15 @@ function jsSymbols(code, text, strings) {
     // Each starts where it is written, and all end together: they are the same code.
     [...new Set(addresses)].forEach((address, n) => add(`${m[2].toUpperCase()} ${address}`, 'route', m.index + n, end, true));
   });
+  // router.route('/x').get(ver).post(guardar): one address, one route for each verb of the chain.
+  each(`\\b${NAME}\\s*\\.route\\(\\s*(?=['"\`])`, (m) => {
+    const address = at.get(m.index + m[0].length); let end = closing(code, m.index + m[0].indexOf('(')); let n = 0;
+    if (!address || !/^\/[\w/:.*{}-]*$/.test(address)) return;
+    for (let link; (link = code.slice(end, end + 200).match(/^\s*\.(get|post|put|patch|delete|all)\(/)); n += 1) {
+      const from = end + link[0].search(/\./); end = closing(code, end + link[0].length - 1);
+      if (link[1] !== 'all') add(`${link[1].toUpperCase()} ${address}`, 'route', from, end, true);
+    }
+  });
   routesByName(code, text, at, found, each, add);
   // module.exports = { a, b: c } and export { a, b as c }
   const out = new Set();
@@ -299,6 +308,20 @@ function jsSymbols(code, text, strings) {
   each(`\\bmodule\\.exports\\s*=\\s*(?:async\\s+)?(?:function\\s+)?(${NAME})`, (m) => out.add(m[1]));
   for (const entry of found) if (out.has(entry.name)) entry.exported = true;
   return { found, exports: [...out] };
+}
+
+/** Go, Java, Kotlin, C#, PHP, Ruby: «r.GET("/x", …)», «@GetMapping("/x")», «[HttpGet("x")]», «Route::get('/x', …)». */
+function routesElsewhere(code, strings) {
+  const said = new Map(strings.map((entry) => [entry.at, entry.value])); const out = [];
+  for (const m of code.matchAll(/(?:\b\w+\.|\bRoute::|@|\[Http)(GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete|get|post|put|patch|delete)(?:Mapping)?\(\s*(?:value\s*=\s*|path\s*=\s*)?/g)) {
+    const mark = /^[@[]/.test(m[0]); const value = said.get(m.index + m[0].length);
+    if (value === undefined || !(mark ? /^[\w/:.*{}-]*$/ : /^\/[\w/:.*{}-]*$/).test(value) || (mark && /^@/.test(m[0]) && !/Mapping/.test(m[0]))) continue;
+    // «r.GET» is a route whoever r is; «x.get» only when x is what routes are hung on.
+    if (!mark && !/^Route::/.test(m[0]) && m[1] !== m[1].toUpperCase() && !/^(r|router|app|group|engine|api|routes?|mux|e|g|s|srv|server|v\d)\./i.test(m[0])) continue;
+    const open = m.index + m[0].indexOf('(');
+    out.push({ name: `${m[1].toUpperCase()} /${value.replace(/^\/|\/$/g, '')}`, kind: 'route', from: m.index + (mark ? 1 : 0), to: closing(code, open), exported: true, open: -1 });
+  }
+  return out;
 }
 
 /** Which names of which files this one uses: { spec, names: { local: imported | '*' } }. */
@@ -329,7 +352,7 @@ function jsImports(code, text) {
 
 /* ------------------------------------------------------------ Python */
 
-function pySymbols(code) {
+function pySymbols(code, text = code, strings = []) {
   const lines = code.split('\n');
   const starts = []; let pos = 0;
   for (const line of lines) { starts.push(pos); pos += line.length + 1; }
@@ -343,7 +366,18 @@ function pySymbols(code) {
     while (end > at + 1 && !lines[end - 1].trim()) end -= 1;
     found.push({ name: m[3], kind: m[2] === 'class' ? 'class' : 'function', from: starts[at] + m[1].length, to: end < lines.length ? starts[end] - 1 : code.length, exported: !m[3].startsWith('_'), open });
   });
-  return { found, exports: [] };
+  // @app.route('/x', methods=['POST']) and @router.post('/x'): the route is the function below.
+  const said = new Map(strings.map((entry) => [entry.at, entry.value]));
+  const routes = [];
+  for (const m of code.matchAll(/^[ \t]*@[\w.]+\.(route|get|post|put|patch|delete)\(\s*/gm)) {
+    const address = said.get(m.index + m[0].length); const open = m.index + m[0].lastIndexOf('(');
+    const below = found.find((entry) => entry.kind === 'function' && entry.from > m.index);
+    if (address === undefined || !/^\/?[\w/:.*{}<>-]*$/.test(address) || !below || /\n\s*(class|def)\s/.test(code.slice(m.index, below.from - 1).replace(/\n\s*async\s+def\s*$/, ''))) continue;
+    const end = closing(code, open); const methods = m[1] !== 'route' ? [m[1]] : strings.filter((entry) => entry.at > open && entry.at < end && /^(GET|POST|PUT|PATCH|DELETE)$/i.test(entry.value)).map((entry) => entry.value);
+    const path = `/${address.replace(/^\/|\/$/g, '').replace(/<(?:\w+:)?(\w+)>|\{(\w+)(?::[^}]*)?\}/g, (_, a, b) => `:${a || b}`)}`;
+    (methods.length ? methods : ['get']).forEach((method, n) => routes.push({ name: `${method.toUpperCase()} ${path}`, kind: 'route', from: m.index + m[0].search(/@/) + n, to: below.to, exported: true, open: -1 }));
+  }
+  return { found: [...found, ...routes], exports: [] };
 }
 
 function pyImports(code) {
@@ -377,6 +411,12 @@ function tablesOf(text, lineAt) {
     }
     if (columns.length) out.push({ name: m[1], columns, line: lineAt(m.index) });
   }
+  // SQLAlchemy: a class that says its table, and its columns.
+  for (const model of text.matchAll(/^([ \t]+)__tablename__\s*=\s*['"](\w+)['"]/gm)) {
+    const rest = text.slice(model.index); const until = rest.slice(1).search(/^\S/m); const body = until < 0 ? rest : rest.slice(0, until + 1);
+    const columns = [...body.matchAll(/^[ \t]+(\w+)\s*(?::[^=\n]+)?=\s*(?:\w+\.)?(?:Column|mapped_column|reference_col)\(/gm)].map((one) => one[1]);
+    if (columns.length && !out.some((one) => one.name === model[2])) out.push({ name: model[2], columns, line: lineAt(model.index) });
+  }
   const added = [];
   const alter = /\bALTER\s+TABLE\s+["`]?(\w+)["`]?\s+ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/gi;
   while ((m = alter.exec(text))) added.push([m[1], m[2]]);
@@ -400,7 +440,7 @@ function outlineOf(path, content) {
   for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) breaks.push(i);
   const lineAt = (pos) => { let low = 0; let high = breaks.length; while (low < high) { const mid = (low + high) >> 1; if (breaks[mid] < pos) low = mid + 1; else high = mid; } return low + 1; };
   const out = { path, lines: breaks.length + (text.endsWith('\n') ? 0 : 1), symbols: [], imports: [], test: TEST.test(path) };
-  const sql = /CREATE\s+TABLE|ALTER\s+TABLE|['"]\s*,\s*['"`](?:TEXT|INTEGER)/i.test(text) ? tablesOf(text, lineAt) : { tables: [], added: [] };
+  const sql = /__tablename__|CREATE\s+TABLE|ALTER\s+TABLE|['"]\s*,\s*['"`](?:TEXT|INTEGER)/i.test(text) ? tablesOf(text, lineAt) : { tables: [], added: [] };
   if (sql.tables.length) out.tables = sql.tables;
   if (sql.added.length) out.addedColumns = sql.added;
   const cites = new Map();
@@ -418,7 +458,7 @@ function outlineOf(path, content) {
   const page = MARKUP.test(path) ? languages.scriptOf(text, path) : { text, loads: [] };
   const other = js || python ? null : languages.read(text, language);
   const { code, strings } = other || mask(page.text, python);
-  const { found, exports } = other ? { found: other.found, exports: [] } : js ? jsSymbols(code, page.text, strings) : pySymbols(code);
+  const { found, exports } = other ? { found: [...other.found, ...routesElsewhere(code, strings)], exports: [] } : js ? jsSymbols(code, page.text, strings) : pySymbols(code, page.text, strings);
   // The same thing caught by two patterns, or a name declared twice: the wider one stays.
   // One-line helpers inside a function are its details, not pieces of it.
   // What is inside a class or an object is always a piece of it.
@@ -499,6 +539,10 @@ function outlineOf(path, content) {
   // Addresses: «/api/x/*/y», kept only when a route answers them (codeIndex).
   out.addresses = strings.filter((entry) => /^[\w*:.-]*(\/[\w*:.-]+)+\/?(\?.*)?$/.test(entry.value) && !/^\.|\.(js|css|png|jpe?g|svg|html|json|md|webp|ico)(\?|$)/i.test(entry.value))
     .map((entry) => { const line = lineAt(entry.at); let at = -1; symbols.forEach((symbol, n) => { if (symbol.from <= entry.at && entry.at < symbol.to) at = n; }); return { v: entry.value.replace(/\?.*$/, ''), l: line, s: at }; });
+  // Whom it talks to outside: «https://api.stripe.com/v1» is api.stripe.com.
+  const hosts = new Set();
+  for (const entry of strings) for (const m of String(entry.value).matchAll(/https?:\/\/((?:[a-z0-9-]+\.)+[a-z]{2,})/gi)) if (hosts.size < 40) hosts.add(m[1].toLowerCase());
+  if (hosts.size && !out.test) out.hosts = [...hosts];
   // The names a text about the business can quote: «backup_diario», «agenda.criar», a table. First line where each is written.
   const names = {};
   const quoted = (value, line) => { for (const word of value.match(/\b[a-z][a-z0-9]*(?:[_.][a-z0-9]+)+\b/g) || []) if (!names[word] && !/\.(js|css|html|json|md|png|jpe?g|svg|webp|pt|com|org|net|io|eu)$/.test(word) && Object.keys(names).length < 150) names[word] = line; };
@@ -555,8 +599,13 @@ function joined(outlines, { paths = [], truncated = false, copies = [] } = {}) {
       delete entry.far;
     }
     entry.imports = entry.imports.map(({ spec, names }) => {
-      const target = resolveImport(entry.path, spec);
-      const ending = target && ENDINGS.find((suffix) => known.has(`${target}${suffix}`));
+      let target = resolveImport(entry.path, spec);
+      let ending = target && ENDINGS.find((suffix) => known.has(`${target}${suffix}`));
+      // «from app.core import x» and «@/ui/button» start at the app's own folder, which may be inside another: «backend/app/core».
+      if (target && ending === undefined && !/^\./.test(spec)) for (let dir = posix.dirname(entry.path); dir && dir !== '.' && ending === undefined; dir = posix.dirname(dir)) {
+        ending = ENDINGS.find((suffix) => known.has(`${dir}/${target}${suffix}`));
+        if (ending !== undefined) target = `${dir}/${target}`;
+      }
       return ending === undefined || ending === '' && !known.has(target) ? null : { to: known.get(`${target}${ending}`), names };
     }).filter((item) => item && item.to !== undefined);
     for (const [name, to] of near) { const had = entry.imports.find((item) => item.to === to); if (had) had.names[name] = name; else entry.imports.push({ to, names: { [name]: name } }); }
@@ -591,7 +640,19 @@ async function buildCodeIndex(reader) {
   const limit = local ? 2000 : 600;
   const wanted = sources.sort((a, b) => TEST.test(a) - TEST.test(b) || (a < b ? -1 : 1)).slice(0, limit);
   const outlines = await emParalelo(wanted, async (path) => { const outline = outlineOf(path, await Promise.resolve(reader.readFile(path)).catch(() => '')); await new Promise(setImmediate); return outline; });
-  return joined(outlines, { paths: all, truncated: sources.length > wanted.length, copies });
+  const manifests = await emParalelo(all.filter((path) => MANIFEST.test(path)).slice(0, 12), async (path) => manifestOf(path, await Promise.resolve(reader.readFile(path)).catch(() => '')));
+  return { ...joined(outlines, { paths: all, truncated: sources.length > wanted.length, copies }), manifests: manifests.filter((entry) => entry.deps.length) };
 }
 
-module.exports = { INDEXED, markOf, mask, outlineOf, codeIndex, buildCodeIndex, answers, segments };
+/** What a folder says it needs: package.json, requirements.txt… Names only. */
+const MANIFEST = /(^|\/)(package\.json|requirements[\w-]*\.txt|pyproject\.toml|Pipfile|go\.mod|Gemfile|composer\.json|Cargo\.toml|pubspec\.yaml)$/;
+function manifestOf(path, content) {
+  const text = String(content || '');
+  if (/\.json$/.test(path)) {
+    try { const json = JSON.parse(text); return { path, deps: Object.keys({ ...json.dependencies, ...json.require }), dev: Object.keys(json.devDependencies || {}) }; } catch { return { path, deps: [] }; }
+  }
+  const pattern = /requirements|Pipfile/.test(path) ? /^\s*([A-Za-z][\w.-]*)/gm : /go\.mod$/.test(path) ? /^\s*(?:require\s+)?([\w.-]+\.[\w./-]+)\s+v/gm : /Gemfile$/.test(path) ? /^\s*gem\s+['"]([\w-]+)/gm : /^\s*['"]?([A-Za-z][\w-]*)['"]?(?:\[[\w,-]+\])?\s*(?:=|:|[<>~^!]|['",]|$)/gm;
+  return { path, deps: [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].slice(0, 200) };
+}
+
+module.exports = { INDEXED, manifestOf, markOf, mask, outlineOf, codeIndex, buildCodeIndex, answers, segments };

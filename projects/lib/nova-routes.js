@@ -13,6 +13,7 @@ const nova = require('./nova');
 const novaIA = require('./nova-ia');
 const novoPedido = require('./nova-pedido');
 const archifyDiagram = require('../public/archify-diagram');
+const archify = require('./archify');
 const pacotes = require('./nova-pacote');
 const Campos = require('../public/nova/pacote-campos');
 const promptRegistry = require('./prompt-registry');
@@ -21,6 +22,7 @@ const { trazer, completarJornadas, verAcerto, acertar } = require('./nova-trazer
 const codeMap = require('./code-map');
 const codeOutline = require('./code-outline');
 const codeNotes = require('./code-notes');
+const sinc = require('./sincronizar');
 const { emParalelo } = require('./em-paralelo');
 const workspaceSync = require('./workspace-sync');
 const workspaceIo = require('./workspace-io');
@@ -139,7 +141,7 @@ function registerNovaRoutes(app, deps) {
       // With the search turned on, options come from what is true today. Without it, or if it fails, they still come, and say so.
       if (pedido === 'opcoes' && pergunta.length >= 8 && (await pesquisa.estado(dataDir)).ligada) fontes = await pesquisa.procurar(dataDir, `${pergunta.slice(0, 400)} ${String(req.body?.mais || '').trim().slice(0, 400)}`.trim()).catch(() => []);
       if (pedido === 'pesquisar' && pergunta.length >= 8) fontes = await pesquisa.procurar(dataDir, pergunta.slice(0, 380));
-      if (['criticar', 'codigo'].includes(pedido)) throw new Error('Pedido desconhecido.');
+      if (['criticar', 'codigo', 'leitura'].includes(pedido)) throw new Error('Pedido desconhecido.');
       const { pack, input } = novaIA.montar(project, req.body || {}, { fontes, textoLido });
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
       if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
@@ -619,6 +621,62 @@ function registerNovaRoutes(app, deps) {
     } catch (error) {
       return falhou(res, error);
     }
+  });
+
+  /**
+   * «Sincronizar o repositório»: lê os documentos e o código, e deixa pronta a proposta do que muda no desenho.
+   * Não escreve no repositório. A IA só entra pelo que é novo; `{ ia: false }` passa sem ela, e `{ outraVez: true }` lê mesmo que nada tenha mudado.
+   */
+  const aSincronizar = new Map(); // um projecto de cada vez: dois cliques são o mesmo pedido
+  const lerTudo = async (req) => {
+    const project0 = req.loadedProject; const repository = gitRepositories.normalizeProjectRepository(project0.repository);
+    if (!repository) throw Object.assign(new Error('Este projecto não tem repositório ligado. Ligue um em Definições do projecto.'), { status: 409 });
+    const workspace = await workspaceIo.syncProject({ dataDir, updateStore, appendActivity }, project0.id, repository, req.auth.user.id, (snapshot, source) => ({ action: 'workspace_synced', details: { files: snapshot.files.length, findings: snapshot.findings.length, source } }));
+    const project = { ...project0, workspace }; const { snapshot } = workspace;
+    const indice = await codeOutline.buildCodeIndex(await workspaceSync.pickReader(repository, { remoteClient }));
+    const antes = await sinc.ler(dataDir, project.id); const marca = sinc.marcaDe(indice, snapshot);
+    if (antes && antes.marca === marca && antes.versao === sinc.VERSAO && req.body?.outraVez !== true && !(req.body?.ia !== false && antes.ia?.erro)) return { ...antes, lido: new Date().toISOString(), igual: true };
+    const pedirIA = req.body?.ia === false || typeof runPack !== 'function' ? null : async (input) => {
+      const { pack } = novaIA.montar(project, { pedido: 'leitura', lido: input }); const outcome = await runPack(pack, { projectId: project.id, snapshot, input });
+      if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.nome, outcome, error: outcome.error || '' }).catch(() => null);
+      return outcome;
+    };
+    const proposta = await sinc.sincronizar({ project, indice, snapshot, pedirIA, hoje: new Date().toLocaleDateString('pt-PT') });
+    const agora = new Date().toISOString();
+    return sinc.guardar(dataDir, project.id, { ...proposta, versao: sinc.VERSAO, em: agora, lido: agora, por: quem(req).nome, usada: '' });
+  };
+  app.post('/api/projects/:projectId/nova/sincronizar', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    const { id } = req.loadedProject;
+    try {
+      if (!aSincronizar.has(id)) aSincronizar.set(id, lerTudo(req).finally(() => aSincronizar.delete(id)));
+      return res.json({ leitura: sinc.paraVer(await aSincronizar.get(id)) });
+    } catch (error) { return falhou(res, error); }
+  });
+  app.get('/api/projects/:projectId/nova/sincronizar', authMiddleware, interno, loadProjectForUser, async (req, res) => {
+    try {
+      const p = await sinc.ler(dataDir, req.loadedProject.id);
+      const ver = String(req.query?.ficheiro || ''); if (ver) return res.json({ ficheiro: p?.ficheiros.find((f) => f.path === ver) || null });
+      return res.json({ leitura: sinc.paraVer(p) });
+    } catch (error) { return falhou(res, error); }
+  });
+  /** O sim: os diagramas e a página do estado actual vão para o repositório num só gesto, e o Desenho das páginas passa a ser esse. */
+  app.post('/api/projects/:projectId/nova/sincronizar/usar', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const project = req.loadedProject; const repository = gitRepositories.normalizeProjectRepository(project.repository); const p = await sinc.ler(dataDir, project.id);
+      if (!repository || !p?.ficheiros?.length) throw new Error('Não há nenhuma leitura à espera. Sincronize primeiro.');
+      if (req.body?.em !== p.em) throw Object.assign(new Error('Entretanto fez-se outra leitura. Veja a mais recente antes de a usar.'), { status: 409 });
+      // Alguém pode ter mudado um diagrama desde a leitura: não se escreve por cima.
+      const reader = await workspaceSync.pickReader(repository, { remoteClient }); const eram = new Map((project.workspace?.snapshot?.diagrams || []).map((d) => [d.file, d.source]));
+      for (const f of p.ficheiros.filter((x) => eram.has(x.path))) if (String(await reader.readFile(f.path)).trim() !== String(eram.get(f.path)).trim()) throw Object.assign(new Error(`${f.path} mudou no repositório depois desta leitura. Sincronize de novo.`), { status: 409 });
+      const maus = archify.checkFiles(p.ficheiros); if (maus.length) throw new Error(`Um diagrama não se consegue desenhar, e por isso não escrevi nada:\n${maus[0].problems}`);
+      const escrito = await workspaceIo.writeFiles(dataDir, repository, p.ficheiros, 'yourlab: o desenho, lido do código');
+      const workspace = await workspaceIo.syncProject({ dataDir, updateStore, appendActivity }, project.id, repository, req.auth.user.id, () => ({ action: 'nova_sincronizar', details: { aviso: `Desenho lido do código: ${p.ficheiros.length} ficheiros.` } }));
+      const r = await mudar(req, 'nova_acerto', (x) => acertar(x, workspace.snapshot, quem(req), { ficam: nova.ler(x).soDaqui }));
+      // O desenho mudou, e a marca também: fica já como lida, para a próxima não dizer que há novidades.
+      const indice = await codeOutline.buildCodeIndex(reader);
+      const depois = await sinc.guardar(dataDir, project.id, { ...p, marca: sinc.marcaDe(indice, workspace.snapshot), ficheiros: [], mudou: { entram: [], saem: [], mudam: [], setas: { entram: 0, saem: 0 } }, nada: true, usada: new Date().toISOString() });
+      return res.json({ ...r, leitura: sinc.paraVer(depois), escritos: escrito.paths, git: escrito.git || null, aviso: `O desenho lido do código está no repositório (${escrito.paths.length} ficheiros) e no Desenho. O de antes ficou em Versões.` });
+    } catch (error) { return falhou(res, error); }
   });
 
   app.post('/api/projects/:projectId/nova/estado', authMiddleware, loadProjectForUser, requireProjectManager, async (req, res) => {

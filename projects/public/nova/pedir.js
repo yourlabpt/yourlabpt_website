@@ -27,8 +27,9 @@ async function pedirAlgo({ para = '', caixa: qual = '', texto = '' } = {}) {
       { id: 'motor', nome: 'Quem faz?', tipo: 'cartoes', valor: prontos.length === 1 ? prontos[0] : '', quando: ['para', 'canvas'], opcoes: Object.entries(MOTOR).map(([k, x]) => [k, x.nome, m[k]?.ready ? x.quando : m[k]?.missing || 'Não consegui ver se está ligado.', !m[k]?.ready]) },
     ] : []),
   ], async (v) => {
-    if (!v.para) throw new Error('Diga sobre o que é.');
     const fechar1 = () => document.getElementById('janela').close();
+    if (pedeSincronizar(v.texto)) { fechar1(); return sincronizar(); }
+    if (!v.para) throw new Error('Diga sobre o que é.');
     if (v.para === 'decisao') return abrirOpcoes(v.texto);
     if (v.para === 'tarefa') {
       const t = await criarTarefa({ titulo: curto(v.texto, 120), texto: v.texto });

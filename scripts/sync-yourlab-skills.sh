@@ -10,6 +10,8 @@ DEST="$ROOT/projects/vendor/yourlab-skills"
 if [[ -n "$(git -C "$SRC" status --porcelain -- skills)" ]]; then echo "Uncommitted changes in $SRC/skills: commit them first." >&2; exit 1; fi
 rm -rf "$DEST" && mkdir -p "$DEST"
 cp -R "$SRC/skills" "$DEST/skills"
+# The scanner of yourlab-scan is this platform's own code in one file: here Claude has the tool (sincronizar_repositorio).
+rm -rf "$DEST/skills/yourlab-scan/scripts"
 # The manifests too: the copy is itself an installable plugin and marketplace (claude plugin marketplace add <this folder>).
 cp -R "$SRC/.claude-plugin" "$DEST/.claude-plugin"
 VERSION="$(node -p "require('$SRC/.claude-plugin/plugin.json').version")"

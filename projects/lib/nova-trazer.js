@@ -77,12 +77,12 @@ function desenhoDoRepo(snapshot) {
     const fora = new Set(lista(contexto.diagrama.components).filter((c) => DE_FORA.has(c.type)).map((c) => c.id));
     fazer({ blocos: v.blocos.map((b) => (fora.has(b.id) ? (b.tipo === 'pessoa' ? b : { ...b, tipo: 'externo' }) : aplicacoes ? sistema(b) : b)), ligacoes: v.ligacoes });
     guardarLugares(contexto, 'volta', '');
-    niveis.push({ pai: '', ficheiro: contexto.file });
+    niveis.push({ pai: '', ficheiro: contexto.file, qual: 'contexto', diagrama: contexto.diagrama });
   }
   if (aplicacoes) {
     fazer(comPessoas(nova.deArchify(aplicacoes.diagrama), aplicacoes.diagrama));
     guardarLugares(aplicacoes, 'apps', '');
-    niveis.push({ pai: '', ficheiro: aplicacoes.file });
+    niveis.push({ pai: '', ficheiro: aplicacoes.file, qual: 'aplicacoes', diagrama: aplicacoes.diagrama });
   }
   const donos = new Map();
   for (const d of todas.filter((x) => x.camada > 1 && x !== aplicacoes && x !== contexto)) {
@@ -99,7 +99,7 @@ function desenhoDoRepo(snapshot) {
     const de = (id) => topo.get(id) || id;
     fazer({ blocos: v.blocos.filter((b) => !topo.has(b.id)), ligacoes: v.ligacoes.map((x) => ({ ...x, de: de(x.de), para: de(x.para) })) });
     guardarLugares(d, dono.id, dono.id);
-    niveis.push({ pai: dono.id, ficheiro: d.file });
+    niveis.push({ pai: dono.id, ficheiro: d.file, qual: 'partes', dono: dono.nome, diagrama: d.diagrama });
   }
   return { blocos: p.nova?.blocos || [], ligacoes: p.nova?.ligacoes || [], lugares, niveis, deixados };
 }

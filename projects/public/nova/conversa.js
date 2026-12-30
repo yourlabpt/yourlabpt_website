@@ -78,6 +78,7 @@ async function perguntarPagina(pag, texto, { recusada = '', motivo = '' } = {}) 
   const c = cv(pag);
   const t = String(texto || '').trim();
   if (t.length < 4) throw new Error('Escreva primeiro o que quer saber ou mudar.');
+  if (pedeSincronizar(t)) return sincronizar();
   // Foi: a caixa fica livre. «Mudar o que escrevi» traz o texto de volta.
   const el = document.querySelector('.conversa [data-enviar]');
   if (el?.value.trim() === t) el.value = '';

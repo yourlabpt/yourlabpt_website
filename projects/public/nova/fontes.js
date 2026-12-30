@@ -146,5 +146,5 @@ function linhaFonte(pag) {
   const w = S.d.pasta?.workspace;
   const usaRepo = ligada() && ['Canvas', 'Requisitos', 'Ecrãs', 'Desenho', 'Decisões', 'Plano', 'Biblioteca'].includes(pag);
   const lido = !usaRepo ? '' : w?.syncedAt ? ` Lido ${quandoHora(w.syncedAt)}.` : falhou('pasta') ? ' Não consegui ler o repositório agora.' : S.d.pasta ? ' O repositório ainda não foi lido.' : '';
-  return `<p class="fonte"><b>Fonte.</b> ${h(FONTE_DE[pag]())}${h(lido)}${usaRepo ? ` ${elo('Ler de novo', relerRepo)}` : ''}</p>`;
+  return `<p class="fonte"><b>Fonte.</b> ${h(FONTE_DE[pag]())}${h(lido)}${usaRepo ? ` ${elo(sincA ? 'A ler…' : 'Sincronizar', () => sincronizar())}` : ''}</p>`;
 }
