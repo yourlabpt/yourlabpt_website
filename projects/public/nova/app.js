@@ -256,7 +256,7 @@ function versaoEmUso() {
 function encontrados() {
   setTimeout(lerParaFio, 0);
   const t = Fio.liso(S.busca).trim();
-  const l = acharNoFio(t);
+  const l = acharNoFio(S.busca);
   const pags = [];
   for (const [p, x] of Object.entries(PAGINAS)) {
     if (Fio.liso(p).includes(t)) pags.push([p, x.porque, () => ir({ pag: p })]);
@@ -264,7 +264,7 @@ function encontrados() {
   }
   const nomeT = (x) => (x.tipo === 'modulo' ? 'Módulo' : maiuscula(Fio.nomeTipo(x.tipo)));
   const quantas = S.buscaTudo === S.busca ? 200 : 14;
-  return cartao(`<h2>${conta(l.length, 'resultado', 'resultados')} para «${h(S.busca)}»</h2><div class="w">${l.slice(0, quantas).map((x) => linhaSimples(`<b>${h(curto(x.nome, 130))}</b>`, nomeT(x), x.fn, [x.tipo === 'modulo' ? '' : x.mod(), curto(maiuscula(emPortugues(semMarcas(x.desc))), 120)].filter(Boolean).join('. '))).join('') || '<p class="m">Nada com essas palavras neste projecto.</p>'}</div>${l.length > quantas ? elo(`Ver ${l.length > 200 ? 'os primeiros 200' : `os ${l.length}`}`, () => { S.buscaTudo = S.busca; desenhar(); }) : ''}${codigoAVir() ? '<p class="m">A ler o código, para procurar também nas funções…</p>' : ''}`)
+  return cartao(`<h2>${conta(l.length, 'resultado', 'resultados')} para «${h(S.busca)}»</h2><div class="w">${l.slice(0, quantas).map((x) => linhaSimples(`<b>${h(curto(x.nome, 130))}</b>`, nomeT(x), x.fn, [x.tipo === 'modulo' ? '' : x.mod(), curto(x.tipo === 'codigo' ? x.desc : maiuscula(emPortugues(semMarcas(x.desc))), 120)].filter(Boolean).join('. '))).join('') || '<p class="m">Nada com essas palavras neste projecto.</p>'}</div>${l.length > quantas ? elo(`Ver ${l.length > 200 ? 'os primeiros 200' : `os ${l.length}`}`, () => { S.buscaTudo = S.busca; desenhar(); }) : ''}${codigoAVir() ? '<p class="m">A ler o código, para procurar também nas funções…</p>' : ''}`)
     + (pags.length ? cartao(`<h3>Páginas da plataforma</h3><div class="w">${pags.slice(0, 8).map(([n, d, fn]) => linhaSimples(`<b>${h(n)}</b>`, 'Abrir', () => { S.busca = ''; return fn(); }, d)).join('')}</div>`, 'junto') : '');
 }
 

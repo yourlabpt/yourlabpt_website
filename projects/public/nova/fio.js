@@ -33,7 +33,7 @@
   const liso = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/cc(?=[aeo])/g, 'c');
   /** «marcar» encontra «marcações»: as primeiras cinco letras. */
   const raizes = (t) => [...new Set((liso(t).replace(/([a-z])([A-Z])/g, '$1 $2').match(/[a-z]{4,}/g) || []).filter((p) => !VAZIAS.has(p)).map((p) => p.slice(0, 5)))];
-  const nomeIgual = (a, b) => raizes(a).length > 0 && raizes(a).sort().join() === raizes(b).sort().join();
+  const nomeIgual = (a, b) => (liso(a).trim() !== '' && liso(a).trim() === liso(b).trim()) || (raizes(a).length > 0 && raizes(a).sort().join() === raizes(b).sort().join());
 
   // ---- o código que um texto nomeia -----------------------------------------------------------
   const segmentos = (a) => String(a).split(/[?#]/)[0].split('/').filter(Boolean).map((p) => (/^[:{*]|\*/.test(p) ? '*' : p.replace(/[.,;:!?]+$/, '')));
@@ -41,6 +41,8 @@
   function acaba(inteiro, fim) {
     if (!fim.length || fim.length > inteiro.length) return false;
     const cauda = inteiro.slice(inteiro.length - fim.length);
+    // «…/calendario/bloquear» não é «/cartoes/:id/bloquear»: um nome que varia só serve depois de outro que bate certo.
+    if (cauda[0] === '*' && fim[0] !== '*') return false;
     return cauda.every((p, i) => p === fim[i] || p === '*' || fim[i] === '*') && fim.some((p, i) => p !== '*' && p === cauda[i]);
   }
   /** Endereços, funções, tabelas e trabalhos escritos num texto. «…/perfil» é o fim de um endereço. */
@@ -196,26 +198,29 @@
       }
     }
 
-    // ---- os módulos: áreas e partes ligadas entre si, num só
-    const grupo = new Map();
-    const raiz = (x) => { let y = x; while (grupo.get(y) !== y) y = grupo.get(y); return y; };
-    for (const a of lista(m.areas)) grupo.set(`area:${a.id}`, `area:${a.id}`);
-    for (const b of folhas) grupo.set(`bloco:${b.id}`, `bloco:${b.id}`);
-    for (const a of lista(m.areas)) for (const b of blocosDaArea.get(a.id)) { const [x, y] = [raiz(`area:${a.id}`), raiz(`bloco:${b.id}`)]; if (x !== y) grupo.set(y, x); }
-    const modulos = new Map();
-    for (const id of grupo.keys()) { const r = raiz(id); if (!modulos.has(r)) modulos.set(r, { id: r, nome: nos.get(r).nome, frase: '', areas: [], blocos: [], itens: {}, precisa: new Set(), serve: new Set() }); const x = modulos.get(r); (id.startsWith('area:') ? x.areas : x.blocos).push(id); }
-    const moduloDe = new Map();
+    // ---- os módulos: um por área, com as partes que a fazem. Duas áreas nunca se juntam numa: podem é ter a mesma parte.
+    const modulos = new Map(); const moduloDe = new Map();
+    const modulo = (id) => { const x = { id, nome: nos.get(id).nome, frase: '', areas: [], blocos: [], itens: {}, precisa: new Set(), serve: new Set() }; modulos.set(id, x); return x; };
+    const doBloco = new Map(); // parte → os módulos que ela faz, com a força da ligação
+    for (const a of lista(m.areas)) {
+      const x = modulo(`area:${a.id}`); x.areas.push(x.id); moduloDe.set(x.id, x.id);
+      for (const e of vizinhos(x.id, 'bloco')) if (folhas.some((b) => `bloco:${b.id}` === e.id)) { x.blocos.push(e.id); doBloco.set(e.id, [...(doBloco.get(e.id) || []), { id: x.id, de: e.de, porque: e.porque }]); }
+    }
+    for (const b of folhas) {
+      const id = `bloco:${b.id}`; const l = doBloco.get(id);
+      if (l) { l.sort((p, q) => FORCA[q.de] - FORCA[p.de]); moduloDe.set(id, l[0].id); } else { modulo(id).blocos.push(id); moduloDe.set(id, id); doBloco.set(id, [{ id, de: 'dito' }]); }
+    }
+    const pastasDoBloco = (id) => pastasDe(blocos.find((y) => `bloco:${y.id}` === id));
     for (const x of modulos.values()) {
-      for (const id of [...x.areas, ...x.blocos]) moduloDe.set(id, x.id);
       x.frase = x.blocos.map((b) => nos.get(b).frase).find(Boolean) || '';
-      x.pastas = [...new Set(x.blocos.flatMap((b) => pastasDe(blocos.find((y) => `bloco:${y.id}` === b))))];
+      x.pastas = [...new Set(x.blocos.flatMap(pastasDoBloco))];
     }
     for (const r of lista(m.requisitos)) if (r.area && moduloDe.has(`area:${r.area}`)) moduloDe.set(idReq(r), moduloDe.get(`area:${r.area}`));
 
     // ---- o resto encontra o seu módulo: pelo que diz, pelo código que nomeia, e só depois pelas palavras
     const vocab = new Map([...modulos.values()].map((x) => {
       const v = new Map(); const soma = (t, p) => { for (const r of raizes(t)) v.set(r, Math.max(v.get(r) || 0, p)); };
-      soma(x.nome, 3); for (const b of x.blocos) { soma(nos.get(b).nome, 3); soma(nos.get(b).frase, 1.5); }
+      soma(x.nome, 3); for (const b of x.blocos) if (moduloDe.get(b) === x.id) { soma(nos.get(b).nome, 3); soma(nos.get(b).frase, 1.5); }
       const conta = new Map(); const seus = lista(m.requisitos).filter((r) => moduloDe.get(idReq(r)) === x.id);
       for (const r of seus) for (const p of raizes(r.nome)) conta.set(p, (conta.get(p) || 0) + 1);
       for (const [p, n] of conta) if (n >= 2 || seus.length < 6) v.set(p, Math.max(v.get(p) || 0, 1 + Math.min(1, n / 6)));
@@ -239,8 +244,10 @@
     };
     for (const r of lista(m.requisitos)) pertence(moduloDe.get(idReq(r)), idReq(r), 'dito', 'está nesta área');
     for (const x of liga.values()) for (const [eu, outro] of [[x.a, x.b], [x.b, x.a]]) {
-      const mod = moduloDe.get(eu) || (eu.startsWith('bloco:') ? [...modulos.values()].find((y) => y.blocos.includes(eu))?.id : '');
-      if (mod && !/^(area|bloco|requisito):/.test(outro)) pertence(mod, outro, x.de, eu.startsWith('requisito:') ? `por causa de «${nos.get(eu).nome}»` : x.porque);
+      if (/^(area|bloco|requisito):/.test(outro)) continue;
+      // Pela parte, a ligação não é mais certa do que a da própria parte ao módulo.
+      if (doBloco.has(eu)) for (const y of doBloco.get(eu)) pertence(y.id, outro, FORCA[y.de] < FORCA[x.de] ? y.de : x.de, x.porque);
+      else if (moduloDe.has(eu)) pertence(moduloDe.get(eu), outro, x.de, eu.startsWith('requisito:') ? `por causa de «${nos.get(eu).nome}»` : x.porque);
     }
     // Um requisito escrito na plataforma não tem área: é do módulo de que fala.
     for (const r of lista(m.requisitos)) if (!r.area) { const [y] = falaDe(r.tudo || r.nome, 1); if (y) { moduloDe.set(idReq(r), y.id); pertence(y.id, idReq(r), 'talvez', 'falam das mesmas coisas'); } }
@@ -251,7 +258,7 @@
       const tudo = `${x.nome} ${x.tudo || x.texto || ''}`;
       if (['decisao', 'tarefa'].includes(tipo)) {
         const fs = nomeados(tudo).ficheiros;
-        for (const y of modulos.values()) { const f = fs.find((p) => dentro(p, y.pastas) || y.pastas.some((q) => q === p)); if (f) pertence(y.id, id, 'lido', `fala de ${f}`); }
+        for (const [b, l1] of doBloco) { const f = fs.find((p) => dentro(p, pastasDoBloco(b))); if (f) for (const y of l1) pertence(y.id, id, y.de === 'talvez' ? 'talvez' : 'lido', `fala de ${f}`); }
         if (temCerto(id)) continue;
       }
       for (const y of falaDe(tudo, tipo === 'razao' ? 3 : 2)) pertence(y.id, id, 'talvez', 'falam das mesmas coisas');
@@ -269,7 +276,7 @@
       x.noCodigo = x.itens.requisito.filter((y) => comCodigo.has(y.id)).length;
       // O que falta a um módulo para se ir do porquê ao código sem buracos.
       const certos = (t) => x.itens[t].filter((y) => y.de !== 'talvez').length;
-      x.falta = [!certos('razao') && !certos('regra') && 'razao', !certos('jornada') && 'jornada', !x.itens.requisito.length && 'requisito', !x.pastas.length && 'bloco'].filter(Boolean);
+      x.falta = [!certos('razao') && !certos('regra') && 'razao', !certos('jornada') && 'jornada', !x.itens.requisito.length && 'requisito', !x.pastas.length && !x.noCodigo && 'bloco'].filter(Boolean);
     }
     const ordem = [...modulos.values()].sort((a, b) => b.itens.requisito.length - a.itens.requisito.length || a.nome.localeCompare(b.nome, 'pt'));
 
@@ -286,12 +293,12 @@
     /** O caminho de uma função, para trás: que requisitos a nomeiam, ou de que módulo é o ficheiro dela. */
     function doCodigo(path, nome = '') {
       const id = `codigo:${path}#${nome}`;
-      const mod = ordem.filter((x) => dentro(path, x.pastas)).sort((a, b) => Math.max(...b.pastas.filter((p) => dentro(path, [p])).map((p) => p.length)) - Math.max(...a.pastas.filter((p) => dentro(path, [p])).map((p) => p.length)))[0];
-      return { requisitos: nos.has(id) ? vizinhos(id, 'requisito') : [], modulo: mod?.id || '' };
+      const [b] = folhas.map((x) => [x.id, Math.max(0, ...pastasDe(x).filter((p) => dentro(path, [p])).map((p) => p.length))]).filter(([, n]) => n).sort((p, q) => q[1] - p[1])[0] || [];
+      return { requisitos: nos.has(id) ? vizinhos(id, 'requisito') : [], modulo: b ? moduloDe.get(`bloco:${b}`) : '' };
     }
     const porConfirmar = ordem.flatMap((x) => [
       ...x.itens.bloco.filter((y) => y.de === 'talvez').flatMap((y) => x.areas.map((a) => liga.get(par(a, y.id))).filter((e) => e?.de === 'talvez').map((e) => ({ modulo: x.id, a: e.a.startsWith('area:') ? e.a : e.b, b: y.id, porque: e.porque }))),
-      ...['razao', 'regra', 'jornada', 'decisao', 'ecra', 'tarefa'].flatMap((t) => x.itens[t].filter((y) => y.de === 'talvez').map((y) => ({ modulo: x.id, a: x.areas[0] || x.blocos[0], b: y.id, porque: y.porque }))),
+      ...['razao', 'regra', 'jornada', 'decisao', 'ecra'].flatMap((t) => x.itens[t].filter((y) => y.de === 'talvez').map((y) => ({ modulo: x.id, a: x.areas[0] || x.blocos[0], b: y.id, porque: y.porque }))),
     ]);
     return { nos, modulos: ordem, modulo: (id) => modulos.get(id) || null, moduloDe: (id) => moduloDe.get(id) || '', de, doCodigo, falaDe, porConfirmar, noCodigo: (chave) => comCodigo.has(`requisito:${chave}`), leu: Boolean(indice), contas: { requisitos: lista(m.requisitos).length, noCodigo: comCodigo.size } };
   }

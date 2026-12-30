@@ -58,6 +58,25 @@ describe('Do negócio ao código', () => {
     assert.ok(m.falta.includes('razao'), 'uma parecença não chega para dizer que há um porquê');
     assert.deepEqual(tem(Fio.fazer(base()).modulos[1], 'decisao'), ['decisao:d1 lido'], 'a decisão nomeia o ficheiro');
   });
+  test('duas áreas que parecem feitas pela mesma parte continuam a ser dois módulos', () => {
+    const f = Fio.fazer({
+      areas: [{ id: 'atendimento', nome: 'Atendimento e conversas' }, { id: 'webhooks', nome: 'Webhooks de atendimento' }, { id: 'pessoas', nome: 'Pessoas' }],
+      requisitos: [{ chave: 'atendimento/A', area: 'atendimento', nome: 'Responder' }, { chave: 'webhooks/B', area: 'webhooks', nome: 'Receber' }, { chave: 'pessoas/C', area: 'pessoas', nome: 'Juntar' }],
+      blocos: [{ id: 'x', nome: 'Assistente de atendimento', tipo: 'peca', ficheiros: ['lib/bots'] }, { id: 'y', nome: 'Pessoas', tipo: 'peca', ficheiros: ['lib/pessoas'] }],
+      jornadas: [{ id: 'j', nome: 'Falar', passos: [{ nome: 'Responde', bloco: 'x' }] }],
+    });
+    assert.equal(f.modulos.length, 3);
+    for (const nome of ['Atendimento e conversas', 'Webhooks de atendimento']) {
+      const m = f.modulos.find((x) => x.nome === nome);
+      assert.deepEqual([m.itens.requisito.length, tem(m, 'bloco'), tem(m, 'jornada')], [1, ['bloco:x talvez'], ['jornada:j talvez']], nome);
+    }
+    assert.deepEqual(tem(f.modulos.find((x) => x.nome === 'Pessoas'), 'bloco'), ['bloco:y lido'], 'o mesmo nome, mesmo sendo uma palavra comum');
+  });
+  test('um endereço de outro sítio não serve só por acabar na mesma palavra', () => {
+    const indice = codeIndex([{ path: 'server/admin/cartoes.js', content: "app.post('/api/admin/cartoes/:negocioId/bloquear', (req, res) => res.end());\n" }, { path: 'server/lib/agenda/rotas.js', content: "app.post('/api/sessoes/:token/calendario/:acao', (req, res) => res.end());\n" }]);
+    const r = { chave: 'agenda/F', area: 'agenda', nome: 'Bloquear horas', tudo: 'Por `POST …/calendario/bloquear`.' };
+    assert.deepEqual(Fio.fazer(base({ requisitos: [r], indice })).de('requisito:agenda/F').proprios.filter((x) => x.id.startsWith('codigo:')).map((x) => x.id), ['codigo:server/lib/agenda/rotas.js#POST /api/sessoes/:token/calendario/:acao']);
+  });
   test('um sim fica, e a um não não se volta a perguntar', () => {
     const sim = Fio.fazer(base({ fios: [{ a: 'area:agenda', b: 'regra:r1', sim: true }] }));
     assert.deepEqual(tem(agenda(sim), 'regra'), ['regra:r1 dito']);

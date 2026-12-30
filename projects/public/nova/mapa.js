@@ -43,7 +43,7 @@ const irMapa = (mod = '') => ir({ pag: 'Mapa', mod, tarefa: '' });
 const pontaDe = (m) => m.areas[0] || m.blocos[0];
 
 // ---- abrir uma coisa, para ler --------------------------------------------------------------
-const partido = (t) => String(t || '').split(/\n{2,}/).map((x) => semMarcas(x)).filter(Boolean).map((x) => `<p>${h(x)}</p>`).join('');
+const partido = (t) => String(t || '').split(/\n{2,}|\n(?=\s*(?:[-*]|\d+\.)\s)/).map((x) => semMarcas(x)).filter(Boolean).map((x) => `<p>${h(x.replace(/^[-*]\s+/, '• '))}</p>`).join('');
 const verRazao = (no) => abrirEcra(no.nome, () => {
   const i = S.sub ? -1 : seguidas().findIndex((q) => q.id === no.ref);
   return cartao(`<p class="m">Uma razão do negócio</p><div class="mp-texto">${partido(no.frase)}</div><div class="fila">${bt('Mudar no Canvas', async () => { await ir({ pag: 'Canvas', sub: '', vista: 'guiado' }); if (i >= 0) { S.qn = i; desenhar(); } }, 's')}</div>`, 'foco') + cartaoFio(no.id);
@@ -67,6 +67,26 @@ const verTabela = (no) => abrirEcra(no.nome, () => {
   const cols = lista(t?.columns).map((c) => (typeof c === 'string' ? c : c.name)).filter(Boolean);
   return cartao(`<p class="m">Uma tabela${t?.file ? `, criada em ${h(t.file)}` : ''}</p>${cols.length ? `<p>Guarda: ${h(cols.join(', '))}.</p>` : ''}`, 'foco') + cartaoFio(no.id);
 });
+/** Uma função, para ler ali mesmo: o que faz, que promessas cumpre, e o código. Volta-se ao que se estava a ler. */
+async function verFuncao(path, s) {
+  const antes = S.ecra;
+  if (COD.pid !== S.pid) Object.assign(COD, { pid: S.pid, b: '', nivel: [], pastas: {}, texto: {}, ix: null, raw: null, erro: '', chave: '' });
+  const f0 = lista(S.d.codigo?.files).find((x) => x.path === path);
+  abrirEcra(f0?.symbols[s]?.n || nomeDe(path), () => {
+    if (COD.erro) return cartao(`<h2>Não consegui ler o código</h2><p>${h(COD.erro)}</p>`);
+    const f = COD.ix?.files.find((x) => x.path === path);
+    if (!f) return '<p class="espera">A abrir o código…</p>';
+    const x = f.symbols[s];
+    const serve = fioDoCodigo(path, x?.n);
+    return cartao(`<p class="m">${h(x ? maiuscula(TIPO_CODIGO[x.k] || 'função') : 'Ficheiro')}, em ${h(path)}</p><p class="frase1">${h((x || f).d || 'Ainda ninguém disse o que faz.')}</p>${quemDisse(x || f)}${serve}<div class="fila">${bt('Abrir no ficheiro inteiro', () => irFuncao(path, s), 's')}</div>`, 'foco') + cartao(`<h3>O código</h3>${x ? linhasDoCodigo(f, x) : ''}`, 'completo');
+  });
+  if (antes) S.ecra.antes = antes;
+  const eu = S.ecra;
+  if (!COD.ix) await abrirCodigo();
+  if (S.ecra !== eu || !COD.ix || s < 0) return;
+  Object.assign(COD, { path, s });
+  await lerTextoCodigo(path);
+}
 async function irFuncao(path, s = -1) {
   Object.assign(COD, { pid: S.pid, b: '', path, s, modo: 'ler', nivel: [], pastas: { [pastaDe(path)]: true } });
   S.cg = '';
@@ -91,7 +111,7 @@ const abrirNo = (id) => async () => {
   if (no.tipo === 'dados') verTabela(no);
   if (no.tipo === 'ecra') return abrirEcraNo(no.ref);
   if (no.tipo === 'tarefa') return ir({ pag: 'Trabalho', tarefa: no.ref });
-  if (no.tipo === 'codigo') return irFuncao(no.path, no.s);
+  if (no.tipo === 'codigo') return no.s >= 0 ? verFuncao(no.path, no.s) : irFuncao(no.path);
   if (no.tipo === 'area' || (no.tipo === 'bloco' && f.moduloDe(id))) return irMapa(f.moduloDe(id));
   if (no.tipo === 'bloco') { const b = bloco(no.ref); await ir({ pag: 'Desenho', sub: '', lente: DE_FORA.includes(b?.tipo) ? 'volta' : 'apps' }); return ir({ pai: b?.pai || '', sel: no.ref }); }
   if (antes && S.ecra && S.ecra !== antes) S.ecra.antes = antes;
@@ -153,7 +173,7 @@ function cartaoFio(id, { junto = false } = {}) {
   const chips = mods.map((y) => `<button type="button" class="mp-mod ${y.de === 'talvez' ? 'talvez' : ''}" ${faz(() => irMapa(y.id))}>${h(y.m.nome)}</button>`).join('');
   const pergunta = talvez.length ? `<div class="mp-pergunta"><span>${talvez.length === 1 ? `É mesmo de «${h(talvez[0].m.nome)}»?` : `É de ${h(talvez.map((y) => `«${y.m.nome}»`).join(' e de '))}?`} <span class="m">Pelas palavras, parece.</span></span><span class="fila junta">${bt('Sim', () => guardarFios(talvez.map((y) => ({ a: pontaDe(y.m), b: id, porque: y.porque }))), 's')}${bt('Não', () => guardarFios([], talvez.map((y) => ({ a: pontaDe(y.m), b: id }))))}</span></div>` : '';
   const podeLigar = !['requisito', 'bloco', 'area', 'codigo', 'dados'].includes(x.no.tipo);
-  return cartao(`<div class="fila entre"><h3>Do negócio ao código</h3><span class="fila junta">${chips || '<span class="m">Ainda sem módulo</span>'}</span></div>${pergunta}${linhasF ? `<dl class="mp-fio">${linhasF}</dl>` : '<p class="m">Ainda não está ligado a nada.</p>'}<div class="elos">${mods[0] ? elo(`Ver «${mods[0].m.nome}» inteiro`, () => irMapa(mods[0].id)) : ''}${podeLigar ? elo('Ligar a um módulo', () => ligarAoModulo(x.no)) : ''}</div>`, `completo ${junto ? 'junto' : ''}`);
+  return cartao(`<div class="fila entre"><h3>Do negócio ao código</h3><span class="fila junta">${chips || '<span class="m">Ainda sem módulo</span>'}</span></div>${pergunta}${linhasF ? `<dl class="mp-fio">${linhasF}</dl>` : talvez.length ? '' : '<p class="m">Ainda não está ligado a nada.</p>'}<div class="elos">${mods[0] ? elo(`Ver «${mods[0].m.nome}» inteiro`, () => irMapa(mods[0].id)) : ''}${podeLigar ? elo('Ligar a um módulo', () => ligarAoModulo(x.no)) : ''}</div>`, `completo ${junto ? 'junto' : ''}`);
 }
 /** Uma função, para trás: as promessas que a nomeiam, ou o módulo em que está. */
 function fioDoCodigo(path, nome = '', soPromessas = false) {
@@ -180,7 +200,7 @@ const confirmarLigacoes = () => abrirEcra('Confirmar as ligações', () => {
   const l = porConfirmarTudo();
   if (!l.length) return cartao(`<h2>Está tudo confirmado</h2><p>${h(MP.disseram || 'As ligações que faltarem fazem-se em cada módulo.')}</p>${bt('Ver o mapa', fecharEcra, 'p')}`, 'verde');
   const grupos = [...l.reduce((m, x) => m.set(x.modulo, [...(m.get(x.modulo) || []), x]), new Map())];
-  const uma = (x) => { const no = f.nos.get(x.b); return `<div class="mp-conf"><span><span class="m">${h(maiuscula(Fio.nomeTipo(no.tipo)))}${x.ia ? ', proposto pela IA' : ''}</span><br>${elo(nomeNo(no), abrirNo(x.b))}<br><span class="m">${h(x.ia ? x.porque : no.frase ? curto(semMarcas(no.frase), 170) : maiuscula(x.porque))}</span></span><span class="fila junta">${bt('Sim', () => guardarFios([x]), 's', `aria-label="${h(`Sim, ${nomeNo(no)} é de ${f.modulo(x.modulo)?.nome}`)}"`)}${bt('Não', () => guardarFios([], [x]))}</span></div>`; };
+  const uma = (x) => { const no = f.nos.get(x.b); return `<div class="mp-conf"><span><span class="m">${h(no.tipo === 'bloco' ? 'Parte da aplicação que o faz' : maiuscula(Fio.nomeTipo(no.tipo)))}${x.ia ? ', proposto pela IA' : ''}</span><br>${elo(nomeNo(no), abrirNo(x.b))}<br><span class="m">${h(x.ia ? x.porque : no.frase ? curto(semMarcas(no.frase), 170) : maiuscula(x.porque))}</span></span><span class="fila junta">${bt('Sim', () => guardarFios([x]), 's', `aria-label="${h(`Sim, ${nomeNo(no)} é de ${f.modulo(x.modulo)?.nome}`)}"`)}${bt('Não', () => guardarFios([], [x]))}</span></div>`; };
   return cartao(`<h2>${conta(l.length, 'ligação espera', 'ligações esperam')} pelo seu sim</h2><p>Falam das mesmas coisas, ou têm nomes parecidos. Só contam depois de alguém dizer que sim. A um «não», não se volta a perguntar.</p>${MP.disseram ? `<p class="m">${h(MP.disseram)}</p>` : ''}`)
     + grupos.slice(0, 12).map(([mod, xs]) => cartao(`<div class="fila entre"><h3>${h(f.modulo(mod)?.nome || 'Sem módulo')}</h3>${xs.length > 1 ? bt(`Sim às ${xs.length}`, () => guardarFios(xs), 's') : ''}</div>${xs.map(uma).join('')}`, 'junto')).join('')
     + (grupos.length > 12 ? cartao(`<p class="m">E mais ${grupos.length - 12} módulos, depois destes.</p>`, 'junto') : '');
@@ -225,7 +245,7 @@ function paginaMapa() {
   const passo = (k, nome, valor, sub) => `<button type="button" class="mp-passo" aria-pressed="${MP.so === k}" ${k ? faz(() => { MP.so = MP.so === k ? '' : k; MP.modo = 'lista'; desenhar(); }) : 'disabled'}><span class="m">${nome}</span><b>${valor}</b><span class="m">${sub}</span></button>`;
   const tem = (k) => l0.filter((m) => !m.falta.includes(k)).length;
   const topo = cartao(`<h2>${inteiros === l0.length ? 'Tudo vai do porquê ao código' : `${inteiros} de ${conta(l0.length, 'módulo vai', 'módulos vão')} do porquê ao código`}</h2>
-<div class="mp-passos">${passo('razao', 'Porquê', tem('razao'), `de ${l0.length} módulos`)}${passo('jornada', 'Quem usa', tem('jornada'), `de ${l0.length} módulos`)}${passo('requisito', 'O que promete', f.contas.requisitos, 'promessas')}${passo('bloco', 'Código', ligada() ? (codigoAVir() ? '…' : f.contas.noCodigo) : 'Por ligar', ligada() ? 'promessas com o código encontrado' : 'falta o repositório')}</div>
+<div class="mp-passos">${passo('razao', 'Porquê', tem('razao'), `de ${l0.length} módulos`)}${passo('jornada', 'Quem usa', tem('jornada'), `de ${l0.length} módulos`)}${passo('requisito', 'O que promete', f.contas.requisitos, 'promessas')}${passo('bloco', 'Código', ligada() ? (codigoAVir() ? '…' : f.contas.noCodigo) : 'Por ligar', !ligada() ? 'falta o repositório' : codigoAVir() ? 'a ler o código, uns segundos' : 'promessas com o código encontrado')}</div>
 <div class="fila">${espera ? bt(`Confirmar ${conta(espera, 'ligação', 'ligações')}`, confirmarLigacoes, 'p') : ''}${faltam ? bt(MP.aPensar ? 'A IA está a ler…' : 'Pedir à IA as que faltam', pedirLigacoes, espera ? 's' : 'p', MP.aPensar ? 'disabled' : '') : ''}</div>`, 'completo');
   const modo = (k, t) => `<button type="button" class="t" aria-pressed="${MP.modo === k}" ${faz(() => { MP.modo = k; desenhar(); })}>${t}</button>`;
   const cab = `<div class="fila entre"><h3>${MP.so ? `Falta dizer ${FALTA_MOD[MP.so]}` : 'Os módulos'} <small>${l.length}</small></h3><div class="vistas" role="group" aria-label="Como ver">${modo('lista', 'Lista')}${modo('desenho', 'Diagrama')}</div></div>`;
@@ -282,7 +302,10 @@ function ligarMapa() {
   // Só os que têm promessas, ou que outros precisam: o resto era uma nuvem de caixas soltas.
   // Aquilo de que quase todos precisam (a base de dados) não se desenha: tapava as outras setas. Diz-se ao lado.
   const deTodos = f.modulos.filter((m) => m.serve.length > 7 && m.serve.length > f.modulos.length * 0.35);
-  const l = f.modulos.filter((m) => !deTodos.includes(m) && (m.itens.requisito.length || m.precisa.length || m.serve.length));
+  const ligados = f.modulos.filter((m) => !deTodos.includes(m) && (m.itens.requisito.length || m.precisa.length || m.serve.length));
+  const comPromessas = ligados.filter((m) => m.itens.requisito.length);
+  // Com muitos, ficam só os que prometem alguma coisa: quarenta caixas de uma vez não se lêem.
+  const l = ligados.length > 24 && comPromessas.length > 3 ? comPromessas : ligados;
   const id = (m) => `m${l.indexOf(m)}`;
   const d = {
     schema_version: 1, diagram_type: 'architecture', meta: { title: 'Os módulos, e de que precisam', output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'standard', canvas: { whole: true } }, layout: { mode: 'auto' },
@@ -299,7 +322,7 @@ function ligarMapa() {
     key: `mapa:${S.pid}`, text: texto, tall: true,
     opens: () => true, onInside: (x) => irMapa(mod(x).id), onOpen: (x) => irMapa(mod(x).id),
     panel: (pick) => {
-      if (pick?.kind !== 'node') return `<p class="ios-footnote">${conta(l.length, 'módulo', 'módulos')}. As setas vêm das ligações entre as partes, no Desenho.</p>${deTodos.length ? `<p class="ios-footnote"><b>Quase todos precisam também de</b> ${h(eMais(deTodos.map((x) => x.nome)))}. Essas setas não se mostram, para se verem as outras.</p>` : ''}`;
+      if (pick?.kind !== 'node') return `<p class="ios-footnote">${conta(l.length, 'módulo', 'módulos')}. As setas vêm das ligações entre as partes, no Desenho.${l.length < ligados.length ? ` As ${ligados.length - l.length} partes sem promessas não se mostram.` : ''}</p>${deTodos.length ? `<p class="ios-footnote"><b>Quase todos precisam também de</b> ${h(eMais(deTodos.map((x) => x.nome)))}. Essas setas não se mostram, para se verem as outras.</p>` : ''}`;
       const m = mod(pick.id);
       return `<h3>${h(m.nome)}</h3><p>${h(m.frase || '')}</p><p class="ios-footnote">${conta(m.itens.requisito.length, 'promessa', 'promessas')}, ${m.noCodigo} com o código encontrado.${m.falta.length ? ` Falta ${h(eMais(m.falta.map((k) => FALTA_MOD[k])))}.` : ''}</p><button type="button" class="btn tiny" data-mapa="abrir">Abrir o módulo</button>`;
     },
@@ -309,7 +332,8 @@ function ligarMapa() {
 
 // ---- procurar ----------------------------------------------------------------------------------------
 /** Procura em tudo o que o projecto tem, e no código. Todas as palavras têm de lá estar; o nome vale mais. */
-function acharNoFio(texto) {
+function acharNoFio(texto0) {
+  const texto = Fio.liso(texto0).trim();
   const f = fioAgora();
   const ps = Fio.liso(texto).split(/\s+/).filter(Boolean);
   if (!ps.length) return [];
@@ -319,6 +343,8 @@ function acharNoFio(texto) {
   for (const m of f.modulos) { const n = nota(m.nome, m.frase); if (n) l.push({ tipo: 'modulo', nome: m.nome, desc: m.frase, nota: n + 1, fn: () => { S.busca = ''; return irMapa(m.id); } }); }
   const nomeMod = (id) => { const x = f.de(id)?.modulos?.[0]; return x ? f.modulo(x.id)?.nome || '' : ''; };
   for (const no of f.nos.values()) if (!['area', 'codigo'].includes(no.tipo)) { const n = nota(no.nome, `${no.frase || ''} ${no.tipo === 'requisito' ? no.ref : ''}`); if (n) l.push({ tipo: no.tipo, id: no.id, nome: nomeNo(no), desc: no.tipo === 'tarefa' ? '' : no.frase, nota: n, fn: abrirNo(no.id) }); }
-  for (const x of lista(S.d.codigo?.files)) if (!x.test) lista(x.symbols).forEach((s, i) => { const n = nota(s.n, s.d); if (n) l.push({ tipo: 'codigo', nome: s.n, desc: s.d || x.path, nota: n, fn: () => { S.busca = ''; return irFuncao(x.path, i); } }); });
-  return l.sort((a, b) => b.nota - a.nota).map((x) => ({ ...x, mod: () => (x.id ? nomeMod(x.id) : '') }));
+  for (const x of lista(S.d.codigo?.files)) if (!x.test) lista(x.symbols).forEach((s, i) => { const n = nota(s.n, s.d); if (n) l.push({ tipo: 'codigo', nome: s.n, desc: s.d || x.path, nota: n, fn: () => { S.busca = ''; return verFuncao(x.path, i); } }); });
+  // As funções vêm depois das coisas do projecto, a não ser que se tenha escrito um nome de código.
+  const nomeDeCodigo = /[_./]|[a-z][A-Z]/.test(texto0) ? 0 : 5;
+  return l.sort((a, b) => (b.nota - (b.tipo === 'codigo' ? nomeDeCodigo : 0)) - (a.nota - (a.tipo === 'codigo' ? nomeDeCodigo : 0))).map((x) => ({ ...x, mod: () => (x.id ? nomeMod(x.id) : '') }));
 }
