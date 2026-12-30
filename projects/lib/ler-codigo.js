@@ -127,6 +127,9 @@ function semearDe(semente, fs) {
   // Uma parte de outra aplicação, desenhada aqui para se ver a ligação, não conta para esta.
   const l = lista(semente).filter((s) => lista(s.fontes).length && !s.deOutra);
   if (l.length < 2) return null;
+  // Duas caixas que apontam para a mesma pasta: o desenho não diz de quem é o código, e volta a fazer-se. Os nomes ainda servem.
+  const vezes = new Map(); for (const s of l) for (const x of new Set(s.fontes)) vezes.set(x, (vezes.get(x) || 0) + 1);
+  if ([...vezes].filter(([x, n]) => n > 1 && fs.some((f) => dentro(f.path, x))).length > 1) return null;
   const donos = new Map(); let repetidos = 0; let mortos = 0;
   for (const s of l) if (!s.fontes.some((x) => fs.some((f) => dentro(f.path, x)))) mortos += 1;
   for (const f of fs) {

@@ -25,7 +25,7 @@ async function main(argv) {
   const pasta = path.resolve(argv.find((a, i) => !a.startsWith('--') && !['--respostas', '--nome'].includes(argv[i - 1])) || '.');
   if (!fs.existsSync(pasta)) throw new Error(`Não encontro a pasta ${pasta}.`);
   const reader = createLocalReader(pasta); const indice = await buildCodeIndex(reader);
-  const snapshot = format.readWorkspace(await collectFiles(reader)); const ja = jaDesenhado(snapshot);
+  const snapshot = format.readWorkspace((await collectFiles(reader)).filter((f) => f.path !== format.GUIDE_PATH)); const ja = jaDesenhado(snapshot);
   let leitura = lerCodigo(indice, { desenhadas: ja.aplicacoes }); let frases = {};
   const areas = (snapshot.requirements || []).map((s) => s.title || s.capability);
   const perguntas = leitura.aplicacoes.filter((a) => a.partes.length >= 3).slice(0, 6).map((a) => paraNomear(leitura, a, { areas, sobre: snapshot.project?.purpose || '' })).filter(Boolean);

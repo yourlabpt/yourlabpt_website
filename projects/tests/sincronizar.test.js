@@ -96,6 +96,12 @@ describe('do que se leu ao desenho', () => {
     const m = c.components.find((x) => x.id === 'marcar'); assert.deepEqual([m.label, m.sublabel, m.drilldowns.length], ['Marcações da casa', 'horas livres', 1]);
     assert.ok(!c.connections.some((l) => l.to === 'clientes'));
   });
+  test('um desenho em que duas caixas apontam para as mesmas pastas volta a fazer-se, com os nomes que ainda servem', () => {
+    const fs1 = primeiro().ficheiros.map((x) => { if (!x.path.endsWith('componentes.json')) return x; const d = JSON.parse(x.content); const de = (l) => d.components.find((c) => c.label === l); de('Marcar').label = 'Marcações da casa'; for (const n of ['Vendas', 'Recibos']) d.components.push({ id: n.toLowerCase(), type: 'backend', label: n, sources: [...de('Caixa').sources, ...de('Clientes').sources] }); return { ...x, content: JSON.stringify(d) }; });
+    const snap = snapDe(fs1); const d = desenhar({ leitura: lerCodigo(indice, { desenhadas: jaDesenhado(snap).aplicacoes }), snapshot: snap, indice, nome: 'Salão' });
+    assert.deepEqual([d.mudou.entram, nomes(d.mudou.saem)], [[], ['Recibos', 'Vendas']]);
+    assert.ok(JSON.parse(d.ficheiros.find((x) => x.path.endsWith('componentes.json')).content).components.some((c) => c.label === 'Marcações da casa'));
+  });
   test('uma ligação que alguém desenhou e o código não mostra fica, e diz-se', () => {
     const fs1 = primeiro().ficheiros.map((x) => { if (!x.path.endsWith('componentes.json')) return x; const d = JSON.parse(x.content); d.connections.push({ from: 'caixa', to: 'clientes', label: 'pergunta quem é' }); return { ...x, content: JSON.stringify(d) }; });
     const snap = snapDe(fs1); const d = desenhar({ leitura: lerCodigo(indice, { desenhadas: jaDesenhado(snap).aplicacoes }), snapshot: snap, indice, nome: 'Salão' });
