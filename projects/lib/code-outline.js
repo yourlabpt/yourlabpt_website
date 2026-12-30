@@ -278,6 +278,17 @@ function jsSymbols(code, text, strings) {
     if (!/=>|\bfunction\b/.test(code.slice(open, end)) && !/^(app|router|rotas?|server)$/i.test(m[1])) return;
     add(`${m[2].toUpperCase()} ${address}`, 'route', m.index, end, true);
   });
+  // app.get(['/x', '/x/:id'], …): one route for each address it answers.
+  each(`\\b(${NAME})\\.(get|post|put|patch|delete)\\(\\s*\\[`, (m) => {
+    const open = m.index + m[0].indexOf('(');
+    const list = m.index + m[0].length - 1;
+    const end = closing(code, open);
+    if (!/=>|\bfunction\b/.test(code.slice(open, end)) && !/^(app|router|rotas?|server)$/i.test(m[1])) return;
+    const last = closing(code, list);
+    const addresses = strings.filter((entry) => entry.at > list && entry.at < last && /^\/[\w/:.*{}-]*$/.test(entry.value)).map((entry) => (entry.value.length > 1 ? entry.value.replace(/\/+$/, '') : entry.value));
+    // Each starts where it is written, and all end together: they are the same code.
+    [...new Set(addresses)].forEach((address, n) => add(`${m[2].toUpperCase()} ${address}`, 'route', m.index + n, end, true));
+  });
   routesByName(code, text, at, found, each, add);
   // module.exports = { a, b: c } and export { a, b as c }
   const out = new Set();
@@ -377,6 +388,9 @@ function tablesOf(text, lineAt) {
 
 /* ------------------------------------------------------------ one file */
 
+/** The object through which a program hands its shared pieces around. */
+const HANDS = /^(ctx|context|contexto|deps|services|servicos)$/;
+
 /** A short mark of a text: the same while nothing but spaces changes. */
 const markOf = (text) => crypto.createHash('sha1').update(text.replace(/\s+/g, ' ').trim()).digest('base64').slice(0, 8);
 
@@ -422,6 +436,8 @@ function outlineOf(path, content) {
   symbols.forEach((entry, at) => {
     while (stack.length && symbols[stack[stack.length - 1]].to <= entry.from) stack.pop();
     entry.parent = stack.length ? stack[stack.length - 1] : -1;
+    // Two addresses of one route are neighbours, not one inside the other.
+    while (entry.kind === 'route' && entry.parent >= 0 && symbols[entry.parent].kind === 'route' && symbols[entry.parent].to === entry.to) entry.parent = symbols[entry.parent].parent;
     // A function right inside a class is one of its methods, in every language.
     if (entry.kind === 'member' || (entry.kind === 'function' && entry.parent >= 0 && symbols[entry.parent].kind === 'class')) entry.kind = 'method';
     stack.push(at);
@@ -438,6 +454,8 @@ function outlineOf(path, content) {
   for (const entry of out.imports) for (const [local, imported] of Object.entries(entry.names)) { known.add(local); if (imported === '*') namespaces.add(local); }
   // A type of another file, called by its name: which file it is, only the whole repository knows (joined).
   const far = languages.BY_NAME.has(language) ? new Set() : null;
+  // «ctx.avisarDono(…)»: what the server hands to a module instead of being required by it.
+  const handed = js ? new Set() : null;
   const uses = symbols.map(() => new Set());
   const loose = new Set();
   const globals = new Set(); const globalUses = new Set();
@@ -453,6 +471,11 @@ function outlineOf(path, content) {
     }
     // `this.x()` is the class's own method; any other `.x` belongs to something unknown.
     const own = m[2] === 'this' && m[3] && known.has(m[3]) ? m[3] : '';
+    if (handed && !m[1] && m[3] && HANDS.test(m[2]) && !namespaces.has(m[2]) && !known.has(m[3]) && m[3].length > 4 && /^\s*\(/.test(code.slice(m.index + m[0].length, m.index + m[0].length + 3))) {
+      handed.add(m[3]);
+      (open.length ? uses[open[open.length - 1]] : loose).add(m[3]);
+      continue;
+    }
     const away = far && !m[1] && !known.has(m[2]) && (/^[A-Z]\w{2,}/.test(m[2]) || /^\s*\(/.test(code.slice(m.index + m[0].length, m.index + m[0].length + 3)) && !m[3] && m[2].length > 3);
     if (!own && (m[1] || !known.has(m[2])) && !away) continue;
     if (away) far.add(m[2]);
@@ -462,6 +485,7 @@ function outlineOf(path, content) {
     (at >= 0 ? uses[at] : loose).add(word);
   }
   if (far?.size) out.far = [...far];
+  if (handed?.size) out.handed = [...handed];
   const lines = text.split('\n');
   const params = (entry) => { if (!(entry.open >= 0)) return ''; const raw = text.slice(entry.open + 1, closing(code, entry.open) - 1).replace(/\s+/g, ' ').trim(); return raw.length > 90 ? `${raw.slice(0, 89)}…` : raw; };
   out.symbols = symbols.map((entry, at) => ({
@@ -508,9 +532,20 @@ function joined(outlines, { paths = [], truncated = false, copies = [] } = {}) {
   // Swift, Kotlin, Java…: a name only one file declares is that file's.
   const declared = new Map();
   outlines.forEach((entry, f) => { if (languages.BY_NAME.has(entry.lang) && !entry.test) for (const symbol of entry.symbols) if (symbol.p === undefined && symbol.k !== 'method' && !symbol.m) declared.set(symbol.n, declared.has(symbol.n) && declared.get(symbol.n) !== f ? -1 : f); });
+  // What is handed around: the one file that has a function with that name. Two files with it, and nothing is said.
+  const shared = new Map(); const wanted = new Set(outlines.flatMap((entry) => (entry.test ? [] : entry.handed || [])));
+  if (wanted.size) outlines.forEach((entry, f) => { if (!entry.test && JS.test(entry.path)) for (const symbol of entry.symbols) if (wanted.has(symbol.n) && symbol.k !== 'route') shared.set(symbol.n, shared.has(symbol.n) && shared.get(symbol.n) !== f ? -1 : f); });
   const tables = []; const added = [];
   for (const entry of outlines) {
     const near = new Map();
+    if (entry.handed) {
+      const lost = new Set();
+      for (const name of entry.handed) { const f = shared.get(name); if (f >= 0 && outlines[f] !== entry) near.set(name, f); else lost.add(name); }
+      const keep = (list) => list.filter((use) => !lost.has(use));
+      for (const symbol of entry.symbols) if (symbol.u) { symbol.u = keep(symbol.u); if (!symbol.u.length) delete symbol.u; }
+      if (entry.uses) { entry.uses = keep(entry.uses); if (!entry.uses.length) delete entry.uses; }
+      delete entry.handed;
+    }
     for (const name of entry.far || []) { const f = declared.get(name); if (f >= 0 && outlines[f] !== entry && outlines[f].lang === entry.lang) near.set(name, f); }
     if (entry.far) {
       const own = new Set(entry.symbols.map((symbol) => symbol.n));

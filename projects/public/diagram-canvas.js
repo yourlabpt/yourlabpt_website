@@ -112,7 +112,7 @@
       this.svg = this.stage.querySelector('svg');
       this.listen();
       this.watch?.disconnect();
-      this.watch = new ResizeObserver(() => { if (this.fitted) this.fit(); });
+      this.watch = new ResizeObserver(() => { if (this.fitted) this.fit(); else this.keepInSight(); });
       this.watch.observe(this.stage);
     }
 
@@ -749,11 +749,27 @@
       this.paintInfo();
     }
 
+    /** On these pages, nothing picked is a line of help below: the drawing has the whole width. The view stays where it was. */
+    foldSide() {
+      if (!this.opts.kinds) return;
+      const alone = !this.pick && !this.side.querySelector('[data-dgc-info]').innerHTML.trim();
+      if (this.side.classList.contains('is-alone') !== alone) { if (!alone) this.fitted = false; this.side.classList.toggle('is-alone', alone); }
+    }
+
+    /** What was picked at the right edge is not left under the panel that opened. */
+    keepInSight() {
+      const node = this.drag || this.pick?.kind !== 'node' ? null : this.scene?.nodes.find((entry) => entry.id === this.pick.id);
+      const room = this.stage.getBoundingClientRect().width;
+      const over = node ? this.view.x + (node.x + node.w) * this.view.k + 24 - room : 0;
+      if (over > 0) { this.view = { ...this.view, x: this.view.x - over }; this.place(); this.paintOver(); }
+    }
+
     /** The part of the panel that comes from the code: painted alone, so a field being typed in stays. */
     paintInfo() {
       const info = this.side?.querySelector('[data-dgc-info]');
       if (!info || info.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return;
       info.innerHTML = this.opts.panel?.(this.pick && this.picked() ? { ...this.pick, item: this.picked().item } : null, this) || '';
+      this.foldSide();
     }
 
     /** What is around the drawing changed (the code was read): marks and panel again. */
@@ -776,7 +792,7 @@
         ${lanes ? `<div class="dgc-field"><span>${stages ? 'Etapas' : this.opts.lanes || 'Quem faz (raias)'}</span>${lanes.map((lane, index) => `
           <div class="dgc-row"><input class="ios-input" data-dgc-lane="${index}" value="${esc(lane.label || '')}" aria-label="${stages ? 'Etapa' : 'Raia'} ${index + 1}" />${lanes.length > 1 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'removeStage' : 'removeLane'}" data-index="${index}" aria-label="Remover ${esc(lane.label || '')}">×</button>` : ''}</div>`).join('')}
           ${!stages || lanes.length < 5 ? `<button type="button" class="btn tiny" data-dgc="${stages ? 'addStage' : 'addLane'}">+ ${stages ? 'Etapa' : this.opts.lanes ? 'Pessoa ou sistema' : 'Raia'}</button>` : ''}</div>` : ''}
-        <details class="dgc-helpfold" ${this.scene.nodes.length < 2 || this.opts.kinds ? 'open' : ''}><summary>Como se desenha</summary><ul class="dgc-help">
+        <details class="dgc-helpfold" ${this.scene.nodes.length < 2 ? 'open' : ''}><summary>Como se desenha</summary><ul class="dgc-help">
           <li>Toque duas vezes no quadro para criar.</li>
           <li>Toque numa parte para a mudar aqui.</li>
           ${this.scene.movable ? `<li>${this.scene.shape === 'graph' ? 'Arraste-a para a mudar de sítio.' : this.scene.shape === 'grid' ? `Arraste-a para outra ${stages ? 'etapa' : 'raia ou coluna'}.` : 'Arraste um participante para trocar a ordem.'}</li>` : ''}

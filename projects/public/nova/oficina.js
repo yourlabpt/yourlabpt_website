@@ -183,6 +183,45 @@ function cartaoDoRepo(calmo = false) {
   return tem.length ? cartao(`<h2>Este projecto já está escrito no repositório</h2><p>Encontrei ${tem.join(', ')}. Posso encher o Desenho, as Jornadas, as Perguntas e o Canvas a partir daí. Entra tudo em rascunho, e o repositório não muda.</p><div class="fila">${bt('Trazer para as páginas', trazerDoRepo, calmo ? 's' : 'p')}${bt('Ver os ficheiros', () => ir({ pag: 'Biblioteca', tab: 'O que a IA lê' }), 's')}${bt('Começar do zero', () => mudar('repositorio_trazido'), 's')}</div>`, calmo ? '' : 'foco') : '';
 }
 
+// ---- o desenho das páginas e o do repositório: um só --------------------------------------
+const porSair = (a) => a.saem.filter((x) => !x.guardado);
+/** Em que é que os dois diferem; null enquanto não se sabe, ou quando não há com que comparar. */
+const difAcerto = () => { const a = S.d.acerto; return a && (a.entram.length || porSair(a).length || a.mudam.length || a.setas.entram || a.setas.saem) ? a : null; };
+/** Uma linha em cima do quadro: há dois desenhos, e não dizem o mesmo. */
+function linhaAcerto() {
+  const a = difAcerto();
+  if (!a || S.acertoNao === S.pid || N().cliente) return '';
+  const t = [porSair(a).length && `${conta(porSair(a).length, 'bloco daqui não está', 'blocos daqui não estão')} lá`, a.entram.length && `${conta(a.entram.length, 'bloco de lá não está', 'blocos de lá não estão')} aqui`, !porSair(a).length && !a.entram.length && 'os blocos são os mesmos, mas as ligações ou o código de cada um mudaram'].filter(Boolean).join(', e ');
+  return `<section class="b" role="status"><h2>Este desenho não é o do repositório</h2><p>${h(t.charAt(0).toUpperCase() + t.slice(1))}.</p><div class="fila">${bt('Ver o que muda', verAcerto, 's')}${bt('Agora não', () => { S.acertoNao = S.pid; desenhar(); })}</div></section>`;
+}
+/** O que fica, entra e sai, antes de mudar. Um bloco que sai pode ficar: tira-se-lhe o visto. */
+async function verAcerto() {
+  esquecer('acerto');
+  await ler('pasta', 'acerto');
+  if (!S.d.acerto) throw new Error(falhou('acerto') || 'Não consegui comparar os dois desenhos.');
+  const ficam = new Set(S.d.acerto.saem.filter((x) => x.guardado).map((x) => x.id));
+  const grupo = (l, linha) => { const g = new Map(); for (const x of l) g.set(x.onde, [...(g.get(x.onde) || []), x]); return [...g].map(([onde, xs]) => `<h3>${h(onde ? `Dentro de «${onde}»` : 'No nível de cima')}</h3><div class="w">${xs.map(linha).join('')}</div>`).join(''); };
+  abrirEcra('Acertar o desenho com o repositório', () => {
+    const a = S.d.acerto;
+    const nada = !difAcerto();
+    const parte = (titulo, frase, l, linha) => (l.length ? cartao(`<h2>${titulo}</h2><p class="m">${frase}</p>${grupo(l, linha)}`) : '');
+    const nome = (x) => `<p><b>${h(x.novo || x.nome)}</b>${x.novo && x.novo !== x.nome ? ` <span class="m">aqui chama-se «${h(x.nome)}»</span>` : ''}</p>`;
+    return cartao(`<p>${nada ? 'Os dois desenhos dizem o mesmo.' : `Ficam ${conta(a.iguais + a.mudam.length, 'bloco', 'blocos')}, entram ${a.entram.length} e saem ${a.saem.length - ficam.size}. Das ligações, entram ${a.setas.entram} e saem ${a.setas.saem}.`}</p><p class="m">Vem de ${a.ficheiros.map((f) => h(nomeFicheiro(f))).join(', ')}. ${S.d.pasta?.workspace?.syncedAt ? `Repositório lido ${h(quando(S.d.pasta.workspace.syncedAt))}.` : ''}</p><div class="fila">${nada ? '' : bt('Usar o desenho do repositório', async () => {
+      const r = await api(`${Q()}/nova/acerto`, { method: 'POST', body: { ficam: [...ficam] } });
+      S.d.nova = r.nova;
+      mesaAberta = null;
+      esquecer('acerto', 'historico');
+      fecharEcra();
+      await carregar();
+      avisar(r.aviso, ['Ver as versões', () => ir({ pag: 'Desenho', vista: 'tudo', tab: 'Versões' })]);
+    }, 'p')}${bt('Ler o repositório de novo', async () => { await relerRepo(); esquecer('acerto'); await ler('pasta', 'acerto'); desenhar(); }, 's')}</div>${nada ? '' : '<p class="m">O desenho de agora fica guardado em Versões, e o que sai vai para o lixo: pode voltar atrás. O repositório não muda.</p>'}`)
+      + parte('Saem', 'O repositório não os tem. Tire o visto ao que quiser guardar, por exemplo uma parte que ainda vai construir.', a.saem, (x) => `<label class="marca"><input type="checkbox" ${ficam.has(x.id) ? '' : 'checked'} ${faz(() => { if (ficam.has(x.id)) ficam.delete(x.id); else ficam.add(x.id); desenhar(); })}><span><b>${h(x.nome)}</b> <span class="m">${x.semCodigo ? 'sem código' : 'tem código, mas não está no diagrama'}</span></span></label>`)
+      + parte('Entram', 'Estão no diagrama do repositório e faltam aqui.', a.entram, nome)
+      + parte('Mudam', 'O mesmo bloco, com o código, a frase ou o nome que o repositório diz.', a.mudam, nome)
+      + (a.deixados.length ? cartao(`<p class="m">Não são um nível, e ficam em «Outros diagramas»: ${a.deixados.map((f) => h(nomeFicheiro(f))).join(', ')}.</p>`) : '');
+  });
+}
+
 // ---- ecrãs escritos no repositório -------------------------------------------------------
 /** Os ecrãs como estão no repositório, com as ligações entre eles a funcionar. */
 async function verEcrasRepo(ficheiro = '') {

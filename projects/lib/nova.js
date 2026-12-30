@@ -132,6 +132,8 @@ function normalizar(raw) {
       pos: q?.pos && typeof q.pos === 'object' ? Object.fromEntries(Object.entries(q.pos).filter(([b, p]) => ids.has(b) && Array.isArray(p)).map(([b, p]) => [b, [Math.round(numero(p[0])), Math.round(numero(p[1]))]])) : null,
       fora: lista(q?.fora).filter((b) => ids.has(b)),
     }])),
+    // Blocos que alguém quis guardar aqui, sabendo que o repositório não os tem: não se volta a perguntar.
+    soDaqui: lista(n.soDaqui).filter((b) => ids.has(b)),
     pessoas: lista(n.pessoas).map((p) => (p && texto(p.id) ? {
       id: texto(p.id, 60), nome: texto(p.nome, 80) || 'Sem nome', frase: texto(p.frase, 300),
       acessos: Object.fromEntries(Object.entries(p.acessos || {}).filter(([b, t]) => ids.has(b) && texto(t)).map(([b, t]) => [b, texto(t, 60)])),
@@ -521,6 +523,36 @@ const OPS = {
   repositorio_trazido(n, a, ctx) {
     n.trazido = ctx.agora;
     return { aviso: '' };
+  },
+  /**
+   * The drawing becomes the repository's (nova-trazer.js works out what changes, and shows it first). A block
+   * that is the same keeps its id, so what points at it stays; one that leaves goes to the trash; and each
+   * level is kept as a version before it changes.
+   */
+  desenho_acertar(n, a, ctx) {
+    const mapa = { ...a.casados };
+    for (const b of lista(a.blocos)) if (!mapa[b.id]) mapa[b.id] = novoId('blc');
+    const antes = new Map(lista(a.cobertos).map((pai) => [pai, n.blocos.filter((b) => b.pai === pai)]).filter(([, l]) => l.length));
+    for (const [pai, l] of antes) {
+      const ids = new Set(l.map((b) => b.id));
+      n.desenhos.unshift({ v: Math.max(0, ...n.desenhos.filter((d) => d.pai === pai).map((d) => d.v)) + 1, pai, em: ctx.agora, por: ctx.nome, motivo: 'Como estava antes de acertar com o repositório.', blocos: JSON.parse(JSON.stringify(l)), ligacoes: n.ligacoes.filter((x) => ids.has(x.de) && ids.has(x.para)) });
+    }
+    for (const id of lista(a.saem)) { const b = n.blocos.find((x) => x.id === id); if (b && !b.sub) OPS.bloco_apagar(n, { id }, ctx); }
+    const doRepo = new Set();
+    for (const v of [...lista(a.blocos)].sort((x, y) => Number(Boolean(x.pai)) - Number(Boolean(y.pai)))) {
+      const id = mapa[v.id]; doRepo.add(id);
+      const b = n.blocos.find((x) => x.id === id);
+      const dito = { nome: v.nome, frase: v.frase, tipo: v.tipo, forma: v.forma, ficheiros: v.ficheiros };
+      if (b) OPS.bloco_editar(n, { id, ...dito }, ctx); else n.blocos.push(normalizarBloco({ ...v, ...dito, id, sub: '', pai: mapa[v.pai] || '' }));
+    }
+    n.ligacoes = n.ligacoes.filter((l) => !(doRepo.has(l.de) && doRepo.has(l.para)));
+    for (const l of lista(a.ligacoes)) { const [de, para] = [mapa[l.de], mapa[l.para]]; if (de && para && de !== para && !n.ligacoes.some((x) => x.de === de && x.para === para)) n.ligacoes.push(normalizarLigacao({ ...l, de, para })); }
+    // Um nível novo arruma-se de novo: as posições antigas eram de outro desenho.
+    for (const pai of lista(a.cobertos)) for (const k of pai ? [pai] : ['volta', 'apps']) delete n.quadros[k];
+    for (const [k, pos] of Object.entries(a.lugares || {})) n.quadros[mapa[k] || k] = { pos: Object.fromEntries(Object.entries(pos).map(([id, p]) => [mapa[id] || id, p])), fora: [] };
+    n.soDaqui = lista(a.ficam).filter((id) => n.blocos.some((b) => b.id === id));
+    n.trazido = n.trazido || ctx.agora;
+    return { aviso: 'O desenho é agora o do repositório. O de antes está em Versões, e o que saiu está no lixo.' };
   },
   /** Several blocks and arrows at once: from a diagram, or the AI's draft a person said yes to. An arrow may end in a block already here, by its id. */
   blocos_importar(n, a) {

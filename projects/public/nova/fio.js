@@ -85,13 +85,19 @@
     };
     const tabelas = new Map(lista(indice.tables).map((t) => [t.name.toLowerCase(), t]));
     const daqui = new Map(indice.files.map((f) => [f.path, f]));
+    // A pasta de cima que declara mais de metade das rotas é a do servidor.
+    const contaCasa = new Map(); for (const r of rotas) if (r.certa === 2 && r.path.includes('/')) { const p = `${r.path.split('/')[0]}/`; contaCasa.set(p, (contaCasa.get(p) || 0) + 1); }
+    const [melhorCasa] = [...contaCasa].sort((x, y) => y[1] - x[1]);
+    const casa = melhorCasa && melhorCasa[1] > rotas.filter((r) => r.certa === 2).length / 2 ? melhorCasa[0] : '';
     /** `pastas`: onde é mais provável estar. Um endereço que podia ser de muitos sítios não prova nada. */
     function procurar(texto, pastas = []) {
       const { rotas: rs, nomes: ns, citados } = nomeados(texto);
       const achados = new Map(); const dados = new Set();
       const juntar = (l, dito, max = 3) => {
         const perto = l.filter((x) => dentro(x.path, pastas));
-        const ficam = perto.length ? perto : l;
+        // Um nome escrito em dois sítios é o do lado onde estão as rotas: o outro é um guião, ou o ecrã que o mostra.
+        const emCasa = l.filter((x) => casa && x.path.startsWith(casa));
+        const ficam = perto.length ? perto : emCasa.length ? emCasa : l;
         if (!ficam.length || ficam.length > max) return;
         for (const x of ficam) { const k = `${x.path}#${x.s >= 0 ? x.s : `l${x.linha}`}`; if (!achados.has(k)) achados.set(k, { path: x.path, s: x.s, nome: x.s >= 0 ? daqui.get(x.path).symbols[x.s].n : x.nome, linha: x.linha, dito }); }
       };
@@ -119,7 +125,7 @@
       for (const n of citados) if (tabelas.has(n.toLowerCase())) dados.add(tabelas.get(n.toLowerCase()).name); 
       return { codigo: [...achados.values()], dados: [...dados] };
     }
-    return { procurar, aprender, tabelas, ficheiros: indice.files };
+    return { procurar, aprender, tabelas, casa, ficheiros: indice.files };
   }
 
   // ---- o fio ----------------------------------------------------------------------------------
@@ -170,6 +176,19 @@
     const pastasDe = (b) => lista(b.ficheiros).map(PASTA).filter(Boolean);
     const indice = lerIndice(m.indice);
 
+    /** Em que partes está o código que os requisitos de uma área nomeiam: [[parte, quantos requisitos]], e o total que nomeia algum. */
+    const folhaDe = (path) => folhas.map((b) => [b, Math.max(0, ...pastasDe(b).filter((p) => dentro(path, [p])).map((p) => p.length))]).filter(([, n]) => n).sort((p, q) => q[1] - p[1])[0]?.[0];
+    if (indice) indice.aprender(lista(m.requisitos).map((r) => r.tudo || ''));
+    const provaDaArea = (a) => {
+      const conta = new Map(); let total = 0;
+      if (indice) for (const r of lista(m.requisitos)) if (r.area === a.id) {
+        const partes = new Set(indice.procurar(r.tudo || `${r.nome} ${r.texto}`, []).codigo.slice(0, 6).map((x) => folhaDe(x.path)).filter(Boolean));
+        if (partes.size) total += 1;
+        for (const b of partes) conta.set(b, (conta.get(b) || 0) + 1);
+      }
+      return { l: [...conta].sort((x, y) => y[1] - x[1]), total };
+    };
+
     // ---- a área e a parte com o mesmo nome são o mesmo módulo
     const quantas = new Map(); for (const b of folhas) for (const r of raizes(b.nome)) quantas.set(r, (quantas.get(r) || 0) + 1);
     const blocosDaArea = new Map();
@@ -177,6 +196,12 @@
       const ditos = lista(m.fios).filter((f) => f.sim && [f.a, f.b].includes(`area:${a.id}`)).map((f) => (f.a.startsWith('bloco:') ? f.a : f.b)).filter((x) => x.startsWith('bloco:') && nos.has(x));
       const iguais = folhas.filter((b) => nomeIgual(a.nome, b.nome));
       let seus = iguais.map((b) => [b, 'lido', 'têm o mesmo nome']);
+      // O código que os requisitos nomeiam diz que parte os cumpre, mesmo quando outra (um ecrã) tem o mesmo nome.
+      if (!ditos.length) {
+        const { l, total } = provaDaArea(a);
+        const chega = l.filter(([b, n], i) => n >= Math.max(2, total * (seus.length ? 0.6 : 0.4)) && (i === 0 || n >= l[0][1] * 0.6) && !seus.some(([x]) => x === b)).slice(0, 2);
+        seus.push(...chega.map(([b, n]) => [b, n >= total * 0.6 ? 'lido' : 'talvez', `${n} dos ${total} requisitos dela com código nomeiam código desta parte`]));
+      }
       if (!seus.length && !ditos.length) {
         const ra = raizes(a.nome);
         const notas = folhas.map((b) => { const rb = raizes(b.nome); const comuns = ra.filter((r) => rb.includes(r) && quantas.get(r) <= 2); return [b, comuns.length / Math.max(1, Math.min(ra.length, rb.length))]; }).filter(([, n]) => n >= 0.34).sort((x, y) => y[1] - x[1]);
@@ -187,13 +212,23 @@
     }
     const vizinhos = (id, tipo, minimo = 'talvez') => { const l = []; for (const x of liga.values()) { const o = x.a === id ? x.b : x.b === id ? x.a : ''; if (o && (!tipo || o.startsWith(`${tipo}:`)) && FORCA[x.de] >= FORCA[minimo]) l.push({ ...x, id: o }); } return l; };
     for (const a of lista(m.areas)) blocosDaArea.set(a.id, vizinhos(`area:${a.id}`, 'bloco').map((x) => blocos.find((b) => b.id === x.id.slice(6))).filter(Boolean));
+    // Um ecrã é do módulo cujos endereços chama: «Redes» na aplicação e o gestor de redes no servidor são a mesma promessa.
+    if (indice) {
+      const comArea = new Set([...blocosDaArea.values()].flat().map((b) => b.id));
+      const deQuem = new Map(); const parteDe = indice.ficheiros.map((f) => (f.test ? null : folhaDe(f.path)));
+      indice.ficheiros.forEach((f, i) => { const eu = parteDe[i]; if (eu && !comArea.has(eu.id) && !(indice.casa && f.path.startsWith(indice.casa))) for (const c of lista(f.http)) { const x = parteDe[c.f]; if (x && x !== eu) { if (!deQuem.has(eu)) deQuem.set(eu, new Map()); deQuem.get(eu).set(x, (deQuem.get(eu).get(x) || 0) + 1); } } });
+      for (const [b, l] of deQuem) {
+        const total = [...l.values()].reduce((x, n) => x + n, 0); const [[x, n]] = [...l].sort((p, q) => q[1] - p[1]);
+        if (n < 10 || n < total * 0.7) continue;
+        const area = lista(m.areas).filter((a) => blocosDaArea.get(a.id).includes(x)).map((a) => [a, vizinhos(`area:${a.id}`, 'requisito', 'dito').length]).sort((p, q) => q[1] - p[1])[0]?.[0];
+        if (area) { ligar(`area:${area.id}`, `bloco:${b.id}`, 'lido', `${n} dos ${total} pedidos que faz são a «${x.nome}»`); blocosDaArea.get(area.id).push(b); }
+      }
+    }
 
     // ---- cada requisito, no código que ele próprio nomeia
     const codigo = new Map(); // id do nó → { path, s, nome, linha }
     const comCodigo = new Map(); // requisito → quantos sítios
     if (indice) {
-      const provas = new Map();
-      indice.aprender(lista(m.requisitos).map((r) => r.tudo || ''));
       for (const r of lista(m.requisitos)) {
         const pastas = lista(blocosDaArea.get(r.area)).flatMap(pastasDe);
         const { codigo: c, dados } = indice.procurar(r.tudo || `${r.nome} ${r.texto}`, pastas);
@@ -201,17 +236,9 @@
           const id = `codigo:${x.path}#${x.s >= 0 ? x.nome : `l${x.linha}`}`;
           if (!nos.has(id)) { no('codigo', id.slice(7), x.nome, x.path, { path: x.path, s: x.s, linha: x.linha, faz: x.s >= 0 ? indice.ficheiros.find((f) => f.path === x.path)?.symbols[x.s]?.d || '' : '' }); codigo.set(id, x); }
           ligar(idReq(r), id, 'lido', `o requisito diz «${x.dito}»`);
-          for (const b of folhas) if (dentro(x.path, pastasDe(b))) { const k = `${r.area}|${b.id}`; provas.set(k, (provas.get(k) || 0) + 1); }
         }
         if (c.length) comCodigo.set(idReq(r), c.length);
         for (const t of dados) { if (!nos.has(`dados:${t}`)) no('dados', t, t); ligar(idReq(r), `dados:${t}`, 'lido', 'o requisito fala nela'); }
-      }
-      // Uma área sem parte com o nome dela: a parte onde está o código dos seus requisitos.
-      for (const a of lista(m.areas)) {
-        const total = lista(m.requisitos).filter((r) => r.area === a.id && comCodigo.has(idReq(r))).length;
-        if (lista(blocosDaArea.get(a.id)).length || total < 2) continue;
-        const [melhor] = folhas.map((b) => [b, provas.get(`${a.id}|${b.id}`) || 0]).sort((x, y) => y[1] - x[1]);
-        if (melhor?.[1] >= Math.max(2, total * 0.4)) { ligar(`area:${a.id}`, `bloco:${melhor[0].id}`, 'talvez', `${melhor[1]} dos requisitos dela estão no código desta parte`); blocosDaArea.set(a.id, [melhor[0]]); }
       }
     }
 

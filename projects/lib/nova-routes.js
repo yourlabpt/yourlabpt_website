@@ -17,7 +17,7 @@ const pacotes = require('./nova-pacote');
 const Campos = require('../public/nova/pacote-campos');
 const promptRegistry = require('./prompt-registry');
 const aiCases = require('./ai-cases');
-const { trazer, completarJornadas } = require('./nova-trazer');
+const { trazer, completarJornadas, verAcerto, acertar } = require('./nova-trazer');
 const codeMap = require('./code-map');
 const codeOutline = require('./code-outline');
 const codeNotes = require('./code-notes');
@@ -598,6 +598,24 @@ function registerNovaRoutes(app, deps) {
   app.post('/api/projects/:projectId/nova/trazer', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
     try {
       return res.json(await mudar(req, 'nova_trazer', (project) => trazer(project, project.workspace?.snapshot, quem(req))));
+    } catch (error) {
+      return falhou(res, error);
+    }
+  });
+
+  // O desenho das páginas passa a ser o do repositório. Primeiro mostra-se o que muda; só muda com o sim.
+  app.get('/api/projects/:projectId/nova/acerto', authMiddleware, loadProjectForUser, requireProjectEditor, (req, res) => {
+    try {
+      const { alvo, casados, cobertos, ...ver } = verAcerto(req.loadedProject, req.loadedProject.workspace?.snapshot);
+      return res.json(ver);
+    } catch (error) {
+      return falhou(res, error);
+    }
+  });
+  app.post('/api/projects/:projectId/nova/acerto', authMiddleware, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const ficam = Array.isArray(req.body?.ficam) ? req.body.ficam.map(String) : [];
+      return res.json(await mudar(req, 'nova_acerto', (project) => acertar(project, project.workspace?.snapshot, quem(req), { ficam })));
     } catch (error) {
       return falhou(res, error);
     }

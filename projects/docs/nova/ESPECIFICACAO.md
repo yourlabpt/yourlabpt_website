@@ -423,6 +423,12 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Menu:** Hoje, Mapa, Trabalho e Publicar ficam à vista. As outras páginas estão em «Todas as páginas», e nada se apagou. Saíram as linhas «Muda por causa de» e «Ao mudar, reveja», que só ligavam páginas a páginas.
     - **Procurar** encontra tudo, incluindo funções e decisões, e abre para ler em vez de abrir um formulário.
     - Um requisito cujo código foi encontrado diz «Tem código», e não «Por construir». Quer dizer que o nome escrito existe no código, e não que alguém o experimentou.
+31. **O desenho das páginas pode passar a ser o do repositório,** a pedido do Tulio (30-12-2026): «diagramas errados, que não se relacionam com o código». Havia dois desenhos: o das páginas, antigo e com ideias misturadas com peças, e o dos ficheiros. Trazer só juntava.
+    - **Acertar com o repositório** mostra o que entra, muda e sai, nível a nível, e só muda com o sim. Um bloco que é o mesmo guarda o seu id, e o que aponta para ele. O que sai vai para o lixo, e cada nível fica antes em Versões. Tira-se o visto ao que se quer guardar.
+    - Um nível é um desenho só. De dois diagramas do mesmo bloco fica o que diz que é dele (`meta.canvas.part`), e o outro vai para «Outros diagramas». Quem está à volta é o mesmo bloco em todos os níveis.
+    - **A área e a parte ligam-se pelo código,** e só depois pelo nome: a parte de uma área é aquela que tem o código que os requisitos nomeiam. Um ecrã é da área cujos endereços chama.
+    - **O leitor de código** lê uma rota com vários endereços, e o que um módulo recebe pelo objecto `ctx`.
+    - Num espaço estreito, o painel do quadro passa para baixo do desenho.
 
 ## Por decidir
 

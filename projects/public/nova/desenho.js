@@ -364,7 +364,7 @@ function doRepositorio(nivel) {
 const LEGENDA = [['', 'usa, chama ou lê'], ['forte', 'lê e escreve'], ['trac', 'envia ou avisa, sem esperar'], ['seg', 'dá ou confirma acesso']];
 
 function mesa() {
-  return trilhoDesenho() + (S.dq === 'neg' ? negocioNoDesenho() : S.dq === 'seq' ? sequenciasNoQuadro() : mesaPartes());
+  return trilhoDesenho() + (S.dq === 'neg' ? negocioNoDesenho() : S.dq === 'seq' ? sequenciasNoQuadro() : linhaAcerto() + mesaPartes());
 }
 function mesaPartes() {
   const pai = paiAgora();

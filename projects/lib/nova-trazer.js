@@ -51,6 +51,112 @@ function donoDe(d, daCamadaDeCima, blocos) {
   return internos.filter((b) => comum(b)).sort((a, b) => comum(b) - comum(a))[0];
 }
 
+/** Um nível é um desenho só. De dois que caem no mesmo bloco fica o que diz que é dele, e depois o que se chama componentes. */
+const melhorNivel = (a, b) => Number(Boolean(b.d.parte)) - Number(Boolean(a.d.parte)) || Number(/component|peca/i.test(b.d.file)) - Number(/component|peca/i.test(a.d.file)) || lista(b.d.diagrama.components).filter((c) => lista(c.sources).length).length - lista(a.d.diagrama.components).filter((c) => lista(c.sources).length).length;
+
+/**
+ * O desenho inteiro que está escrito no repositório: os blocos, com o de cima, as ligações, onde cada um
+ * está, e os níveis que ele cobre. `deixados`: diagramas que não são um nível (camadas, estados, instalação).
+ */
+function desenhoDoRepo(snapshot) {
+  const todas = arquitecturas(snapshot);
+  const p = { id: 'repo', name: '' };
+  const fazer = (args) => nova.aplicar(p, { op: 'blocos_importar', args }, {});
+  const lugares = {}; const niveis = []; const deixados = [];
+  const guardarLugares = (d, chaveNivel, pai) => {
+    const pos = d.diagrama.meta?.canvas?.positions || {};
+    const l = lista(d.diagrama.components).map((c) => [p.nova.blocos.find((b) => b.pai === pai && chave(b.nome) === chave(c.label))?.id, pos[c.id]]).filter(([id, x]) => id && Array.isArray(x));
+    if (l.length) lugares[chaveNivel] = { ...lugares[chaveNivel], ...Object.fromEntries(l) };
+  };
+  const contexto = todas.find((d) => d.camada === 1);
+  // O nível das aplicações é um: o que desce do contexto. Onde corre, ou as pastas, são outros desenhos.
+  const doMeio = todas.filter((d) => d.camada === 2);
+  const aplicacoes = doMeio.find((d) => /contentor|container/i.test(d.file)) || doMeio.find((d) => contexto && d.cima === base(contexto.file)) || doMeio[0];
+  if (contexto) {
+    const v = comPessoas(nova.deArchify(contexto.diagrama), contexto.diagrama);
+    const fora = new Set(lista(contexto.diagrama.components).filter((c) => DE_FORA.has(c.type)).map((c) => c.id));
+    fazer({ blocos: v.blocos.map((b) => (fora.has(b.id) ? (b.tipo === 'pessoa' ? b : { ...b, tipo: 'externo' }) : aplicacoes ? sistema(b) : b)), ligacoes: v.ligacoes });
+    guardarLugares(contexto, 'volta', '');
+    niveis.push({ pai: '', ficheiro: contexto.file });
+  }
+  if (aplicacoes) {
+    fazer(comPessoas(nova.deArchify(aplicacoes.diagrama), aplicacoes.diagrama));
+    guardarLugares(aplicacoes, 'apps', '');
+    niveis.push({ pai: '', ficheiro: aplicacoes.file });
+  }
+  const donos = new Map();
+  for (const d of todas.filter((x) => x.camada > 1 && x !== aplicacoes && x !== contexto)) {
+    const cima = todas.find((x) => base(x.file) === d.cima);
+    const dono = p.nova && cima && (d.camada > 2 || d.parte) && donoDe(d, cima, p.nova.blocos);
+    if (dono) donos.set(dono.id, [...(donos.get(dono.id) || []), { d, dono }]); else deixados.push(d.file);
+  }
+  for (const l of donos.values()) {
+    const [{ d, dono }, ...outros] = l.sort(melhorNivel);
+    deixados.push(...outros.map((x) => x.d.file));
+    const v = nova.deArchify(d.diagrama, dono.id);
+    // Quem está à volta, desenhado outra vez dentro de uma parte, é o mesmo bloco que já lá está.
+    const topo = new Map(v.blocos.map((b) => [b.id, p.nova.blocos.find((x) => !x.pai && chave(x.nome) === chave(b.nome))?.id]).filter(([, id]) => id));
+    const de = (id) => topo.get(id) || id;
+    fazer({ blocos: v.blocos.filter((b) => !topo.has(b.id)), ligacoes: v.ligacoes.map((x) => ({ ...x, de: de(x.de), para: de(x.para) })) });
+    guardarLugares(d, dono.id, dono.id);
+    niveis.push({ pai: dono.id, ficheiro: d.file });
+  }
+  return { blocos: p.nova?.blocos || [], ligacoes: p.nova?.ligacoes || [], lugares, niveis, deixados };
+}
+
+/**
+ * O que muda para o desenho das páginas passar a ser o do repositório, sem mudar nada. Só nos níveis que o
+ * repositório desenha: o que se desenhou à mão noutro nível não entra na conta.
+ *   entram  estão no repositório e não aqui · mudam  o mesmo bloco, com outro código ou outra frase
+ *   saem    estão aqui e o repositório não os tem · ficam  iguais, ou subprojectos (esses nunca saem)
+ */
+function verAcerto(project, snapshot) {
+  if (!lista(snapshot?.diagrams).length) throw new Error('O repositório ainda não foi lido, ou não tem diagramas.');
+  const alvo = desenhoDoRepo(snapshot);
+  if (!alvo.blocos.length) throw new Error('O repositório não tem nenhum diagrama de níveis (contexto, contentores ou componentes).');
+  const n = nova.ler(project);
+  const e = new Map(); // bloco do repositório → o bloco daqui que é o mesmo
+  const usados = new Set();
+  const deCima = new Map([['', '']]);
+  const iguais = (a, b) => a.length > 0 && a.length === b.length && a.every((x) => b.includes(x));
+  const mesmo = (a, b) => a === b || (!['pessoa', 'externo', 'sistema'].includes(a) && !['pessoa', 'externo', 'sistema'].includes(b));
+  for (const nivel of [...new Set(alvo.blocos.map((b) => b.pai))].sort((a, b) => Number(Boolean(a)) - Number(Boolean(b)))) {
+    const aqui = n.blocos.filter((b) => deCima.has(nivel) && b.pai === deCima.get(nivel));
+    const vindos = alvo.blocos.filter((b) => b.pai === nivel);
+    const casar = (b, x) => { e.set(b.id, x); usados.add(x.id); deCima.set(b.id, x.id); };
+    for (const b of vindos) { const x = aqui.find((y) => !usados.has(y.id) && chave(y.nome) === chave(b.nome) && mesmo(y.tipo, b.tipo)); if (x) casar(b, x); }
+    // Mudou de nome, e é o mesmo: aponta exactamente para o mesmo código.
+    for (const b of vindos) if (!e.has(b.id)) { const x = aqui.filter((y) => !usados.has(y.id) && iguais(y.ficheiros, b.ficheiros)); if (x.length === 1) casar(b, x[0]); }
+  }
+  const cobertos = new Set(alvo.niveis.map((x) => x.pai).filter((id) => deCima.has(id)).map((id) => deCima.get(id)));
+  // Sem desenho das aplicações, o nível de cima só diz quem está à volta.
+  const soVolta = !alvo.blocos.some((b) => !b.pai && !['pessoa', 'externo', 'sistema'].includes(b.tipo));
+  const nomeDe = (id) => n.blocos.find((b) => b.id === id)?.nome || alvo.blocos.find((b) => b.id === id)?.nome || '';
+  const muda = (b, x) => ['nome', 'frase', 'tipo'].some((k) => b[k] !== x[k]) || b.ficheiros.length !== x.ficheiros.length || b.ficheiros.some((f) => !x.ficheiros.includes(f));
+  const item = (b) => ({ id: b.id, nome: b.nome, onde: b.pai ? nomeDe(b.pai) : '', semCodigo: !b.ficheiros.length });
+  const saem = n.blocos.filter((b) => !usados.has(b.id) && cobertos.has(b.pai) && !b.sub && !(soVolta && !b.pai && !['pessoa', 'externo', 'sistema'].includes(b.tipo)));
+  const par = (l, de = (x) => x) => `${de(l.de)}>${de(l.para)}`;
+  const daqui = (id) => e.get(id)?.id || id;
+  const novas = new Set(alvo.ligacoes.map((l) => par(l, daqui)));
+  const noNivel = (id) => usados.has(id);
+  return {
+    alvo, casados: Object.fromEntries([...e].map(([k, x]) => [k, x.id])), cobertos: [...cobertos],
+    entram: alvo.blocos.filter((b) => !e.has(b.id)).map(item),
+    mudam: [...e].filter(([k, x]) => muda(alvo.blocos.find((b) => b.id === k), x)).map(([k, x]) => ({ ...item(x), novo: alvo.blocos.find((b) => b.id === k).nome })),
+    saem: saem.map((b) => ({ ...item(b), ...(lista(n.soDaqui).includes(b.id) ? { guardado: true } : {}) })),
+    iguais: [...e].filter(([k, x]) => !muda(alvo.blocos.find((b) => b.id === k), x)).length,
+    setas: { entram: [...novas].filter((k) => !n.ligacoes.some((l) => par(l) === k)).length, saem: n.ligacoes.filter((l) => noNivel(l.de) && noNivel(l.para) && !novas.has(par(l))).length },
+    ficheiros: alvo.niveis.map((x) => x.ficheiro), deixados: alvo.deixados,
+  };
+}
+
+/** Faz o que `verAcerto` mostrou. `ficam`: blocos daqui que a pessoa quis guardar. Cada nível guarda-se antes como versão. */
+function acertar(project, snapshot, ctx = {}, { ficam = [] } = {}) {
+  const v = verAcerto(project, snapshot);
+  const r = nova.aplicar(project, { op: 'desenho_acertar', args: { ...v.alvo, casados: v.casados, cobertos: v.cobertos, ficam: v.saem.map((b) => b.id).filter((id) => ficam.includes(id)), saem: v.saem.map((b) => b.id).filter((id) => !ficam.includes(id)) } }, ctx);
+  return { ...r, entraram: v.entram.length, sairam: v.saem.filter((b) => !ficam.includes(b.id)).length };
+}
+
 /** Um passo cortado é o princípio de um do repositório, sem o código nem os parênteses. */
 const comecaPor = (inteiro, p) => texto(inteiro).replace(/\s*\([^()]*\)/g, '').replace(/`/g, '').replace(/\s+/g, ' ').startsWith(p.replace(/…$/, ''));
 /** «O cliente abre a página»: quem começa é o cliente. */
@@ -100,21 +206,15 @@ function trazer(project, snapshot, ctx = {}) {
   const conta = { blocos: 0, pecas: 0, jornadas: 0, perguntas: 0, propostas: 0 };
   const deixados = [];
 
-  const todas = arquitecturas(snapshot);
-  const contexto = todas.find((d) => d.camada === 1);
-  const aplicacoes = todas.filter((d) => d.camada === 2);
-  if (contexto) {
-    const v = comPessoas(nova.deArchify(contexto.diagrama), contexto.diagrama);
-    const fora = new Set(lista(contexto.diagrama.components).filter((c) => DE_FORA.has(c.type)).map((c) => c.id));
-    fazer('blocos_importar', { blocos: v.blocos.map((b) => (fora.has(b.id) ? (b.tipo === 'pessoa' ? b : { ...b, tipo: 'externo' }) : aplicacoes.length ? sistema(b) : b)), ligacoes: v.ligacoes });
-  }
-  for (const d of aplicacoes) fazer('blocos_importar', comPessoas(nova.deArchify(d.diagrama), d.diagrama));
-  for (const d of todas.filter((x) => x.camada > 2)) {
-    // Sem dizer de onde vem, é um desenho solto (ou gerado): fica em «Outros diagramas».
-    const cima = todas.find((x) => base(x.file) === d.cima);
-    const dono = cima && donoDe(d, cima, n().blocos);
-    if (!dono) { deixados.push(d.file); continue; }
-    fazer('blocos_importar', nova.deArchify(d.diagrama, dono.id));
+  const doRepo = desenhoDoRepo(snapshot);
+  deixados.push(...doRepo.deixados);
+  if (doRepo.blocos.length) fazer('blocos_importar', { blocos: doRepo.blocos.filter((b) => !b.pai), ligacoes: doRepo.ligacoes });
+  for (const { pai } of doRepo.niveis.filter((x) => x.pai)) {
+    const dono = doRepo.blocos.find((b) => b.id === pai);
+    const aqui = n().blocos.find((b) => !b.pai && chave(b.nome) === chave(dono.nome));
+    const [dentro, topo] = [doRepo.blocos.filter((b) => b.pai === pai), new Map(doRepo.blocos.filter((b) => !b.pai).map((b) => [b.id, n().blocos.find((x) => !x.pai && chave(x.nome) === chave(b.nome))?.id]))];
+    const de = (id) => topo.get(id) || id;
+    if (aqui) fazer('blocos_importar', { blocos: dentro.map((b) => ({ ...b, pai: aqui.id })), ligacoes: doRepo.ligacoes.map((l) => ({ ...l, de: de(l.de), para: de(l.para) })) });
   }
   const novos = n().blocos.filter((b) => !antes.blocos.some((x) => x.id === b.id));
   conta.blocos = novos.filter((b) => !b.pai).length;
@@ -149,4 +249,4 @@ function trazer(project, snapshot, ctx = {}) {
   return { conta, deixados, aviso: partes.length ? `Trazido do repositório: ${partes.join(', ')}. Está tudo em rascunho.` : 'Já estava tudo nas páginas.' };
 }
 
-module.exports = { trazer, arquitecturas, completarJornadas };
+module.exports = { trazer, desenhoDoRepo, verAcerto, acertar, arquitecturas, completarJornadas };

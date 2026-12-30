@@ -188,3 +188,7 @@ button.bx-link:not(:disabled):hover { background: var(--surface-2); }
 .dgc-side > :has(> .bx-papel) { display: contents; }
 .dgc-side > :has(> .bx-papel) > * { order: 2; }
 .dgc-side > :has(> .bx-papel) > .bx-papel { order: 1; }
+/* O quadro com pouca largura (a página tem menu, ou a conversa aberta): o painel passa para baixo, e o desenho fica com a largura toda. */
+.casa-quadro{container-type:inline-size;container-name:quadro}
+.dgc-main:has(>.is-alone){flex-direction:column}.dgc-side.is-alone{width:auto;padding:4px 10px;border-left:0;border-top:1px solid var(--line)}.is-alone .dgc-info{display:none}
+@container quadro (max-width:900px){.dgc-main{flex-direction:column}.dgc-side{width:auto;max-height:34%;flex:none;border-left:0;border-top:1px solid var(--line)}}

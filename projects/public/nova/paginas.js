@@ -281,7 +281,7 @@ const PAGINAS = {
     tabs: { Todos: listaEcras },
   },
   Desenho: {
-    g: 'Pensar', porque: 'De que peças é feito, do sistema inteiro até ao código.', fontes: ['projecto', 'nova', 'pasta'],
+    g: 'Pensar', porque: 'De que peças é feito, do sistema inteiro até ao código.', fontes: ['projecto', 'nova', 'pasta', 'acerto'],
     guiado: mesa,
     tabs: {
       Níveis: () => comTexto('Do sistema inteiro ao código. Cada aplicação desce até às suas peças.', [ac('Desenhar', () => ir({ vista: 'guiado' })), ac('Comparar com o código', irComparar()), ac('Apresentar', apresentar), ac('Exportar', exportarDesenho)], linhas([
@@ -294,7 +294,7 @@ const PAGINAS = {
       Sequências: separadorSequencias,
       Dados: dados,
       'Outros diagramas': () => doRepo() || comTexto('Só quando os níveis e as sequências não chegam: estados, dados, fluxos.', [ac('Novo diagrama', novoNoQuadro)], linhas(lista(S.d.pasta?.workspace?.snapshot?.diagrams).map((d) => ({ id: d.file, nome: d.title, desc: d.file, estado: d.kindLabel, accoes: [ac('Abrir', () => abrirFicheiro(d.file, d.title))] })), 'Não há diagramas no repositório.')),
-      'Desenho e código': () => comTexto('Avisa quando deixam de dizer o mesmo.', [ac('Ler o repositório de novo', relerRepo), ac('Criar desenho a partir do código', desenhoDoCodigo), ac('Comparar com o código', irComparar()), ac('Pasta sem lugar no desenho', semLugar), ac('Trazer de um diagrama', trazerDiagrama), ac('Trazer tudo o que está escrito', trazerDoRepo)], `<p class="m">${S.d.pasta?.workspace?.syncedAt ? `Repositório lido ${h(quando(S.d.pasta.workspace.syncedAt))}.` : 'O repositório ainda não foi lido.'}</p>`),
+      'Desenho e código': () => comTexto('Avisa quando deixam de dizer o mesmo.', [ac('Acertar com o repositório', verAcerto), ac('Ler o repositório de novo', relerRepo), ac('Criar desenho a partir do código', desenhoDoCodigo), ac('Comparar com o código', irComparar()), ac('Pasta sem lugar no desenho', semLugar), ac('Trazer de um diagrama', trazerDiagrama), ac('Trazer tudo o que está escrito', trazerDoRepo)], `<p class="m">${S.d.pasta?.workspace?.syncedAt ? `Repositório lido ${h(quando(S.d.pasta.workspace.syncedAt))}.` : 'O repositório ainda não foi lido.'}</p>`),
       Versões: () => comTexto('Melhorar não pára o trabalho: o ciclo continua na versão em uso.', [ac('Guardar como versão', guardarDesenho), ac('Comparar versões', compararDesenhos(paiAgora()))], linhas(N().desenhos.filter((d) => !S.sub || d.pai === paiAgora()).map((d, i, l) => ({ id: `d${d.pai}${d.v}`, nome: `${d.pai ? `Peças de ${bloco(d.pai)?.nome || '?'}` : 'Aplicações'}, versão ${d.v}`, desc: `${d.motivo} ${quando(d.em)}, por ${d.por}.`, estado: l.findIndex((x) => x.pai === d.pai) === i ? 'Em uso' : 'Anterior', accoes: [ac('Comparar versões', compararDesenhos(d.pai)), ac('Repor versão', () => confirmar(`Voltar à versão ${d.v}?`, 'Os blocos que ela não tem vão para o lixo.', () => mudar('desenho_repor', { pai: d.pai, v: d.v }), 'Repor'))] })), 'Ainda não guardou nenhuma versão.')),
     },
   },

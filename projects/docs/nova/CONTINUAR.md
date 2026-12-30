@@ -30,7 +30,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/lib/canvas-leitura.js`, `packs-canvas.js`, `nova-mercado.js` | As fontes de cada aspecto, os dois pedidos à IA com o que recusam, e o que se guarda |
 | `projects/public/nova/jornadas.js` | A página das jornadas: o quadro que guarda sozinho e o painel de cada passo |
 | `projects/public/nova/requisitos.js` | O editor de requisitos: lista e formulário lado a lado, do repositório e da plataforma |
-| `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica |
+| `projects/lib/nova-trazer.js` | «Trazer para as páginas»: enche Desenho, Jornadas, Perguntas e Canvas com o que já está em `yourlab/`. Puro; repetir não duplica. `verAcerto` e `acertar`: o desenho das páginas passa a ser o do repositório, mostrando antes o que muda |
 | `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
@@ -138,6 +138,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] A leitura de cada aspecto do canvas, com pontuação, e os concorrentes no mesmo canvas (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira da DeepInfra e com a pesquisa ligada
 - [x] Requisitos em frases que se percebem, e o pedido montado e lido por inteiro antes de se enviar (30-12-2026). Ensaiado numa cópia, em computador e telemóvel, com uma IA a fingir e sem IA. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js preparar_pedido`, `rascunho_pagina` e `melhorar_texto`
 - [x] O nível 4 para se ler, em todas as linguagens, e em diagrama (30-12-2026). Ensaiado numa cópia com ficheiros de quinze linguagens e uma IA a fingir. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js explicar_codigo`
+- [x] Acertar o desenho com o repositório, as áreas ligadas pelo código e não pelo nome, e o quadro com a largura toda (30-12-2026). Ensaiado com os diagramas verdadeiros da Digitu, numa cópia. Falta carregar em «Usar o desenho do repositório» no servidor
 - [x] O Mapa, as ligações do negócio ao código em todas as páginas, a procura em tudo, e o menu de quatro entradas (30-12-2026). Ensaiado numa cópia com 21 áreas e 315 requisitos, e uma IA a fingir. Uma versão anterior da plataforma deita fora `nova.fios` ao gravar: não volte atrás no servidor sem guardar os dados. Visto depois na Digitu verdadeira: um módulo é sempre uma só área, mesmo quando duas são feitas pela mesma parte, e uma função abre-se ali mesmo. Conferiram-se 70 requisitos de 21 áreas contra o código: as rotas montadas por partes (`rota('post', '/x', …)`, `${base}/x`) passaram a ler-se em `lib/code-outline.js`. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js ligar_modulos`
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira

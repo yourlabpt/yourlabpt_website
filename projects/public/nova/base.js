@@ -83,6 +83,7 @@ const FONTES = {
   mockups: () => api(`${Q()}/mockups`).then((r) => r.sessions),
   sugestoes: () => api(`${P()}/work-items/suggestions`).then((r) => r.suggestions),
   deriva: () => api(`${Q()}/workspace/drift`),
+  acerto: () => api(`${Q()}/nova/acerto`),
   claude: () => api(`${Q()}/claude-sessions`),
   motores: () => api(`${Q()}/ai-engines`),
   chaves: () => api('/auth/access-keys').then((r) => r.keys),
@@ -96,7 +97,7 @@ const FONTES = {
   casa: () => api('/nova-casa').then((r) => r.casa),
   instrucoes: () => api('/prompt-packs').then((r) => r.packs),
 };
-const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor', 'propostas'];
+const DO_PROJECTO = ['projecto', 'nova', 'tarefas', 'requisitos', 'decisoes', 'pasta', 'impacto', 'medidas', 'historico', 'mockups', 'sugestoes', 'deriva', 'acerto', 'claude', 'motores', 'intencao', 'temas', 'codigo', 'servidor', 'propostas'];
 
 /** Lê o que falta. Uma fonte que falha guarda o motivo: a página diz qual foi e porquê. */
 async function ler(...nomes) {

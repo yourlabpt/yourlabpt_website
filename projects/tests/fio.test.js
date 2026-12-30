@@ -92,6 +92,22 @@ describe('Do negócio ao código', () => {
     const sem = Fio.fazer(base({ requisitos: lista, indice: codeIndex([{ path: 'server/pessoas.js', content: porParametro }, { path: 'server/admin.js', content: admin }]) }));
     assert.deepEqual(sem.de('requisito:agenda/a').proprios, []);
   });
+  test('manda o código que os requisitos nomeiam, e não o nome parecido', () => {
+    const rotas = (pasta, l) => ({ path: `server/${pasta}/rotas.js`, content: l.map((n) => `app.post('/api/${pasta}/${n}', (req, res) => res.end());`).join('\n') });
+    const nomes = Array.from({ length: 10 }, (_, i) => `accao${i}`);
+    const ecra = { path: 'app/redes.js', content: `function mostrar() {\n${nomes.map((n) => `  fetch('/api/publicar/${n}');`).join('\n')}\n}\n` };
+    const indice = codeIndex([rotas('publicar', nomes), rotas('conta', ['entrar', 'sair']), ecra, { path: 'scripts/limpar.js', content: "correr('limpeza_diaria');\n" }, { path: 'server/conta/limpar.js', content: "function limpar() {\n  return fila('limpeza_diaria');\n}\n" }]);
+    const bl = (id, nome, f) => ({ id, nome, tipo: 'peca', ficheiros: [f] });
+    const f = Fio.fazer({
+      areas: [{ id: 'sociais', nome: 'Redes' }, { id: 'avisos', nome: 'Avisos da conta de redes' }],
+      requisitos: [...['accao0', 'accao1', 'accao2'].map((n) => ({ chave: `sociais/${n}`, area: 'sociais', nome: n, tudo: `\`POST /api/publicar/${n}\`` })), ...['entrar', 'sair'].map((n) => ({ chave: `avisos/${n}`, area: 'avisos', nome: n, tudo: `\`POST /api/conta/${n}\`` })), { chave: 'avisos/limpar', area: 'avisos', nome: 'Limpar', tudo: 'O trabalho `limpeza_diaria` corre à noite.' }],
+      blocos: [bl('gestor', 'Gestor', 'server/publicar'), bl('conta', 'Contas', 'server/conta'), bl('ecra', 'Ecrã de publicar', 'app'), bl('guioes', 'Guiões', 'scripts'), bl('engano', 'Avisos de redes', 'server/nada')], indice,
+    });
+    const m = (n) => f.modulos.find((x) => x.nome === n);
+    assert.deepEqual(tem(m('Redes'), 'bloco').sort(), ['bloco:ecra lido', 'bloco:gestor lido'], 'o ecrã que chama os endereços dela também é dela');
+    assert.deepEqual(tem(m('Avisos da conta de redes'), 'bloco'), ['bloco:conta lido']);
+    assert.deepEqual(f.de('requisito:avisos/limpar').proprios.map((x) => x.id), ['codigo:server/conta/limpar.js#limpar'], 'o mesmo nome num guião não conta, quando o servidor também o tem');
+  });
   test('um sim fica, e a um não não se volta a perguntar', () => {
     const sim = Fio.fazer(base({ fios: [{ a: 'area:agenda', b: 'regra:r1', sim: true }] }));
     assert.deepEqual(tem(agenda(sim), 'regra'), ['regra:r1 dito']);

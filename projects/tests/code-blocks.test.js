@@ -180,3 +180,15 @@ test('um ficheiro com classes é um só desenho: cada classe à volta das suas f
   assert.deepEqual(E.problems(A.stringify(diagram)), []);
   assert.equal(own.document('app/Agenda.swift', 1), null, 'não cabe: abre-se nível a nível');
 });
+
+test('uma rota com vários endereços são várias, e o que chega por «ctx» é uma dependência', () => {
+  const raw = outline.codeIndex([
+    { path: 'modulos/cartao.js', content: "let ctx = null;\nfunction montar(app, c) {\n  ctx = c;\n  app.get(['/marcar', '/marcar/', '/marcar/:chave'], (req, res) => { ctx.avisarDono(req); ctx.guardarTudo(1); res.end(); });\n}\nmodule.exports = montar;\n" },
+    { path: 'servicos/avisos.js', content: 'async function avisarDono(req) {\n  return req;\n}\nmodule.exports = { avisarDono };\n' },
+    { path: 'servicos/a.js', content: 'function guardarTudo() {\n  return 1;\n}\n' }, { path: 'servicos/b.js', content: 'function guardarTudo() {\n  return 2;\n}\n' },
+  ]);
+  const cartao = raw.files[0];
+  assert.deepEqual(cartao.symbols.filter((s) => s.k === 'route').map((s) => [s.n, cartao.symbols[s.p].n]), [['GET /marcar', 'montar'], ['GET /marcar/:chave', 'montar']]);
+  const r = Blocks.open(raw).compare(drawn([at('cartao', 'modulos'), at('avisos', 'servicos/avisos.js'), at('a', 'servicos/a.js')], []));
+  assert.deepEqual(r.missingLines.map((l) => [l.from, l.to]), [['cartao', 'avisos']], 'um nome que dois ficheiros têm não diz de quem é');
+});

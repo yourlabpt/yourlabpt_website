@@ -503,6 +503,57 @@ describe('trazer o que o repositório já tem', () => {
   it('sem leitura do repositório, diz o que falta', () => {
     assert.throws(() => trazer(projecto(), null), /ainda não foi lido/);
   });
+
+  describe('acertar o desenho das páginas com o do repositório', () => {
+    const { verAcerto, acertar } = require('../lib/nova-trazer');
+    const nomes = (l) => l.map((x) => x.nome).sort();
+    const novo = { ...snapshot, diagrams: [
+      snapshot.diagrams[1],
+      arq('contentores', 'Contentores', [{ id: 'dono', type: 'external', label: 'Dono' }, { id: 'srv', type: 'backend', label: 'Servidor', sublabel: 'um processo', sources: [{ path: 'server/api' }] }, { id: 'app', type: 'frontend', label: 'App' }], [{ from: 'dono', to: 'app' }, { from: 'app', to: 'srv' }]),
+      arq('camadas', 'Componentes por camadas', [{ id: 'c1', type: 'backend', label: 'Rotas HTTP', sources: [{ path: 'server/api' }] }], [], { parentHref: 'contentores.html' }),
+      arq('componentes', 'Componentes do servidor', [{ id: 'ag', type: 'backend', label: 'Marcações', sources: [{ path: 'server/agenda' }] }, { id: 'no', type: 'backend', label: 'Notas', sources: [{ path: 'server/notas' }] }, { id: 'pag', type: 'external', label: 'Pagamentos' }], [{ from: 'no', to: 'ag' }, { from: 'ag', to: 'pag' }], { parentHref: 'contentores.html', canvas: { part: 'srv', positions: { ag: [10, 20], no: [300, 20] } } }),
+    ] };
+    const comInventos = () => {
+      const p = projecto();
+      trazer(p, snapshot, { nome: 'Ana' });
+      const srv = p.nova.blocos.find((b) => b.nome === 'Servidor');
+      nova.aplicar(p, { op: 'blocos_importar', args: { blocos: [{ id: 'i1', nome: 'Ideia', tipo: 'peca', pai: srv.id }, { id: 'i2', nome: 'Por construir', tipo: 'peca', pai: srv.id }], ligacoes: [{ de: 'i1', para: 'i2' }] } }, { nome: 'Ana' });
+      return p;
+    };
+
+    it('mostra o que muda sem mudar nada, e o mesmo código com outro nome é o mesmo bloco', () => {
+      const p = comInventos(); const antes = JSON.stringify(p.nova);
+      const v = verAcerto(p, novo);
+      assert.equal(JSON.stringify(p.nova), antes);
+      assert.deepEqual([nomes(v.entram), nomes(v.saem), v.mudam.map((x) => [x.nome, x.novo])], [['Notas'], ['Ideia', 'Por construir'], [['Servidor', 'Servidor'], ['Agenda', 'Marcações']]]);
+      assert.deepEqual(v.deixados, ['yourlab/diagrams/camadas.json'], 'dois desenhos do mesmo bloco não se misturam: fica o que diz que é dele');
+    });
+    it('faz o que mostrou: guarda os ids, o que saiu e a versão de antes', () => {
+      const p = comInventos();
+      const id = (nome) => p.nova.blocos.find((b) => b.nome === nome)?.id;
+      const [agenda, fica] = [id('Agenda'), id('Por construir')];
+      acertar(p, novo, { nome: 'Ana' }, { ficam: [fica] });
+      const srv = p.nova.blocos.find((b) => b.nome === 'Servidor');
+      assert.deepEqual([id('Marcações'), id('Ideia'), id('Por construir')], [agenda, undefined, fica]);
+      assert.deepEqual([srv.ficheiros, srv.frase], [['server/api'], 'um processo'], 'o código é o que o repositório diz, e não a soma dos dois');
+      assert.deepEqual(p.nova.quadros[srv.id].pos, { [agenda]: [10, 20], [id('Notas')]: [300, 20] });
+      assert.ok(p.nova.ligacoes.some((l) => l.de === agenda && l.para === id('Pagamentos')), 'quem está à volta é um só, em todos os níveis');
+      assert.equal(p.nova.blocos.filter((b) => b.nome === 'Pagamentos').length, 1);
+      const v = verAcerto(p, novo);
+      assert.deepEqual([v.entram, v.mudam, nomes(v.saem), v.setas], [[], [], ['Por construir'], { entram: 0, saem: 0 }]);
+      assert.equal(v.saem[0].guardado, true, 'o que se quis guardar não se volta a perguntar');
+      const velha = p.nova.desenhos.find((d) => d.pai === srv.id);
+      nova.aplicar(p, { op: 'desenho_repor', args: { pai: srv.id, v: velha.v } }, { nome: 'Ana' });
+      assert.deepEqual([Boolean(id('Agenda')), Boolean(id('Ideia')), Boolean(id('Notas'))], [true, true, false], 'volta-se atrás');
+    });
+    it('não toca num nível que o repositório não desenha, nem sem diagramas', () => {
+      const p = comInventos();
+      const so = { ...novo, diagrams: novo.diagrams.slice(0, 2) };
+      assert.deepEqual(nomes(verAcerto(p, so).saem), []);
+      assert.throws(() => verAcerto(p, { files: [] }), /ainda não foi lido/);
+      assert.throws(() => verAcerto(p, { diagrams: [{ file: 'yourlab/diagrams/x.json', kind: 'erd', source: '{}' }] }), /nenhum diagrama de níveis/);
+    });
+  });
 });
 
 describe('o desenho no quadro, por níveis C4', () => {
