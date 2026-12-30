@@ -13,6 +13,11 @@
     ['backend', 'Serviço'], ['frontend', 'Interface'], ['database', 'Base de dados'], ['cloud', 'Infra / nuvem'],
     ['security', 'Segurança / decisão'], ['messagebus', 'Fila / eventos'], ['external', 'Pessoa / externo'],
   ];
+  // In a workflow the lane already says who does it: the box says what it is.
+  const PASSO = [
+    ['backend', 'Passo'], ['security', 'Escolha'], ['external', 'Princípio ou fim'], ['frontend', 'Num ecrã'],
+    ['database', 'Guarda-se'], ['messagebus', 'Aviso'], ['cloud', 'Fora daqui'],
+  ];
   const STATE = [
     ['start', 'Início'], ['active', 'Em curso'], ['waiting', 'À espera'], ['decision', 'Decisão'],
     ['success', 'Sucesso'], ['failure', 'Falha'], ['neutral', 'Parado'], ['external', 'Externo'],
@@ -23,7 +28,7 @@
   const SPEC = {
     // `layers`: Archify lets these types open into another diagram (drilldowns, parentHref).
     architecture: { parts: 'components', links: 'connections', kinds: COMPONENT, sub: true, layers: true },
-    workflow: { parts: 'nodes', links: 'edges', kinds: COMPONENT, sub: true, lane: true, col: true, layers: true },
+    workflow: { parts: 'nodes', links: 'edges', kinds: PASSO, sub: true, lane: true, col: true, layers: true },
     sequence: { parts: 'participants', links: 'messages', kinds: COMPONENT, linkLabel: true, layers: true },
     dataflow: { parts: 'nodes', links: 'flows', kinds: COMPONENT, sub: true, stage: true, linkLabel: true, layers: true },
     lifecycle: { parts: 'states', links: 'transitions', kinds: STATE, layers: true },

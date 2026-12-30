@@ -143,6 +143,8 @@ function registerNovaRoutes(app, deps) {
       if (pedido === 'pesquisar' && pergunta.length >= 8) fontes = await pesquisa.procurar(dataDir, pergunta.slice(0, 380));
       if (['criticar', 'codigo', 'leitura'].includes(pedido)) throw new Error('Pedido desconhecido.');
       const { pack, input } = novaIA.montar(project, req.body || {}, { fontes, textoLido });
+      // «Ver tudo o que a IA recebe»: the same text the click would send, and nothing is sent.
+      if (req.body?.soVer) { const v = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input, soVer: true }); return v.error ? res.status(v.status || 400).json({ message: v.error }) : res.json({ texto: v.prompt || '' }); }
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
       if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });

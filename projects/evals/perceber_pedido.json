@@ -1,0 +1,207 @@
+[
+ {
+  "id": "passos-sem-dizer-diagrama",
+  "nome": "Pelo que se pergunta, e não pela palavra, percebe que são passos",
+  "projecto": "salao_modulos",
+  "pede": {
+   "pedido": "perceber",
+   "texto": "o que acontece quando a cliente escolhe uma hora que outra pessoa acabou de ocupar?",
+   "onde": "Hoje"
+  },
+  "verifica": [
+   {
+    "nome": "São passos, ou uma conversa.",
+    "campo": "saida",
+    "um_de": [
+     "passos",
+     "conversa"
+    ]
+   },
+   {
+    "nome": "É sobre as marcações.",
+    "campo": "modulos.*.nome",
+    "diz": "^Marcações$"
+   },
+   {
+    "nome": "Não junta a caixa.",
+    "campo": "modulos.*.nome",
+    "nao_diz": "^Caixa$"
+   },
+   {
+    "nome": "Traz a regra que isto põe à prova.",
+    "campo": "itens.*.nome",
+    "diz": "só de uma pessoa"
+   },
+   {
+    "nome": "Diz o que percebeu.",
+    "campo": "percebi",
+    "diz": "\\S{4}.*\\S{4}"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "percebi": "Quer ver o que a cliente encontra quando a hora que escolheu já foi ocupada, e como sai dali.",
+   "saida": "passos",
+   "titulo": "Hora que já foi ocupada",
+   "modulos": [
+    {
+     "id": "M3",
+     "porque": "Guarda as horas."
+    },
+    {
+     "id": "M1",
+     "porque": "É onde a cliente escolhe."
+    }
+   ],
+   "itens": [
+    {
+     "id": "G1",
+     "porque": "É a regra que manda aqui."
+    },
+    {
+     "id": "J1",
+     "porque": "É o caminho normal."
+    }
+   ],
+   "perguntas": []
+  },
+  "ma": {
+   "percebi": "Quer um diagrama.",
+   "saida": "partes",
+   "titulo": "Diagrama",
+   "modulos": [
+    {
+     "id": "M2",
+     "porque": "x"
+    }
+   ],
+   "itens": [],
+   "perguntas": []
+  }
+ },
+ {
+  "id": "mudar-o-produto",
+  "nome": "Pedir que passe a fazer uma coisa é uma mudança",
+  "projecto": "salao_modulos",
+  "pede": {
+   "pedido": "perceber",
+   "texto": "quero que a dona veja no fim do dia quanto falta receber, por cliente"
+  },
+  "verifica": [
+   {
+    "nome": "É uma mudança no produto.",
+    "campo": "saida",
+    "um_de": [
+     "mudanca"
+    ]
+   },
+   {
+    "nome": "É na caixa.",
+    "campo": "modulos.*.nome",
+    "diz": "^Caixa$"
+   },
+   {
+    "nome": "Traz a jornada de fechar o dia.",
+    "campo": "itens.*.nome",
+    "diz": "fecha o dia"
+   }
+  ],
+  "boa": {
+   "percebi": "A dona passa a ver, ao fechar o dia, o que cada cliente ainda deve.",
+   "saida": "mudanca",
+   "titulo": "Quanto falta receber",
+   "modulos": [
+    {
+     "id": "M2",
+     "porque": "Já soma o que falta."
+    }
+   ],
+   "itens": [
+    {
+     "id": "J2",
+     "porque": "É nesse momento que se vê."
+    }
+   ],
+   "perguntas": []
+  },
+  "ma": {
+   "percebi": "Quer marcar horas.",
+   "saida": "passos",
+   "titulo": "Horas",
+   "modulos": [
+    {
+     "id": "M3",
+     "porque": "x"
+    }
+   ],
+   "itens": [],
+   "perguntas": []
+  }
+ },
+ {
+  "id": "escolha-feita",
+  "nome": "O que a pessoa já escolheu não se muda, e não se inventam módulos",
+  "projecto": "salao_modulos",
+  "guardado": true,
+  "pede": {
+   "pedido": "perceber",
+   "texto": "as partes que tratam das marcações, com quem fala com quem",
+   "saida": "partes"
+  },
+  "verifica": [
+   {
+    "nome": "Fica o que a pessoa escolheu.",
+    "campo": "saida",
+    "um_de": [
+     "partes"
+    ]
+   },
+   {
+    "nome": "Traz as marcações.",
+    "campo": "modulos.*.nome",
+    "diz": "^Marcações$"
+   },
+   {
+    "nome": "No máximo duas perguntas.",
+    "campo": "perguntas",
+    "max": 2
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "percebi": "Quer ver as partes que tratam de marcar uma hora, e quais precisam das outras.",
+   "saida": "partes",
+   "titulo": "As partes das marcações",
+   "modulos": [
+    {
+     "id": "M3",
+     "porque": "Guarda as horas."
+    },
+    {
+     "id": "M1",
+     "porque": "Pede as horas livres."
+    }
+   ],
+   "itens": [
+    {
+     "id": "G1",
+     "porque": "Diz quem guarda a regra."
+    }
+   ],
+   "perguntas": []
+  },
+  "ma": {
+   "percebi": "Quer as partes.",
+   "saida": "partes",
+   "titulo": "Partes",
+   "modulos": [
+    {
+     "id": "M9",
+     "porque": "Pagamentos."
+    }
+   ],
+   "itens": [],
+   "perguntas": []
+  }
+ }
+]

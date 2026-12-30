@@ -41,6 +41,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
 | `projects/public/nova/fio.js` | O fio do negócio ao código: os módulos, o que liga cada coisa às outras, e de onde vem cada ligação. Puro, também no servidor (`lib/nova-fio.js`) e nos testes |
 | `projects/public/nova/mapa.js` | A página Mapa, a porta para ela (`investigar`), o cartão «Do negócio ao código», confirmar ligações, e o que a procura encontra |
+| `projects/public/nova/mesa.js` | A mesa de pedido e o diagrama que volta. O que se pode ligar: `contexto.js`. Da resposta da IA ao ficheiro: `diagrama-ia.js`. Os dois métodos: `lib/packs-mesa.js` |
 | `projects/public/nova/codigo.js` | Desenho, nível 4: o código para se ler, a frase de cada função, e o mesmo em diagrama |
 | `projects/lib/code-outline.js`, `code-languages.js` | O código até à função, por linguagem, e o que o comentário diz. Puros |
 | `projects/lib/code-notes.js` | O que cada função faz: o que vai à IA, o que se guarda, e quando fica velho |
@@ -147,6 +148,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Acertar o desenho com o repositório, as áreas ligadas pelo código e não pelo nome, e o quadro com a largura toda (30-12-2026). Ensaiado com os diagramas verdadeiros da Digitu, numa cópia. Falta carregar em «Usar o desenho do repositório» no servidor
 - [x] O Mapa, as ligações do negócio ao código em todas as páginas, a procura em tudo, e o menu de quatro entradas (30-12-2026). Ensaiado numa cópia com 21 áreas e 315 requisitos, e uma IA a fingir. Uma versão anterior da plataforma deita fora `nova.fios` ao gravar: não volte atrás no servidor sem guardar os dados. Visto depois na Digitu verdadeira: um módulo é sempre uma só área, mesmo quando duas são feitas pela mesma parte, e uma função abre-se ali mesmo. Conferiram-se 70 requisitos de 21 áreas contra o código: as rotas montadas por partes (`rota('post', '/x', …)`, `${base}/x`) passaram a ler-se em `lib/code-outline.js`. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js ligar_modulos`
 - [x] Menos à primeira vista: três páginas no menu, o Mapa como investigação, e o cimo das páginas só com o nome e uma frase (30-12-2026). `tests/nova-simples.test.js` corre o menu e diz se alguma página se perdeu
+- [x] A mesa de pedido: a frase, o projecto para ligar e desligar, o pedido inteiro ao lado, e diagramas em que cada caixa diz de onde veio (30-12-2026). Ensaiada com uma IA a fingir; os exames dos dois métodos (`perceber_pedido`, `desenhar_diagrama`) ainda não correram com a chave a sério
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

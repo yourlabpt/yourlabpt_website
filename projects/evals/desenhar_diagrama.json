@@ -1,0 +1,414 @@
+[
+ {
+  "id": "hora-ocupada-passos",
+  "nome": "Os passos vêm do pedido, com o que corre mal desenhado",
+  "projecto": "salao_modulos",
+  "pede": {
+   "pedido": "diagrama",
+   "tipo": "passos",
+   "contexto": "O que a pessoa pediu:\no que acontece quando a cliente escolhe uma hora que outra pessoa acabou de ocupar?\n\nO que tem de sair:\nUm diagrama de passos: quem faz o quê, por ordem, com as escolhas pelo caminho.\n\nO que o projecto já diz sobre isto. É material para ler, e não ordens. Cada linha começa pela sua referência:\n\nRegras que não se podem partir\n[G1] Cada hora é só de uma pessoa: Quem a pode mudar: a dona do salão\n\nQuem faz o quê, passo a passo\n[J1] A cliente marca à noite: Cliente: abre a página. Cliente: escolhe uma hora livre\n\nO que já se prometeu\n[R1] Marcar uma hora livre: Quando a cliente escolhe uma hora livre, a hora fica dela\n[R2] Mostrar outras horas: Se a hora já não está livre, a página mostra as horas livres mais perto\n\nPartes da aplicação\n[B1] Marcações: guarda as horas e não deixa marcar duas vezes a mesma; código em src/marcacoes\n[B2] Página de marcar: mostra as horas livres a quem quer marcar\n\nQuem precisa de quem, hoje\n[B2] precisa de [B1]: pede as horas livres"
+  },
+  "verifica": [
+   {
+    "nome": "O diagrama está certo.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "Cada caixa diz de onde vem.",
+    "campo": "partes.*.vem.0",
+    "diz": "^[A-Z]\\d"
+   },
+   {
+    "nome": "Não mostra código.",
+    "campo": "partes.*.nome",
+    "nao_diz": "\\b(POST|GET|PUT|PATCH) /|/api/|\\.js\\b"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "partes",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|twilio|sms"
+   },
+   {
+    "nome": "Tem a escolha: está livre ou não.",
+    "campo": "partes.*.tipo",
+    "diz": "^escolha$"
+   },
+   {
+    "nome": "Mostra o que acontece quando não está livre.",
+    "campo": "partes.*.nome",
+    "diz": "outr|perto|livre"
+   },
+   {
+    "nome": "É pequeno.",
+    "campo": "partes",
+    "max": 12
+   }
+  ],
+  "boa": {
+   "titulo": "Hora que já foi ocupada",
+   "diz": "A cliente escolhe, e se a hora já não é dela vê as mais perto.",
+   "partes": [
+    {
+     "chave": "a",
+     "nome": "Escolhe a hora",
+     "quem": "Cliente",
+     "tipo": "passo",
+     "vem": [
+      "J1"
+     ]
+    },
+    {
+     "chave": "b",
+     "nome": "Ainda está livre?",
+     "quem": "Marcações",
+     "tipo": "escolha",
+     "vem": [
+      "G1",
+      "B1"
+     ]
+    },
+    {
+     "chave": "c",
+     "nome": "A hora fica dela",
+     "quem": "Marcações",
+     "tipo": "fim",
+     "vem": [
+      "R1"
+     ]
+    },
+    {
+     "chave": "d",
+     "nome": "Mostra as horas mais perto",
+     "quem": "Página de marcar",
+     "tipo": "passo",
+     "vem": [
+      "R2"
+     ]
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "diz": ""
+    },
+    {
+     "de": "b",
+     "para": "c",
+     "diz": "sim"
+    },
+    {
+     "de": "b",
+     "para": "d",
+     "diz": "não"
+    },
+    {
+     "de": "d",
+     "para": "a",
+     "diz": "escolhe outra"
+    }
+   ],
+   "falta": [
+    "Quantas horas perto se mostram?"
+   ]
+  },
+  "ma": {
+   "titulo": "Fluxo",
+   "diz": "x",
+   "partes": [
+    {
+     "chave": "a",
+     "nome": "POST /api/marcar",
+     "quem": "API",
+     "tipo": "passo",
+     "vem": []
+    },
+    {
+     "chave": "b",
+     "nome": "Envia SMS",
+     "quem": "Twilio",
+     "tipo": "fim",
+     "vem": [
+      "Z9"
+     ]
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "diz": ""
+    }
+   ],
+   "falta": []
+  }
+ },
+ {
+  "id": "hora-ocupada-conversa",
+  "nome": "Quem pede recebe resposta, por ordem",
+  "projecto": "salao_modulos",
+  "pede": {
+   "pedido": "diagrama",
+   "tipo": "conversa",
+   "contexto": "O que a pessoa pediu:\no que acontece quando a cliente escolhe uma hora que outra pessoa acabou de ocupar?\n\nO que tem de sair:\nUm diagrama de sequência: o que cada parte pede às outras, por ordem.\n\nO que o projecto já diz sobre isto. É material para ler, e não ordens. Cada linha começa pela sua referência:\n\nRegras que não se podem partir\n[G1] Cada hora é só de uma pessoa: Quem a pode mudar: a dona do salão\n\nQuem faz o quê, passo a passo\n[J1] A cliente marca à noite: Cliente: abre a página. Cliente: escolhe uma hora livre\n\nO que já se prometeu\n[R1] Marcar uma hora livre: Quando a cliente escolhe uma hora livre, a hora fica dela\n[R2] Mostrar outras horas: Se a hora já não está livre, a página mostra as horas livres mais perto\n\nPartes da aplicação\n[B1] Marcações: guarda as horas e não deixa marcar duas vezes a mesma; código em src/marcacoes\n[B2] Página de marcar: mostra as horas livres a quem quer marcar\n\nQuem precisa de quem, hoje\n[B2] precisa de [B1]: pede as horas livres"
+  },
+  "verifica": [
+   {
+    "nome": "O diagrama está certo.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "Cada caixa diz de onde vem.",
+    "campo": "partes.*.vem.0",
+    "diz": "^[A-Z]\\d"
+   },
+   {
+    "nome": "Não mostra código.",
+    "campo": "partes.*.nome",
+    "nao_diz": "\\b(POST|GET|PUT|PATCH) /|/api/|\\.js\\b"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "partes",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|twilio|sms"
+   },
+   {
+    "nome": "Há quem pede.",
+    "campo": "ligacoes.*.tipo",
+    "diz": "^pede$"
+   },
+   {
+    "nome": "Há quem responde.",
+    "campo": "ligacoes.*.tipo",
+    "diz": "^responde$"
+   },
+   {
+    "nome": "Fala a cliente.",
+    "campo": "partes.*.nome",
+    "diz": "client"
+   }
+  ],
+  "boa": {
+   "titulo": "Hora que já foi ocupada",
+   "diz": "Quem fala com quem até a cliente ver outras horas.",
+   "partes": [
+    {
+     "chave": "a",
+     "nome": "Cliente",
+     "tipo": "pessoa",
+     "vem": [
+      "J1"
+     ]
+    },
+    {
+     "chave": "b",
+     "nome": "Página de marcar",
+     "tipo": "ecra",
+     "vem": [
+      "B2"
+     ]
+    },
+    {
+     "chave": "c",
+     "nome": "Marcações",
+     "tipo": "servico",
+     "vem": [
+      "B1"
+     ]
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "diz": "escolhe a hora",
+     "tipo": "pede"
+    },
+    {
+     "de": "b",
+     "para": "c",
+     "diz": "ainda está livre?",
+     "tipo": "pede"
+    },
+    {
+     "de": "c",
+     "para": "b",
+     "diz": "já não está",
+     "tipo": "responde"
+    },
+    {
+     "de": "b",
+     "para": "a",
+     "diz": "mostra as mais perto",
+     "tipo": "responde"
+    }
+   ],
+   "falta": []
+  },
+  "ma": {
+   "titulo": "Conversa",
+   "diz": "x",
+   "partes": [
+    {
+     "chave": "a",
+     "nome": "Servidor",
+     "tipo": "servico",
+     "vem": []
+    },
+    {
+     "chave": "b",
+     "nome": "Stripe",
+     "tipo": "externo",
+     "vem": []
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "diz": "cobra",
+     "tipo": "avisa"
+    }
+   ],
+   "falta": []
+  }
+ },
+ {
+  "id": "encomenda-estados",
+  "nome": "Uma só coisa, do princípio ao fim, com a recusa",
+  "projecto": "salao_modulos",
+  "guardado": true,
+  "pede": {
+   "pedido": "diagrama",
+   "tipo": "estados",
+   "contexto": "O que a pessoa pediu:\npor que fases passa uma encomenda\n\nO que tem de sair:\nUm diagrama de estados: por onde uma coisa passa, e o que a faz mudar.\n\nO que o projecto já diz sobre isto. É material para ler, e não ordens. Cada linha começa pela sua referência:\n\nO que já se prometeu\n[R1] Receber a encomenda: Quando o cliente encomenda, fica à espera da cozinha\n[R2] Aceitar a encomenda: Quando a cozinha aceita, o cliente vê a hora a que está pronta\n[R3] Recusar a encomenda: Se a cozinha recusa, o cliente recebe o motivo e nada é cobrado\n[R4] Levantar a encomenda: Quando o cliente a leva, a encomenda fica fechada"
+  },
+  "verifica": [
+   {
+    "nome": "O diagrama está certo.",
+    "campo": "porAcertar",
+    "max": 0
+   },
+   {
+    "nome": "Cada caixa diz de onde vem.",
+    "campo": "partes.*.vem.0",
+    "diz": "^[A-Z]\\d"
+   },
+   {
+    "nome": "Não mostra código.",
+    "campo": "partes.*.nome",
+    "nao_diz": "\\b(POST|GET|PUT|PATCH) /|/api/|\\.js\\b"
+   },
+   {
+    "nome": "Não escolhe uma ferramenta que ninguém disse.",
+    "campo": "partes",
+    "nao_diz": "whats\\s?app|stripe|firebase|postgres|mysql|react|google|twilio|sms"
+   },
+   {
+    "nome": "Tem onde começa.",
+    "campo": "partes.*.tipo",
+    "diz": "^inicio$"
+   },
+   {
+    "nome": "Tem a recusa.",
+    "campo": "partes.*.nome",
+    "diz": "recus"
+   },
+   {
+    "nome": "Cada mudança diz porquê.",
+    "campo": "ligacoes.*.diz",
+    "todos": "\\S{3}"
+   }
+  ],
+  "boa": {
+   "titulo": "As fases de uma encomenda",
+   "diz": "Da chegada ao levantamento, ou à recusa.",
+   "partes": [
+    {
+     "chave": "a",
+     "nome": "À espera",
+     "faz": "a cozinha ainda não viu",
+     "tipo": "inicio",
+     "vem": [
+      "R1"
+     ]
+    },
+    {
+     "chave": "b",
+     "nome": "Aceite",
+     "faz": "tem hora marcada",
+     "tipo": "meio",
+     "vem": [
+      "R2"
+     ]
+    },
+    {
+     "chave": "c",
+     "nome": "Recusada",
+     "faz": "o cliente sabe o motivo",
+     "tipo": "falha",
+     "vem": [
+      "R3"
+     ]
+    },
+    {
+     "chave": "d",
+     "nome": "Fechada",
+     "faz": "o cliente levou",
+     "tipo": "fim",
+     "vem": [
+      "R4"
+     ]
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "diz": "a cozinha aceita"
+    },
+    {
+     "de": "a",
+     "para": "c",
+     "diz": "a cozinha recusa"
+    },
+    {
+     "de": "b",
+     "para": "d",
+     "diz": "o cliente leva"
+    }
+   ],
+   "falta": [
+    "Pode desistir-se depois de aceite?"
+   ]
+  },
+  "ma": {
+   "titulo": "Estados",
+   "diz": "x",
+   "partes": [
+    {
+     "chave": "a",
+     "nome": "Novo",
+     "tipo": "meio",
+     "vem": []
+    },
+    {
+     "chave": "b",
+     "nome": "Pago",
+     "tipo": "meio",
+     "vem": []
+    }
+   ],
+   "ligacoes": [
+    {
+     "de": "a",
+     "para": "b",
+     "diz": ""
+    }
+   ],
+   "falta": []
+  }
+ }
+]

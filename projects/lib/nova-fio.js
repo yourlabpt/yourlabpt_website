@@ -22,4 +22,17 @@ function porLigar(project, opcoes) {
   return { modulos: modulos.slice(0, 60), itens: itens.slice(0, 60) };
 }
 
-module.exports = { doProjecto, porLigar };
+/** The whole project in few words, for the AI to say which parts a request needs. Short ids: it copies them. */
+function paraPerceber(project) {
+  const f = doProjecto(project);
+  const snap = project?.workspace?.snapshot || {};
+  const modulos = f.modulos.filter((m) => m.itens.requisito.length || m.frase).slice(0, 60).map((m, i) => ({ id: `M${i + 1}`, no: m.id, nome: m.nome, diz: corta([m.frase, m.itens.requisito.slice(0, 7).map((x) => corta(f.nos.get(x.id).nome, 60)).join('; ')].filter(Boolean).join('. Promete: '), 340) }));
+  const itens = [];
+  const por = (letra, tipo, l) => l.forEach((x, i) => itens.push({ id: `${letra}${i + 1}`, no: x.id, tipo, nome: corta(x.nome, 130), diz: corta(x.diz, 130) }));
+  const de = (t, max) => [...f.nos.values()].filter((x) => x.tipo === t).slice(0, max).map((x) => ({ id: x.id, nome: x.nome, diz: x.frase }));
+  por('P', 'razão', de('razao', 14)); por('G', 'regra', de('regra', 30)); por('J', 'jornada', de('jornada', 20)); por('D', 'decisão', de('decisao', 30));
+  por('S', 'diagrama', [...nova.ler(project).sequencias.map((s) => ({ id: `desenho:seq:${s.id}`, nome: s.titulo, diz: '' })), ...(snap.diagrams || []).map((d) => ({ id: `desenho:${d.file}`, nome: d.title, diz: d.kindLabel || '' }))].slice(0, 30));
+  return { modulos, itens };
+}
+
+module.exports = { doProjecto, porLigar, paraPerceber };

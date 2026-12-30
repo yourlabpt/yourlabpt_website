@@ -281,8 +281,8 @@ function paginaModulo(m, f) {
   const b = m.blocos.map((id) => bloco(id.slice(6))).filter((x) => x?.ficheiros.length);
   const n = m.itens.requisito.length;
   const outros = (t, nome) => (m.itens[t].length ? cartao(`<h3>${nome} <small>${m.itens[t].length}</small></h3><div class="mp-lista">${m.itens[t].slice(0, 8).map((y) => peca(y, false)).join('')}</div>`, 'junto') : '');
-  const pedirAqui = async () => { S.ped = { ...pedidoVazio(), texto: `Em «${m.nome}»: ` }; await ir({ pag: 'Trabalho', tarefa: 'nova' }); const x = document.querySelector('#app textarea'); x?.focus(); x?.setSelectionRange(x.value.length, x.value.length); };
-  return `<div class="fila entre mp-topo"><div>${bt('‹ Todos os módulos', () => irMapa())}<p class="m">${n ? `${conta(n, 'promessa', 'promessas')}${S.d.codigo ? `, ${m.noCodigo} com o código encontrado` : ''}.` : 'Nenhuma promessa escrita.'}${m.falta.length ? ` Falta ${h(eMais(m.falta.map((k) => FALTA_MOD[k])))}.` : ''}</p></div><div class="fila">${bt('Pedir uma mudança aqui', pedirAqui, 'p')}${b.length ? bt('Ler o código', () => explorarCodigo(b[0]), 's') : ''}</div></div>
+  const pedirAqui = () => abrirMesa({ modulo: m.id });
+  return `<div class="fila entre mp-topo"><div>${bt('‹ Todos os módulos', () => irMapa())}<p class="m">${n ? `${conta(n, 'promessa', 'promessas')}${S.d.codigo ? `, ${m.noCodigo} com o código encontrado` : ''}.` : 'Nenhuma promessa escrita.'}${m.falta.length ? ` Falta ${h(eMais(m.falta.map((k) => FALTA_MOD[k])))}.` : ''}</p></div><div class="fila">${bt('Pedir à IA sobre isto', pedirAqui, 'p')}${b.length ? bt('Ler o código', () => explorarCodigo(b[0]), 's') : ''}</div></div>
 <div class="mp-cols">${coluna('Porquê', ['razao', 'regra'], 'Ninguém disse ainda porque existe.', ['razao', 'regra'])}${coluna('Quem usa', ['jornada', 'ecra'], 'Nenhuma jornada passa por aqui.', ['jornada', 'ecra'])}${coluna('O que promete', ['requisito'], 'Nenhum requisito.', m.areas.length ? null : ['requisito'])}${coluna('Como é feito', ['bloco', 'dados', 'codigo'], codigoAVir() ? 'A ler o código…' : 'Ninguém disse onde está o código.', ['bloco'])}</div>
 ${vizinho('Precisa de', m.precisa)}${vizinho('É preciso para', m.serve)}
 ${outros('decisao', 'Decisões que o governam')}${outros('tarefa', 'Mudanças')}`;
@@ -300,10 +300,8 @@ document.addEventListener('mouseover', acender);
 document.addEventListener('focusin', acender);
 
 // ---- o diagrama dos módulos -------------------------------------------------------------------------
-function ligarMapa() {
-  const sitio = document.querySelector('[data-mapa-quadro]');
-  if (!sitio) return;
-  if (!window.DiagramCanvas) { comQuadro().then(() => { if (document.querySelector('[data-mapa-quadro]')) desenhar(); }).catch((e) => avisar(e.message, null, true)); return; }
+/** O desenho dos módulos, para a largura que houver: serve o Mapa e a mesa de pedido. */
+function desenhoDosModulos(largura) {
   const f = fioAgora();
   // Só os que têm promessas, ou que outros precisam: o resto era uma nuvem de caixas soltas.
   // Aquilo de que quase todos precisam (a base de dados) não se desenha: tapava as outras setas. Diz-se ao lado.
@@ -315,7 +313,6 @@ function ligarMapa() {
   // Quem precisa dos outros em cima, aquilo de que todos precisam em baixo. Tantas colunas quantas se lêem, e a altura que for precisa.
   l.sort((a, b) => (b.precisa.length - b.serve.length) - (a.precisa.length - a.serve.length));
   const id = (m) => `m${l.indexOf(m)}`;
-  const largura = sitio.clientWidth || 600;
   const colunas = Math.max(1, Math.min(6, Math.floor(largura / 210), l.length));
   const sitios = Object.fromEntries(l.map((m, i) => [id(m), [(i % colunas) * 250, Math.floor(i / colunas) * 128]]));
   const d = {
@@ -323,9 +320,16 @@ function ligarMapa() {
     components: l.map((m) => ({ id: id(m), type: 'backend', label: m.nome, sublabel: curto(semMarcas(m.frase), 30), caption: m.itens.requisito.length ? conta(m.itens.requisito.length, 'promessa', 'promessas') : 'sem promessas' })),
     connections: l.flatMap((m) => m.precisa.map((x) => f.modulo(x)).filter((x) => l.includes(x)).map((x) => ({ from: id(m), to: id(x) }))),
   };
-  const texto = window.ArchifyDiagram.stringify(d);
+  const altura = Math.round(Math.ceil(l.length / colunas) * 128 * Math.min(1.1, (largura - 56) / (colunas * 250 - 40))) + 300;
+  return { texto: window.ArchifyDiagram.stringify(d), l, ligados, deTodos, colunas, altura };
+}
+function ligarMapa() {
+  const sitio = document.querySelector('[data-mapa-quadro]');
+  if (!sitio) return;
+  if (!window.DiagramCanvas) { comQuadro().then(() => { if (document.querySelector('[data-mapa-quadro]')) desenhar(); }).catch((e) => avisar(e.message, null, true)); return; }
+  const { texto, l, ligados, deTodos, colunas, altura } = desenhoDosModulos(sitio.clientWidth || 600);
   MP.casa = MP.casa || Object.assign(document.createElement('div'), { className: 'casa-quadro mp-quadro' });
-  MP.casa.style.height = `${Math.round(Math.ceil(l.length / colunas) * 128 * Math.min(1.1, (largura - 56) / (colunas * 250 - 40))) + 300}px`;
+  MP.casa.style.height = `${altura}px`;
   sitio.replaceWith(MP.casa);
   if (MP.chave === S.pid + texto) { MP.placa?.refresh(); return; }
   MP.chave = S.pid + texto;

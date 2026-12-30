@@ -289,6 +289,13 @@ async function prepararPedido() {
     Object.assign(p, { run: '', semIA: e.message, liga: lista(l?.sugeridas), ligaveis: lista(l?.itens) });
     avisar(`${e.message} Diga o tamanho, e como se sabe que está pronto.`, null, true);
   }
+  // O que a pessoa ligou na mesa manda. A IA só junta o porquê de cada linha, e o que ela tirou não volta.
+  if (p.daMesa) {
+    const deles = new Map(p.liga.map((x) => [Fio.liso(x.nome), x]));
+    p.liga = p.daMesa.map((x) => ({ ...x, porque: x.porque || deles.get(Fio.liso(x.nome))?.porque || '' }));
+    const ja = new Set(p.liga.map((x) => Fio.liso(x.nome)));
+    p.ligaveis = [...p.liga, ...p.ligaveis.filter((x) => !ja.has(Fio.liso(x.nome)))];
+  }
   p.lido = p.texto;
   desenhar();
 }
@@ -309,7 +316,9 @@ function cartaoLigado(p) {
   };
   const faltam = PedidoTexto.CAMPOS.filter((c) => livres.some((x) => x.campo === c.id));
   const vazios = PedidoTexto.CAMPOS.filter((c) => !p.liga.some((x) => x.campo === c.id) && !p.ligaveis.some((x) => x.campo === c.id));
-  return cartao(`<p class="m">${p.semIA ? 'A IA não respondeu. Isto fala das mesmas coisas que o seu pedido' : 'O que a IA foi buscar ao projecto'}</p><h2>A que é que isto se liga</h2>${g.length ? `<div class="ligado">${g.map((c) => `<section><h4>${h(c.nome)}</h4>${c.itens.map((x) => `<div class="ligado-l"><div><b>${h(x.nome)}</b>${x.porque ? `<span>${h(x.porque)}</span>` : ''}${x.texto ? `<small>${h(curto(x.texto, 200))}</small>` : ''}</div>${bt('×', tirar(x), 'k', `aria-label="Tirar ${h(curto(x.nome, 60))}"`)}</div>`).join('')}</section>`).join('')}</div>` : '<p>A nada, por agora. A IA só recebe a sua frase e o que vai com todos os pedidos deste projecto.</p>'}
+  // Já se escolheu na mesa: aqui só se diz quanto vai, e abre-se para confirmar.
+  if (p.daMesa) return cartao(`<details id="pd-ligado"><summary><span><b>${conta(p.liga.length, 'coisa do projecto vai', 'coisas do projecto vão')} com o pedido</b> <span class="m">${h(g.map((c) => c.nome.toLowerCase()).join('; '))}</span></span></summary>${g.length ? `<div class="ligado">${g.map((c) => `<section><h4>${h(c.nome)}</h4>${c.itens.map((x) => `<div class="ligado-l"><div><b>${h(x.nome)}</b>${x.porque ? `<span>${h(x.porque)}</span>` : ''}</div>${bt('×', tirar(x), 'k', `aria-label="Tirar ${h(curto(x.nome, 60))}"`)}</div>`).join('')}</section>`).join('')}</div>` : ''}</details><div class="elos">${elo('Mudar o que vai, na mesa', () => abrirMesa({ texto: p.texto, saida: 'mudanca', itens: p.liga.map((x) => x.id) }))}</div>`, 'completo');
+  return cartao(`<p class="m">${p.daMesa ? 'O que ligou na mesa' : p.semIA ? 'A IA não respondeu. Isto fala das mesmas coisas que o seu pedido' : 'O que a IA foi buscar ao projecto'}</p><h2>A que é que isto se liga</h2>${g.length ? `<div class="ligado">${g.map((c) => `<section><h4>${h(c.nome)}</h4>${c.itens.map((x) => `<div class="ligado-l"><div><b>${h(x.nome)}</b>${x.porque ? `<span>${h(x.porque)}</span>` : ''}${x.texto ? `<small>${h(curto(x.texto, 200))}</small>` : ''}</div>${bt('×', tirar(x), 'k', `aria-label="Tirar ${h(curto(x.nome, 60))}"`)}</div>`).join('')}</section>`).join('')}</div>` : '<p>A nada, por agora. A IA só recebe a sua frase e o que vai com todos os pedidos deste projecto.</p>'}
 ${faltam.length ? `<details class="dentro1"><summary>Juntar mais alguma coisa</summary><div class="fila junta">${faltam.map((c) => bt(c.nome, juntar(c))).join('')}</div></details>` : ''}${vazios.length ? `<p class="m">O projecto ainda não diz nada sobre: ${h(vazios.map((c) => c.nome.toLowerCase()).join('; '))}.</p>` : ''}`, 'completo');
 }
 /** O texto final. Lê-se antes de enviar, e é este que se envia. */

@@ -14,13 +14,16 @@ const pecas = require('./nova-pecas');
 const leitura = require('./canvas-leitura');
 const paginas = require('./nova-pagina');
 const novoPedido = require('./nova-pedido');
+const { SECRET_PATTERNS } = require('./fitness');
+const Contexto = require('../public/nova/contexto');
+const DiagramaIA = require('../public/nova/diagrama-ia');
 
 /** What a person wrote is never cut without a word: past what fits, it says so. */
 const LONGO = 12000;
 const inteiro = (v) => { const t = String(v || '').trim(); if (t.length > LONGO) throw new Error(`Este texto tem ${t.length} letras, e cabem ${LONGO}. Tire o que não for preciso, ou junte-o em Biblioteca como documento.`); return t; };
 const corta = (v, max) => String(v || '').trim().slice(0, max);
 const linhasDe = (l, fn, max = 80) => l.slice(0, max).map(fn).join('\n');
-const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', explicar_codigo: 'Explicar o código', ligar_modulos: 'Ligar o negócio ao código', nomear_partes: 'Dar nome às partes do código', preparar_pedido: 'Preparar um pedido', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', canvas_ler: 'Ler um aspecto do canvas', canvas_concorrente: 'Ler um concorrente', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças', trabalhar_pagina: 'Ajuda numa página', caderno_folha: 'Escrever uma folha do caderno', caderno_ler: 'Ler as respostas do caderno' };
+const TITULOS = { canvas_ajuda: 'Ajuda no canvas', tirar_de_texto: 'Separar um texto', opcoes_decisao: 'Preparar opções', comparar_fontes: 'Procurar opções actuais', rascunho_pagina: 'Rascunho de uma página', desenhar: 'Primeiro desenho', criticar_desenho: 'Crítica ao desenho', explicar: 'Explicar', explicar_codigo: 'Explicar o código', ligar_modulos: 'Ligar o negócio ao código', nomear_partes: 'Dar nome às partes do código', preparar_pedido: 'Preparar um pedido', perceber_pedido: 'Perceber o que se pede', desenhar_diagrama: 'Desenhar um diagrama', melhorar_texto: 'Melhorar um texto', canvas_inteiro: 'Preencher o canvas', canvas_ler: 'Ler um aspecto do canvas', canvas_concorrente: 'Ler um concorrente', perguntas_pesquisa: 'Escolher o que pesquisar', resumir_pesquisa: 'Resumir a pesquisa', juntar_versoes: 'Juntar duas versões', dividir_pecas: 'Dividir em peças', trabalhar_pagina: 'Ajuda numa página', caderno_folha: 'Escrever uma folha do caderno', caderno_ler: 'Ler as respostas do caderno' };
 
 /** The canvas answers in use or in draft; the project's own, and in the top one the business model's too. */
 function respostasDe(project, sub) {
@@ -44,6 +47,19 @@ const desenhoInteiro = (n, pai) => {
   };
 };
 
+/**
+ * What a person read and approved on the request table goes to the AI word for word: too long or with a key in
+ * it, it is refused with the reason, never cut or changed here.
+ */
+function escolhido(v) {
+  const t = String(v || '').trim();
+  if (!t) return '';
+  if (t.length > Contexto.LIMITE) throw new Error(`O pedido tem ${t.length} letras, e cabem ${Contexto.LIMITE}. Desligue o que não for preciso.`);
+  const segredo = t.split('\n').map((l) => [l, SECRET_PATTERNS.find(([p]) => p.test(l))]).find(([, x]) => x);
+  if (segredo) throw new Error(`Uma linha do pedido parece ter ${segredo[1][1]}: «${segredo[0].slice(0, 40)}…». Tire-a antes de enviar.`);
+  return t;
+}
+
 /** @returns {{ pack: string, input: object }} Throws, in words for the person, when the request makes no sense. */
 function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
   const pedido = String(body.pedido || '');
@@ -64,7 +80,7 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     return { pack: 'tirar_de_texto', input: { sub, texto: corta(textoLido || body.texto, 24000), so: String(body.so || ''), jaTem } };
   }
   if (pedido === 'opcoes') {
-    return { pack: 'opcoes_decisao', input: { sub, pergunta: corta(body.pergunta, 400), mais: corta(body.mais, 400), ...(fontes.length ? { fontes } : {}), projecto: [regras && `Regras do negócio, que nenhuma opção pode partir:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') } };
+    return { pack: 'opcoes_decisao', input: { sub, pergunta: corta(body.pergunta, 400), mais: corta(body.mais, 400), ...(fontes.length ? { fontes } : {}), projecto: escolhido(body.contexto) || [regras && `Regras do negócio, que nenhuma opção pode partir:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, ''), n.alojamento.sitio && `Corre em: ${n.alojamento.sitio}.`, nova.verCasa().regras && `Regras da casa:\n${nova.verCasa().regras}`].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'pesquisar') {
     const pergunta = corta(body.pergunta, 380);
@@ -82,7 +98,7 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     const bloco = n.blocos.find((b) => b.id === pai);
     if (pai && !bloco) throw new Error('O bloco de cima já não existe.');
     const reqs = requisitosDe(project, n, sub);
-    return { pack: 'desenhar', input: { sub, nivel: pai ? 'pecas' : 'topo', mais: corta(body.mais, 400), dentroDe: bloco ? `${bloco.nome}${bloco.frase ? `: ${bloco.frase}` : ''}` : '', ...desenhoInteiro(n, pai), projecto: [n.ideia && `O que a pessoa contou, pelas palavras dela (é o que manda):\n${n.ideia}`, regras && `Regras do negócio:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, pai), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, pai && reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n') } };
+    return { pack: 'desenhar', input: { sub, nivel: pai ? 'pecas' : 'topo', mais: corta(body.mais, 400), dentroDe: bloco ? `${bloco.nome}${bloco.frase ? `: ${bloco.frase}` : ''}` : '', ...desenhoInteiro(n, pai), projecto: escolhido(body.contexto) || [n.ideia && `O que a pessoa contou, pelas palavras dela (é o que manda):\n${n.ideia}`, regras && `Regras do negócio:\n${regras}`, canvas && `Canvas:\n${canvas}`, nova.paraCriticar(project, pai), n.jornadas.length && `Jornadas:\n${n.jornadas.filter(aqui).slice(0, 10).map(jornadas.resumo).join('\n')}`, pai && reqs && `Requisitos:\n${reqs}`].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'pecas') {
     const de = pecas.paraDividir(project, { parte: String(body.parte || ''), primeiro: body.primeiro });
@@ -95,6 +111,15 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
   if (pedido === 'preparar') {
     const texto = inteiro(body.texto);
     return { pack: 'preparar_pedido', input: { sub, texto, blocos: n.blocos.map((b) => b.id), ligaveis: novoPedido.ligaveis(project, { sub, texto }), projecto: [n.ideia && `O que a pessoa contou:\n${n.ideia}`, nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
+  }
+  // The request table (public/nova/mesa.js): what the person means, and a diagram from the lines they chose.
+  if (pedido === 'perceber') {
+    const saida = Contexto.saida(String(body.saida || ''));
+    return { pack: 'perceber_pedido', input: { sub, texto: inteiro(body.texto), saida: saida?.id || '', onde: corta(body.onde, 120), ...require('./nova-fio').paraPerceber(project) } };
+  }
+  if (pedido === 'diagrama') {
+    const antes = body.antes && typeof body.antes === 'object' ? DiagramaIA.ler(body.antes, String(body.tipo || '')) : null;
+    return { pack: 'desenhar_diagrama', input: { sub, tipo: String(body.tipo || ''), contexto: escolhido(body.contexto), mais: corta(body.mais, 1200), antes: antes?.partes.length ? corta([`${antes.titulo}.`, ...antes.partes.map((p) => `- ${p.nome}${p.quem ? ` (${p.quem})` : ''}${p.faz ? `: ${p.faz}` : ''}`), ...antes.ligacoes.map((l) => `- ${antes.partes.find((p) => p.id === l.de).nome} → ${antes.partes.find((p) => p.id === l.para).nome}${l.diz ? `: ${l.diz}` : ''}`)].join('\n'), 6000) : '' } };
   }
   if (pedido === 'explicar') return { pack: 'explicar', input: { sub, nome: String(body.nome || '').slice(0, 200), texto: String(body.texto || '').slice(0, 14000) } };
   if (pedido === 'ligar') return { pack: 'ligar_modulos', input: { sub, ...require('./nova-fio').porLigar(project) } };

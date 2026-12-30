@@ -159,6 +159,7 @@ function knownPaths(snapshot) {
 const Padroes = require('../public/nova/padroes');
 const Ideias = require('../public/nova/ideias');
 const { desenhar, melhorarMetodo } = require('./packs-desenho');
+const { perceberPedido, desenharDiagrama } = require('./packs-mesa');
 const { cadernoFolha, cadernoLer } = require('./packs-caderno');
 const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
@@ -935,6 +936,8 @@ PACKS.canvas_concorrente = canvasConcorrente;
 PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;
+PACKS.perceber_pedido = perceberPedido;
+PACKS.desenhar_diagrama = desenharDiagrama;
 PACKS.juntar_versoes = juntarVersoes;
 PACKS.nomear_partes = nomearPartes;
 PACKS.dividir_pecas = dividirPecas;
@@ -976,6 +979,8 @@ function createPackRunner(deps) {
       method = active.body;
       const project = context.project || (context.projectId && projectOf ? await projectOf(context.projectId) : null);
       prompt = buildInstructions(packId, { ...context, project }, active.body);
+      // To read before sending: what would go out, word for word, and nothing goes out.
+      if (context.soVer) return { prompt, promptVersion: version };
     } catch (error) {
       return { error: error.message, status: 500 };
     }

@@ -8,6 +8,8 @@ const PD = { relogio: 0, porDesenhar: false };
 
 /** `para`: canvas · produto · decisao · tarefa. Sem ele, conforme a página onde se está. */
 async function pedirAlgo({ para = '', caixa: qual = '', texto = '' } = {}) {
+  // Tudo se pede na mesa (mesa.js), com o projecto à vista. O texto do Canvas tem o seu caminho, caixa a caixa.
+  if (para !== 'canvas') return abrirMesa({ texto, saida: { produto: 'mudanca', decisao: 'decisao', tarefa: 'depois' }[para] || (S.pag === 'Decisões' ? 'decisao' : '') });
   const noCanvas = !S.sub;
   if (noCanvas) await ler('tarefas', 'motores');
   const m = S.d.motores || {};

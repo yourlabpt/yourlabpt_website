@@ -261,7 +261,7 @@
       const pad = 28; const { x, y, w, h } = this.scene.bounds;
       const k = clamp(Math.min((box.width - pad * 2) / Math.max(1, w), (box.height - pad * 2) / Math.max(1, h)), 0.08, 1.15);
       // A big drawing opens readable, from the top; «Ajustar» shows it whole.
-      const near = whole || !this.opts.kinds ? k : Math.max(k, 0.7);
+      const near = whole || !(this.opts.kinds || (this.opts.readable && k < 0.5)) ? k : Math.max(k, 0.7);
       // Lanes read from the left: who does it, and the first step.
       const left = near > k && this.scene.shape === 'grid' && w * near > box.width - pad * 2 ? pad : (box.width - w * near) / 2;
       this.view = { k: near, x: left - x * near, y: near > k ? Math.max(pad, (box.height - h * near) / 2) - y * near : (box.height - h * k) / 2 - y * k };

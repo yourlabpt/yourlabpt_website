@@ -444,6 +444,13 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Nos Requisitos,** com mais de quarenta, escolhe-se primeiro a área.
     - **Em «Pedir»,** a escolha «É sobre» diz-se numa linha, e só se abre para a mudar.
     - Nada se apagou: tudo o que saiu da vista está a um toque. O que se abre continua aberto enquanto se está na página.
+34. **Tudo se pede numa mesa, com o projecto à vista,** a pedido do Tulio (30-12-2026): «mostra-me o pedido antes, todos os artefactos usados, e deixa-me escolher». Antes, pedir um diagrama ia logo à IA, com as regras, o canvas e pouco mais. (`public/nova/mesa.js`, `contexto.js`, `diagrama-ia.js`, `lib/packs-mesa.js`)
+    - **A pessoa diz o que quer; a IA diz o que percebeu,** escolhe o que sai (passos, conversa, partes, estados, dados, uma mudança, uma escolha) e liga do projecto o que faz falta. Se duas leituras davam coisas diferentes, pergunta, com respostas para tocar. Sem IA, escolhe-se pelas ligações do Mapa.
+    - **O projecto inteiro liga-se e desliga-se:** os módulos, em peças ou em diagrama, e dentro deles as razões, regras, jornadas, ecrãs, requisitos, partes, tabelas, funções, decisões e diagramas. Também se procura em tudo.
+    - **O pedido escreve-se ao lado, à medida que se escolhe,** e é palavra por palavra o que a IA recebe. Pode mudar-se à mão. Cabem 40 000 letras; acima disso não se corta, pede-se para desligar. Uma linha que pareça uma chave trava o envio. O método e o formato, que são iguais em todos, também se podem ler.
+    - **Cada caixa do diagrama diz de que linhas veio.** A que não veio de nenhuma fica marcada, e pede um «está certa». O que o projecto não diz vem em perguntas, que se respondem ali. Pede-se outra versão dizendo só o que muda.
+    - **Onde fica:** a conversa, nas Sequências; os outros, em `yourlab/diagrams/`, com a origem de cada caixa em `meta.canvas.vem`. Só depois de um «Guardar».
+    - Uma mudança no produto parte da mesma mesa, e segue para o passo de confirmar que já existia. O texto do Canvas continua a pedir-se em cada caixa.
 
 ## Por decidir
 
