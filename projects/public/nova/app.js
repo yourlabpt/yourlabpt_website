@@ -220,10 +220,11 @@ function estadoCurto() {
   if (n) return `${n} à sua espera`;
   return aCorrer().length ? 'A IA está a trabalhar' : 'Nada à sua espera';
 }
-/** O que se usa todos os dias está sempre à vista. As outras páginas abrem-se quando são precisas, ou quando se está numa delas. */
-const DE_SEMPRE = ['Hoje', 'Mapa', 'Trabalho', 'Publicar'];
-const PAGS = 'nova_paginas';
-const paginasAbertas = () => { if (S.pagsAbertas === undefined) { try { S.pagsAbertas = localStorage.getItem(PAGS) === '1'; } catch { S.pagsAbertas = false; } } return S.pagsAbertas || !DE_SEMPRE.includes(S.pag); };
+/** O que se usa todos os dias está sempre à vista. As outras páginas abrem-se quando são precisas; fechadas, vê-se só aquela em que se está. */
+const DE_SEMPRE = ['Hoje', 'Trabalho', 'Publicar'];
+const PAGS = 'nova_paginas2';
+/** No telemóvel, os de todos os dias já estão na barra: «Mais» abre logo os outros. */
+const paginasAbertas = () => { if (S.pagsAbertas === undefined) { try { S.pagsAbertas = localStorage.getItem(PAGS) === '1'; } catch { S.pagsAbertas = false; } } return S.pagsAbertas || Boolean(S.menuAberto); };
 const lembrarPaginas = (sim) => { S.pagsAbertas = sim; try { localStorage.setItem(PAGS, sim ? '1' : ''); } catch { /* sem armazenamento */ } };
 const abrirMenu = (sim) => () => { S.menuAberto = sim; desenhar(); if (sim) document.querySelector('nav.menu .n')?.focus({ preventScroll: true }); };
 function menu() {
@@ -231,14 +232,14 @@ function menu() {
   const grupo = (g) => { const l = GRUPOS.filter((p) => PAGINAS[p].g === g && !DE_SEMPRE.includes(p) && (S.pid || ['Guia', 'Definições'].includes(p))); return l.length ? `<div class="grupo" role="group" aria-label="${g || 'Hoje'}">${g ? `<p>${g}</p>` : ''}${l.map(item).join('')}</div>` : ''; };
   const subs = N().subs.filter((s) => !s.arquivado || s.id === S.sub);
   const nome = S.pid ? nomeSub(S.sub) || S.d.projecto?.name || '…' : 'Todos os projectos';
-  return `<nav class="menu ${S.menuAberto ? 'aberto' : ''}" aria-label="Plataforma">${marca()}<div class="sitio"><b>${h(curto(nome, 60))}</b><span>${h(S.sub ? S.d.projecto?.name : estadoCurto())}</span><select data-m="nivel" aria-label="Onde está: mudar de projecto"><option value="*">Todos os projectos</option>${[...S.projectos, ...(S.pid && S.d.projecto && !S.projectos.some((p) => p.id === S.pid) ? [{ id: S.pid, name: `${S.d.projecto.name} (arquivado)` }] : [])].map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></div>${S.pid ? `${menuPedir()}<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${S.pid ? `<div class="grupo" role="group" aria-label="Todos os dias">${DE_SEMPRE.map(item).join('')}</div><button type="button" class="n mais-pag" aria-expanded="${paginasAbertas()}" ${faz(() => { lembrarPaginas(!paginasAbertas()); desenhar(); })}><span>Todas as páginas</span></button>${paginasAbertas() ? ['Pensar', 'Construir', 'Usar', 'Apoio'].map(grupo).join('') : ''}` : `<div class="grupo">${item('Hoje')}</div>${grupo('Apoio')}`}</div></nav>`;
+  return `<nav class="menu ${S.menuAberto ? 'aberto' : ''}" aria-label="Plataforma">${marca()}<div class="sitio"><b>${h(curto(nome, 60))}</b><span>${h(S.sub ? S.d.projecto?.name : estadoCurto())}</span><select data-m="nivel" aria-label="Onde está: mudar de projecto"><option value="*">Todos os projectos</option>${[...S.projectos, ...(S.pid && S.d.projecto && !S.projectos.some((p) => p.id === S.pid) ? [{ id: S.pid, name: `${S.d.projecto.name} (arquivado)` }] : [])].map((p) => `<option value="p:${h(p.id)}" ${p.id === S.pid && !S.sub ? 'selected' : ''}>${h(p.name)}</option>${p.id === S.pid ? subs.map((s) => `<option value="${h(s.id)}" ${s.id === S.sub ? 'selected' : ''}>› ${h(s.nome)}</option>`).join('') : ''}`).join('')}</select></div>${S.pid ? `${menuPedir()}<div class="procura"><input class="i" type="search" data-m="busca" value="${h(S.busca)}" aria-label="Procurar uma função ou um item" placeholder="Procurar" /></div>` : ''}<div class="lista">${S.pid ? `<div class="grupo" role="group" aria-label="Todos os dias">${DE_SEMPRE.map(item).join('')}</div><button type="button" class="n mais-pag" aria-expanded="${paginasAbertas()}" ${faz(() => { lembrarPaginas(!paginasAbertas()); desenhar(); })}><span>Todas as páginas</span></button>${paginasAbertas() ? ['Pensar', 'Construir', 'Usar', 'Investigar', 'Apoio'].map(grupo).join('') : DE_SEMPRE.includes(S.pag) ? '' : item(S.pag)}` : `<div class="grupo">${item('Hoje')}</div>${grupo('Apoio')}`}</div></nav>`;
 }
 /** No telemóvel: em que projecto se está, no cimo, e os sítios de todos os dias ao pé do polegar. */
 const topoTel = () => `<button type="button" class="topo-tel" aria-label="Mudar de projecto ou de página" ${faz(abrirMenu(true))}><b>${h(S.pid ? nomeSub(S.sub) || S.d.projecto?.name || '…' : 'YourLab Projectos')}</b><span>${h(estadoCurto())}</span></button>`;
 function barra() {
   const b = (p, ic, nome, fn, cls = '') => { const n = p ? contador(p) : 0; return `<button type="button" class="${cls}" ${p && S.pag === p && !S.menuAberto ? 'aria-current="page"' : ''} ${n ? `aria-label="${nome}, ${n} à sua espera"` : ''} ${faz(fn)}>${icone(ic)}<span>${nome}</span>${n ? `<small>${n}</small>` : ''}</button>`; };
   const vai = (p) => () => { S.menuAberto = false; return ir({ pag: p, tarefa: '' }); };
-  return `<nav class="atalhos1" aria-label="Atalhos">${S.pid ? b('Hoje', 'Hoje', 'Hoje', vai('Hoje')) + b('Mapa', 'Mapa', 'Mapa', vai('Mapa')) + b('', 'mais', 'Pedir', () => pedirAlgo(), 'mais1') + b('Trabalho', 'Trabalho', 'Trabalho', vai('Trabalho')) : b('Hoje', 'projectos', 'Projectos', vai('Hoje')) + b('', 'mais', 'Novo', novoProjecto, 'mais1') + b('Definições', 'Definições', 'Definições', vai('Definições'))}${b('', 'menu', S.menuAberto ? 'Fechar' : 'Mais', abrirMenu(!S.menuAberto))}</nav><button type="button" class="menu-fundo ${S.menuAberto ? 'aberto' : ''}" aria-label="Fechar o menu" tabindex="-1" ${faz(abrirMenu(false))}></button>`;
+  return `<nav class="atalhos1" aria-label="Atalhos">${S.pid ? b('Hoje', 'Hoje', 'Hoje', vai('Hoje')) + b('Trabalho', 'Trabalho', 'Trabalho', vai('Trabalho')) + b('', 'mais', 'Pedir', () => pedirAlgo(), 'mais1') + b('Publicar', 'Publicar', 'Publicar', vai('Publicar')) : b('Hoje', 'projectos', 'Projectos', vai('Hoje')) + b('', 'mais', 'Novo', novoProjecto, 'mais1') + b('Definições', 'Definições', 'Definições', vai('Definições'))}${b('', 'menu', S.menuAberto ? 'Fechar' : 'Mais', abrirMenu(!S.menuAberto))}</nav><button type="button" class="menu-fundo ${S.menuAberto ? 'aberto' : ''}" aria-label="Fechar o menu" tabindex="-1" ${faz(abrirMenu(false))}></button>`;
 }
 /** A página inteira, com o que a rodeia. */
 /** Enquanto uma IA usa esta sessão, vê-se em todas as páginas, e o que se faz fica escrito como feito por ela. */
@@ -291,10 +292,11 @@ function pagina() {
   const ronda = S.d.aberta?.id === S.tarefa ? S.d.aberta.change?.round : 0;
   const lead = !mudanca ? p.porque : S.tarefa === 'nova' ? 'Escreva numa frase. A IA trata do resto do pedido.' : `Uma mudança${S.sub || subDe(S.tarefa) ? ` em ${nomeSub(S.sub || subDe(S.tarefa))}` : ''}${ronda > 1 ? `, versão ${ronda}` : ''}. Nada entra no projecto sem o seu sim.`;
   const mod = moduloAberto();
-  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${mod ? ' › Mapa' : ''}${versaoEmUso()}`, mod ? mod.nome : mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, mod ? maiuscula(semMarcas(mod.frase)) : lead, p.guiado && !p.so && !mudanca ? `<div class="vistas" role="group" aria-label="Vista">${[...(p.quadro ? [['quadro', 'Quadro']] : []), ['guiado', 'Guiado'], ['tudo', 'Tudo']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : tudo ? 'tudo' : 'guiado')}" ${faz(() => { S.lin = ''; lembrarVista(k); return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '', '')}
-${mudanca ? '' : linhaPrincipio(S.pag === 'Plano' && S.pl === 'proposta' && !tudo ? 'Proposta' : S.pag)}${guardado}${mudanca || S.pag === 'Mapa' || (S.pag === 'Hoje' && !tudo && !S.sub) ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
+  return `${cabeca(`${S.d.projecto.name}${S.sub ? ` › ${nomeSub(S.sub)}` : ''}${mod ? ' › Mapa' : ''}${versaoEmUso()}`, mod ? mod.nome : mudanca ? (S.tarefa !== 'nova' && S.d.aberta?.title) || 'Uma mudança' : S.pag, mod ? maiuscula(semMarcas(mod.frase)) : lead, mudanca || p.so || !p.guiado ? '' : tudo ? bt('‹ Voltar ao essencial', () => { S.lin = ''; lembrarVista('guiado'); return ir({ vista: 'guiado' }); }) : p.quadro ? `<div class="vistas" role="group" aria-label="Vista">${[['quadro', 'Quadro'], ['guiado', 'Guiado']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${k === (noQuadro ? 'quadro' : 'guiado')}" ${faz(() => { S.lin = ''; lembrarVista(k); return ir({ vista: k }); })}>${t}</button>`).join('')}</div>` : '', mudanca || tudo ? '' : lidoDoRepo(S.pag))}
+${guardado}${mudanca || S.pag === 'Mapa' || (S.pag === 'Hoje' && !tudo && !S.sub) ? '' : cartaoDoRepo()}${noQuadro ? p.quadro() : tudo ? abas() + p.tabs[separador()]() : p.guiado()}
 ${mudanca || S.pag === 'Hoje' ? '' : blocoIA(S.pag)}
-${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}`;
+${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'open'}><summary>A rever aqui, porque outra página mudou: ${rev.length}</summary>${linhas(rev.map((r) => ({ id: r.id, nome: r.texto, desc: r.porque, sub: r.sub, accoes: [ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id }))] })))}</details>`) : ''}
+${mudanca ? '' : rodape(S.pag === 'Plano' && S.pl === 'proposta' && !tudo ? 'Proposta' : S.pag, tudo)}`;
 }
 
 /**
@@ -325,6 +327,10 @@ function desenhar() {
   const escrito = [...document.querySelectorAll('#app textarea[id]')].map((x) => [x.id, x.value, x.defaultValue]).filter(([, a, b]) => a !== b);
   accoes = [];
   const el = document.getElementById('app');
+  // O que se abriu continua aberto, enquanto se está na mesma página.
+  const sitio1 = [S.pid, S.sub, S.pag, S.tarefa].join('|');
+  const abertas1 = S.sitio1 === sitio1 ? [...el.querySelectorAll('details[id][open]')].map((x) => x.id) : [];
+  S.sitio1 = sitio1;
   const campo = ['q', 'busca', 'cg'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
   const foco = campo ? document.activeElement.selectionStart : null;
   // Nem o sítio onde se estava a escrever.
@@ -337,6 +343,7 @@ function desenhar() {
   else if (ehCliente()) html = `<main><div class="dentro">${marca()}${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
   else html = moldura1(pagina());
   if (el.querySelector('[data-ecra] iframe')) { const nova1 = document.createElement('template'); nova1.innerHTML = `<div>${html}</div>`; acertarPagina(el, Object.assign(nova1.content.firstChild, { id: el.id, className: el.className })); } else el.innerHTML = html;
+  for (const id of abertas1) { const x = document.getElementById(id); if (x) x.open = true; }
   for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }
   crescerTodos();
   if (cursor) { const x = document.getElementById(cursor[0]); x?.focus({ preventScroll: true }); x?.setSelectionRange(cursor[1], cursor[2]); }

@@ -118,12 +118,14 @@ function cartaoEstado() {
   const l = divergencias();
   const naoSei = ['A confirmar…', '', ''];
   const cel = (nome, [valor, sub, cls], fn) => `<button type="button" class="cel" ${faz(fn)}><span class="m">${nome}</span><b class="${cls ? `e ${cls}` : ''}">${h(valor)}</b><span class="m">${h(sub)}</span></button>`;
-  return `<section class="b estado" aria-label="Estado agora"><div class="fila entre"><h3>Estado agora</h3><span class="fila junta"><span class="m">${confirmado() ? `Confirmado às ${horaDe(confirmado())}` : S.aConfirmar ? '' : 'Ainda não confirmado hoje'}</span>${S.aConfirmar ? '<span class="m" role="status">A ler o repositório e o código. Pode levar um minuto…</span>' : bt('Confirmar agora', confirmarAgora)}</span></div>
+  const fontesMal = ligada() && !porLer('pasta') && l.length;
+  const frase = [prod ? `No ar: versão ${h(prod.versao)}` : fora ? 'Publica-se por fora' : tarefasDe('completed').length || ligada() ? 'Falta dizer onde está publicado' : 'Ainda não há nada no ar', porLer('tarefas') ? '' : corre.length ? 'A IA está a trabalhar' : 'A IA está à espera de um pedido', fontesMal ? `<b class="e av">As fontes não dizem o mesmo, em ${conta(l.length, 'coisa', 'coisas')}</b>` : ''].filter(Boolean).join('. ');
+  return `<details class="b estado" id="estado-agora"><summary><span><b>Estado agora</b> <span class="m">${frase}.</span></span></summary><div class="fila entre"><span class="fila junta"><span class="m">${confirmado() ? `Confirmado às ${horaDe(confirmado())}` : S.aConfirmar ? '' : 'Ainda não confirmado hoje'}</span>${S.aConfirmar ? '<span class="m" role="status">A ler o repositório e o código. Pode levar um minuto…</span>' : bt('Confirmar agora', confirmarAgora)}</span></div>
 <div class="cels">${cel('No ar', prod ? [`Versão ${prod.versao}`, `${prod.jaEstava ? `Desde ${quando(prod.em)}, sem as confirmações` : quandoHora(prod.em)}${sinal ? (sinal.erro ? `. ${sinal.erro}` : `. Respondeu ${quandoHora(sinal.em)}`) : ''}`, sinal?.erro ? 'av' : ''] : fora ? ['Publica-se por fora', fora, ''] : sinal && !sinal.erro ? ['Responde', `O endereço abriu ${quandoHora(sinal.em)}`, 'ok'] : tarefasDe('completed').length || ligada() ? ['Não sei', 'Diga onde está publicado', 'av'] : ['Ainda nada', 'Ainda não se construiu nada', ''], () => ir({ pag: 'Publicar' }))}
 ${cel('Em teste', teste ? [`Versão ${teste.versao}`, prod && prod.em >= teste.em ? 'Já está no ar' : quandoHora(teste.em), ''] : ['Ainda nada', '', ''], () => ir({ pag: 'Publicar' }))}
 ${cel('A IA está a fazer', porLer('tarefas') ? naoSei : corre.length ? [corre.length === 1 ? curto(corre[0].title, 60) : `${corre.length} coisas`, curto(estadoTarefa(corre[0]).next.replace(' — ', ', '), 70), ''] : ['Nada', 'Está à espera de um pedido', ''], () => ir({ pag: 'Trabalho', tarefa: '', vista: 'guiado' }))}
 ${cel('As fontes dizem o mesmo?', !ligada() ? ['Só há uma', 'Está tudo na plataforma', ''] : porLer('pasta') ? naoSei : l.length ? [`Não, em ${conta(l.length, 'coisa', 'coisas')}`, S.d.deriva ? 'Diga qual está certa' : 'E ainda falta comparar com o código', 'av'] : S.d.deriva ? ['Sim', 'O desenho, os textos e o código', 'ok'] : confirmado() && confirmacoesDaqui()[S.pid].comparou ? [confirmacoesDaqui()[S.pid].n ? `Não, em ${conta(confirmacoesDaqui()[S.pid].n, 'coisa', 'coisas')}` : 'Sim', `Comparado às ${horaDe(confirmado())}. Toque para ler outra vez`, confirmacoesDaqui()[S.pid].n ? 'av' : 'ok'] : ['Por comparar com o código', 'Os textos dizem o mesmo', ''], () => (l.length ? abrirEcra('As fontes não dizem o mesmo', () => cartaoFontes(99) || cartao('<h2>Dizem o mesmo</h2>', 'verde')) : confirmarAgora()))}</div>
-<details><summary>De onde vem isto?</summary>${[['No ar, e em teste', pubs.length ? `Do que se registou em Publicar${prod?.por ? `, por ${prod.por}` : ''}. ${sinal ? 'O endereço foi aberto pela plataforma.' : 'A plataforma ainda não abriu o endereço para confirmar.'}` : 'Do que se regista em Publicar. Ainda não há nada.'], ['A IA', 'Das tarefas, e do que o Claude diz a cada passo.'], ['As fontes', ligada() ? `Do repositório ${S.d.projecto.repository.owner}/${S.d.projecto.repository.name}, lido ${quandoHora(S.d.pasta?.workspace?.syncedAt) || 'ainda nenhuma vez'}.` : 'Não há repositório ligado.']].map(([a, b]) => `<p class="m"><b>${a}.</b> ${h(b)}</p>`).join('')}</details></section>`;
+<details><summary>De onde vem isto?</summary>${[['No ar, e em teste', pubs.length ? `Do que se registou em Publicar${prod?.por ? `, por ${prod.por}` : ''}. ${sinal ? 'O endereço foi aberto pela plataforma.' : 'A plataforma ainda não abriu o endereço para confirmar.'}` : 'Do que se regista em Publicar. Ainda não há nada.'], ['A IA', 'Das tarefas, e do que o Claude diz a cada passo.'], ['As fontes', ligada() ? `Do repositório ${S.d.projecto.repository.owner}/${S.d.projecto.repository.name}, lido ${quandoHora(S.d.pasta?.workspace?.syncedAt) || 'ainda nenhuma vez'}.` : 'Não há repositório ligado.']].map(([a, b]) => `<p class="m"><b>${a}.</b> ${h(b)}</p>`).join('')}</details></details>`;
 }
 
 // ---- a fonte de cada página -------------------------------------------------------------------
@@ -141,10 +143,16 @@ const FONTE_DE = {
   Observar: () => 'Os números que o servidor envia, e o que a plataforma vê quando abre o endereço.',
   Biblioteca: () => `Os documentos, na plataforma.${ligada() ? ' O que a IA lê, no repositório.' : ''}`,
 };
+/** Onde o que se vê é o do repositório, diz-se de quando é, ao lado do título, e lê-se outra vez dali. */
+function lidoDoRepo(pag) {
+  if (!ligada() || !['Requisitos', 'Desenho'].includes(pag)) return '';
+  const em = S.d.pasta?.workspace?.syncedAt;
+  return ` <span class="lido">${em ? `Lido do repositório ${h(quandoHora(em))}. ` : falhou('pasta') ? 'Não consegui ler o repositório agora. ' : S.d.pasta ? 'O repositório ainda não foi lido. ' : ''}${elo(sincA ? 'A ler…' : 'Sincronizar', () => sincronizar())}</span>`;
+}
 function linhaFonte(pag) {
   if (!FONTE_DE[pag]) return '';
   const w = S.d.pasta?.workspace;
-  const usaRepo = ligada() && ['Canvas', 'Requisitos', 'Ecrãs', 'Desenho', 'Decisões', 'Plano', 'Biblioteca'].includes(pag);
+  const usaRepo = ligada() && ['Canvas', 'Ecrãs', 'Decisões', 'Plano', 'Biblioteca'].includes(pag);
   const lido = !usaRepo ? '' : w?.syncedAt ? ` Lido ${quandoHora(w.syncedAt)}.` : falhou('pasta') ? ' Não consegui ler o repositório agora.' : S.d.pasta ? ' O repositório ainda não foi lido.' : '';
   return `<p class="fonte"><b>Fonte.</b> ${h(FONTE_DE[pag]())}${h(lido)}${usaRepo ? ` ${elo(sincA ? 'A ler…' : 'Sincronizar', () => sincronizar())}` : ''}</p>`;
 }

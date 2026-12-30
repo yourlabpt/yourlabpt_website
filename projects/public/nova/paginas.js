@@ -246,7 +246,7 @@ const PAGINAS = {
     },
   },
   Mapa: {
-    g: '', so: true, porque: 'Do porquê ao código, módulo a módulo.', fontes: ['projecto', 'nova', 'pasta', 'tarefas', 'mockups'],
+    g: 'Investigar', so: true, porque: 'Para investigar a fundo: do porquê ao código, módulo a módulo.', fontes: ['projecto', 'nova', 'pasta', 'tarefas', 'mockups'],
     guiado: paginaMapa, tabs: {},
   },
   Caderno: {

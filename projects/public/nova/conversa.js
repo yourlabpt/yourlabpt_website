@@ -134,9 +134,9 @@ function blocoIA(pag) {
   const c = cv(pag);
   const id = `cv-${pag.toLowerCase().replace(/[^a-z]/g, '')}`;
   const enviar = () => perguntarPagina(pag, campoDe(id));
-  return `<section class="b conversa" aria-label="Trabalhar com a IA nesta página"><h3>Trabalhar com a IA nesta página</h3>${cartaoResposta(pag, c)}
+  return `<section class="b conversa" aria-label="Trabalhar com a IA nesta página"><h3>Perguntar à IA</h3>${cartaoResposta(pag, c)}
 <div class="escrever" data-crescer><textarea id="${id}" rows="1" data-enviar aria-label="Pergunte, ou diga o que quer mudar" placeholder="Pergunte, ou diga o que quer mudar">${h(c.r || c.feito || c.aPensar ? '' : c.texto || '')}</textarea><button type="button" class="p redondo" aria-label="Enviar" ${faz(enviar)}>${icone('enviar')}</button><small class="m">${matchMedia('(pointer:coarse)').matches ? '' : `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} e Enter envia. Enter muda de linha.`}</small></div>
-<div class="fila junta">${x.usos().map(([t, fn]) => bt(t, fn || (() => perguntarPagina(pag, t)))).join('')}</div><p class="m"><b>Lê</b> ${h(x.le)}. <b>${/^nada sozinha/.test(x.muda) ? 'Não muda' : 'Pode mudar'}</b> ${h(x.muda)}. Nada entra sem o seu sim.</p></section>`;
+<details id="${id}-ex"><summary>Exemplos, e o que a IA lê aqui</summary><div class="fila junta">${x.usos().map(([t, fn]) => bt(t, fn || (() => perguntarPagina(pag, t)))).join('')}</div><p class="m"><b>Lê</b> ${h(x.le)}. <b>${/^nada sozinha/.test(x.muda) ? 'Não muda' : 'Pode mudar'}</b> ${h(x.muda)}. Nada entra sem o seu sim.</p></details></section>`;
 }
 /**
  * Uma linha é uma pergunta: «Enter» envia. À segunda linha a caixa abre, com o texto todo à vista, e

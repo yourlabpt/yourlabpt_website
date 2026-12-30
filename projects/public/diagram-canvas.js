@@ -265,9 +265,19 @@
       // Lanes read from the left: who does it, and the first step.
       const left = near > k && this.scene.shape === 'grid' && w * near > box.width - pad * 2 ? pad : (box.width - w * near) / 2;
       this.view = { k: near, x: left - x * near, y: near > k ? Math.max(pad, (box.height - h * near) / 2) - y * near : (box.height - h * k) / 2 - y * k };
+      // On a phone the readable size shows a corner only: open on the part most others use, not on an empty one.
+      const hub = near > k && box.width < 640 && this.scene.shape !== 'grid' ? this.hub() : null;
+      if (hub) this.view = { k: near, x: box.width / 2 - (hub.x + hub.w / 2) * near, y: box.height * 0.36 - (hub.y + hub.h / 2) * near };
       this.fitted = true;
       this.place();
       this.paintOver();
+    }
+
+    /** The part with the most lines, or nothing when no part has any. */
+    hub() {
+      const n = new Map();
+      for (const edge of this.scene.edges) for (const id of [edge.from ?? edge.item?.from, edge.to ?? edge.item?.to]) n.set(id, (n.get(id) || 0) + 1);
+      return [...this.scene.nodes].filter((node) => n.get(node.id)).sort((a, b) => n.get(b.id) - n.get(a.id))[0] || null;
     }
 
     zoom(factor, at = null) {

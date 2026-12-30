@@ -38,7 +38,12 @@ const codigoAVir = () => Boolean(ligada()) && S.d.codigo === undefined && !falho
 /** O código que o requisito nomeia já foi encontrado? Só se sabe depois de ler o código. */
 const temCodigoReq = (r) => Boolean(S.d.codigo) && fioAgora().noCodigo(r.chave);
 const guardarFios = (sim, nao = []) => mudar('fios_guardar', { sim: sim.map(({ a, b, porque }) => ({ a, b, porque })), nao: nao.map(({ a, b, porque }) => ({ a, b, porque })) });
-const irMapa = (mod = '') => ir({ pag: 'Mapa', mod, tarefa: '' });
+const irMapa = (mod = '') => { S.q = ''; return ir({ pag: 'Mapa', mod, tarefa: '' }); };
+/** A porta do Mapa: não é uma página de todos os dias, é onde se vai quando se quer saber tudo sobre uma parte. */
+function investigar(id = '') {
+  const m = id && !porLer('pasta') ? fioAgora().modulo(fioAgora().moduloDe(id)) : null;
+  return cartao(`<div class="w">${linhaSimples(`<b>Investigar ${m ? `«${h(m.nome)}» ` : ''}a fundo</b>`, 'Abrir', () => irMapa(m?.id), m ? 'Porque existe, quem o usa, o que promete, e que código o faz' : 'No Mapa: porque existe cada parte, quem a usa, o que promete, e que código a faz')}</div>`, 'junto');
+}
 /** Uma ponta do módulo, para o ligar a outra coisa: a área, ou a parte quando não há área. */
 const pontaDe = (m) => m.areas[0] || m.blocos[0];
 
@@ -173,7 +178,7 @@ function cartaoFio(id, { junto = false } = {}) {
   const chips = mods.map((y) => `<button type="button" class="mp-mod ${y.de === 'talvez' ? 'talvez' : ''}" ${faz(() => irMapa(y.id))}>${h(y.m.nome)}</button>`).join('');
   const pergunta = talvez.length ? `<div class="mp-pergunta"><span>${talvez.length === 1 ? `É mesmo de «${h(talvez[0].m.nome)}»?` : `É de ${h(talvez.map((y) => `«${y.m.nome}»`).join(' e de '))}?`} <span class="m">Pelas palavras, parece.</span></span><span class="fila junta">${bt('Sim', () => guardarFios(talvez.map((y) => ({ a: pontaDe(y.m), b: id, porque: y.porque }))), 's')}${bt('Não', () => guardarFios([], talvez.map((y) => ({ a: pontaDe(y.m), b: id }))))}</span></div>` : '';
   const podeLigar = !['requisito', 'bloco', 'area', 'codigo', 'dados'].includes(x.no.tipo);
-  return cartao(`<div class="fila entre"><h3>Do negócio ao código</h3><span class="fila junta">${chips || '<span class="m">Ainda sem módulo</span>'}</span></div>${pergunta}${linhasF ? `<dl class="mp-fio">${linhasF}</dl>` : talvez.length ? '' : '<p class="m">Ainda não está ligado a nada.</p>'}<div class="elos">${mods[0] ? elo(`Ver «${mods[0].m.nome}» inteiro`, () => irMapa(mods[0].id)) : ''}${podeLigar ? elo('Ligar a um módulo', () => ligarAoModulo(x.no)) : ''}</div>`, `completo ${junto ? 'junto' : ''}`);
+  return cartao(`<div class="fila entre"><h3>Do negócio ao código</h3><span class="fila junta">${chips || '<span class="m">Ainda sem módulo</span>'}</span></div>${pergunta}${linhasF ? `<dl class="mp-fio">${linhasF}</dl>` : talvez.length ? '' : '<p class="m">Ainda não está ligado a nada.</p>'}<div class="elos">${mods[0] ? elo(`Investigar «${mods[0].m.nome}» a fundo`, () => irMapa(mods[0].id)) : ''}${podeLigar ? elo('Ligar a um módulo', () => ligarAoModulo(x.no)) : ''}</div>`, `completo ${junto ? 'junto' : ''}`);
 }
 /** Uma função, para trás: as promessas que a nomeiam, ou o módulo em que está. */
 function fioDoCodigo(path, nome = '', soPromessas = false) {
@@ -238,21 +243,22 @@ function paginaMapa() {
   const l0 = com.length ? com : f.modulos;
   const sem = com.length ? f.modulos.filter((m) => !com.includes(m)) : [];
   if (!l0.length) return cartao(`<h2>Ainda não há o que ligar</h2><p>O mapa nasce dos requisitos, por área, e das partes do Desenho. Comece por um dos dois.</p><div class="fila">${bt('Escrever requisitos', () => ir({ pag: 'Requisitos' }), 'p')}${bt('Desenhar as partes', () => ir({ pag: 'Desenho' }), 's')}</div>`, 'foco');
-  const l = MP.so ? l0.filter((m) => m.falta.includes(MP.so)) : l0;
+  const l = (MP.so ? l0.filter((m) => m.falta.includes(MP.so)) : l0).filter((m) => passa(m.nome, m.frase, ...m.itens.requisito.map((y) => f.nos.get(y.id)?.nome)));
   const espera = porConfirmarTudo().length;
   const inteiros = l0.filter((m) => !m.falta.length).length;
   const faltam = l0.some((m) => m.falta.some((k) => ['razao', 'jornada'].includes(k)));
   const passo = (k, nome, valor, sub) => `<button type="button" class="mp-passo" aria-pressed="${MP.so === k}" ${k ? faz(() => { MP.so = MP.so === k ? '' : k; MP.modo = 'lista'; desenhar(); }) : 'disabled'}><span class="m">${nome}</span><b>${valor}</b><span class="m">${sub}</span></button>`;
   const tem = (k) => l0.filter((m) => !m.falta.includes(k)).length;
-  const topo = cartao(`<h2>${inteiros === l0.length ? 'Tudo vai do porquê ao código' : `${inteiros} de ${conta(l0.length, 'módulo vai', 'módulos vão')} do porquê ao código`}</h2>
+  const cobertura = cartao(`<h2>${inteiros === l0.length ? 'Tudo vai do porquê ao código' : `${inteiros} de ${conta(l0.length, 'módulo vai', 'módulos vão')} do porquê ao código`}</h2>
 <div class="mp-passos">${passo('razao', 'Porquê', tem('razao'), `de ${l0.length} módulos`)}${passo('jornada', 'Quem usa', tem('jornada'), `de ${l0.length} módulos`)}${passo('requisito', 'O que promete', f.contas.requisitos, 'promessas')}${passo('bloco', 'Código', ligada() ? (codigoAVir() ? '…' : f.contas.noCodigo) : 'Por ligar', !ligada() ? 'falta o repositório' : codigoAVir() ? 'a ler o código, uns segundos' : 'promessas com o código encontrado')}</div>
-<div class="fila">${espera ? bt(`Confirmar ${conta(espera, 'ligação', 'ligações')}`, confirmarLigacoes, 'p') : ''}${faltam ? bt(MP.aPensar ? 'A IA está a ler…' : 'Pedir à IA as que faltam', pedirLigacoes, espera ? 's' : 'p', MP.aPensar ? 'disabled' : '') : ''}</div>`, 'completo');
+<div class="fila">${espera ? bt(`Confirmar ${conta(espera, 'ligação', 'ligações')}`, confirmarLigacoes, 's') : ''}${faltam ? bt(MP.aPensar ? 'A IA está a ler…' : 'Pedir à IA as que faltam', pedirLigacoes, 's', MP.aPensar ? 'disabled' : '') : ''}</div>`, 'completo');
   const modo = (k, t) => `<button type="button" class="t" aria-pressed="${MP.modo === k}" ${faz(() => { MP.modo = k; desenhar(); })}>${t}</button>`;
   const cab = `<div class="fila entre"><h3>${MP.so ? `Falta dizer ${FALTA_MOD[MP.so]}` : 'Os módulos'} <small>${l.length}</small></h3><div class="vistas" role="group" aria-label="Como ver">${modo('lista', 'Lista')}${modo('desenho', 'Diagrama')}</div></div>`;
-  return falta('pasta', 'o repositório') + topo
-    + (MP.modo === 'desenho' ? cartao(`${cab}<div data-mapa-quadro style="width:100%"><p class="m">A desenhar…</p></div><p class="dica">Uma seta diz que um módulo precisa do outro. Toque duas vezes num para o abrir.</p>`, 'mesa-c4')
-      : cartao(`${cab}<div class="w">${l.map(linhaMod).join('') || '<p class="m">Não falta em nenhum.</p>'}</div>${MP.so ? elo('Ver todos', () => { MP.so = ''; desenhar(); }) : ''}`, 'junto')
-        + (sem.length && !MP.so ? `<details class="dobra"><summary>${conta(sem.length, 'parte do desenho', 'partes do desenho')} sem nenhuma promessa escrita</summary>${cartao(`<p class="m">Existem no código ou no desenho, e nenhum requisito diz para que servem.</p><div class="w">${sem.map(linhaMod).join('')}</div>`, 'junto')}</details>` : ''));
+  const procura = l0.length > 6 ? `<label class="so-leitor" for="mp-q">O que quer investigar?</label><input class="i" id="mp-q" type="search" data-m="q" value="${h(S.q || '')}" placeholder="O que quer investigar? Por exemplo: agenda, pagamentos" />` : '';
+  return falta('pasta', 'o repositório')
+    + (MP.modo === 'desenho' ? cartao(`${cab}<div data-mapa-quadro style="width:100%"><p class="m">A desenhar…</p></div><p class="dica">Uma seta diz que um módulo precisa do outro. Toque duas vezes num para o abrir.</p>`, 'mesa-c4') + cobertura
+      : cartao(`${procura}${cab}<div class="w">${l.map(linhaMod).join('') || `<p class="m">${S.q ? 'Nenhum módulo fala disso. Em «Procurar», no menu, encontra também funções e decisões.' : 'Não falta em nenhum.'}</p>`}</div>${MP.so ? elo('Ver todos', () => { MP.so = ''; desenhar(); }) : ''}`, 'junto')
+        + cobertura + (sem.length && !MP.so && !S.q ? `<details class="dobra"><summary>${conta(sem.length, 'parte do desenho', 'partes do desenho')} sem nenhuma promessa escrita</summary>${cartao(`<p class="m">Existem no código ou no desenho, e nenhum requisito diz para que servem.</p><div class="w">${sem.map(linhaMod).join('')}</div>`, 'junto')}</details>` : ''));
 }
 /** Um módulo: quatro colunas, do porquê ao código. Tocar numa coisa abre-a; passar por cima mostra a que se liga. */
 function paginaModulo(m, f) {

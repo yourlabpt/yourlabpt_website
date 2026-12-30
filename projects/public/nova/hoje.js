@@ -60,18 +60,18 @@ function guiadoHoje() {
   const s = N().subs.find((x) => x.id === S.sub);
   const subs = N().subs.filter((x) => !x.arquivado);
   // Antes de ler tudo, não se diz que não há nada.
-  if (porLer(...PARA_CONTAR)) return cartaoEstado() + cartao('<h2>A ver o que espera por si…</h2><p class="m">A ler as tarefas, as decisões e os ecrãs.</p>', 'passo') + blocoIA('Hoje');
+  if (porLer(...PARA_CONTAR)) return cartao('<h2>A ver o que espera por si…</h2><p class="m">A ler as tarefas, as decisões e os ecrãs.</p>', 'passo') + cartaoEstado() + blocoIA('Hoje');
   if (S.sub) return cartaoAgora(esperaEmHoje(), nada) + cartaoAcordar() + cartao(`<h3>${h(s.nome)}</h3><p>${h(s.frase || 'Falta dizer, numa frase, o que faz.')}</p><p class="m">Estado: ${h(estadoSub(s))}</p>`) + blocoIA('Hoje');
   const l = esperaEmHoje();
   const urgente = l.filter((x) => !/^e:(canvas|rev|rv)/.test(x.id));
   const mais = urgente.length ? l.filter((x) => x !== urgente[S.saltar % urgente.length]) : l;
   const pronto1 = aConstrucao().pecas.length ? '' : cartaoPronto();
   lerRevisoes(tarefasDe('waiting_review'));
-  return cartaoEstado()
-    + (urgente.length ? primeiroIsto(urgente) : cartaoPasso(mais.length > 0))
+  // Primeiro o que pede uma pessoa. O resto está numa linha, e abre-se quando se quer saber.
+  return (urgente.length ? primeiroIsto(urgente) : cartaoPasso(mais.length > 0))
     + (mais.length ? cartao(`<h3>Também à sua espera: ${mais.length}</h3><div class="w">${mais.slice(0, 5).map((x) => linhaSimples(`<b>${h(curto(semMarcas(x.nome), 120))}</b>`, x.botao, x.fazer, fraseInteira(x.desc || '', 160))).join('')}</div>${mais.length > 5 ? elo(`Ver as ${l.length}`, () => ir({ vista: 'tudo' })) : ''}`, 'junto') : '')
-    + cartaoVolta(!urgente.length) + cartaoDesde() + linhaLeitura() + cartaoFontes() + cartaoAcordar() + cartaoDoRepo(true) + blocoIA('Hoje')
-    + `<details class="dobra"><summary>Mais sobre este projecto</summary>${N().ideia ? cartao(`<h3>O que contou</h3><p class="dito">${h(curto(N().ideia, 700))}</p>${bt('Ler e mudar', verIdeia, 's')}`) : ''}${oPacote() ? '' : cartaoPreencher()}${pronto1}${cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}</div>`, 'junto')}</details>`;
+    + linhaLeitura() + cartaoAcordar() + cartaoDoRepo(true) + cartaoEstado() + blocoIA('Hoje')
+    + `<details class="dobra" id="mais-hoje"><summary>Mais sobre este projecto</summary>${cartaoDesde()}${cartaoVolta(!urgente.length)}${cartaoFontes()}${investigar()}${N().ideia ? cartao(`<h3>O que contou</h3><p class="dito">${h(curto(N().ideia, 700))}</p>${bt('Ler e mudar', verIdeia, 's')}`) : ''}${oPacote() ? '' : cartaoPreencher()}${pronto1}${cartao(`<h3>Subprojectos</h3>${subs.length ? `<div class="w">${subs.map((x) => linhaSimples(`<b>${h(x.nome)}</b>`, estadoSub(x), () => ir({ sub: x.id, pag: 'Hoje' }))).join('')}</div>` : '<p class="m">Um projecto simples não precisa deles.</p>'}<div class="elos">${elo('Juntar um subprojecto', novoSub)}</div>`, 'junto')}</details>`;
 }
 
 // ---- todos os projectos ----------------------------------------------------------------------

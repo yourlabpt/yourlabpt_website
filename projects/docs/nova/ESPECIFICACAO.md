@@ -435,6 +435,15 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Nada se escreve sem um sim.** Mostra o que entra, sai e muda, o que vai custar a mudar, e que parte cumpre cada área de requisitos. Com o sim, escreve os diagramas e `docs/estado-actual.md` num só gesto, e o Desenho das páginas passa a ser esse. Se alguém mudou um diagrama entretanto, recusa.
     - **O que já está desenhado é o ponto de partida.** Nomes, frases e ligações entre diagramas ficam enquanto o código existir. Uma ligação que o código não mostra fica, e diz-se que está por confirmar. Ler duas vezes seguidas não muda nada, e não gasta nada.
     - **Lê** JavaScript, TypeScript, Python e as outras linguagens do leitor: rotas de Express, Flask, FastAPI, Go, Java, C# e PHP. Não lê ainda as rotas de Django, Rails nem as que o Next.js tira do nome dos ficheiros.
+33. **O Mapa sai do menu, e cada página mostra primeiro o essencial,** a pedido do Tulio (30-12-2026): «parece-me um pouco complexo», e o Mapa «não deve estar em evidência, mas ser uma investigação a fundo». Corrige o ponto 30.
+    - **Menu:** Hoje, Trabalho e Publicar. As outras páginas estão em «Todas as páginas», que começa fechado; numa delas, vê-se só o nome dessa. No telemóvel: Hoje, Trabalho, Pedir, Publicar e Mais, e «Mais» mostra logo todas.
+    - **O Mapa é onde se vai investigar.** Está no grupo «Investigar» e abre-se de onde nasce a dúvida: «Investigar … a fundo», no Desenho, numa área de requisitos, no cartão «Do negócio ao código» e em Hoje. Começa por perguntar o que se quer investigar; quanto está ligado vem depois.
+    - **O cimo de cada página é o nome e uma frase.** O princípio, a fonte e «Todas as opções desta página» (o antigo «Tudo») passaram para o fim. Quando se está em todas as opções, há «Voltar ao essencial». No Desenho e nos Requisitos, «Sincronizar» fica ao lado do título.
+    - **Hoje** começa pelo que pede uma pessoa. O estado é uma linha que se abre. A volta, a última visita e as fontes estão em «Mais sobre este projecto»; se as fontes não disserem o mesmo, a linha do estado di-lo.
+    - **No Desenho, ver e mexer são dois momentos:** as ferramentas aparecem com «Editar». Sem nada desenhado, estão logo lá. A legenda e as versões abrem-se debaixo do desenho. «Onde corre» passou para lá. Num telemóvel, o quadro abre na parte com mais ligações.
+    - **Nos Requisitos,** com mais de quarenta, escolhe-se primeiro a área.
+    - **Em «Pedir»,** a escolha «É sobre» diz-se numa linha, e só se abre para a mudar.
+    - Nada se apagou: tudo o que saiu da vista está a um toque. O que se abre continua aberto enquanto se está na página.
 
 ## Por decidir
 

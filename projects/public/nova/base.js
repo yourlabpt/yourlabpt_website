@@ -207,6 +207,9 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
     if (c.tipo === 'ideia') return pergunto(c.id) ? `<div class="casa inteira"><details class="pq pensar"><summary>${h(ideia(c.id).pergunta)}</summary><p>${h(ideia(c.id).porque)}</p></details></div>` : '';
     const so = c.quando ? `data-quando="${h(c.quando.join('='))}"` : '';
     const inteira = frase || ['texto', 'casos', 'cartoes', 'ficheiro'].includes(c.tipo) ? 'inteira' : '';
+    // Uma escolha que quase sempre é a mesma diz-se numa linha, e só se abre para a mudar.
+    const escolhida = c.dobra && c.opcoes.find(([v, , , parado]) => v === c.valor && !parado);
+    if (escolhida) return `<div class="casa inteira" ${so}><details class="escolha1"><summary>${h(c.dobra)} <b data-escolhida>${h(escolhida[1])}</b></summary><div class="campo" role="group" aria-label="${h(c.nome)}">${dentro}</div></details></div>`;
     if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="casa inteira" ${so}><div class="campo" role="group" aria-label="${h(c.nome)}">${h(c.nome)}${dentro}</div></div>`;
     return `<div class="casa ${inteira}" ${so}><label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>${porque}</div>`;
   };
@@ -231,6 +234,7 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
   const acertar = () => { for (const x of f.querySelectorAll('[data-quando]')) { const [k, v] = x.dataset.quando.split('='); x.hidden = new FormData(f).get(k) !== v; } };
   if (rascunho) f.addEventListener('input', () => guardarRascunho(rascunho, Object.fromEntries([...new FormData(f)].filter(([k, x]) => typeof x === 'string' && f.elements[k]?.matches?.('textarea,input:not([type=password])')))));
   f.addEventListener('change', acertar);
+  f.addEventListener('change', (ev) => { const d1 = ev.target.closest('.escolha1'); if (d1 && ev.target.checked) d1.querySelector('[data-escolhida]').textContent = ev.target.closest('label').querySelector('b').textContent; });
   acertar();
   f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
   if (perigo) f.querySelector('.p').classList.add('perigo');
