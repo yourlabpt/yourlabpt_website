@@ -1135,6 +1135,67 @@ test('the application of a change opens from its branch, with a ticket, and neve
   assert.deepEqual([res.status, res.body.semPagina], [409, true]);
 });
 
+test('before and after: two pages when the page changes, the reason when it cannot, and never the same thing twice', async (t) => {
+  const { base, call, origin, root, task } = await server(t);
+  const page = (text) => `<!doctype html><html><head></head><body><h1>${text}</h1></body></html>`;
+  const other = pushToMain(origin, path.dirname(root), { 'public/index.html': page('Loja'), 'public/ajuda.html': page('Ajuda antiga'), 'lib/conta.py': 'x = 1\n' });
+  const branch = (name, file, text) => {
+    git(other, ['checkout', '-q', '-B', name, 'main']);
+    fs.writeFileSync(path.join(other, file), text);
+    git(other, ['commit', '-qam', name]);
+    git(other, ['push', '-q', '-f', 'origin', name]);
+  };
+  const open = async (id, name) => { const res = await call('POST', `/work-items/${id}/done`, { summary: 'feito', branch: name }); assert.equal(res.status, 200, res.body.message); };
+  const read = async (url) => (await fetch(`${new URL(base).origin}${url}`)).text();
+
+  // The page the change touches is the one that opens, on both sides.
+  branch('claude/ajuda', 'public/ajuda.html', page('Ajuda nova'));
+  await open('witem_aaa111', 'claude/ajuda');
+  let res = await call('POST', '/work-items/witem_aaa111/change/vista');
+  assert.deepEqual([res.status, res.body.tipo, res.body.pagina], [200, 'pagina', 'ajuda.html']);
+  assert.match(await read(res.body.antes), /Ajuda antiga/);
+  assert.match(await read(res.body.depois), /Ajuda nova/);
+
+  // Nothing the page loads: no two equal frames.
+  branch('claude/conta', 'lib/conta.py', 'x = 2\n');
+  await open('witem_bbb222', 'claude/conta');
+  assert.equal((await call('POST', '/work-items/witem_bbb222/change/vista')).body.tipo, 'igual');
+
+  // A server behind it: said once, with the way to run it.
+  git(other, ['checkout', '-q', '-B', 'claude/conta', 'main']);
+  fs.writeFileSync(path.join(other, 'package.json'), JSON.stringify({ scripts: { start: 'node server.js' } }));
+  git(other, ['add', '-A']);
+  git(other, ['commit', '-qm', 'server']);
+  git(other, ['push', '-q', '-f', 'origin', 'claude/conta']);
+  await call('GET', '/work-items/witem_bbb222/change?novo=1');
+  res = await call('POST', '/work-items/witem_bbb222/change/vista');
+  assert.deepEqual([res.body.tipo, res.body.servidor, res.body.comando], ['sem', true, 'npm install && npm start']);
+
+  // While the repository's tests run, the page asks only for them.
+  assert.deepEqual((await call('GET', '/work-items/witem_aaa111/change/ci')).body, { state: 'none', url: '' });
+  task('witem_aaa111').change.status = 'merged';
+  assert.equal((await call('GET', '/work-items/witem_aaa111/change/ci')).status, 404);
+});
+
+test('the same review is read once for the list and the page; new tests, or asking again, read it anew', async (t) => {
+  const changes = require('../lib/changes');
+  const real = { files: changes.files, ci: changes.ci };
+  t.after(() => Object.assign(changes, real));
+  const { call } = await server(t);
+  await call('POST', '/work-items/witem_aaa111/resolve/apply', { files: [{ path: 'src/coupons/expire.js', content: 'module.exports = 1;\n' }] });
+  let reads = 0;
+  changes.files = (...args) => { reads += 1; return real.files(...args); };
+  const get = async (q = '') => (await call('GET', `/work-items/witem_aaa111/change${q}`)).body;
+  await get();
+  await get();
+  assert.equal(reads, 1);
+  changes.ci = async () => ({ state: 'failure', url: '' });
+  assert.equal((await get()).ci.state, 'failure');
+  assert.equal(reads, 2);
+  await get('?novo=1');
+  assert.equal(reads, 3);
+});
+
 test('saying no to a choice sends the piece back with what the person wants, in one act, ADR or not', async (t) => {
   const { call, task, asKey, root } = await server(t);
   const id = 'witem_aaa111';

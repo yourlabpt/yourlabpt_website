@@ -315,3 +315,6 @@ h3 small{font-weight:400;color:var(--claro)}
 @media(max-width:820px){.niveis{overflow-x:auto;scrollbar-width:none;border-radius:var(--r-peca)}.niveis::-webkit-scrollbar{display:none}.niveis button{flex:0 0 auto;max-width:150px}}
 /* Textos que mudaram, para ler: a linha dobra em vez de fugir do ecrã. */
 .textos1 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:16px;line-height:1.5}
+/* O antes e o depois, em palavras */
+.ad{display:grid;gap:12px;width:100%;box-sizing:border-box;padding:16px;border:1px solid var(--traco);border-radius:var(--r-peca)}.ad+.ad,.dobra>.ad{margin-top:12px}.ad h3{overflow-wrap:anywhere}
+.ad ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}.ad li{overflow-wrap:anywhere;line-height:1.5}.ad figure:first-child li{color:var(--claro)}

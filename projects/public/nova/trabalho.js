@@ -12,9 +12,9 @@ const TR = { lidas: {}, aLer: false, textos: {}, conteudo: {} };
 const versaoDe = (t) => [t.change?.headSha, t.change?.round, t.change?.updatedAt, t.updatedAt].join('|');
 /** O que os ficheiros da mudança dizem agora. O que a pessoa viu vale para isto, e não para o que vier depois. */
 const conteudoDe = (t) => TR.conteudo[t.id] || versaoDe(t);
-const guardarRevisao = (t, m) => { TR.conteudo[t.id] = m.versao; TR.lidas[t.id] = { versao: versaoDe(t), pode: m.gate.canMerge, presos: lista(m.blocks), soTextos: lista(m.files).length > 0 && m.files.every((f) => f.artefact) }; };
+const guardarRevisao = (t, m) => { TR.conteudo[t.id] = m.versao; TR.lidas[t.id] = { versao: versaoDe(t), pode: m.gate.canMerge, presos: lista(m.blocks), soTextos: lista(m.files).length > 0 && m.files.every((f) => f.texto) }; };
 const revisaoDe = (t) => (TR.lidas[t.id]?.versao === versaoDe(t) ? TR.lidas[t.id] : null);
-/** Lê o que falta, uma de cada vez, e volta a desenhar no fim. Uma que falhe não pára as outras. */
+/** Lê o que falta, três de cada vez, e volta a desenhar no fim. Uma que falhe não pára as outras. */
 async function lerRevisoes(l) {
   const faltam = l.filter((t) => t.status === 'waiting_review' && t.change?.status === 'open' && !revisaoDe(t)).slice(0, 8);
   if (!faltam.length || TR.aLer) return;
@@ -22,10 +22,12 @@ async function lerRevisoes(l) {
   const { pid } = S;
   // Em Hoje mostra-se o que a primeira promete: o texto do pedido não vem na lista.
   if (S.pag === 'Hoje' && !TR.textos[faltam[0].id]) TR.textos[faltam[0].id] = await api(T(faltam[0])).then((r) => (r.workItem || r.task || r).descriptionMarkdown || '').catch(() => '');
-  for (const t of faltam) {
-    try { guardarRevisao(t, await api(`${W(t)}/change`)); } catch { TR.lidas[t.id] = { versao: versaoDe(t), pode: false, presos: [], falhou: true }; }
-    if (pid !== S.pid) break;
-  }
+  const fila = [...faltam];
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let t = fila.shift(); t && pid === S.pid; t = fila.shift()) {
+      try { guardarRevisao(t, await api(`${W(t)}/change`)); } catch { TR.lidas[t.id] = { versao: versaoDe(t), pode: false, presos: [], falhou: true }; }
+    }
+  }));
   TR.aLer = false;
   if (pid === S.pid && ['Trabalho', 'Hoje'].includes(S.pag) && !S.tarefa && !S.ecra && !aEscrever()) desenhar();
 }
@@ -218,7 +220,7 @@ function paginaTarefa() {
   const rv = S.d.mudanca?.id === t.id ? S.d.mudanca : null;
   if (rv) guardarRevisao(t, rv);
   const run = TaskState.activeRun(t);
-  const relerT = async () => { esquecer('tarefas', 'decisoes'); S.d.aberta = null; S.d.mudanca = null; await abrirTarefa(); await carregar(); };
+  const relerT = async () => { esquecer('tarefas', 'decisoes'); await relerAberta({ novo: true }); await carregar(); };
   const post = (c, body, aviso) => async () => { await api(`${W(t)}${c}`, { method: 'POST', body }); avisar(aviso); await relerT(); };
   const campos = [{ id: 'title', nome: 'O que quer?', padrao: 'tarefa', valor: t.title, obrigatorio: true }, { id: 'descriptionMarkdown', nome: 'Como se sabe que está pronto?', tipo: 'texto', linhas: 8, valor: t.descriptionMarkdown, obrigatorio: true }, { id: 'complexity', nome: 'Tamanho', tipo: 'escolha', valor: t.complexity, opcoes: TAMANHO }];
   const editar = () => janela('Mudar a tarefa', campos, async (v) => { await api(T(t), { method: 'PATCH', body: v }); await relerT(); });

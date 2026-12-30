@@ -290,6 +290,27 @@ ${rev.length && S.pag !== 'Hoje' && !mudanca ? cartao(`<details ${tudo ? '' : 'o
 ${p.vem && !mudanca ? `<div class="relacoes">${relacao('Muda por causa de', p.vem)}${relacao('Ao mudar, reveja', p.vai)}</div>` : ''}`;
 }
 
+/**
+ * Acerta a página que está à vista com a nova, em vez de a deitar fora: uma aplicação aberta numa moldura recomeça do
+ * princípio sempre que sai da página, e perdia-se o que alguém estava a experimentar. O que se abriu continua aberto.
+ */
+function acertarPagina(a, b) {
+  if (a.dataset?.ecra && a.dataset.ecra === b.dataset?.ecra) return;
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.tagName === 'DETAILS')) a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value && !(name === 'open' && a.tagName === 'DETAILS')) a.setAttribute(name, value);
+  const tem = (x) => x.nodeType === 1 && (x.matches('[data-ecra]') || x.querySelector('[data-ecra]'));
+  const igual = (x, y) => x.nodeType === y.nodeType && x.nodeName === y.nodeName && Boolean(tem(x)) === Boolean(tem(y));
+  let x = a.firstChild;
+  for (const y of [...b.childNodes]) {
+    // Uma moldura espera pelo seu lugar: o que vier antes entra antes dela, e o que já não existe sai.
+    while (x && tem(y) && !tem(x)) { const fora = x; x = x.nextSibling; fora.remove(); }
+    if (!x || (tem(x) && !tem(y))) { a.insertBefore(y, x); continue; }
+    const depois = x.nextSibling;
+    if (!igual(x, y)) x.replaceWith(y); else if (x.nodeType === 1) acertarPagina(x, y); else if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue;
+    x = depois;
+  }
+  while (x) { const fora = x; x = x.nextSibling; fora.remove(); }
+}
 function desenhar() {
   // O quadro sai e volta a entrar: quem estava a escrever nele continua no mesmo sítio.
   const noQuadro = document.activeElement?.closest?.('.casa-quadro,.sq') ? document.activeElement : null;
@@ -308,7 +329,7 @@ function desenhar() {
   else if (S.d.nova && S.d.projecto && ((S.reuniao && oCaderno()) || (S.cadCliente && ehCliente()))) html = reuniaoCad();
   else if (ehCliente()) html = `<main><div class="dentro">${marca()}${S.d.nova && S.d.projecto ? ecraCliente() : '<p class="espera">A abrir…</p>'}<div class="fila">${bt('Todos os projectos', () => ir({ pid: '' }))}</div></div></main>`;
   else html = moldura1(pagina());
-  el.innerHTML = html;
+  if (el.querySelector('[data-ecra] iframe')) { const nova1 = document.createElement('template'); nova1.innerHTML = `<div>${html}</div>`; acertarPagina(el, Object.assign(nova1.content.firstChild, { id: el.id, className: el.className })); } else el.innerHTML = html;
   for (const [id, v, antes] of escrito) { const x = document.getElementById(id); if (x && x.defaultValue === antes) x.value = v; }
   crescerTodos();
   if (cursor) { const x = document.getElementById(cursor[0]); x?.focus({ preventScroll: true }); x?.setSelectionRange(cursor[1], cursor[2]); }

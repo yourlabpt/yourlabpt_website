@@ -21,6 +21,32 @@ const testeDe = (regra, testes) => { const r = palavrasDe(regra); return testes.
 /** Uma linha que se liga e desliga com um toque, e diz em que estado está. */
 const linhaVisto = (texto1, visto, fn, [sim, nao], mais = '') => `<div class="visto1 ${visto ? 'sim' : ''}"><button type="button" role="switch" aria-checked="${visto}" ${faz(fn)}><i aria-hidden="true"></i><span>${h(maiuscula(texto1))}${mais ? `<br><span class="m">${h(mais)}</span>` : ''}</span><b class="e ${visto ? 'ok' : ''}">${visto ? sim : nao}</b></button></div>`;
 
+/** Como se mostra o antes e o depois desta versão da mudança. Pergunta-se uma vez, e a página espera sem parar o resto. */
+function vistaDaMudanca(t) {
+  const chave = `${t.id}|${conteudoDe(t)}`;
+  TR.vista = TR.vista || {};
+  const tem = TR.vista[chave];
+  // Os endereços valem duas horas.
+  if (tem && Date.now() - tem.em < 100 * 60000) return { chave, ...tem };
+  TR.vista[chave] = { em: Date.now() };
+  delete EC.url[`vista:antes|${chave}`];
+  delete EC.url[`vista:depois|${chave}`];
+  api(`${W(t)}/change/vista`, { method: 'POST', body: {} }).catch((e) => ({ tipo: 'erro', message: e.message })).then((r) => { TR.vista[chave] = { em: Date.now(), ...r }; if (S.tarefa === t.id) desenhar(); });
+  return { chave, ...TR.vista[chave] };
+}
+/** O que muda no que se lê, ficheiro a ficheiro: o que lá estava, e o que passa a estar. */
+function emPalavras(files) {
+  const l = files.map((f) => ({ f, p: AntesDepois.palavras(f.path, f.diff) }));
+  const comPalavras = l.filter(({ f, p }) => f.status !== 'apagado' && (p.antes.length || p.depois.length));
+  const apagados = l.filter(({ f }) => f.status === 'apagado').map(({ f }) => f.path);
+  const mudos = l.filter((x) => !comPalavras.includes(x) && x.f.status !== 'apagado').map(({ f }) => f.path);
+  const lado = (nome, frases, vazio) => `<figure><figcaption><b>${nome}</b></figcaption>${frases.length ? `<ul>${frases.map((x) => `<li>${h(curto(x, 320))}</li>`).join('')}</ul>` : `<p class="m">${vazio}</p>`}</figure>`;
+  const nome = (f) => (/^openspec\/specs\/([^/]+)\//.test(f.path) ? `Requisitos: ${nomeCapacidade(f.path.split('/')[2])}` : f.texto && f.path.includes('/') ? maiuscula(nomeFicheiro(f.path)) : f.path);
+  const um = ({ f, p }) => `<div class="ad"><h3>${h(nome(f))}${f.status === 'novo' ? ' <span class="e">Novo</span>' : ''}</h3><div class="lados dois">${lado('Antes', p.antes, 'Não estava lá nada disto.')}${lado('Depois', p.depois, 'Saiu, e nada ficou no lugar.')}</div>${p.mais ? `<p class="m">E mais ${conta(p.mais, 'frase', 'frases')}. Estão em «Ver por dentro», no fim.</p>` : ''}</div>`;
+  const nomes = (x) => h(x.slice(0, 6).join(', ')) + (x.length > 6 ? `, e mais ${x.length - 6}` : '');
+  return `${comPalavras.slice(0, 4).map(um).join('')}${comPalavras.length > 4 ? `<details class="dobra"><summary>Ver ${conta(comPalavras.length - 4, 'outro ficheiro', 'outros ficheiros')}</summary>${comPalavras.slice(4, 40).map(um).join('')}</details>` : ''}${apagados.length ? `<p><b>Sai do projecto:</b> ${nomes(apagados)}.</p>` : ''}${mudos.length ? `<p class="m">${comPalavras.length || apagados.length ? 'Também muda' : 'Muda'}, sem frases que se leiam no ecrã: ${nomes(mudos)}. Se tiver dúvidas, pergunte à IA em baixo.</p>` : ''}`;
+}
+
 function reverMudanca(t, rv, relerT) {
   const maus = lista(rv.checks?.results).filter((x) => x.level === 'error');
   const testes = lista(rv.tests).map((x) => (typeof x === 'string' ? [x, ''] : [x.name || x.title || x.command, x.result || x.status || '']));
@@ -47,7 +73,7 @@ function reverMudanca(t, rv, relerT) {
   const presos = lista(rv.blocks).filter((b) => b.kind !== 'fechada');
   const presa = presos.length > 0;
   const soEscolhas = presa && presos.every((b) => b.kind === 'decisoes');
-  const soDocs = rv.files.length > 0 && rv.files.every((f) => f.artefact);
+  const soDocs = rv.files.length > 0 && rv.files.every((f) => f.texto);
   const naoTestou = !testes.length || testes.every(([a]) => /^(não|nao|sem) /i.test(a));
   const v = vistoria(t);
   const vistos = casos.filter((c) => v.casos.includes(c)).length;
@@ -55,22 +81,27 @@ function reverMudanca(t, rv, relerT) {
   const viu = S.viu?.[t.id] === conteudoDe(t) || vistos > 0;
   const juntar = () => juntarMudanca(t, relerT);
   const outra = pedirOutra(t, relerT);
-  const abrir1 = verAplicacao(t, { botoes: presa ? [['Falta alguma coisa', outra, 's']] : [['Está bem, juntar', juntar, 'p'], ['Fazer de outra maneira', outra, 's']] });
+  const vi = soDocs ? {} : vistaDaMudanca(t);
+  const abrir1 = verAplicacao(t, { pagina: vi.pagina || '', botoes: presa ? [['Falta alguma coisa', outra, 's']] : [['Está bem, juntar', juntar, 'p'], ['Fazer de outra maneira', outra, 's']] });
   const passo0 = S.passoRever?.id === t.id ? S.passoRever.n : 0;
   const irPasso = (n) => () => { S.passoRever = { id: t.id, n }; desenhar(); window.scrollTo(0, 0); };
   const ecra1 = todosEcras().find((e) => e.tarefa === t.id);
   const serve = N().servem?.[t.id];
-  if (!soDocs) setTimeout(porMolduras, 0);
+  if (vi.tipo === 'pagina') setTimeout(porMolduras, 0);
 
-  const moldura = (chave, nome) => `<div class="ecra" data-ecra="${h(chave)}" data-nome="${h(nome)}"><p class="m">A abrir…</p></div>`;
-  const diferente = cartao(`<h2>O que fica diferente</h2>${intencaoDe(t) ? `<p>${h(curto(intencaoDe(t), 400))}</p>` : ''}${soDocs ? `<p class="m">Só mudam textos: ${h(rv.files.map((f) => nomeFicheiro(f.path)).join(', '))}. A aplicação fica igual.</p>${rv.files.slice(0, 12).map((f) => `<details class="dobra"${rv.files.length === 1 ? ' open' : ''}><summary>${h(nomeFicheiro(f.path))}</summary><div class="textos1">${deUnificado(f.diff)}</div></details>`).join('')}${rv.files.length > 12 ? `<p class="m">E mais ${rv.files.length - 12}, em «Ver por dentro», no fim.</p>` : ''}`
-    : `<div class="lados dois"><figure><figcaption><b>No projecto agora</b></figcaption>${moldura(`app:${S.d.projecto?.updatedAt || ''}`, 'A aplicação como está no projecto')}</figure><figure><figcaption><b>Com esta mudança</b></figcaption>${moldura(`tarefa:${t.id}|${conteudoDe(t)}`, 'A aplicação com esta mudança')}</figure></div><div class="fila">${bt('Abrir em grande', abrir1, viu ? 's' : 'p')}</div>`}
+  const moldura = (qual, nome) => `<div class="ecra" data-ecra="${h(`vista:${qual}|${vi.chave}`)}" data-url="${h(vi[qual])}" data-nome="${h(nome)}"><p class="m">A abrir…</p></div>`;
+  const abrir2 = (nome) => `<div class="fila">${bt(nome, abrir1, viu ? 's' : 'p')}</div>`;
+  const semLado = { sem: vi.servidor ? 'Esta aplicação precisa de um servidor, por isso não se abre aqui. Em baixo está o que muda no que se lê. Para a usar, experimente-a no seu computador.' : 'Esta aplicação não tem uma página que se abra aqui. Em baixo está o que muda no que se lê.', igual: 'A página que se abre fica igual: a mudança está noutro sítio. Em baixo está o que muda no que se lê.', erro: `Não consegui abrir a aplicação: ${vi.message || ''}` };
+  const naApp = vi.tipo === 'pagina'
+    ? `${vi.pagina ? `<p class="m">Mudou a página ${h(vi.pagina)}. É ela que está aberta.</p>` : ''}<div class="lados ${vi.antes ? 'dois' : ''}">${vi.antes ? `<figure><figcaption><b>No projecto agora</b></figcaption>${moldura('antes', 'A aplicação como está no projecto')}</figure>` : ''}<figure><figcaption><b>Com esta mudança</b>${vi.antes ? '' : ' <span class="m">Esta página ainda não existe no projecto.</span>'}</figcaption>${moldura('depois', 'A aplicação com esta mudança')}</figure></div>${abrir2('Abrir em grande')}<details class="dobra"><summary>As palavras que mudam</summary>${emPalavras(rv.files)}</details>`
+    : vi.tipo ? `<p>${h(semLado[vi.tipo] || '')}</p>${emPalavras(rv.files)}${vi.tipo === 'igual' ? '' : abrir2(vi.tipo === 'sem' ? 'Experimentar no seu computador' : 'Tentar abrir')}` : '<p class="m">A ver o que muda na aplicação…</p>';
+  const diferente = cartao(`<h2>O que fica diferente</h2>${intencaoDe(t) ? `<p>${h(curto(intencaoDe(t), 400))}</p>` : ''}${soDocs ? `<p class="m">Só mudam textos. A aplicação fica igual.</p>${emPalavras(rv.files)}` : naApp}
 <p class="m">${serve ? `<b>Serve:</b> «${h(serve)}» ` : elo('Dizer que necessidade serve', () => escolherServe(serve, (s) => mudar('servir', { tarefa: t.id, serve: s }, { calado: true })))}${ecra1 ? ` <b>Ecrã aprovado:</b> ${elo(`«${curto(ecra1.titulo, 60)}»`, () => abrirEcraNo(ecra1.id))}` : ''}</p>`, 'completo');
   // Uma mudança que só tem textos não se experimenta na aplicação, nem pode partir uma regra dela.
   const experimente = casos.length || (como && !soDocs) ? cartao(`<div class="fila entre"><h3>${soDocs ? 'Confirme' : 'Experimente'}</h3>${casos.length ? `<span class="e ${vistos === casos.length ? 'ok' : ''}">${vistos} de ${casos.length} vistos</span>` : ''}</div>${como && !soDocs ? `<p>${h(maiuscula(como))}</p>` : ''}${casos.length ? `<div class="w">${casos.map((c) => linhaVisto(c, v.casos.includes(c), marcarVisto(t, 'casos', c), ['Vi', 'Por ver'])).join('')}</div>` : ''}<p class="m">${maus.length ? 'Há verificações a falhar.' : soDocs ? 'Só mudam textos. Leia-os em cima.' : naoTestou ? 'A IA não experimentou esta mudança: o que você vir é o que conta.' : `A IA diz que experimentou: ${h(curto(testes[0].filter(Boolean).join(', '), 140))}${testes.length > 1 ? `, e mais ${testes.length - 1}` : ''}. O que você vê é que conta.`}</p>`, 'completo') : '';
   const asRegras = regras.length && !soDocs ? cartao(`<div class="fila entre"><h3>As regras do negócio</h3><span class="e ${regrasVistas === regras.length ? 'ok' : ''}">${regrasVistas} de ${regras.length} confirmadas</span></div><p class="m">Experimente partir cada uma. Se conseguir, peça de outra maneira.</p><div class="w">${regras.map((r) => { const te = testeDe(r.texto, testes); return linhaVisto(r.texto, v.regras.includes(r.texto), marcarVisto(t, 'regras', r.texto), ['Mantém-se', 'Por confirmar'], te ? `A IA diz que testou: ${te}.` : 'Nenhum teste fala dela. Só se sabe vendo.'); }).join('')}</div>`, 'completo') : '';
   // Os documentos não são de nenhuma parte do desenho: só o código tem de ter lugar nele.
-  const soltos = rv.files.filter((f) => !f.artefact && !daParte(f.path)).length;
+  const soltos = rv.files.filter((f) => !f.texto && !daParte(f.path)).length;
   const tocou = !soDocs && (mexeu.length || t.canvasBox === undefined) ? cartao(`<h3>Onde mexeu</h3><p>${mexeu.length ? `${h(mexeu.join(', '))}.` : `Em ${conta(soltos, 'ficheiro', 'ficheiros')} de código que nenhuma parte do desenho diz ter.`}${aMais.length ? ` <b class="e av">Não pediu para mexer em ${h(aMais.join(', '))}.</b>` : ''}</p>${mexeu.length ? elo('Ver no desenho', () => ir({ pag: 'Desenho', tarefa: '' })) : elo('Dizer no desenho que pastas são de cada parte', () => ir({ pag: 'Desenho', tab: 'Desenho e código', tarefa: '' }))}`, 'completo') : '';
   const pergunta1 = cartao(`<h3>Perguntar à IA sobre esta mudança</h3><p class="m"><b>Vai ler:</b> o pedido e os ficheiros que mudaram. Só explica: não muda nada.</p>${x ? `<div class="cv-r"><p>${h(x.ideia)}</p>${x.exemplo ? `<p><b>Por exemplo.</b> ${h(x.exemplo)}</p>` : ''}${x.cuidado ? `<p><b>Cuidado.</b> ${h(x.cuidado)}</p>` : ''}${x.pergunta ? `<p class="m"><b>Pergunte-se:</b> ${h(x.pergunta)}</p>` : ''}<div>${naoServe(x, () => { S.explica = null; }, 'Isto não ajudou')}</div></div>` : ''}<div class="fila junta">${bt('Explica-me o que mudou', perguntar(''))}${bt('O que pode correr mal?', perguntar(`O que pode correr mal, para quem usa, com a mudança «${t.title}»`))}${bt('Quem nota a diferença?', perguntar(`Quem nota a diferença, e em que momento, com a mudança «${t.title}»`))}</div><label class="campo">Outra pergunta<textarea id="perguntar-mudanca" rows="2"></textarea></label><div>${bt('Perguntar', () => { const q = campoDe('perguntar-mudanca'); if (q.length < 4) throw new Error('Escreva a pergunta.'); return perguntar(q)(); }, 's')}</div>`, 'conversa');
   const porVer1 = casos.length + (soDocs ? 0 : regras.length);

@@ -38,8 +38,9 @@ function porMolduras() {
     if (guardada) { casa.replaceChildren(guardada); continue; }
     const f = document.createElement('iframe');
     f.title = casa.dataset.nome;
-    f.setAttribute('sandbox', /^(app|tarefa):/.test(chave) ? 'allow-scripts allow-forms allow-modals' : '');
+    f.setAttribute('sandbox', /^(app|tarefa|vista):/.test(chave) ? 'allow-scripts allow-forms allow-modals' : '');
     const por = async () => {
+      if (casa.dataset.url) return casa.dataset.url;
       if (chave.startsWith('app:')) return (await api(`${Q()}/ver`, { method: 'POST', body: {} })).url;
       if (chave.startsWith('tarefa:')) return (await api(`${Q()}/ver`, { method: 'POST', body: { tarefa: chave.slice(7).split('|')[0] } })).url;
       const [id, it] = chave.split('|');

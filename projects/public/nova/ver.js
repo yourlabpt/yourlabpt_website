@@ -47,14 +47,14 @@ ${passos ? `<details ${window.innerWidth > 900 ? 'open' : ''}><summary>O que exp
 }
 
 /** Abre a aplicação como ela fica com esta mudança, ou como está no projecto. */
-const verAplicacao = (t = null, { botoes = [] } = {}) => async () => {
+const verAplicacao = (t = null, { botoes = [], pagina = '' } = {}) => async () => {
   const { casos, como } = casosDe(t);
   avisar('A abrir a aplicação…');
   try {
     const [{ url }, antes] = await Promise.all([api(`${Q()}/ver`, { method: 'POST', body: t ? { tarefa: t.id } : {} }), t ? api(`${Q()}/ver`, { method: 'POST', body: {} }).then((r) => r.url).catch(() => '') : '']);
     document.getElementById('aviso').innerHTML = '';
     if (t) (S.viu = S.viu || {})[t.id] = conteudoDe(t);
-    mostrarAplicacao(url, { titulo: t ? t.title : S.d.projecto?.name || 'A aplicação', casos, como, botoes, antes });
+    mostrarAplicacao(url + pagina, { titulo: t ? t.title : S.d.projecto?.name || 'A aplicação', casos, como, botoes, antes: antes && antes + pagina });
     if (t) desenhar();
   } catch (e) {
     document.getElementById('aviso').innerHTML = '';

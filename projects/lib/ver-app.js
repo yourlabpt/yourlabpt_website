@@ -84,4 +84,9 @@ function responder(file, bytes, base) {
 /** The page around the application of «Mostrar»: it keeps what the application keeps, and says what this is. */
 const moldura = (nome, chave) => `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${nome}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><script>(function(){var C=${JSON.stringify(`ylVer:${chave}`)};var f=document.createElement('iframe');f.title=${JSON.stringify(nome).replace(/</g, '\\u003c')};f.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups allow-downloads');try{f.name=localStorage.getItem(C)||''}catch(e){}f.src=location.pathname.replace(/\\/?$/,'/')+'app/';document.body.appendChild(f);addEventListener('message',function(ev){if(ev.source!==f.contentWindow||!ev.data||typeof ev.data.ylVer!=='string'||ev.data.ylVer.length>2000000)return;try{localStorage.setItem(C,ev.data.ylVer)}catch(e){}})})()</script></body></html>`;
 
-module.exports = { FECHADO, moldura, encontrar, caminhoDe, responder, CABECALHOS };
+/** The files of a change that the open page would load: none, and before and after look the same. */
+const daPagina = (raiz, nomes) => nomes.filter((n) => (!raiz || n.startsWith(`${raiz}/`)) && !FECHADO.test(n) && !/(^|\/)(tests?|__tests__|yourlab|openspec)\/|\.(test|spec)\.|(^|\/)package(-lock)?\.json$/i.test(n) && TIPOS[path.posix.extname(n).toLowerCase()] && !/\.(txt|csv)$/i.test(n));
+/** The page to open: the one the change touches, or the first one. */
+const paginaDe = (raiz, nomes) => { const html = daPagina(raiz, nomes).filter((n) => /\.html?$/i.test(n)).map((n) => (raiz ? n.slice(raiz.length + 1) : n)); return !html.length || html.includes('index.html') ? '' : html[0]; };
+
+module.exports = { daPagina, paginaDe, FECHADO, moldura, encontrar, caminhoDe, responder, CABECALHOS };

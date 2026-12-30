@@ -2121,10 +2121,16 @@ function registerWorkspaceRoutes(app, deps) {
     const repository = gitRepositories.normalizeProjectRepository(project.repository);
     const change = task.change;
     const snapshot = project.workspace?.snapshot || null;
-    const changed = await changes.files({ dataDir, repository, change, remoteClient });
+    const open = change.status === 'open';
+    // Four questions to the Git host that do not wait for each other. The state comes after the files: they fetch the branch.
+    const [changed, ci, mainReader] = await Promise.all([
+      changes.files({ dataDir, repository, change, remoteClient }),
+      open ? changes.ci({ repository, change, remoteClient }) : { state: 'none', url: '' },
+      workspaceSync.pickReader(repository, { remoteClient }),
+    ]);
     const kept = changed.filter((file) => file.after !== '' || file.before === '');
-    const reader = change.status === 'open' ? await branchReader(repository, change) : await workspaceSync.pickReader(repository, { remoteClient });
-    const mainReader = await workspaceSync.pickReader(repository, { remoteClient });
+    const reader = open ? await branchReader(repository, change) : mainReader;
+    const [packages, where] = await Promise.all([fitness.packagesWith(mainReader), open ? changes.situation({ repository, change, remoteClient }).catch(() => ({})) : {}]);
     const taskDecisions = (task.updates || []).filter((update) => update.decision).map((update) => ({ ...update.decision, at: update.createdAt, id: update.id }));
     const checks = await fitness.checkChange({
       files: kept.map((file) => ({ path: file.path, content: file.after })),
@@ -2132,17 +2138,15 @@ function registerWorkspaceRoutes(app, deps) {
       snapshot,
       // A dependency already decided on this task counts as declared.
       decisions: taskDecisions.filter((entry) => entry.status !== 'rejected').map((entry) => ({ kind: entry.kind || 'design' })),
-      packages: await fitness.packagesWith(mainReader),
+      packages,
       exists: fitness.existsWith(reader),
     });
     const trace = change.status === 'open' ? traceOf(project, task, changed) : { results: [], ran: [] };
     Object.assign(checks, fitness.summarise([...checks.results, ...trace.results], [...checks.ran, ...trace.ran]));
-    const ci = change.status === 'open' ? await changes.ci({ repository, change, remoteClient }) : { state: 'none', url: '' };
     // What only an engineer can judge goes in with the change, accepted by whoever merges it; the rest is asked.
     const porDizer = taskDecisions.filter((entry) => entry.status === 'proposed').map((entry) => ({ ...entry, precisa: escolhas.precisaDe(entry) }));
     const pending = porDizer.filter((entry) => entry.precisa);
     const rejected = taskDecisions.filter((entry) => entry.status === 'rejected' && entry.adr && (!change.roundAt || entry.at >= change.roundAt));
-    const where = change.status === 'open' ? await changes.situation({ repository, change, remoteClient }).catch(() => ({})) : {};
     // Text alone cannot break the code: it does not wait for the code's tests. A CI that failed still says so.
     const blocks = blocksOf({
       change, changed: changed.length, errors: checks.results.filter((entry) => entry.level === 'error'), ci,
@@ -2153,7 +2157,7 @@ function registerWorkspaceRoutes(app, deps) {
     return {
       change,
       versao: changes.versionOf(changed),
-      files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after), ...(file.path === CANVAS_FILE ? { before: file.before, after: file.after } : {}) })),
+      files: changed.map((file) => ({ path: file.path, artefact: workspaceFormat.isWritablePath(file.path), texto: workspaceFormat.isWritablePath(file.path) || /\.(md|txt|markdown)$/i.test(file.path), status: !file.before ? 'novo' : !file.after ? 'apagado' : 'alterado', diff: promptDiff(file.before, file.after), ...(file.path === CANVAS_FILE ? { before: file.before, after: file.after } : {}) })),
       checks,
       ci,
       // What Claude says of the tests (concluir_tarefa; an older branch's session file): its word, shown as such.
@@ -2166,11 +2170,64 @@ function registerWorkspaceRoutes(app, deps) {
     };
   }
 
+  /**
+   * The same review, asked again within a minute for the same project and branch: the list, the open page and its
+   * drawing each want it, and each reading asks the Git host a dozen things. Merging never uses this one.
+   */
+  const REVIEW_MS = 60 * 1000;
+  const revistas = new Map();
+  async function reviewFor(project, task, { fresh = false } = {}) {
+    const key = [project.updatedAt, task.updatedAt, task.change.headSha, task.change.updatedAt, task.change.status].join('|');
+    const had = revistas.get(task.id);
+    if (!fresh && had?.key === key && had.until > Date.now()) {
+      const review = await had.review;
+      // The tests of the repository end without touching the task: only they are asked again.
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      if (task.change.status !== 'open' || (await changes.ci({ repository, change: task.change, remoteClient })).state === review.ci.state) return review;
+    }
+    for (const [id, entry] of revistas) if (entry.until < Date.now()) revistas.delete(id);
+    const review = changeReview(project, task);
+    revistas.set(task.id, { key, until: Date.now() + REVIEW_MS, review });
+    try { return await review; } catch (error) { if (revistas.get(task.id)?.review === review) revistas.delete(task.id); throw error; }
+  }
+
   app.get('/api/projects/:projectId/work-items/:workItemId/change', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
       const task = workItems.findWorkItem(req.loadedProject, req.params.workItemId);
       if (!task?.change) return res.status(404).json({ message: 'Esta tarefa não tem alteração.' });
-      return res.json(await changeReview(req.loadedProject, task));
+      return res.json(await reviewFor(req.loadedProject, task, { fresh: req.query.novo === '1' }));
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+  });
+
+  /** Only the client's tests, while they run: a page that waits for them asks this, not the whole review again. */
+  app.get('/api/projects/:projectId/work-items/:workItemId/change/ci', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    const change = openChange(workItems.findWorkItem(req.loadedProject, req.params.workItemId));
+    if (!change) return res.status(404).json({ message: 'Esta tarefa não tem uma mudança aberta.' });
+    return res.json(await changes.ci({ repository: gitRepositories.normalizeProjectRepository(req.loadedProject.repository), change, remoteClient }));
+  });
+
+  /**
+   * How to show before and after: two pages, when the change touches what the page loads; otherwise why not.
+   * Two frames with the same page, or the same excuse twice, tell nobody anything.
+   */
+  app.post('/api/projects/:projectId/work-items/:workItemId/change/vista', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const task = workItems.findWorkItem(project, req.params.workItemId);
+      const change = openChange(task);
+      if (!change) return res.status(404).json({ message: 'Esta tarefa não tem uma mudança aberta.' });
+      const repository = gitRepositories.normalizeProjectRepository(project.repository);
+      const base = change.base || repository.defaultBranch || 'main';
+      const ler = (ref) => (file) => changes.bytesAt({ repository, ref, file, remoteClient });
+      const [v, review] = await Promise.all([verApp.encontrar(ler(change.branch)), reviewFor(project, task)]);
+      if (v.servidor || v.raiz === null) return res.json({ tipo: 'sem', servidor: v.servidor, comando: v.comando });
+      const nomes = review.files.map((file) => file.path);
+      if (!verApp.daPagina(v.raiz, nomes).length) return res.json({ tipo: 'igual' });
+      const pagina = verApp.paginaDe(v.raiz, nomes.filter((nome) => review.files.find((file) => file.path === nome).status !== 'apagado'));
+      const havia = Boolean(await ler(base)([v.raiz, pagina || 'index.html'].filter(Boolean).join('/')).catch(() => null));
+      return res.json({ tipo: 'pagina', pagina, antes: havia ? `${bilheteVer(project, repository, base, v.raiz)}${pagina}` : '', depois: `${bilheteVer(project, repository, change.branch, v.raiz)}${pagina}` });
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }
@@ -2473,10 +2530,13 @@ function registerWorkspaceRoutes(app, deps) {
       const leiame = (await ler('README.md').catch(() => null))?.toString('utf8').slice(0, 6000) || '';
       return res.status(409).json({ semPagina: true, servidor, comando, leiame, message: servidor ? 'Esta aplicação tem um programa a correr por trás (um servidor), e a plataforma só abre páginas.' : porMontar ? 'Esta aplicação tem de ser montada antes de se abrir, e a plataforma só abre páginas prontas.' : 'Esta aplicação não tem um ecrã: é um programa que se corre num computador.' });
     }
+    return res.json({ url: bilheteVer(project, repository, ref, raiz) });
+  }
+  function bilheteVer(project, repository, ref, raiz) {
     for (const [k, v] of aVer) if (v.ate < Date.now() || aVer.size > MAX_VER) aVer.delete(k);
     const bilhete = crypto.randomBytes(24).toString('base64url');
     aVer.set(bilhete, { projectId: project.id, repository, ref, raiz, ate: Date.now() + VER_MS });
-    return res.json({ url: `/api/projects/${encodeURIComponent(project.id)}/ver/${bilhete}/` });
+    return `/api/projects/${encodeURIComponent(project.id)}/ver/${bilhete}/`;
   }
   app.post('/api/projects/:projectId/ver', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {

@@ -134,6 +134,10 @@ async function abrirTarefa() {
   const id = S.tarefa;
   if (!id || id === 'nova' || S.d.aberta?.id === id) return;
   S.d.mudancaErro = '';
+  const mudanca = `${Q()}/work-items/${encodeURIComponent(id)}/change`;
+  // A lista já diz se há uma mudança aberta: lêem-se as duas coisas ao mesmo tempo.
+  const jaLer = lista(S.d.tarefas).find((t) => t.id === id)?.change?.status === 'open' ? api(mudanca) : null;
+  jaLer?.catch(() => null);
   try {
     const r = await api(`${P()}/work-items/${encodeURIComponent(id)}`);
     if (S.tarefa !== id) return;
@@ -141,7 +145,32 @@ async function abrirTarefa() {
   } catch (e) { S.d.aberta = { erro: e.message }; }
   desenhar();
   if (S.d.aberta.change?.status !== 'open') return;
-  try { const m = await api(`${Q()}/work-items/${encodeURIComponent(id)}/change`); S.d.mudanca = { id, ...m }; } catch (e) { S.d.mudancaErro = e.message; }
+  let m = null;
+  let erro = '';
+  try { m = await (jaLer || api(mudanca)); } catch (e) { erro = e.message; }
+  if (S.tarefa !== id) return;
+  Object.assign(S.d, { mudanca: m && { id, ...m }, mudancaErro: erro });
+  desenhar();
+}
+/**
+ * Lê outra vez a tarefa que está à vista, sem apagar o que se está a ler: só troca a página se alguma coisa
+ * mudou mesmo. `novo`: não serve o que o servidor leu há menos de um minuto.
+ */
+async function relerAberta({ novo = false } = {}) {
+  const id = S.tarefa;
+  if (!id || id === 'nova') return;
+  if (S.d.aberta?.id !== id) { await abrirTarefa(); return; }
+  const caminho = `/work-items/${encodeURIComponent(id)}`;
+  const r = await api(`${P()}${caminho}`);
+  const t = r.workItem || r.task || r;
+  let m = null;
+  let erro = '';
+  if (t.change?.status === 'open') { try { m = { id, ...await api(`${Q()}${caminho}/change${novo ? '?novo=1' : ''}`) }; } catch (e) { erro = e.message; } }
+  if (S.tarefa !== id) return;
+  const como = (x) => JSON.stringify([x.aberta, x.mudanca || null, x.mudancaErro || '']);
+  const nova1 = { aberta: t, mudanca: m, mudancaErro: erro };
+  if (como(nova1) === como(S.d)) return;
+  Object.assign(S.d, nova1);
   desenhar();
 }
 

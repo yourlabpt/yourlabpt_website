@@ -83,12 +83,23 @@ function vigiarPedidos() {
     if (novas && N().construcao?.estado === 'ligada') { const n = await FONTES.nova().catch(() => null); if (pid !== S.pid) return; if (n && n.rev >= N().rev && JSON.stringify(n.construcao) !== JSON.stringify(N().construcao)) { S.d.nova = n; PD.porDesenhar = true; } }
     const mudou = novas && JSON.stringify(novas) !== JSON.stringify(antes);
     if (mudou) { S.d.tarefas = novas; PD.porDesenhar = true; avisarAcabadas(antes, novas); }
-    if (esperaCI() && !document.hidden) PD.porDesenhar = true;
+    const aberta = S.pag === 'Trabalho' && S.tarefa && S.tarefa !== 'nova';
+    if (aberta) {
+      // Uma tarefa aberta só se lê outra vez se for ela que mudou. Enquanto os testes do repositório correm, pergunta-se só por eles.
+      const esta = (l) => JSON.stringify(lista(l).find((t) => t.id === S.tarefa) || null);
+      const id = S.tarefa;
+      const outra = mudou && esta(novas) !== esta(antes);
+      const ci = !outra && esperaCI() && !document.hidden ? await api(`${W({ id })}/change/ci`).catch(() => null) : null;
+      if (pid !== S.pid || id !== S.tarefa) return;
+      PD.porDesenhar = false;
+      if (outra || (ci && ci.state !== 'pending')) await relerAberta({ novo: true }).catch(() => null); else if (mudou) refazerMenu();
+      vigiarPedidos();
+      return;
+    }
     if (!PD.porDesenhar || aEscrever()) { vigiarPedidos(); return; }
     PD.porDesenhar = false;
-    const aberta = S.pag === 'Trabalho' && S.tarefa && S.tarefa !== 'nova';
-    if (aberta) { Object.assign(S.d, { aberta: null, mudanca: null }); await abrirTarefa(); vigiarPedidos(); } else if (AO_VIVO.includes(S.pag) || (S.pag === 'Canvas' && S.vista === 'quadro')) desenhar(); else { refazerMenu(); vigiarPedidos(); }
-  }, 6000);
+    if (AO_VIVO.includes(S.pag) || (S.pag === 'Canvas' && S.vista === 'quadro')) desenhar(); else { refazerMenu(); vigiarPedidos(); }
+  }, esperaCI() && !aCorrer().length ? 15000 : 6000);
 }
 /**
  * O que outra pessoa, ou a IA pela ligação dela, mudou enquanto esta página estava aberta. Pergunta de meio em meio

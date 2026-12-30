@@ -140,3 +140,18 @@ test('comparing the drawing with the code: a whole does not «need» its own par
   const r = nova.comparar(blocos, [], files, codeMap);
   assert.deepEqual(r.faltam.map((l) => [l.de, l.para]), [['a', 'c']]);
 });
+
+test('before and after in words: what a person reads, not the code around it', () => {
+  const { palavras } = require('../public/nova/antes-depois');
+  assert.deepEqual(palavras('openspec/specs/x/spec.md', '- # Backend Specification\n+ # Finanças Specification\n+ <!-- yourlab: id=FR-1 -->'), { antes: ['Backend'], depois: ['Finanças'], mais: 0 });
+  assert.deepEqual(palavras('ACOES.md', '+ Última contagem: 3 rotas,\n+ 2 trabalhos.\n+ - Outra coisa').depois, ['Última contagem: 3 rotas, 2 trabalhos.', 'Outra coisa']);
+  const code = palavras('public/app.js', "- el.innerHTML = `<p class=\"m x\">Nada por tratar.</p>`;\n+ el.innerHTML = `<p class=\"m x\">Está tudo em dia.</p>`; db.get('SELECT id FROM nota WHERE x'); import x from 'node:fs';");
+  assert.deepEqual([code.antes, code.depois], [['Nada por tratar.'], ['Está tudo em dia.']]);
+  assert.deepEqual(palavras('lib/a.js', '- const a = 1;\n+ const a = 2;'), { antes: [], depois: [], mais: 0 });
+});
+
+test('an open review is not thrown away to be read again: only the tests of the repository are asked while they run', () => {
+  const pedir = fs.readFileSync(path.join(PUBLICO, 'nova/pedir.js'), 'utf8');
+  assert.doesNotMatch(pedir, /aberta: null/);
+  assert.match(pedir, /\/change\/ci/);
+});

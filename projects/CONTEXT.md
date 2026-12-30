@@ -404,3 +404,8 @@ wrong»: whether a text still holds is judged by a person or by Claude (skill `y
 - **Global names.** The pages are plain scripts: two with the same name, and the last loaded wins in silence. That is
   how «Comparar com o código» never ran. `tests/nova-dificuldades.test.js` refuses it.
 - **Reading a repository** goes a few files at a time (`lib/em-paralelo.js`), and each path once.
+- **An open page is never thrown away to be read again.** `relerAberta` reads behind it and draws only when something
+  changed; while the repository's tests run the page asks `…/change/ci`, not the whole review. `acertarPagina` keeps
+  the frames where they are: a frame that leaves the page starts its application again.
+- **Before and after are never the same thing twice.** `…/change/vista` says whether the change touches what the page
+  loads. Two pages when it does; otherwise the words that change (`antes-depois.js`), and the reason said once.
