@@ -34,6 +34,9 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
+| `projects/public/nova/codigo.js` | Desenho, nível 4: o código para se ler, a frase de cada função, e o mesmo em diagrama |
+| `projects/lib/code-outline.js`, `code-languages.js` | O código até à função, por linguagem, e o que o comentário diz. Puros |
+| `projects/lib/code-notes.js` | O que cada função faz: o que vai à IA, o que se guarda, e quando fica velho |
 | `projects/public/nova/guiado.js` | O modo «Guiado» de cada página, e uma mudança do pedido à revisão |
 | `projects/public/nova/paginas.js` | `PAGINAS`: as treze páginas e os separadores do modo «Tudo» |
 | `projects/lib/nova-registos.js` | Jornadas, dados, versões dos requisitos, aprovações, sinais, avisos |
@@ -132,6 +135,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] O aspecto da DIGITU com peças do iOS, um princípio por página, os requisitos numa lista que se lê, e as fases ligadas à proposta e aos pagamentos (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro. Falta com projectos verdadeiros
 - [x] A leitura de cada aspecto do canvas, com pontuação, e os concorrentes no mesmo canvas (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira da DeepInfra e com a pesquisa ligada
 - [x] Requisitos em frases que se percebem, e o pedido montado e lido por inteiro antes de se enviar (30-12-2026). Ensaiado numa cópia, em computador e telemóvel, com uma IA a fingir e sem IA. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js preparar_pedido`, `rascunho_pagina` e `melhorar_texto`
+- [x] O nível 4 para se ler, em todas as linguagens, e em diagrama (30-12-2026). Ensaiado numa cópia com ficheiros de quinze linguagens e uma IA a fingir. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js explicar_codigo`
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

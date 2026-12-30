@@ -67,13 +67,13 @@ async function quadroParaLer(path, content) {
 
 /**
  * O quadro: arrastar uma parte, puxar uma linha, escrever um nome. Guarda o ficheiro inteiro.
- * `sha` vazio: um diagrama que ainda não existe no repositório.
+ * `sha` vazio: um diagrama que ainda não existe no repositório. `antes`: o que lá está, quando o que se mostra já é outro.
  */
-async function abrirQuadro(path, { titulo = '', content = '', sha = '', editar = true, notas = [], fim = null } = {}) {
+async function abrirQuadro(path, { titulo = '', content = '', sha = '', antes = null, editar = true, notas = [], fim = null } = {}) {
   await comQuadro();
   const casa = document.createElement('div');
   casa.className = 'casa-quadro';
-  const e = { texto: content, guardado: sha ? content : '', sha, verDif: false };
+  const e = { texto: content, guardado: antes ?? (sha ? content : ''), sha, verDif: false };
   const mudou = () => e.texto !== e.guardado;
   const mais = [];
   const outro = async (alvo) => {

@@ -39,7 +39,9 @@ function update(dataDir, mutate) {
     const result = await mutate(registry);
     registry.runs = registry.runs.slice(-MAX_RUNS);
     await fs.mkdir(dataDir, { recursive: true });
-    await fs.writeFile(filePath(dataDir), `${JSON.stringify(registry, null, 2)}\n`, 'utf8');
+    // Whole or not at all: another call may be reading it at this moment.
+    await fs.writeFile(`${filePath(dataDir)}.tmp`, `${JSON.stringify(registry, null, 2)}\n`, 'utf8');
+    await fs.rename(`${filePath(dataDir)}.tmp`, filePath(dataDir));
     return result;
   });
   chain = next.catch(() => {});

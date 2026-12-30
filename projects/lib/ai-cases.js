@@ -48,7 +48,9 @@ function update(dataDir, mutate) {
     const kept = cases.filter((c) => c.estado === 'caso');
     const rest = cases.filter((c) => c.estado !== 'caso').slice(-Math.max(0, MAX - kept.length));
     await fs.mkdir(dataDir, { recursive: true });
-    await fs.writeFile(file(dataDir), `${JSON.stringify({ cases: [...kept, ...rest] }, null, 2)}\n`, 'utf8');
+    // Whole or not at all: another call may be reading it at this moment.
+    await fs.writeFile(`${file(dataDir)}.tmp`, `${JSON.stringify({ cases: [...kept, ...rest] }, null, 2)}\n`, 'utf8');
+    await fs.rename(`${file(dataDir)}.tmp`, file(dataDir));
     return result;
   });
   chain = next.catch(() => {});

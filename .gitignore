@@ -55,6 +55,9 @@ projects/data/store.json.bak
 projects/data/*.secret.json
 # What the AI was asked and what people corrected: client words, never in this public repository.
 projects/data/ai-cases.json
+# What each function of a client's code does (lib/code-notes.js).
+projects/data/codigo/
+projects/data/*.tmp
 projects/data/construcoes.json
 projects/data/prompt-registry.json
 # Servidor mode: each task's clone and its Claude session (lib/claude-runner.js).

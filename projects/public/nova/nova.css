@@ -320,3 +320,18 @@ h3 small{font-weight:400;color:var(--claro)}
 .ad ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}.ad li{overflow-wrap:anywhere;line-height:1.5}.ad figure:first-child li{color:var(--claro)}
 .ligado{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;width:100%}.ligado h4{margin:0 0 6px;font-size:15px}.ligado-l{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-top:1px solid var(--linha)}.ligado-l>div{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}.ligado-l small{color:var(--claro)}.ligado-l .k{flex:none;width:44px;min-height:44px;padding:0}
 .pedido-inteiro{width:100%;max-height:min(60vh,560px);overflow:auto;padding:16px 18px;border:1px solid var(--linha);border-radius:var(--r-peca);background:var(--branco);line-height:1.55;overflow-wrap:anywhere}
+
+/* O código, para se ler (codigo.js): os ficheiros ao lado, e em cada linha o nome e o que faz. */
+.cod-topo{width:100%}.cod-topo .campo{flex:1 1 260px;min-width:0}
+.cod-lista .req-grupo span{overflow-wrap:anywhere;font-size:14px}.cod-item{grid-template-columns:minmax(0,1fr) auto}.cod-item b{overflow-wrap:anywhere}
+.cod-aberto{gap:16px;min-width:0}.cod-aberto h2{overflow-wrap:anywhere}.frase small{display:block;margin-top:2px;font-size:13px;color:var(--claro)}
+.cod-classe,.cod-grupo{width:100%;min-width:0}.cod-classe{padding:14px;border-radius:var(--r-peca);background:var(--menu)}.cod-classe>p{padding:0 8px 4px}.cod-classe>.cod-f:not(:nth-of-type(1)){padding-left:14px}
+.cod-f{border-top:1px solid var(--linha)}.cod-f:first-of-type{border-top:0}
+.cod-linha{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:4px 18px;align-items:baseline;width:100%;min-height:48px;padding:10px 8px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer}
+.cod-linha:hover{background:var(--cinza)}.cod-linha[aria-expanded=true]{background:var(--accao-claro)}
+.cod-linha code{font:14px/1.45 ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}.cod-linha code b{font-weight:700;color:var(--forte)}.cod-linha code span{color:var(--claro)}.cod-linha code i{font-style:normal;font-weight:700;color:var(--ligacao)}
+.cod-faz{font-size:15px;line-height:1.45}.cod-dentro{display:flex;flex-direction:column;gap:12px;padding:12px 8px 18px}.cod-dentro small{font-size:13px}
+.cod-viz{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;width:100%;font-size:14px}.cod-viz .k{overflow-wrap:anywhere;text-align:left}
+.cod-texto{margin:0;padding:12px 0;max-height:460px;overflow:auto;border-radius:12px;background:var(--fundo);font:13px/1.55 ui-monospace,"SF Mono",Menlo,monospace;tab-size:2;white-space:pre}.cod-texto span{display:block;padding-right:16px}.cod-texto span::before{content:attr(data-n);display:inline-block;width:52px;padding-right:14px;text-align:right;color:var(--claro);user-select:none}
+progress{width:100%;accent-color:var(--accao)}
+@media(max-width:700px){.cod-linha{grid-template-columns:1fr}.cod-classe{padding:10px 6px}}

@@ -40,7 +40,7 @@ function doEndereco() {
 function limparProjecto() {
   esquecer(...DO_PROJECTO);
   Object.assign(S.d, { aberta: null, mudanca: null });
-  Object.assign(S, { sub: '', pai: '', sel: '', comp: null, pessoa: '', tarefa: '', lin: '', q: '', saltar: 0, comoCliente: false, cq: '', dq: '', sq: '', jv: '', semana: '', reuniao: false, cadCliente: null });
+  Object.assign(S, { sub: '', pai: '', sel: '', comp: null, pessoa: '', tarefa: '', lin: '', q: '', saltar: 0, comoCliente: false, cq: '', dq: '', sq: '', jv: '', semana: '', reuniao: false, cadCliente: null, cg: '' });
   Object.assign(CD, { f: '', quem: '', faltam: false, nota: '', caneta: false });
   S.d.prontoVelho = false;
 }
@@ -318,7 +318,7 @@ function desenhar() {
   const escrito = [...document.querySelectorAll('#app textarea[id]')].map((x) => [x.id, x.value, x.defaultValue]).filter(([, a, b]) => a !== b);
   accoes = [];
   const el = document.getElementById('app');
-  const campo = ['q', 'busca'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
+  const campo = ['q', 'busca', 'cg'].includes(document.activeElement?.dataset?.m) ? document.activeElement.dataset.m : '';
   const foco = campo ? document.activeElement.selectionStart : null;
   // Nem o sítio onde se estava a escrever.
   const aEscrever = document.activeElement?.matches?.('#app textarea[id]') ? document.activeElement : null;
@@ -339,6 +339,7 @@ function desenhar() {
   ligarMesa(noQuadro);
   ligarJornada(noQuadro);
   ligarSequencia(noQuadro);
+  ligarCodigo();
   S.ecra?.depois?.();
   depoisDoQuadro();
 }
@@ -352,11 +353,12 @@ document.addEventListener('click', (ev) => {
   correr(async () => { el.disabled = true; try { await fn(ev); } finally { el.disabled = false; } });
 });
 document.addEventListener('submit', (ev) => { if (ev.target.dataset.f === 'entrar') { ev.preventDefault(); entrar1(ev.target); } if (ev.target.dataset.f === 'tarefa') { ev.preventDefault(); correr(() => juntarTarefa(ev.target)); } });
-document.addEventListener('input', (ev) => { const { m } = ev.target.dataset; if (m === 'q' || m === 'busca') { S[m] = ev.target.value; desenhar(); } });
+document.addEventListener('input', (ev) => { const { m } = ev.target.dataset; if (['q', 'busca', 'cg'].includes(m)) { S[m] = ev.target.value; desenhar(); } });
 document.addEventListener('change', (ev) => {
   const { m } = ev.target.dataset;
   const { value } = ev.target;
   if (m === 'nivel') correr(() => (value === '*' ? ir({ pid: '', pag: 'Hoje' }) : value.startsWith('p:') ? (value.slice(2) === S.pid ? ir({ sub: '' }) : ir({ pid: value.slice(2) })) : ir({ sub: value })));
+  if (m === 'cg-bloco') { Object.assign(COD, { b: value, path: '', s: -1, nivel: [] }); desenhar(); }
   if (m === 'pessoa') { S.pessoa = ev.target.value; desenhar(); }
   if (m === 'jornada-ecras') { const l = todosEcras().filter((e) => e.jornada === value); Object.assign(EC, { jornada: value, ...(l[0] ? { id: l[0].id, it: '' } : {}) }); desenhar(); }
   if (m === 'quem-fez') { S.quemFez = value; desenhar(); }

@@ -19,6 +19,8 @@ const promptRegistry = require('./prompt-registry');
 const aiCases = require('./ai-cases');
 const { trazer, completarJornadas } = require('./nova-trazer');
 const codeMap = require('./code-map');
+const codeOutline = require('./code-outline');
+const codeNotes = require('./code-notes');
 const { emParalelo } = require('./em-paralelo');
 const workspaceSync = require('./workspace-sync');
 const workspaceIo = require('./workspace-io');
@@ -137,12 +139,49 @@ function registerNovaRoutes(app, deps) {
       // With the search turned on, options come from what is true today. Without it, or if it fails, they still come, and say so.
       if (pedido === 'opcoes' && pergunta.length >= 8 && (await pesquisa.estado(dataDir)).ligada) fontes = await pesquisa.procurar(dataDir, `${pergunta.slice(0, 400)} ${String(req.body?.mais || '').trim().slice(0, 400)}`.trim()).catch(() => []);
       if (pedido === 'pesquisar' && pergunta.length >= 8) fontes = await pesquisa.procurar(dataDir, pergunta.slice(0, 380));
-      if (pedido === 'criticar') throw new Error('Pedido desconhecido.');
+      if (['criticar', 'codigo'].includes(pedido)) throw new Error('Pedido desconhecido.');
       const { pack, input } = novaIA.montar(project, req.body || {}, { fontes, textoLido });
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
       if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
       return res.json({ ...outcome.result, runId: outcome.runId || '', ...(input.ligaveis ? { ligaveis: input.ligaveis.itens } : {}), ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
+    } catch (error) { return falhou(res, error); }
+  });
+
+  /**
+   * What the functions of one file do (Desenho, nível 4). Each call explains as many as fit in one request
+   * and says how many are left: the page goes on until there are none, and a person may stop at any time.
+   */
+  const ficheiroDoCodigo = async (req) => {
+    const caminho = String(req.body?.ficheiro || '').replace(/^\/+/, '');
+    if (!codeOutline.INDEXED.test(caminho) || caminho.split('/').some((p) => !p || p === '..' || p.startsWith('.'))) throw new Error('Este ficheiro não é código que se leia aqui.');
+    const reader = await leitor(req.loadedProject);
+    const content = String(await reader.readFile(caminho));
+    return { content, outline: codeOutline.outlineOf(caminho, content) };
+  };
+  const dito = (outline, notas) => { const f = codeNotes.joinFile(outline, notas[outline.path]); return { path: f.path, d: f.d || '', o: f.o || '', symbols: f.symbols.map(({ d, o, c, old, h: marca, n }) => ({ n, h: marca, d, o, c, old })) }; };
+  app.post('/api/projects/:projectId/nova/codigo/explicar', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const project = req.loadedProject;
+      const { content, outline } = await ficheiroDoCodigo(req);
+      const notas = await codeNotes.read(dataDir, project.id);
+      const so = { missing: req.body?.soFalta === true };
+      const espera = codeNotes.pending(outline, notas[outline.path], so);
+      if (!espera.length) return res.json({ ficheiro: dito(outline, notas), faltam: 0, custoUsd: 0 });
+      const vao = codeNotes.batch(outline, content, espera);
+      const { pack, input } = novaIA.montar(project, { pedido: 'codigo', ficheiro: outline.path, lingua: outline.lang, sobre: outline.d, funcoes: vao });
+      const outcome = await runPack(pack, { projectId: project.id, snapshot: null, input });
+      if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
+      const todas = await codeNotes.keep(dataDir, project.id, outline, vao, outcome.result);
+      // What the AI skipped twice would be asked for ever: `disse` tells the page whether to go on.
+      return res.json({ ficheiro: dito(outline, todas), faltam: codeNotes.pending(outline, todas[outline.path], so).length, disse: outcome.result.itens.length, runId: outcome.runId || '', custoUsd: outcome.costUsd || 0 });
+    } catch (error) { return falhou(res, error); }
+  });
+  /** A person's own words over what the comment or the AI says. */
+  app.post('/api/projects/:projectId/nova/codigo/corrigir', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const { outline } = await ficheiroDoCodigo(req);
+      return res.json({ ficheiro: dito(outline, await codeNotes.correct(dataDir, req.loadedProject.id, outline, String(req.body?.chave || ''), req.body?.faz)) });
     } catch (error) { return falhou(res, error); }
   });
 

@@ -33,6 +33,7 @@ const diagramKinds = require('./diagram-kinds');
 const workspaceIo = require('./workspace-io');
 const codeMap = require('./code-map');
 const codeOutline = require('./code-outline');
+const codeNotes = require('./code-notes');
 const { checkTrace } = require('./trace');
 const claudeSessions = require('./claude-sessions');
 const claudeRunner = require('./claude-runner');
@@ -2733,7 +2734,8 @@ function registerWorkspaceRoutes(app, deps) {
     try {
       const repository = workspaceIo.repositoryOf(req.loadedProject);
       if (!repository) return noRepository(res);
-      return res.json(await codeIndexFor(req.loadedProject, repository, req.query?.refresh === '1'));
+      const index = await codeIndexFor(req.loadedProject, repository, req.query?.refresh === '1');
+      return res.json(codeNotes.join(index, await codeNotes.read(dataDir, req.loadedProject.id)));
     } catch (error) {
       return res.status(400).json({ message: error.message });
     }

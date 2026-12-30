@@ -159,15 +159,18 @@
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
     function piece(sources, label, symbol) {
+      // What it does, in words: from its comment, the AI or a person (lib/code-notes.js).
+      const said = (symbol || files[at.get(clean(sources[0].path))])?.d || '';
       const area = scope(sources);
       const count = [...area].reduce((sum, [f, own]) => sum + (own ? own.size - (symbol ? 1 : 0) : files[f].symbols.length), 0);
       const lines = symbol ? symbol.e - symbol.l + 1 : [...area.keys()].reduce((sum, f) => sum + files[f].lines, 0);
       const inFiles = area.size > 1 ? `${plural(area.size, 'ficheiro', 'ficheiros')} · ` : '';
-      return {
-        what: symbol ? { route: 'Rota', class: 'Classe', method: 'Método' }[symbol.k] || 'Função' : at.has(clean(sources[0].path)) ? 'Ficheiro' : 'Pasta',
+      const made = {
+        what: symbol ? { route: 'Rota', class: 'Classe', object: 'Objecto', method: 'Método' }[symbol.k] || 'Função' : at.has(clean(sources[0].path)) ? 'Ficheiro' : 'Pasta',
         label, sources, area, lines, functions: count, kind: kindOf(sources[0].path, symbol), exported: Boolean(symbol?.x) || !symbol,
-        sub: symbol ? `${plural(lines, 'linha', 'linhas')}${count ? ` · ${count} dentro` : ''}` : `${inFiles}${count ? plural(count, 'função', 'funções') : plural(lines, 'linha', 'linhas')}`,
+        said, size: symbol ? `${plural(lines, 'linha', 'linhas')}${count ? ` · ${count} dentro` : ''}` : `${inFiles}${count ? plural(count, 'função', 'funções') : plural(lines, 'linha', 'linhas')}`,
       };
+      return { ...made, sub: said || made.size };
     }
 
     function piecesOf(sources) {
@@ -212,22 +215,63 @@
         let id = /^[a-z]/.test(slug) ? slug : `p-${slug}`;
         for (let n = 2; taken.has(id); n += 1) id = `${slug}-${n}`;
         taken.add(id);
-        return { id, label: entry.label, sub: entry.sub, kind: entry.kind, what: entry.what, sources: entry.sources, area: entry.area, more: Boolean(entry.more), opens: Boolean(entry.more || entry.functions) };
+        return { id, label: entry.label, sub: entry.sub, said: entry.said || '', size: entry.size || entry.sub, kind: entry.kind, what: entry.what, sources: entry.sources, area: entry.area, more: Boolean(entry.more), opens: Boolean(entry.more || entry.functions) };
       });
       const links = [];
       for (const a of parts) for (const b of parts) if (a !== b) { const link = between(a.area, b.area); if (link.count) links.push({ from: a.id, to: b.id, label: link.names.length === 1 && link.names[0] === b.label ? '' : wordsFor(link), count: link.count }); }
       return { level, parts, links, hidden: rest.length };
     }
 
+    /**
+     * One file whole, as a document: every class with its functions inside, and the functions on their own.
+     * null when it does not fit in one drawing: then it is opened level by level (inside).
+     */
+    function document(path, max = 40) {
+      const f = at.get(clean(path));
+      if (f === undefined) return null;
+      const all = files[f].symbols;
+      const kids = (s) => all.map((_, n) => n).filter((n) => all[n].p === s);
+      const top = all.map((_, n) => n).filter((n) => all[n].p === undefined);
+      const boxes = top.filter((s) => ['class', 'object'].includes(all[s].k) && kids(s).length);
+      const shown = top.flatMap((s) => (boxes.includes(s) ? kids(s) : [s]));
+      if (!boxes.length || shown.length > max) return null;
+      const taken = new Set();
+      const idOf = (name) => {
+        const slug = fold(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'parte';
+        const first = /^[a-z]/.test(slug) ? slug : `p-${slug}`;
+        let id = first;
+        for (let n = 2; taken.has(id); n += 1) id = `${first}-${n}`;
+        taken.add(id);
+        return id;
+      };
+      const home = new Map(); // symbol → the part that shows it
+      const parts = shown.map((s) => {
+        const made = piece([sourceFor(files[f], all[s])], short(all[s].n), all[s]);
+        const id = idOf(`${boxes.includes(all[s].p) ? `${all[all[s].p].n} ` : ''}${made.label}`);
+        for (const n of within(f, s)) home.set(n, id);
+        return { ...made, id, more: false, opens: Boolean(made.functions) };
+      });
+      const count = new Map();
+      for (const ref of refs) {
+        const [from, to] = ref.f === f && ref.tf === f ? [home.get(ref.s), home.get(ref.ts)] : [];
+        if (from && to && from !== to) count.set(`${from}|${to}`, (count.get(`${from}|${to}`) || 0) + 1);
+      }
+      return {
+        level: 'functions', parts, hidden: 0, links: [...count].map(([key, n]) => { const [from, to] = key.split('|'); return { from, to, label: '', count: n }; }),
+        groups: boxes.map((s) => ({ label: all[s].n, said: all[s].d || '', ids: shown.map((n, i) => (all[n].p === s ? parts[i].id : '')).filter(Boolean) })),
+      };
+    }
+
     /** A level as a diagram the board draws, and a person may keep and change. */
-    function toDiagram(made, { title = '', parentHref = '', part = '', of = [], keep = false } = {}) {
+    function toDiagram(made, { title = '', parentHref = '', part = '', of = [], keep = false, whole = false } = {}) {
       const parts = keep ? made.parts.filter((entry) => !entry.more) : made.parts;
       const ids = new Set(parts.map((entry) => entry.id));
       return {
         schema_version: 1, diagram_type: 'architecture',
-        meta: { title, output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'standard', ...(parentHref ? { parentHref } : {}), ...(part ? { canvas: { part, ...(of.length ? { of: of.map(({ path, label }) => ({ path, ...(label ? { label } : {}) })) } : {}) } } : {}) },
+        meta: { title, output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'standard', ...(parentHref ? { parentHref } : {}), ...(part || whole ? { canvas: { ...(part ? { part } : {}), ...(whole ? { whole: true } : {}), ...(part && of.length ? { of: of.map(({ path, label }) => ({ path, ...(label ? { label } : {}) })) } : {}) } } : {}) },
         layout: { mode: 'auto' },
         components: parts.map((entry) => ({ id: entry.id, type: entry.kind, label: entry.label, sublabel: entry.sub, ...(keep ? {} : { caption: entry.what }), ...(keep || !entry.more ? { sources: entry.sources.slice(0, 3) } : {}) })),
+        ...(made.groups?.length ? { boundaries: made.groups.map((group) => ({ kind: 'region', label: (group.said ? `${group.label}: ${group.said}` : group.label).slice(0, 90), wraps: group.ids })) } : {}),
         connections: made.links.filter((link) => ids.has(link.from) && ids.has(link.to)).map((link) => ({ from: link.from, to: link.to, ...(link.label || keep ? { label: link.label || 'chama' } : {}), ...(link.count > 4 ? { variant: 'emphasis' } : {}) })),
       };
     }
@@ -423,7 +467,7 @@
       return own ? own.size > 1 : files[f].symbols.length > 0;
     }
 
-    return { raw, files, state, scope, opens, inside, toDiagram, compare, neighbours, places, symbolsOf, requirements, between: (a, b) => between(scope(a), scope(b)), has: (sources) => scope(sources).size > 0 };
+    return { raw, files, state, scope, opens, inside, document, toDiagram, compare, neighbours, places, symbolsOf, requirements, between: (a, b) => between(scope(a), scope(b)), has: (sources) => scope(sources).size > 0 };
   }
 
   return { open, memberOf, ROUTE };

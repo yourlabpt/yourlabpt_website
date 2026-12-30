@@ -24,6 +24,8 @@ const SLOW = [
   /^\/api\/projects\/[^/]+\/mockups(\/[^/]+\/iterate)?$/,
   // «Vista Archify»: drawn on demand, one at a time, so it can wait for its turn.
   /^\/api\/projects\/[^/]+\/archify\/render$/,
+  // One file's functions, explained by the AI.
+  /^\/api\/projects\/[^/]+\/nova\/codigo\/explicar$/,
 ];
 // An answer ready this soon goes back on the request itself: a job only when it would make
 // someone wait (a kept diagram, a quick check never pay a poll).

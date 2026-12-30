@@ -4,16 +4,22 @@
  * one mentions, what the file imports, the addresses it calls, the requirement ids it cites
  * and the SQL tables it creates. The browser turns it into blocks (public/code-blocks.js).
  *
- * JavaScript, TypeScript and Python are read to the function; other languages to the file.
- * ponytail: a scanner, not a parser: functions written as object properties or built at run
- * time are not seen. A real parser (acorn, typescript) when that hides something that matters.
+ * JavaScript, TypeScript and Python are read here; the other languages in lib/code-languages.js.
+ * Each function also brings its parameters, what its comment says it does, and a mark of its text,
+ * so an explanation written before (lib/code-notes.js) is known to be old when the code changes.
+ * ponytail: a scanner, not a parser: functions built at run time are not seen. A real parser
+ * (acorn, typescript) when that hides something that matters.
  */
 const posix = require('path').posix;
+const crypto = require('crypto');
+const languages = require('./code-languages');
+const { emParalelo } = require('./em-paralelo');
 const { resolveImport } = require('./code-map');
 
 const JS = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte)$/i;
 const PY = /\.py$/i;
-const INDEXED = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte|py|sql|swift|kt|java|go|dart|rb|php|cs|c|cc|cpp|h)$/i;
+const INDEXED = /\.(js|mjs|cjs|ts|tsx|jsx|vue|svelte|html?|py|sql|swift|kts?|java|go|dart|rb|php|cs|c|cc|cpp|cxx|h|hpp|hh|rs|sh|bash)$/i;
+const MARKUP = /\.(vue|svelte|html?)$/i;
 const TEST = /(^|\/)(tests?|__tests__|e2e|spec)\/|\.(test|spec)\.[a-z]+$/i;
 const NAME = '[A-Za-z_$][\\w$]*';
 const NOT_A_METHOD = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'with', 'await', 'super', 'typeof', 'new', 'do', 'else']);
@@ -117,35 +123,63 @@ function bodyAfterParams(code, parenAt) {
   return brace ? { start: after + brace[0].length - 1, end: closing(code, after + brace[0].length - 1) } : null;
 }
 
+/** «const api = { criar(x) {…}, ler: async () => … }»: the object, as a class is, and its functions. */
+function objectMembers(code, each, add) {
+  each(`(?:\\b(?:const|let|var)\\s+(${NAME})\\s*(?::[^=\\n]+)?|\\bmodule\\.exports\\s*|\\bexport\\s+default\\s*|\\b(?:window|self|root|globalThis)\\.(${NAME})\\s*)=?\\s*(?:Object\\.freeze\\(\\s*)?\\{`, (m) => {
+    const open = m.index + m[0].length - 1;
+    const end = closing(code, open);
+    const inside = [];
+    const member = new RegExp(`\\s*(?:async\\s+)?\\*?\\s*(?:(${NAME})\\s*(\\()|(${NAME})\\s*:\\s*(?:async\\b\\s*)?(?:function\\b\\s*\\*?\\s*(?:${NAME})?\\s*(\\()|(\\()|(${NAME})\\s*=>))`, 'y');
+    let at = open + 1;
+    while (at < end - 1) {
+      member.lastIndex = at;
+      const hit = member.exec(code);
+      const next = expressionEnd(code, at);
+      if (hit && !NOT_A_METHOD.has(hit[1])) {
+        const paren = hit[2] || hit[4] || hit[5] ? member.lastIndex - 1 : -1;
+        const body = hit[2] || hit[4] ? bodyAfterParams(code, paren) : (hit[6] || /^\s*(?::[^=;{]+)?=>/.test(code.slice(closing(code, paren), closing(code, paren) + 200))) ? { end: Math.min(next, end - 1) } : null;
+        if (body) inside.push([hit[1] || hit[3], at + hit[0].search(/\S/), body.end, paren]);
+      }
+      // expressionEnd stops at a line end too; a member goes on to its comma.
+      at = Math.max(next, inside.at(-1)?.[2] || 0);
+      while (at < end - 1 && code[at] !== ',') at = '([{'.includes(code[at]) ? closing(code, at) : at + 1;
+      at += 1;
+    }
+    if (!inside.length) return;
+    if (m[1] || m[2]) add(m[1] || m[2], 'object', m.index, end, /\bexport\s+$/.test(code.slice(Math.max(0, m.index - 12), m.index)));
+    for (const [name, from, to, paren] of inside) add(name, 'member', from, to, !m[1] && !m[2], paren);
+  });
+}
+
 function jsSymbols(code, text, strings) {
   const found = [];
   const each = (pattern, take) => { const re = new RegExp(pattern, 'g'); let m; while ((m = re.exec(code))) take(m); };
-  const add = (name, kind, from, to, exported = false) => { if (to > from) found.push({ name, kind, from, to, exported }); };
+  const add = (name, kind, from, to, exported = false, open = -1) => { if (to > from) found.push({ name, kind, from, to, exported, open }); };
   const isExported = (at) => /\bexport\s+(?:default\s+)?(?:async\s+)?$/.test(code.slice(Math.max(0, at - 40), at));
 
   each(`\\b(?:async\\s+)?function\\s*\\*?\\s*(${NAME})\\s*(?:<[^(]*>)?\\(`, (m) => {
     const body = bodyAfterParams(code, m.index + m[0].length - 1);
-    if (body) add(m[1], 'function', m.index, body.end, isExported(m.index));
+    if (body) add(m[1], 'function', m.index, body.end, isExported(m.index), m.index + m[0].length - 1);
   });
   // const x = (…) => …, const x = function (…) {…}, exports.x = …, thing.x = …
   each(`(?:\\b(?:const|let|var)\\s+(${NAME})\\s*(?::[^=\\n]+)?|\\b(?:module\\.)?(?:exports|${NAME})\\.(${NAME})\\s*)=(?![=>])\\s*(?:async\\b\\s*)?`, (m) => {
     const at = m.index + m[0].length;
     const name = m[1] || m[2];
     const rest = code.slice(at, at + 60);
-    let body = null;
+    let body = null; let open = -1;
     // «module.exports = function montar()» is montar, already found by its own name.
     if (name === 'exports' && new RegExp(`^function\\s*\\*?\\s*${NAME}`).test(rest)) return;
     const fn = rest.match(new RegExp(`^function\\s*\\*?\\s*(?:${NAME})?\\s*\\(`));
-    if (fn) body = bodyAfterParams(code, at + fn[0].length - 1);
-    else {
+    if (fn) { open = at + fn[0].length - 1; body = bodyAfterParams(code, open); } else {
       let after = -1;
-      if (code[at] === '(') after = closing(code, at);
+      if (code[at] === '(') { open = at; after = closing(code, at); }
       else { const single = rest.match(new RegExp(`^${NAME}(?=\\s*=>)`)); if (single) after = at + single[0].length; }
       const arrow = after > 0 && code.slice(after, after + 200).match(/^\s*(?::[^=;{]+)?=>\s*/);
       if (arrow) { const start = after + arrow[0].length; body = { end: code[start] === '{' ? closing(code, start) : expressionEnd(code, start) }; }
     }
-    if (body) add(name, 'function', m.index, body.end, isExported(m.index) || /exports\.$/.test(code.slice(m.index, m.index + m[0].indexOf(name))));
+    if (body) add(name, 'function', m.index, body.end, isExported(m.index) || /exports\.$/.test(code.slice(m.index, m.index + m[0].indexOf(name))), open);
   });
+  objectMembers(code, each, add);
   each(`\\bclass\\s+(${NAME})[^{;()]*\\{`, (m) => {
     const open = m.index + m[0].length - 1;
     const end = closing(code, open);
@@ -157,7 +191,7 @@ function jsSymbols(code, text, strings) {
       const paren = hit.index + hit[0].length - 1;
       const body = NOT_A_METHOD.has(hit[1]) ? null : bodyAfterParams(code, paren);
       if (!body) continue;
-      add(hit[1], 'method', hit.index + hit[0].search(/\S(?=[^;}\n]*$)/), body.end);
+      add(hit[1], 'method', hit.index + hit[0].search(/\S(?=[^;}\n]*$)/), body.end, false, paren);
       method.lastIndex = body.end - 1;
     }
   });
@@ -217,11 +251,12 @@ function pySymbols(code) {
   const found = [];
   lines.forEach((line, at) => {
     const m = line.match(/^(\s*)(?:async\s+)?(def|class)\s+(\w+)/);
+    const open = m && m[2] === 'def' ? code.indexOf('(', starts[at]) : -1;
     if (!m) return;
     let end = at + 1;
     while (end < lines.length && (!lines[end].trim() || lines[end].match(/^\s*/)[0].length > m[1].length)) end += 1;
     while (end > at + 1 && !lines[end - 1].trim()) end -= 1;
-    found.push({ name: m[3], kind: m[2] === 'class' ? 'class' : 'function', from: starts[at] + m[1].length, to: end < lines.length ? starts[end] - 1 : code.length, exported: !m[3].startsWith('_') });
+    found.push({ name: m[3], kind: m[2] === 'class' ? 'class' : 'function', from: starts[at] + m[1].length, to: end < lines.length ? starts[end] - 1 : code.length, exported: !m[3].startsWith('_'), open });
   });
   return { found, exports: [] };
 }
@@ -268,6 +303,9 @@ function tablesOf(text, lineAt) {
 
 /* ------------------------------------------------------------ one file */
 
+/** A short mark of a text: the same while nothing but spaces changes. */
+const markOf = (text) => crypto.createHash('sha1').update(text.replace(/\s+/g, ' ').trim()).digest('base64').slice(0, 8);
+
 function outlineOf(path, content) {
   const text = String(content || '').slice(0, MAX_FILE_CHARS);
   const breaks = [];
@@ -280,29 +318,52 @@ function outlineOf(path, content) {
   const cites = new Map();
   for (const m of text.matchAll(/\b[A-Z]{2,6}-\d+(?:\.\d+)*\b/g)) if (!cites.has(m[0])) cites.set(m[0], lineAt(m.index));
   if (cites.size) out.cites = [...cites].slice(0, 200);
-  const js = JS.test(path);
-  if (!js && !PY.test(path)) return out;
+  const language = languages.languageOf(path);
+  if (language) out.lang = language;
+  const about = languages.commentOfFile(text);
+  if (about) out.d = about;
+  const js = JS.test(path) || MARKUP.test(path);
+  const python = PY.test(path);
+  if (!js && !python && !language) return out;
 
-  const { code, strings } = mask(text, !js);
-  const { found, exports } = js ? jsSymbols(code, text, strings) : pySymbols(code);
+  // A page's code is what is in its «script» tags.
+  const page = MARKUP.test(path) ? languages.scriptOf(text, path) : { text, loads: [] };
+  const other = js || python ? null : languages.read(text, language);
+  const { code, strings } = other || mask(page.text, python);
+  const { found, exports } = other ? { found: other.found, exports: [] } : js ? jsSymbols(code, page.text, strings) : pySymbols(code);
   // The same thing caught by two patterns, or a name declared twice: the wider one stays.
   // One-line helpers inside a function are its details, not pieces of it.
-  let reach = 0;
+  // What is inside a class or an object is always a piece of it.
+  const around = [];
   const symbols = found.sort((a, b) => a.from - b.from || b.to - a.to).filter((entry, at, all) => !at || entry.from !== all[at - 1].from)
-    .filter((entry) => { const nested = entry.from < reach; reach = Math.max(reach, entry.to); return !(nested && entry.kind === 'function' && lineAt(entry.from) === lineAt(entry.to - 1)); });
+    .filter((entry) => {
+      while (around.length && around[around.length - 1].to <= entry.from) around.pop();
+      const home = around[around.length - 1];
+      const piece = !home || home.kind === 'class' || home.kind === 'object';
+      const kept = entry.kind === 'object' ? !home : entry.kind === 'member' ? piece : piece || entry.kind !== 'function' || lineAt(entry.from) !== lineAt(entry.to - 1);
+      if (kept) around.push(entry);
+      return kept;
+    });
   const stack = [];
   symbols.forEach((entry, at) => {
     while (stack.length && symbols[stack[stack.length - 1]].to <= entry.from) stack.pop();
     entry.parent = stack.length ? stack[stack.length - 1] : -1;
+    // A function right inside a class is one of its methods, in every language.
+    if (entry.kind === 'member' || (entry.kind === 'function' && entry.parent >= 0 && symbols[entry.parent].kind === 'class')) entry.kind = 'method';
     stack.push(at);
   });
-  out.imports = (js ? jsImports(code, text) : pyImports(code)).filter((entry) => js ? /^[.@~]/.test(entry.spec) : true);
+  // Go and C++ write a method away from its type: it goes under it all the same.
+  symbols.forEach((entry, at) => { const type = entry.owner && entry.parent < 0 ? symbols.findIndex((one) => one.kind === 'class' && one.name === entry.owner) : -1; if (type >= 0 && type < at) { entry.parent = type; entry.kind = 'method'; } });
+  out.imports = other ? [] : (js ? jsImports(code, page.text) : pyImports(code)).filter((entry) => js ? /^[.@~]/.test(entry.spec) : true);
+  for (const spec of page.loads) out.imports.push({ spec: spec.startsWith('/') ? `./${posix.relative(posix.dirname(path), spec.slice(1))}` : `./${spec.replace(/^\.\//, '')}`, names: {} });
   if (exports.length) out.exports = exports;
 
   // What each symbol mentions, of the names that can mean something: its file's and its imports'.
   const known = new Set(symbols.map((entry) => entry.name));
   const namespaces = new Set();
   for (const entry of out.imports) for (const [local, imported] of Object.entries(entry.names)) { known.add(local); if (imported === '*') namespaces.add(local); }
+  // A type of another file, called by its name: which file it is, only the whole repository knows (joined).
+  const far = languages.BY_NAME.has(language) ? new Set() : null;
   const uses = symbols.map(() => new Set());
   const loose = new Set();
   const globals = new Set(); const globalUses = new Set();
@@ -318,15 +379,22 @@ function outlineOf(path, content) {
     }
     // `this.x()` is the class's own method; any other `.x` belongs to something unknown.
     const own = m[2] === 'this' && m[3] && known.has(m[3]) ? m[3] : '';
-    if (!own && (m[1] || !known.has(m[2]))) continue;
+    const away = far && !m[1] && !known.has(m[2]) && (/^[A-Z]\w{2,}/.test(m[2]) || /^\s*\(/.test(code.slice(m.index + m[0].length, m.index + m[0].length + 3)) && !m[3] && m[2].length > 3);
+    if (!own && (m[1] || !known.has(m[2])) && !away) continue;
+    if (away) far.add(m[2]);
     const at = open.length ? open[open.length - 1] : -1;
     if (at >= 0 && symbols[at].name === (own || m[2]) && m.index < symbols[at].from + 60 && !uses[at].size && symbols[at].parent < 0) continue;
-    const word = own || (namespaces.has(m[2]) && m[3] ? `${m[2]}.${m[3]}` : m[2]);
+    const word = own || ((namespaces.has(m[2]) || away) && m[3] ? `${m[2]}.${m[3]}` : m[2]);
     (at >= 0 ? uses[at] : loose).add(word);
   }
+  if (far?.size) out.far = [...far];
+  const lines = text.split('\n');
+  const params = (entry) => { if (!(entry.open >= 0)) return ''; const raw = text.slice(entry.open + 1, closing(code, entry.open) - 1).replace(/\s+/g, ' ').trim(); return raw.length > 90 ? `${raw.slice(0, 89)}…` : raw; };
   out.symbols = symbols.map((entry, at) => ({
-    n: entry.name, k: entry.kind, l: lineAt(entry.from), e: lineAt(entry.to - 1), ...(entry.exported ? { x: 1 } : {}), ...(entry.parent >= 0 ? { p: entry.parent } : {}), ...(uses[at].size ? { u: [...uses[at]] } : {}),
+    n: entry.name, k: entry.kind, l: lineAt(entry.from), e: lineAt(entry.to - 1), h: markOf(text.slice(entry.from, entry.to)), ...(entry.open >= 0 ? { a: params(entry) } : {}), ...(entry.more ? { m: 1 } : {}),
+    ...((said) => (said ? { d: said } : {}))(languages.commentAbove(lines, lineAt(entry.from) - 1, language)), ...(entry.exported ? { x: 1 } : {}), ...(entry.parent >= 0 ? { p: entry.parent } : {}), ...(uses[at].size ? { u: [...uses[at]] } : {}),
   }));
+  if (out.d && out.symbols.length && out.symbols[0].d === out.d && !/^\s*(?:\/\*[\s\S]*?\*\/|(?:(?:\/\/|#)[^\n]*\n)+)\s*\n/.test(text.replace(/^#!.*\n/, ''))) delete out.d;
   if (loose.size) out.uses = [...loose];
   if (globals.size) out.globals = [...globals];
   if (globalUses.size) out.globalUses = [...globalUses];
@@ -358,13 +426,26 @@ function joined(outlines, { paths = [], truncated = false, copies = [] } = {}) {
   const known = new Map(outlines.map((entry, at) => [entry.path, at]));
   const routes = [];
   outlines.forEach((entry, f) => entry.symbols.forEach((symbol, s) => { if (symbol.k === 'route') { const [method, address] = symbol.n.split(' '); routes.push({ f, s, method, parts: segments(address) }); } }));
+  // Swift, Kotlin, Java…: a name only one file declares is that file's.
+  const declared = new Map();
+  outlines.forEach((entry, f) => { if (languages.BY_NAME.has(entry.lang) && !entry.test) for (const symbol of entry.symbols) if (symbol.p === undefined && symbol.k !== 'method' && !symbol.m) declared.set(symbol.n, declared.has(symbol.n) && declared.get(symbol.n) !== f ? -1 : f); });
   const tables = []; const added = [];
   for (const entry of outlines) {
+    const near = new Map();
+    for (const name of entry.far || []) { const f = declared.get(name); if (f >= 0 && outlines[f] !== entry && outlines[f].lang === entry.lang) near.set(name, f); }
+    if (entry.far) {
+      const own = new Set(entry.symbols.map((symbol) => symbol.n));
+      const keep = (list) => list.filter((use) => own.has(use) || own.has(use.split('.')[0]) || near.has(use.split('.')[0]));
+      for (const symbol of entry.symbols) if (symbol.u) { symbol.u = keep(symbol.u); if (!symbol.u.length) delete symbol.u; }
+      if (entry.uses) { entry.uses = keep(entry.uses); if (!entry.uses.length) delete entry.uses; }
+      delete entry.far;
+    }
     entry.imports = entry.imports.map(({ spec, names }) => {
       const target = resolveImport(entry.path, spec);
       const ending = target && ENDINGS.find((suffix) => known.has(`${target}${suffix}`));
       return ending === undefined || ending === '' && !known.has(target) ? null : { to: known.get(`${target}${ending}`), names };
     }).filter((item) => item && item.to !== undefined);
+    for (const [name, to] of near) { const had = entry.imports.find((item) => item.to === to); if (had) had.names[name] = name; else entry.imports.push({ to, names: { [name]: name } }); }
     const calls = [];
     for (const { v, l, s } of entry.addresses || []) {
       const parts = segments(v);
@@ -389,15 +470,10 @@ async function buildCodeIndex(reader) {
   const copies = all.filter((path) => INDEXED.test(path) && / \d+(\.[a-z.]+)$/i.test(path) && names.has(path.replace(/ \d+(\.[a-z.]+)$/i, '$1')));
   const sources = all.filter((path) => INDEXED.test(path) && !/\.min\.[a-z]+$/.test(path) && !copies.includes(path));
   // Over a Git host each file is one call; tests come last, they are the least needed.
-  const limit = local ? 1200 : 150;
+  const limit = local ? 2000 : 600;
   const wanted = sources.sort((a, b) => TEST.test(a) - TEST.test(b) || (a < b ? -1 : 1)).slice(0, limit);
-  const outlines = new Array(wanted.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < wanted.length) { const at = next; next += 1; outlines[at] = outlineOf(wanted[at], await Promise.resolve(reader.readFile(wanted[at])).catch(() => '')); await new Promise(setImmediate); }
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
+  const outlines = await emParalelo(wanted, async (path) => { const outline = outlineOf(path, await Promise.resolve(reader.readFile(path)).catch(() => '')); await new Promise(setImmediate); return outline; });
   return joined(outlines, { paths: all, truncated: sources.length > wanted.length, copies });
 }
 
-module.exports = { mask, outlineOf, codeIndex, buildCodeIndex, answers, segments };
+module.exports = { INDEXED, markOf, mask, outlineOf, codeIndex, buildCodeIndex, answers, segments };

@@ -425,6 +425,27 @@ PACKS.explicar = {
   inputError: ({ input }) => (umaLinha(input?.texto).length < 20 ? 'Há pouco texto para explicar.' : ''),
 };
 
+/** What each function of one file does, one sentence each (lib/code-notes.js keeps them). */
+const O_QUE_E = { class: 'classe', object: 'objecto', route: 'rota', method: 'método', function: 'função' };
+PACKS.explicar_codigo = {
+  label: 'Explicar o código',
+  describe: { slice: 'Um ficheiro: as funções e as classes ainda por explicar, com o código de cada uma.', change: 'O nome do ficheiro.' },
+  skill: '_packs/explicar-codigo',
+  sliceLabel: 'O código, peça a peça:',
+  sliceMax: 30000,
+  slice: ({ input }) => (input.funcoes || []).map((x) => `### ${x.n}. ${O_QUE_E[x.tipo] || x.tipo}: ${x.nome}${x.comentario ? `\nComentário no código: ${x.comentario}` : ''}\n${x.codigo}`).join('\n\n'),
+  change: ({ input }) => `Ficheiro: ${input.ficheiro}${input.lingua ? ` (${input.lingua})` : ''}.${input.sobre ? ` No topo diz: ${input.sobre}` : ''}\nDiga o que faz cada uma das ${(input.funcoes || []).length} peças numeradas.`,
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois, com um item por cada número:\n{"ficheiro":"<para que serve este ficheiro, numa frase>","itens":[{"n":<o número>,"faz":"<o que faz, numa frase>"}]}',
+  validate(answer, { input }) {
+    const frase = (v) => { const t = umaLinha(v, 220).replace(/`/g, '').replace(/\s+[—–]\s+/g, ', '); return t.length < 6 ? '' : /[.!?…]$/.test(t) ? t : `${t}.`; };
+    const ha = new Set((input.funcoes || []).map((x) => x.n));
+    const itens = [];
+    for (const x of Array.isArray(answer?.itens) ? answer.itens : []) { const n = Number(x?.n); const faz = frase(x?.faz); if (faz && ha.delete(n)) itens.push({ n, faz }); }
+    return { result: { ficheiro: frase(answer?.ficheiro), itens, summary: `${itens.length} de ${(input.funcoes || []).length} explicadas.` }, dropped: ha.size };
+  },
+  inputError: ({ input }) => (input?.funcoes?.length ? '' : 'Este ficheiro não tem funções por explicar.'),
+};
+
 /** A question or a change asked at the end of a page. What it may write in is a closed list, made from the project. */
 PACKS.trabalhar_pagina = {
   label: 'Ajuda numa página',

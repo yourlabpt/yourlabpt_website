@@ -345,7 +345,7 @@
   /** Boxes and lines, placed by themselves or by hand: architecture, states, tables, classes, trees. */
   function graphScene(diagram, type, level = 0, kinds = null) {
     const spec = Editor.SPEC[type];
-    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item, level, kinds));
+    const nodes = listOf(diagram, spec.parts).filter((item) => item.id).map((item) => box(type, item, level, kinds, Boolean(diagram.meta?.canvas?.whole)));
     const ids = new Set(nodes.map((node) => node.id));
     const links = type === 'tree' ? nodes.filter((node) => ids.has(node.item.parent)).map((node) => ({ from: node.item.parent, to: node.id, parent: true, change: node.change === 'removed' ? 'removed' : '' }))
       : listOf(diagram, spec.links).filter((item) => ids.has(item.from) && ids.has(item.to));

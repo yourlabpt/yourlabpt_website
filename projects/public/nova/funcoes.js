@@ -237,6 +237,8 @@ const compararPessoas = () => { if (N().pessoas.length < 2) throw new Error('Cri
 }, { botao: 'Comparar' }); };
 /** Um ponto de partida quando já há código: um bloco por pasta, sem ligações nem frases. */
 const desenhoDoCodigo = async () => {
+  // Dentro de uma aplicação, com as ligações e as frases que o código já tem (codigo.js).
+  if (bloco(paiAgora())?.ficheiros.length) return pecasDoCodigo(bloco(paiAgora()));
   const c = await lerCodigo();
   const pai = paiAgora();
   const base = pai ? bloco(pai).ficheiros : [];

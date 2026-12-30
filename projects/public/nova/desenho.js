@@ -166,16 +166,6 @@ async function descer(b) {
   await largarQuadro();
   return entrar(b);
 }
-/** O nível 4 lê-se do código: ficheiros, depois funções, com o que cada um usa. */
-async function explorarCodigo(b) {
-  if (!b.ficheiros.length) throw new Error('Diga primeiro onde está o código deste bloco.');
-  await comQuadro();
-  avisar('A ler o código…');
-  await window.BlockExplorer.load(S.pid);
-  document.getElementById('aviso').innerHTML = '';
-  window.BlockExplorer.explore({ projectId: S.pid, file: 'yourlab/diagrams/desenho.json', partId: b.id, label: b.nome, sources: b.ficheiros.map((path) => ({ path })) });
-}
-
 const irNivel = (lente) => async () => { await largarQuadro(); return ir({ pag: 'Desenho', sub: '', lente, pai: '', sel: '', comp: null, vista: 'guiado' }); };
 function entrar(b) {
   // Só se desce a um bloco depois de dizer, numa frase, o que faz: por dentro ninguém o vai adivinhar.
@@ -355,17 +345,16 @@ function ondeCorre() {
   return cartao(`${cabeca}<div class="tabela"><table><thead><tr><th scope="col">Onde</th>${apps.map((b) => `<th scope="col">${h(b.nome)}</th>`).join('')}</tr></thead><tbody>${pastas.map((p) => `<tr><th scope="row">${h(p)}</th>${apps.map((b) => `<td>${b.ficheiros.filter((f) => chave(f) === p).map((f) => h(f.split('/').slice(n).join('/') || 'tudo')).join('<br>') || 'nada'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p>A mesma aplicação aparece em vários sítios. Por isso há duas vistas: uma diz o que ela faz, a outra diz onde está.</p>`);
 }
 
-/** Contentores para escolher (nível 3), ou componentes com código (nível 4). */
-function escolherBloco(nivel) {
-  const l = N().blocos.filter((b) => !DE_FORA.includes(b.tipo) && (nivel === 3 ? !b.pai : b.ficheiros.length));
-  const vazio = nivel === 3 ? 'Desenhe primeiro as aplicações, no nível 2.' : 'Nenhum bloco diz ainda onde está o seu código. Escolha-o no desenho e carregue em «Dizer onde está o código».';
-  return cartao(`<h2>${nivel === 3 ? 'Que aplicação quer abrir?' : 'De que bloco quer ver o código?'}</h2>${l.length ? `<div class="grande">${l.map((b) => { const n = N().blocos.filter((x) => x.pai === b.id).length; return `<button type="button" class="o" ${faz(() => (nivel === 3 ? entrar(b) : explorarCodigo(b)))}><b>${h(b.nome)}</b><br><span class="m">${h(nivel === 3 ? (n ? conta(n, 'peça', 'peças') : 'Por desenhar') : `${b.pai ? `${bloco(b.pai)?.nome}. ` : ''}${b.ficheiros.slice(0, 2).join(', ')}`)}</span></button>`; }).join('')}</div>` : `<p>${vazio}</p>${bt('Ir ao nível 2', irNivel('apps'), 'p')}`}`);
+/** Contentores para escolher (nível 3). O nível 4 tem a sua página: codigo.js. */
+function escolherBloco() {
+  const l = N().blocos.filter((b) => !DE_FORA.includes(b.tipo) && !b.pai);
+  return cartao(`<h2>Que aplicação quer abrir?</h2>${l.length ? `<div class="grande">${l.map((b) => { const n = N().blocos.filter((x) => x.pai === b.id).length; return `<button type="button" class="o" ${faz(() => entrar(b))}><b>${h(b.nome)}</b><br><span class="m">${h(n ? conta(n, 'peça', 'peças') : 'Por desenhar')}</span></button>`; }).join('')}</div>` : `<p>Desenhe primeiro as aplicações, no nível 2.</p>${bt('Ir ao nível 2', irNivel('apps'), 'p')}`}`);
 }
 /** Os diagramas do repositório que são deste nível: abrem no mesmo quadro. */
 function doRepositorio(nivel) {
   if (S.sub || !window.ArchifyDiagram) return '';
   const l = diagramasDoRepo().filter((d) => window.ArchifyDiagram.layerOf(d.file, d.title, d.kind) === nivel);
-  return cartao(`<details ${l.length && nivel === 4 ? 'open' : ''}><summary>Diagramas do repositório neste nível: ${l.length}</summary><p class="m">Ficheiros em yourlab/diagrams. Abrem no mesmo quadro, e guardam-se no repositório.</p><div class="fila junta">${l.map((d) => bt(d.title, () => abrirFicheiro(d.file, d.title))).join('')}${bt('Novo diagrama', novoNoQuadro, 's')}</div></details>`);
+  return cartao(`<details ><summary>Diagramas do repositório neste nível: ${l.length}</summary><p class="m">Ficheiros em yourlab/diagrams. Abrem no mesmo quadro, e guardam-se no repositório.</p><div class="fila junta">${l.map((d) => bt(d.title, () => abrirFicheiro(d.file, d.title))).join('')}${bt('Novo diagrama', novoNoQuadro, 's')}</div></details>`);
 }
 const LEGENDA = [['', 'usa, chama ou lê'], ['forte', 'lê e escreve'], ['trac', 'envia ou avisa, sem esperar'], ['seg', 'dá ou confirma acesso']];
 
@@ -385,7 +374,7 @@ function mesaPartes() {
   const corre = topo && S.lente === 'corre';
   const barra = `<nav class="niveis" aria-label="Nível C4">${C4.NIVEIS.map((x) => `<button type="button" aria-pressed="${!corre && x.n === nivel}" ${faz(irA(x))}><small>Nível ${x.n}${x.c4 ? `, ${x.c4}` : ''}</small>${x.nome}</button>`).join('')}<button type="button" class="aparte" aria-pressed="${corre}" ${faz(irNivel('corre'))}><small>À parte</small>Onde corre</button></nav>${passos.length ? `<nav class="fila junta migalhas" aria-label="Onde está">${bt(S.d.projecto?.name || 'Sistema', irNivel('volta'))}<span>›</span>${bt('Aplicações', irNivel('apps'))}${passos.map((b, i) => `<span>›</span>${i === passos.length - 1 ? `<b>${h(b.nome)}</b>` : bt(b.nome, () => (b.sub && !b.pai ? ir({ sub: b.sub, pai: '', sel: '', comp: null }) : ir({ pai: b.id, sel: '', comp: null })))}`).join('')}</nav>` : ''}`;
   if (corre) return barra + ondeCorre();
-  if (!pai && nivel > 2) return barra + escolherBloco(nivel) + doRepositorio(nivel);
+  if (!pai && nivel > 2) return barra + (nivel === 4 ? paginaCodigo() : escolherBloco()) + doRepositorio(nivel);
   prepararQuadro();
   const volta = nivel === 1;
   const blocos = blocosAgora();

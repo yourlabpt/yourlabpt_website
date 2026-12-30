@@ -237,18 +237,6 @@ async function editarNoRepo(r) {
 
 const lerCodigo = async () => { if (!S.d.codigo) { avisar('A ler o código…'); S.d.codigo = await api(`${Q()}/workspace/code-index`); } return S.d.codigo; };
 const dentroDe = (caminho, pastas) => pastas.some((p) => caminho === p || caminho.startsWith(`${p}/`));
-/** O código de uma peça: os ficheiros, e as funções de cada um. A linha abre o texto. */
-async function verCodigo(b) {
-  if (!b.ficheiros.length) throw new Error('Diga primeiro em que pasta ou ficheiro está este bloco, em «Editar».');
-  const c = await lerCodigo();
-  const fs = c.files.filter((f) => !f.test && dentroDe(f.path, b.ficheiros));
-  const testes = c.files.filter((f) => f.test && fs.some((x) => f.path.split('/').pop().replace(/\.(test|spec)\./, '.') === x.path.split('/').pop()));
-  const aberto = {};
-  const TIPO = { function: 'função', class: 'classe', route: 'rota', method: 'método' };
-  abrirEcra(`O código de ${b.nome}`, () => cartao(`<p>${conta(fs.length, 'ficheiro', 'ficheiros')}, ${conta(fs.reduce((s, f) => s + f.lines, 0), 'linha', 'linhas')}. ${testes.length ? `${conta(testes.length, 'ficheiro de testes', 'ficheiros de testes')}.` : 'Não encontrei testes com o mesmo nome.'}</p>`)
-    + fs.slice(0, ALVO).map((f) => cartao(`<h3>${h(f.path)}</h3><p class="m">${f.lines} linhas. ${lista(f.imports).length ? `Usa ${f.imports.slice(0, 6).map((i) => h(String(i.to).split('/').pop())).join(', ')}.` : 'Não usa outros ficheiros.'}</p>${linhas(lista(f.symbols).filter((x) => x.n).slice(0, 80).map((x) => ({ id: `${f.path}:${x.l}`, nome: x.n, desc: `${TIPO[x.k] || x.k}, linhas ${x.l} a ${x.e || x.l}`, estado: '', corpo: () => { const t = aberto[f.path]; return t ? `<pre>${h(t.content.split('\n').slice(x.l - (t.firstLine || 1), (x.e || x.l) - (t.firstLine || 1) + 1).join('\n'))}</pre>` : '<p class="m">A abrir…</p>'; }, abrir: async () => { aberto[f.path] = await api(`${Q()}/repository/file?path=${encodeURIComponent(f.path)}&line=${x.l}&end=${x.e || x.l}`); desenhar(); }, accoes: [ac('Explicar', async () => { const y = aberto[f.path] || await api(`${Q()}/repository/file?path=${encodeURIComponent(f.path)}&line=${x.l}&end=${x.e || x.l}`); await explicar(x.n, `${f.path}\n\n${y.content.split('\n').slice(x.l - (y.firstLine || 1), (x.e || x.l) - (y.firstLine || 1) + 1).join('\n')}`); }), ac('Criar tarefa', async () => { const t = await criarTarefa({ titulo: `Mudar ${x.n}`, texto: `${f.path}, linha ${x.l}`, sub: b.sub }); ir({ pag: 'Trabalho', tarefa: t.id }); })] })), 'Sem funções com nome.')}`)).join('')
-    + (fs.length > ALVO ? cartao(`<p>Mostro ${ALVO} de ${fs.length} ficheiros. Desça a uma peça para ver menos.</p>`) : '') + (fs.length ? '' : cartao(`<h3>Não encontrei código em ${h(b.ficheiros.join(', '))}</h3>`, 'laranja')));
-}
 /** Pastas do código que nenhum bloco diz ter. */
 async function semLugar() {
   const c = await lerCodigo();

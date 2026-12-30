@@ -167,3 +167,16 @@ test('copies a Mac leaves («x 2.js») are counted, not read as code', async () 
   assert.deepEqual(raw.files.map((file) => file.path), ['a/fase 2.js', 'a/server.js']);
   assert.deepEqual(raw.copies, ['a/server 2.js']);
 });
+
+test('um ficheiro com classes é um só desenho: cada classe à volta das suas funções, com o que fazem', () => {
+  const swift = '/// Mostra a agenda.\nstruct Agenda {\n  // Guarda a hora, se estiver livre.\n  func marcar(_ hora: Date) -> Bool {\n    return ver(hora)\n  }\n  func ver(_ hora: Date) -> Bool { return true }\n}\n\nfunc solta() { }\n';
+  const own = Blocks.open(outline.codeIndex([{ path: 'app/Agenda.swift', content: swift }]));
+  const made = own.document('app/Agenda.swift');
+  assert.deepEqual(made.parts.map((part) => [part.id, part.said]), [['agenda-marcar', 'Guarda a hora, se estiver livre.'], ['agenda-ver', ''], ['solta', '']]);
+  assert.deepEqual(made.links.map((link) => `${link.from}>${link.to}`), ['agenda-marcar>agenda-ver']);
+  const diagram = own.toDiagram(made, { title: 'Agenda', keep: true, whole: true });
+  assert.deepEqual(diagram.boundaries, [{ kind: 'region', label: 'Agenda: Mostra a agenda.', wraps: ['agenda-marcar', 'agenda-ver'] }]);
+  assert.equal(diagram.components[0].sublabel, 'Guarda a hora, se estiver livre.');
+  assert.deepEqual(E.problems(A.stringify(diagram)), []);
+  assert.equal(own.document('app/Agenda.swift', 1), null, 'não cabe: abre-se nível a nível');
+});
