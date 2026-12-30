@@ -77,6 +77,21 @@ describe('Do negócio ao código', () => {
     const r = { chave: 'agenda/F', area: 'agenda', nome: 'Bloquear horas', tudo: 'Por `POST …/calendario/bloquear`.' };
     assert.deepEqual(Fio.fazer(base({ requisitos: [r], indice })).de('requisito:agenda/F').proprios.filter((x) => x.id.startsWith('codigo:')).map((x) => x.id), ['codigo:server/lib/agenda/rotas.js#POST /api/sessoes/:token/calendario/:acao']);
   });
+  test('uma rota montada por partes também se encontra, e a de outro sítio não a substitui', () => {
+    const helper = "function registar(app, getDb) {\n  const base = '/api/digitalize/sessoes/:token/notas';\n  const rota = (metodo, caminho, fazer) => app[metodo](`${base}${caminho}`, async (req, res) => { res.json(await fazer(getDb(), req)); });\n  rota('post', '', (db, r) => notas.criar(db, r));\n  rota('post', '/arrumar', (db, r) => notas.arrumar(db, r));\n}\n";
+    const porParametro = "function rotas(app, base) {\n  app.post(base, (req, res) => res.json(1));\n  app.put(`${base}/:id/foto`, (req, res) => res.json(2));\n}\nfunction montar(app) { rotas(app, '/api/digitalize/sessoes/:token/pessoas'); }\n";
+    const admin = "app.post('/api/admin/negocios/:id/notas', (req, res) => res.end());\napp.post('/api/digitalize/sessoes/:token/calendario', (req, res) => res.end());\napp.post('/api/digitalize/sessoes/:token/calendario/horario', (req, res) => res.end());\napp.post('/api/digitalize/sessoes/:token/calendario/:id', (req, res) => res.end());\n";
+    const indice = codeIndex([{ path: 'server/notas.js', content: helper }, { path: 'server/pessoas.js', content: porParametro }, { path: 'server/admin.js', content: admin }]);
+    assert.deepEqual(indice.files.flatMap((f) => f.symbols.filter((s) => s.k === 'route').map((s) => s.n)).slice(0, 4), ['POST /api/digitalize/sessoes/:token/notas', 'POST /api/digitalize/sessoes/:token/notas/arrumar', 'POST /api/digitalize/sessoes/:token/pessoas', 'PUT /api/digitalize/sessoes/:token/pessoas/:id/foto']);
+    const req = (n, tudo) => ({ chave: `agenda/${n}`, area: 'agenda', nome: n, tudo });
+    const lista = [req('a', '`POST …/notas`'), req('b', '`PUT …/pessoas/:id/foto`'), req('c', '`POST …/calendario`'), req('d', '`POST …/calendario/horario`')];
+    const f = Fio.fazer(base({ requisitos: lista, indice }));
+    const de = (n) => f.de(`requisito:agenda/${n}`).proprios.map((x) => x.id.split('#')[1]).filter(Boolean);
+    assert.deepEqual(['a', 'b', 'c', 'd'].map((n) => de(n)), [['POST /api/digitalize/sessoes/:token/notas'], ['PUT /api/digitalize/sessoes/:token/pessoas/:id/foto'], ['POST /api/digitalize/sessoes/:token/calendario'], ['POST /api/digitalize/sessoes/:token/calendario/horario']]);
+    // Sem a rota certa no código, não se mostra a de outro sítio só por acabar em «notas».
+    const sem = Fio.fazer(base({ requisitos: lista, indice: codeIndex([{ path: 'server/pessoas.js', content: porParametro }, { path: 'server/admin.js', content: admin }]) }));
+    assert.deepEqual(sem.de('requisito:agenda/a').proprios, []);
+  });
   test('um sim fica, e a um não não se volta a perguntar', () => {
     const sim = Fio.fazer(base({ fios: [{ a: 'area:agenda', b: 'regra:r1', sim: true }] }));
     assert.deepEqual(tem(agenda(sim), 'regra'), ['regra:r1 dito']);

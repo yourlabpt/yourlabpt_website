@@ -74,6 +74,15 @@
       for (const [a, linha, s] of lista(f.adr)) rotas.push({ metodo: '', partes: segmentos(a), path: f.path, s, nome: s >= 0 ? f.symbols[s].n : a, linha, certa: 1 });
       for (const [n, linha] of Object.entries(f.names || {})) por(nomes, n, { path: f.path, s: lista(f.symbols).findIndex((x) => x.l <= linha && linha <= x.e), nome: n, linha });
     });
+    /** O que as reticências de «…/notas» escondem: o começo que mais endereços têm em comum. */
+    const inicio = (x, r) => x.partes.slice(0, x.partes.length - r.partes.length).join('/');
+    let base = '';
+    const aprender = (textos) => {
+      const conta = new Map();
+      for (const t of textos) for (const r of nomeados(t).rotas) if (!r.inteira) for (const x of rotas) if (x.certa === 2 && x.metodo === r.metodo && acaba(x.partes, r.partes)) conta.set(inicio(x, r), (conta.get(inicio(x, r)) || 0) + 1);
+      const [melhor] = [...conta].sort((a, b) => b[1] - a[1]);
+      base = melhor?.[1] >= 3 ? melhor[0] : '';
+    };
     const tabelas = new Map(lista(indice.tables).map((t) => [t.name.toLowerCase(), t]));
     const daqui = new Map(indice.files.map((f) => [f.path, f]));
     /** `pastas`: onde é mais provável estar. Um endereço que podia ser de muitos sítios não prova nada. */
@@ -93,17 +102,24 @@
         const declaradas = servem.filter((x) => x.certa === 2);
         const l = declaradas.length ? declaradas : servem;
         const curta = Math.min(...l.map((x) => Math.abs(x.partes.length - r.partes.length)));
-        juntar(l.filter((x) => Math.abs(x.partes.length - r.partes.length) === curta), dito);
+        const mesmos = l.filter((x) => Math.abs(x.partes.length - r.partes.length) === curta);
+        // «…/horario» escrito assim vale mais do que «…/:id», que também o apanhava.
+        const falhas = (x) => { const c = x.partes.slice(-r.partes.length); return r.partes.slice(-c.length).filter((p, i) => p !== c[i]).length; };
+        const menos = Math.min(...mesmos.map(falhas));
+        const certos = mesmos.filter((x) => falhas(x) === menos);
+        // «…/notas» é o fim de muitos endereços. Fora das pastas do módulo, só serve se começar como os outros começam.
+        const alheio = (x) => !r.inteira && r.partes.filter((p) => p !== '*').length < 2 && base && inicio(x, r) !== base && !dentro(x.path, pastas);
+        juntar(certos.filter((x) => !alheio(x)), dito, declaradas.length ? 3 : 2);
       }
       for (const n of ns) {
         if (tabelas.has(n.toLowerCase())) { dados.add(tabelas.get(n.toLowerCase()).name); continue; }
         const ultimo = n.split('.').pop();
         juntar(funcoes.get(n) || nomes.get(n) || (n.includes('.') ? (funcoes.get(ultimo) || []) : []), n);
       }
-      for (const n of citados) if (tabelas.has(n.toLowerCase())) dados.add(tabelas.get(n.toLowerCase()).name); else juntar(funcoes.get(n) || [], n, 2);
+      for (const n of citados) if (tabelas.has(n.toLowerCase())) dados.add(tabelas.get(n.toLowerCase()).name); 
       return { codigo: [...achados.values()], dados: [...dados] };
     }
-    return { procurar, tabelas, ficheiros: indice.files };
+    return { procurar, aprender, tabelas, ficheiros: indice.files };
   }
 
   // ---- o fio ----------------------------------------------------------------------------------
@@ -177,6 +193,7 @@
     const comCodigo = new Map(); // requisito → quantos sítios
     if (indice) {
       const provas = new Map();
+      indice.aprender(lista(m.requisitos).map((r) => r.tudo || ''));
       for (const r of lista(m.requisitos)) {
         const pastas = lista(blocosDaArea.get(r.area)).flatMap(pastasDe);
         const { codigo: c, dados } = indice.procurar(r.tudo || `${r.nome} ${r.texto}`, pastas);

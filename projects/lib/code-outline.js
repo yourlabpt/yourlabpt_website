@@ -151,6 +151,79 @@ function objectMembers(code, each, add) {
   });
 }
 
+const HTTP = /^(get|post|put|patch|delete)$/i;
+/** What stands between the commas of a call, as [from, to] in the file. */
+function argumentsOf(code, open) {
+  const end = closing(code, open) - 1; const out = [];
+  let from = open + 1;
+  for (let i = from; i <= end; i += 1) {
+    if (i < end && '([{'.includes(code[i])) { i = closing(code, i) - 1; continue; }
+    if (i === end || code[i] === ',') { if (i > from || out.length) out.push([from, i]); from = i + 1; }
+  }
+  return out;
+}
+/**
+ * Routes whose address is put together: `${base}/x`, «app.get(base, …)», and the helper that spares the repetition,
+ * «const rota = (metodo, caminho, fazer) => app[metodo](`${base}${caminho}`, …)» with «rota('post', '/x', …)» below.
+ * The base is a constant of the file, or what the function that declares the routes is called with.
+ */
+function routesByName(code, text, literals, found, each, add) {
+  const word = ([from, to]) => { const start = from + text.slice(from, to).search(/\S/); return literals.has(start) && !/\$\{/.test(text.slice(start, to)) ? literals.get(start) : undefined; };
+  const functions = found.filter((entry) => entry.kind === 'function' && entry.open >= 0);
+  const inside = (pos) => functions.filter((entry) => entry.from <= pos && pos < entry.to).sort((a, b) => b.from - a.from);
+  const parameters = (entry) => argumentsOf(code, entry.open).map((range) => text.slice(...range).trim().replace(/[:=][\s\S]*$/, '').trim());
+  const calls = new Map();
+  const callsOf = (name) => {
+    if (!calls.has(name)) { const list = []; each(`(?<![.\\w$])${name.replace(/\$/g, '\\$')}\\(`, (m) => { if (!/\bfunction\s*\*?\s*$/.test(code.slice(Math.max(0, m.index - 14), m.index))) list.push({ from: m.index, open: m.index + m[0].length - 1 }); }); calls.set(name, list); }
+    return calls.get(name);
+  };
+  const constants = [];
+  each(`\\b(?:const|let|var)\\s+(${NAME})\\s*=\\s*(?=['"\`])`, (m) => { const value = literals.get(m.index + m[0].length); if (/^\//.test(value || '')) constants.push([m[1], m.index, value]); });
+  /** The values a name can have here. */
+  const valuesOf = (name, pos) => {
+    const own = constants.filter(([n, from]) => n === name && from < pos).at(-1);
+    if (own) return [own[2]];
+    for (const entry of inside(pos)) { const n = parameters(entry).indexOf(name); if (n >= 0) return [...new Set(callsOf(entry.name).map((call) => argumentsOf(code, call.open)[n]).map((range) => range && word(range)).filter((value) => /^\//.test(value || '')))].slice(0, 3); }
+    return [];
+  };
+  /** The addresses an expression gives, or [] when it cannot be known. `given`: what the parameters are worth. */
+  const read = (raw, pos, given = {}) => {
+    const parts = /^`[^`]*`$/.test(raw) ? raw.slice(1, -1).split(/(\$\{[^}]*\})/) : raw.split('+').map((part) => part.trim()).map((part) => (/^(['"]).*\1$/.test(part) ? part.slice(1, -1) : `\${${part}}`));
+    let out = [''];
+    for (const part of parts) {
+      const name = part.match(/^\$\{\s*([\w$]+)\s*\}$/)?.[1];
+      const values = !/^\$\{/.test(part) ? [part] : name in given ? [given[name]] : name ? valuesOf(name, pos) : [];
+      if (!values.length && !out[0]) return [];
+      out = out.flatMap((before) => (values.length ? values : [':x']).map((value) => before + value));
+    }
+    return out.filter((address) => /^\/[\w/:.*{}-]*$/.test(address)).map((address) => (address.length > 1 ? address.replace(/\/+$/, '') : address));
+  };
+  const put = (method, address, from, to) => { const name = `${method.toUpperCase()} ${address}`; if (!found.some((entry) => entry.kind === 'route' && entry.name === name && entry.from === from)) add(name, 'route', from, to, true); };
+  each(`\\b(${NAME})(?:\\.(get|post|put|patch|delete)|\\[(${NAME})\\])\\(`, (m) => {
+    const open = m.index + m[0].length - 1;
+    const args = argumentsOf(code, open);
+    if (args.length < 2) return;
+    const raw = text.slice(...args[0]).trim();
+    if (/^(['"])/.test(raw) || /^`\//.test(raw) || !/^`\$\{[\w$\s]+\}|^[\w$]+(\s*\+\s*['"][^'"]*['"])?$/.test(raw)) return;
+    if (!/=>|\bfunction\b/.test(code.slice(open, closing(code, open))) && !/^(app|router|rotas?|server|api)$/i.test(m[1])) return;
+    const helper = inside(m.index)[0];
+    const names = helper ? parameters(helper) : [];
+    const how = names.indexOf(m[3]);
+    const where = names.findIndex((name) => new RegExp(`(^|[^\\w$])${name.replace(/[^\w$]/g, '') || '\\b\\B'}($|[^\\w$])`).test(raw));
+    // A helper called again and again: each call is a route, and that is where it says what it does.
+    if (where >= 0 && (how >= 0 || (m[2] && callsOf(helper.name).length > 2))) {
+      for (const call of callsOf(helper.name)) {
+        const given = argumentsOf(code, call.open);
+        const method = how >= 0 ? given[how] && word(given[how]) : m[2];
+        const path = given[where] && word(given[where]);
+        if (method && HTTP.test(method) && path !== undefined) for (const address of read(raw, m.index, { [names[where]]: path })) put(method, address, call.from, closing(code, call.open));
+      }
+      return;
+    }
+    if (m[2]) for (const address of read(raw, m.index)) put(m[2], address, m.index, closing(code, open));
+  });
+}
+
 function jsSymbols(code, text, strings) {
   const found = [];
   const each = (pattern, take) => { const re = new RegExp(pattern, 'g'); let m; while ((m = re.exec(code))) take(m); };
@@ -205,6 +278,7 @@ function jsSymbols(code, text, strings) {
     if (!/=>|\bfunction\b/.test(code.slice(open, end)) && !/^(app|router|rotas?|server)$/i.test(m[1])) return;
     add(`${m[2].toUpperCase()} ${address}`, 'route', m.index, end, true);
   });
+  routesByName(code, text, at, found, each, add);
   // module.exports = { a, b: c } and export { a, b as c }
   const out = new Set();
   each('\\b(?:module\\.exports\\s*=|export)\\s*\\{', (m) => {

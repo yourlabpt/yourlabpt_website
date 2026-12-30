@@ -64,9 +64,9 @@ function linhasDoCodigo(f, x) {
 }
 const fontePara = (f, x) => [{ path: f.path, ...(x ? { label: x.k === 'route' ? x.n : `${x.n}()` } : {}) }];
 /** Quem chama, e quem é chamado: cada um leva lá. */
-function vizinhos(f, x) {
+function vizinhos(f, x, abrir = abrirFuncao) {
   const { uses, usedBy } = COD.ix.neighbours(fontePara(f, x));
-  const chip = (y) => { const g = COD.ix.files.find((z) => z.path === y.path); const s = g ? g.symbols.findIndex((z) => z.n === y.name && z.l === y.line) : -1; return bt(s >= 0 ? `${y.name}${y.path === f.path ? '' : `, em ${nomeDe(y.path)}`}` : nomeDe(y.path), abrirFuncao(y.path, s), 'k', `title="${h(y.path)}"`); };
+  const chip = (y) => { const g = COD.ix.files.find((z) => z.path === y.path); const s = g ? g.symbols.findIndex((z) => z.n === y.name && z.l === y.line) : -1; return bt(s >= 0 ? `${y.name}${y.path === f.path ? '' : `, em ${nomeDe(y.path)}`}` : nomeDe(y.path), abrir(y.path, s), 'k', `title="${h(y.path)}"`); };
   const l = (t, v) => { const unicos = [...new Map(v.map((y) => [`${y.path}|${y.name}`, y])).values()]; return unicos.length ? `<div class="cod-viz"><b>${t}</b><span class="fila junta">${unicos.slice(0, 12).map(chip).join('')}${unicos.length > 12 ? `<span class="m">e mais ${unicos.length - 12}</span>` : ''}</span></div>` : ''; };
   return l(x ? 'Chama' : 'Usa', uses) + l(x ? 'É chamada por' : 'É usado por', usedBy);
 }

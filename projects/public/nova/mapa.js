@@ -78,7 +78,7 @@ async function verFuncao(path, s) {
     if (!f) return '<p class="espera">A abrir o código…</p>';
     const x = f.symbols[s];
     const serve = fioDoCodigo(path, x?.n);
-    return cartao(`<p class="m">${h(x ? maiuscula(TIPO_CODIGO[x.k] || 'função') : 'Ficheiro')}, em ${h(path)}</p><p class="frase1">${h((x || f).d || 'Ainda ninguém disse o que faz.')}</p>${quemDisse(x || f)}${serve}<div class="fila">${bt('Abrir no ficheiro inteiro', () => irFuncao(path, s), 's')}</div>`, 'foco') + cartao(`<h3>O código</h3>${x ? linhasDoCodigo(f, x) : ''}`, 'completo');
+    return cartao(`<p class="m">${h(x ? maiuscula(TIPO_CODIGO[x.k] || 'função') : 'Ficheiro')}, em ${h(path)}</p><p class="frase1">${h((x || f).d || 'Ainda ninguém disse o que faz.')}</p>${quemDisse(x || f)}${serve}${x ? vizinhos(f, x, (onde, k) => () => (k >= 0 ? verFuncao(onde, k) : irFuncao(onde))) : ''}<div class="fila">${bt('Abrir no ficheiro inteiro', () => irFuncao(path, s), 's')}</div>`, 'foco') + cartao(`<h3>O código</h3>${x ? linhasDoCodigo(f, x) : ''}`, 'completo');
   });
   if (antes) S.ecra.antes = antes;
   const eu = S.ecra;
@@ -250,7 +250,7 @@ function paginaMapa() {
   const modo = (k, t) => `<button type="button" class="t" aria-pressed="${MP.modo === k}" ${faz(() => { MP.modo = k; desenhar(); })}>${t}</button>`;
   const cab = `<div class="fila entre"><h3>${MP.so ? `Falta dizer ${FALTA_MOD[MP.so]}` : 'Os módulos'} <small>${l.length}</small></h3><div class="vistas" role="group" aria-label="Como ver">${modo('lista', 'Lista')}${modo('desenho', 'Diagrama')}</div></div>`;
   return falta('pasta', 'o repositório') + topo
-    + (MP.modo === 'desenho' ? cartao(`${cab}<div data-mapa-quadro><p class="m">A desenhar…</p></div><p class="dica">Uma seta diz que um módulo precisa do outro. Toque duas vezes num para o abrir.</p>`, 'mesa-c4')
+    + (MP.modo === 'desenho' ? cartao(`${cab}<div data-mapa-quadro style="width:100%"><p class="m">A desenhar…</p></div><p class="dica">Uma seta diz que um módulo precisa do outro. Toque duas vezes num para o abrir.</p>`, 'mesa-c4')
       : cartao(`${cab}<div class="w">${l.map(linhaMod).join('') || '<p class="m">Não falta em nenhum.</p>'}</div>${MP.so ? elo('Ver todos', () => { MP.so = ''; desenhar(); }) : ''}`, 'junto')
         + (sem.length && !MP.so ? `<details class="dobra"><summary>${conta(sem.length, 'parte do desenho', 'partes do desenho')} sem nenhuma promessa escrita</summary>${cartao(`<p class="m">Existem no código ou no desenho, e nenhum requisito diz para que servem.</p><div class="w">${sem.map(linhaMod).join('')}</div>`, 'junto')}</details>` : ''));
 }
@@ -306,20 +306,26 @@ function ligarMapa() {
   const comPromessas = ligados.filter((m) => m.itens.requisito.length);
   // Com muitos, ficam só os que prometem alguma coisa: quarenta caixas de uma vez não se lêem.
   const l = ligados.length > 24 && comPromessas.length > 3 ? comPromessas : ligados;
+  // Quem precisa dos outros em cima, aquilo de que todos precisam em baixo. Tantas colunas quantas se lêem, e a altura que for precisa.
+  l.sort((a, b) => (b.precisa.length - b.serve.length) - (a.precisa.length - a.serve.length));
   const id = (m) => `m${l.indexOf(m)}`;
+  const largura = sitio.clientWidth || 600;
+  const colunas = Math.max(1, Math.min(6, Math.floor(largura / 210), l.length));
+  const sitios = Object.fromEntries(l.map((m, i) => [id(m), [(i % colunas) * 250, Math.floor(i / colunas) * 128]]));
   const d = {
-    schema_version: 1, diagram_type: 'architecture', meta: { title: 'Os módulos, e de que precisam', output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'standard', canvas: { whole: true } }, layout: { mode: 'auto' },
-    components: l.map((m) => ({ id: id(m), type: 'backend', label: m.nome, sublabel: curto(semMarcas(m.frase), 60), caption: m.itens.requisito.length ? conta(m.itens.requisito.length, 'promessa', 'promessas') : 'sem promessas' })),
+    schema_version: 1, diagram_type: 'architecture', meta: { title: 'Os módulos, e de que precisam', output: 'diagrama.html', locale: 'pt-PT', quality_profile: 'standard', canvas: { whole: true, positions: sitios } }, layout: { mode: 'auto' },
+    components: l.map((m) => ({ id: id(m), type: 'backend', label: m.nome, sublabel: curto(semMarcas(m.frase), 30), caption: m.itens.requisito.length ? conta(m.itens.requisito.length, 'promessa', 'promessas') : 'sem promessas' })),
     connections: l.flatMap((m) => m.precisa.map((x) => f.modulo(x)).filter((x) => l.includes(x)).map((x) => ({ from: id(m), to: id(x) }))),
   };
   const texto = window.ArchifyDiagram.stringify(d);
-  MP.casa = MP.casa || Object.assign(document.createElement('div'), { className: 'casa-quadro' });
+  MP.casa = MP.casa || Object.assign(document.createElement('div'), { className: 'casa-quadro mp-quadro' });
+  MP.casa.style.height = `${Math.round(Math.ceil(l.length / colunas) * 128 * Math.min(1.1, (largura - 56) / (colunas * 250 - 40))) + 300}px`;
   sitio.replaceWith(MP.casa);
   if (MP.chave === S.pid + texto) { MP.placa?.refresh(); return; }
   MP.chave = S.pid + texto;
   const mod = (x) => l[Number(String(x).slice(1))];
   MP.placa = window.DiagramCanvas.mount(MP.casa, {
-    key: `mapa:${S.pid}`, text: texto, tall: true,
+    key: `mapa:${S.pid}:${colunas}`, text: texto,
     opens: () => true, onInside: (x) => irMapa(mod(x).id), onOpen: (x) => irMapa(mod(x).id),
     panel: (pick) => {
       if (pick?.kind !== 'node') return `<p class="ios-footnote">${conta(l.length, 'módulo', 'módulos')}. As setas vêm das ligações entre as partes, no Desenho.${l.length < ligados.length ? ` As ${ligados.length - l.length} partes sem promessas não se mostram.` : ''}</p>${deTodos.length ? `<p class="ios-footnote"><b>Quase todos precisam também de</b> ${h(eMais(deTodos.map((x) => x.nome)))}. Essas setas não se mostram, para se verem as outras.</p>` : ''}`;
