@@ -170,6 +170,15 @@ async function syncProject({ dataDir, updateStore, appendActivity }, projectId, 
 }
 
 /**
+ * What only the file knows stays as it was: the name of the part («Cartão digital»), what it is for, and the module
+ * each requirement says it is of. The platform only knows «Backend» and the like, and wrote that over the names.
+ */
+function comoEstava(spec, ficheiro) {
+  const deles = new Map(ficheiro.requirements.map((r) => [r.id, r.module]));
+  return { ...spec, title: ficheiro.title || spec.title, module: ficheiro.module || spec.module, purpose: ficheiro.purpose, requirements: spec.requirements.map((r) => ({ ...r, module: deles.get(r.id) || r.module })) };
+}
+
+/**
  * Writes the platform's requirements into openspec/specs/, only the files that differ,
  * then reads back. Called after an edit in the old editor; safe to call any time.
  */
@@ -183,9 +192,7 @@ async function pushRequirements(deps, project, actorUserId) {
   for (const spec of specs) {
     const filePath = openspecFormat.specPath(spec.capability);
     const current = await reader.readFile(filePath).catch(() => '');
-    // What the part is for lives only in the file: the platform keeps the requirements, and never writes over it.
-    const purpose = current ? openspecFormat.parseSpec(current, { capability: spec.capability }).purpose : '';
-    const content = openspecFormat.serializeSpec({ ...spec, purpose });
+    const content = openspecFormat.serializeSpec(current ? comoEstava(spec, openspecFormat.parseSpec(current, { capability: spec.capability })) : spec);
     if (current !== content) files.push({ path: filePath, content });
   }
   if (files.length) await writeFiles(deps.dataDir, repository, files, 'requisitos');

@@ -34,6 +34,8 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/lib/nova-routes.js` | As rotas: ler, mudar, comparar com o código, trazer um diagrama, arquivar ou apagar |
 | `projects/public/nova/base.js` | Estado, servidor, janelas, peças de ecrã, `FONTES` (o que se lê de onde) |
 | `projects/public/nova/desenho.js` | A mesa de desenho, os níveis, a comparação, os acessos |
+| `projects/public/nova/fio.js` | O fio do negócio ao código: os módulos, o que liga cada coisa às outras, e de onde vem cada ligação. Puro, também no servidor (`lib/nova-fio.js`) e nos testes |
+| `projects/public/nova/mapa.js` | A página Mapa, o cartão «Do negócio ao código», confirmar ligações, e o que a procura encontra |
 | `projects/public/nova/codigo.js` | Desenho, nível 4: o código para se ler, a frase de cada função, e o mesmo em diagrama |
 | `projects/lib/code-outline.js`, `code-languages.js` | O código até à função, por linguagem, e o que o comentário diz. Puros |
 | `projects/lib/code-notes.js` | O que cada função faz: o que vai à IA, o que se guarda, e quando fica velho |
@@ -136,6 +138,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] A leitura de cada aspecto do canvas, com pontuação, e os concorrentes no mesmo canvas (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira da DeepInfra e com a pesquisa ligada
 - [x] Requisitos em frases que se percebem, e o pedido montado e lido por inteiro antes de se enviar (30-12-2026). Ensaiado numa cópia, em computador e telemóvel, com uma IA a fingir e sem IA. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js preparar_pedido`, `rascunho_pagina` e `melhorar_texto`
 - [x] O nível 4 para se ler, em todas as linguagens, e em diagrama (30-12-2026). Ensaiado numa cópia com ficheiros de quinze linguagens e uma IA a fingir. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js explicar_codigo`
+- [x] O Mapa, as ligações do negócio ao código em todas as páginas, a procura em tudo, e o menu de quatro entradas (30-12-2026). Ensaiado numa cópia com 21 áreas e 315 requisitos, e uma IA a fingir. Uma versão anterior da plataforma deita fora `nova.fios` ao gravar: não volte atrás no servidor sem guardar os dados. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js ligar_modulos`
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 
@@ -181,6 +184,7 @@ Voltar atrás: `git revert` da junção e o mesmo comando. A antiga ignora `proj
 
 - **Uma linha «- Nome: texto» escrita por uma pessoa desaparecia ao ler** o Contexto, uma decisão ou uma fase: era tomada por um campo. Perdiam-se assim preços e as alternativas das decisões.
 - O «para que serve» de cada parte dos requisitos voltava a «Por definir.» a cada gravação feita na plataforma.
+- O nome de cada parte dos requisitos («Cartão digital») era trocado por «Backend» no ficheiro, a cada gravação. Os que já foram trocados não voltam sozinhos: estão no histórico do Git.
 - Sem cópia local, «verificar» dizia que não existiam scripts, manuais e ficheiros fora das pastas de código.
 - As fases de modelo contavam como plano quando já havia uma quarta.
 - Uma pergunta respondida em `questions.md` continuava por responder no caderno.

@@ -258,5 +258,6 @@ function paginaTarefa() {
   const hist = lista(t.updates).filter((u) => u.note || u.message || u.text || u.bodyMarkdown).slice(-12).reverse();
   const lado = !aRever && !(t.canvasBox || t.status === 'completed') ? cartao(porqueExiste(t, true), 'junto') : '';
   return `<div class="fila entre">${passosMudanca(aRever ? 'Rever' : aConstruir || pergunta ? 'Construir' : t.status === 'completed' ? '' : 'Pedir')}${bt('Voltar a Trabalho', () => ir({ tarefa: '' }))}</div>` + cartaoResultado(t, relerT) + (lado ? `<div class="duas-tf"><div>${corpo}</div><div>${lado}</div></div>` : corpo)
+    + cartaoFio(`tarefa:${t.id}`, { junto: true })
     + cartao(`${ligacoesTarefa(t)}${maisDaTarefa(t, relerT)}${hist.length ? `<details><summary>O que já aconteceu</summary>${hist.map((u) => `<p class="m">${h(quando(u.createdAt))}: ${h(u.note || u.message || u.text || u.bodyMarkdown)}</p>`).join('')}</details>` : ''}`);
 }

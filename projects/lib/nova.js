@@ -59,6 +59,8 @@ const CANVAS = {
   ],
 };
 
+/** What a tie may join: a kind and its id. */
+const FIO = /^(razao|regra|jornada|area|requisito|ecra|bloco|codigo|dados|decisao|tarefa):.+/;
 const texto = (v, max = 4000) => String(v === null || v === undefined ? '' : v).trim().slice(0, max);
 const lista = (v) => (Array.isArray(v) ? v : []);
 const novoId = (p) => `${p}_${crypto.randomUUID().slice(0, 8)}`;
@@ -154,6 +156,8 @@ function normalizar(raw) {
     existem: Object.fromEntries(Object.entries(n.existem || {}).filter(([k, v]) => texto(k) && v).slice(0, 4000).map(([k, v]) => [texto(k, 200), { em: texto(v.em, 40), por: texto(v.por, 80) }])),
     // What a requirement is and what it serves, by its id (or capability/id in the repository). The requirement itself is not changed.
     rotulos: Object.fromEntries(Object.entries(n.rotulos || {}).map(([k, v]) => [texto(k, 200), { etiqueta: Ideias.ETIQUETAS.some((e) => e.id === v?.etiqueta) ? v.etiqueta : '', quem: texto(v?.quem, 160), serve: texto(v?.serve, 200) }]).filter(([k, v]) => k && (v.etiqueta || v.quem || v.serve))),
+    // What a person tied, or said is not tied, from the business to the code (public/nova/fio.js). What the texts already say is read, not kept.
+    fios: lista(n.fios).filter((f) => f && FIO.test(f.a) && FIO.test(f.b) && f.a !== f.b).map((f) => ({ a: texto(f.a, 260), b: texto(f.b, 260), sim: f.sim !== false, porque: texto(f.porque, 240), em: texto(f.em, 40), por: texto(f.por, 80) })).slice(-3000),
     // The need of the business behind a task.
     servem: Object.fromEntries(Object.entries(n.servem || {}).map(([k, v]) => [texto(k, 80), texto(v, 200)]).filter(([k, v]) => k && v)),
     // Questions of the pages already answered, with the answer: they are not asked again.
@@ -432,6 +436,16 @@ const OPS = {
     if (r.etiqueta && !Ideias.ETIQUETAS.some((e) => e.id === r.etiqueta)) erro('Etiqueta desconhecida.');
     n.rotulos[chave] = r;
     return { aviso: '' };
+  },
+  /** Ties between the business, the requirements and the code: `sim` and `nao` are lists of { a, b, porque }. The last word stands. */
+  fios_guardar(n, a, ctx) {
+    const par = (x) => [x.a, x.b].sort().join('|');
+    const novos = [...lista(a.sim).map((x) => ({ ...x, sim: true })), ...lista(a.nao).map((x) => ({ ...x, sim: false }))].filter((x) => FIO.test(x?.a) && FIO.test(x?.b) && x.a !== x.b).slice(0, 500);
+    if (!novos.length) erro('Diga o que quer ligar.');
+    const pares = new Set(novos.map(par));
+    n.fios = [...n.fios.filter((f) => !pares.has(par(f))), ...novos.map((x) => ({ a: texto(x.a, 260), b: texto(x.b, 260), sim: x.sim, porque: texto(x.porque, 240), em: ctx.agora, por: ctx.nome }))];
+    const [s, t] = [novos.filter((x) => x.sim).length, novos.filter((x) => !x.sim).length];
+    return { aviso: [s && `${s === 1 ? 'Uma ligação guardada' : `${s} ligações guardadas`}.`, t && `${t === 1 ? 'Uma recusada' : `${t} recusadas`}, e não volta${t === 1 ? '' : 'm'} a aparecer.`].filter(Boolean).join(' ') };
   },
   servir(n, a) {
     const id = texto(a.tarefa, 80) || erro('Falta a tarefa.');
@@ -1126,6 +1140,8 @@ function trocarIds(project, idMap) {
   const novo = (id) => idMap.get(id) || id;
   n.etiquetas = Object.fromEntries(Object.entries(n.etiquetas || {}).map(([id, sub]) => [novo(id), sub]));
   n.rotulos = Object.fromEntries(Object.entries(n.rotulos || {}).map(([id, v]) => [novo(id), { ...v, serve: novo(v.serve) }]));
+  const noFio = (x) => (String(x).startsWith('requisito:') ? `requisito:${novo(x.slice(10))}` : x);
+  for (const f of lista(n.fios)) { f.a = noFio(f.a); f.b = noFio(f.b); }
   for (const c of lista(n.conjuntos)) for (const r of lista(c.requisitos)) r.id = novo(r.id);
   for (const j of [...lista(n.jornadas), ...lista(n.conjuntos).flatMap((c) => lista(c.jornadas))]) for (const p of lista(j.desenho?.passos)) p.requisitos = lista(p.requisitos).map(novo);
 }

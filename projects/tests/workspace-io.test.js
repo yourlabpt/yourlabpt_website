@@ -82,6 +82,14 @@ test('an edit on the platform is pushed as the changed spec files only, then rea
   io.factory.remoteClient = async () => mao;
   await io.pushRequirements({ ...deps, updateStore: async (fn) => fn({ projects: [JSON.parse(JSON.stringify(project))] }) }, project, 'u1');
   assert.match(await mao.readFile('o', 'n', 'openspec/specs/backend/spec.md'), /Quem marca sabe a que horas vem\.[\s\S]*DEVE criar/);
+  // The part has a name of its own in the file: the push once wrote «Backend» over it, in every part of a project.
+  const nome = fakeHost({ 'yourlab/project.md': '---\nname: A\n---\n\n## Propósito\nA.\n', 'openspec/specs/backend/spec.md': '# Cartão digital Specification\n<!-- yourlab: capability=backend; module=cartao -->\n\n## Purpose\n\nX.\n\n## Requirements\n\n### Requirement: Criar\n<!-- yourlab: id=FR-001; type=functional; module=Cartão digital -->\n\nDeve.\n' });
+  io.factory.remoteClient = async () => nome;
+  await io.pushRequirements({ ...deps, updateStore: async (fn) => fn({ projects: [JSON.parse(JSON.stringify(project))] }) }, project, 'u1');
+  const escrito = await nome.readFile('o', 'n', 'openspec/specs/backend/spec.md');
+  assert.match(escrito, /^# Cartão digital Specification\n<!-- yourlab: capability=backend; module=cartao -->/);
+  assert.match(escrito, /id=FR-001;[^>]*module=Cartão digital/);
+  assert.match(escrito, /DEVE criar/, 'what the platform does know is written');
 });
 
 test('Actualizar on a hand-written spec keeps its capability and writes nothing back', async () => {

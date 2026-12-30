@@ -401,6 +401,11 @@ function outlineOf(path, content) {
   // Addresses: «/api/x/*/y», kept only when a route answers them (codeIndex).
   out.addresses = strings.filter((entry) => /^[\w*:.-]*(\/[\w*:.-]+)+\/?(\?.*)?$/.test(entry.value) && !/^\.|\.(js|css|png|jpe?g|svg|html|json|md|webp|ico)(\?|$)/i.test(entry.value))
     .map((entry) => { const line = lineAt(entry.at); let at = -1; symbols.forEach((symbol, n) => { if (symbol.from <= entry.at && entry.at < symbol.to) at = n; }); return { v: entry.value.replace(/\?.*$/, ''), l: line, s: at }; });
+  // The names a text about the business can quote: «backup_diario», «agenda.criar», a table. First line where each is written.
+  const names = {};
+  const quoted = (value, line) => { for (const word of value.match(/\b[a-z][a-z0-9]*(?:[_.][a-z0-9]+)+\b/g) || []) if (!names[word] && !/\.(js|css|html|json|md|png|jpe?g|svg|webp|pt|com|org|net|io|eu)$/.test(word) && Object.keys(names).length < 150) names[word] = line; };
+  for (const entry of strings) if (entry.value.length < 4000) quoted(entry.value, lineAt(entry.at));
+  if (Object.keys(names).length) out.names = names;
   return out;
 }
 
@@ -452,6 +457,10 @@ function joined(outlines, { paths = [], truncated = false, copies = [] } = {}) {
       for (const route of routes) if (outlines[route.f] !== entry && answers(route.parts, parts) && !calls.some((call) => call.f === route.f && call.t === route.s && call.s === s)) calls.push({ f: route.f, t: route.s, l, s });
     }
     if (calls.length) entry.http = calls;
+    // An address written in the code, whoever answers it: a table of routes has no «app.get» to read.
+    const written = (entry.addresses || []).filter(({ v }) => segments(v).some((part) => part !== '*')).slice(0, 300).map(({ v, l, s }) => [v, l, s]);
+    if (written.length && !entry.test) entry.adr = written;
+    if (entry.test) delete entry.names;
     delete entry.addresses;
     if (!entry.test) for (const table of entry.tables || []) tables.push({ ...table, file: entry.path });
     if (!entry.test) added.push(...(entry.addedColumns || []));

@@ -7,7 +7,7 @@
 
 /** Uma coisa aberta por cima da página. `desenha` devolve o HTML; «Voltar» fecha. */
 function abrirEcra(titulo, desenha) { S.ecra = { titulo, desenha }; window.scrollTo(0, 0); desenhar(); }
-const fecharEcra = () => { S.ecra = null; desenhar(); };
+const fecharEcra = () => { S.ecra = S.ecra?.antes || null; window.scrollTo(0, 0); desenhar(); };
 /** Um endereço que se guarda como ficheiro no aparelho da pessoa. */
 function guardarNoAparelho(nome, conteudo, tipo = 'text/markdown;charset=utf-8') {
   const a = document.createElement('a');

@@ -1,0 +1,104 @@
+/** O fio do negócio ao código (public/nova/fio.js): o que liga cada coisa às outras, e de onde vem cada ligação. */
+const { test, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const Fio = require('../public/nova/fio');
+const { codeIndex } = require('../lib/code-outline');
+const nova = require('../lib/nova');
+const { porLigar, doProjecto } = require('../lib/nova-fio');
+const novoPedido = require('../lib/nova-pedido');
+
+const FICHEIROS = [
+  { path: 'server/lib/agenda/rotas.js', content: "app.post('/api/agenda', (req, res) => res.json(marcar(req)));\napp.get('/api/agenda/:id', (req, res) => res.json(ler(req)));\nfunction marcar(req) { return guardar(req); }\n" },
+  { path: 'server/lib/caixa/index.js', content: "function fecharDia() { return somar(); }\nconst trabalhos = { 'fecho_diario': fecharDia };\n" },
+  { path: 'server/lib/base.js', content: 'db.exec(`CREATE TABLE marcacoes (id TEXT, hora TEXT)`);\n' },
+];
+const base = (mais = {}) => ({
+  areas: [{ id: 'agenda', nome: 'Agenda' }, { id: 'acoes', nome: 'Ações' }],
+  requisitos: [
+    { chave: 'agenda/FR-1', numero: 'FR-1', area: 'agenda', nome: 'Marcar uma hora livre', texto: '', tudo: 'Marcar uma hora livre. O pedido vai a `POST /api/agenda` e fica em `marcacoes`.' },
+    { chave: 'agenda/FR-2', numero: 'FR-2', area: 'agenda', nome: 'Ver a marcação', texto: '', tudo: 'Abre com `GET …/agenda/:id`.' },
+    { chave: 'acoes/FR-3', numero: 'FR-3', area: 'acoes', nome: 'Fechar o dia', texto: '', tudo: 'Corre `fecho_diario` à meia-noite.' },
+  ],
+  blocos: [{ id: 'srv', nome: 'Servidor', tipo: 'aplicacao', ficheiros: ['server'] }, { id: 'b1', nome: 'Agenda', tipo: 'peca', pai: 'srv', ficheiros: ['server/lib/agenda'] }, { id: 'b2', nome: 'Acções', tipo: 'peca', pai: 'srv', ficheiros: ['server/lib/caixa'] }, { id: 'p', nome: 'Cliente', tipo: 'pessoa' }],
+  ligacoes: [{ de: 'b1', para: 'b2' }],
+  regras: [{ id: 'r1', nome: 'Duas marcações nunca ficam na mesma hora', texto: '' }],
+  jornadas: [{ id: 'j1', nome: 'Marcar à noite', texto: '', passos: [{ nome: 'Escolhe a hora', bloco: 'b1', requisitos: ['FR-1'] }] }],
+  decisoes: [{ id: 'd1', nome: 'Uma só caixa', texto: '', tudo: 'As contas ficam em server/lib/caixa/index.js.' }],
+  indice: codeIndex(FICHEIROS),
+  ...mais,
+});
+const agenda = (f) => f.modulos.find((m) => m.nome === 'Agenda');
+const tem = (m, tipo) => m.itens[tipo].map((x) => `${x.id} ${x.de}`);
+
+describe('Do negócio ao código', () => {
+  test('a área e a parte com o mesmo nome são um só módulo, mesmo escritas de maneira diferente', () => {
+    const f = Fio.fazer(base());
+    assert.deepEqual(f.modulos.map((m) => m.nome), ['Agenda', 'Ações']);
+    assert.deepEqual(agenda(f).pastas, ['server/lib/agenda']);
+    assert.equal(f.modulo(agenda(f).precisa[0]).nome, 'Ações', 'um precisa do outro como as partes precisam');
+  });
+  test('um requisito encontra o código que nomeia: um endereço, o fim de um endereço, um trabalho e uma tabela', () => {
+    const f = Fio.fazer(base());
+    const de = (chave) => f.de(`requisito:${chave}`).proprios.filter((x) => /^(codigo|dados):/.test(x.id)).map((x) => x.id);
+    assert.deepEqual(de('agenda/FR-1').sort(), ['codigo:server/lib/agenda/rotas.js#POST /api/agenda', 'dados:marcacoes']);
+    assert.deepEqual(de('agenda/FR-2'), ['codigo:server/lib/agenda/rotas.js#GET /api/agenda/:id']);
+    assert.equal(de('acoes/FR-3').length, 1);
+    assert.deepEqual([f.contas.noCodigo, f.noCodigo('agenda/FR-1')], [3, true]);
+  });
+  test('e da função volta-se à promessa e ao módulo', () => {
+    const f = Fio.fazer(base());
+    const x = f.doCodigo('server/lib/agenda/rotas.js', 'POST /api/agenda');
+    assert.deepEqual(x.requisitos.map((y) => y.id), ['requisito:agenda/FR-1']);
+    assert.equal(f.modulo(x.modulo).nome, 'Agenda');
+  });
+  test('diz de onde vem cada ligação, e uma parecença nunca passa por certa', () => {
+    const m = agenda(Fio.fazer(base()));
+    assert.deepEqual(tem(m, 'jornada'), ['jornada:j1 dito'], 'o passo da jornada diz que parte ajuda');
+    assert.deepEqual(tem(m, 'regra'), ['regra:r1 talvez'], 'só fala das mesmas coisas');
+    assert.ok(m.falta.includes('razao'), 'uma parecença não chega para dizer que há um porquê');
+    assert.deepEqual(tem(Fio.fazer(base()).modulos[1], 'decisao'), ['decisao:d1 lido'], 'a decisão nomeia o ficheiro');
+  });
+  test('um sim fica, e a um não não se volta a perguntar', () => {
+    const sim = Fio.fazer(base({ fios: [{ a: 'area:agenda', b: 'regra:r1', sim: true }] }));
+    assert.deepEqual(tem(agenda(sim), 'regra'), ['regra:r1 dito']);
+    assert.ok(!agenda(sim).falta.includes('razao'));
+    assert.equal(sim.porConfirmar.length, 0);
+    const nao = Fio.fazer(base({ fios: [{ a: 'regra:r1', b: 'area:agenda', sim: false }] }));
+    assert.deepEqual([tem(agenda(nao), 'regra'), nao.porConfirmar], [[], []]);
+  });
+  test('uma ligação a uma coisa que já não existe não estraga nada', () => {
+    const f = Fio.fazer(base({ fios: [{ a: 'area:foi-se', b: 'regra:r1', sim: true }], indice: null }));
+    assert.equal(f.leu, false);
+    assert.equal(f.contas.noCodigo, 0);
+    assert.deepEqual(Fio.fazer({}).modulos, []);
+  });
+});
+
+describe('Guardar e usar as ligações', () => {
+  const projecto = () => ({ id: 'p', name: 'X', projectType: 'interno', requirements: [], workItems: [], workspace: { snapshot: { requirements: [{ capability: 'agenda', title: 'Agenda', requirements: [{ id: 'FR-1', title: 'Marcar uma hora', shall: 'Marca.', type: 'functional' }] }, { capability: 'caixa', title: 'Caixa', requirements: [{ id: 'FR-2', title: 'Fechar o dia', shall: 'Soma.', type: 'functional' }] }], decisions: [{ file: 'yourlab/decisions/0001-a.md', title: 'Guardar em papel', decision: 'As contas imprimem-se todas as noites.', status: 'accepted' }] } }, nova: { regras: [{ id: 'reg_1', texto: 'Ninguém entra depois das sete', quem: 'a dona' }] } });
+  const quem = { nome: 'Rita', quemId: 'u' };
+  test('só guarda coisas que se conhecem, e a última palavra é que vale', () => {
+    const p = projecto();
+    nova.aplicar(p, { op: 'fios_guardar', args: { sim: [{ a: 'area:agenda', b: 'regra:reg_1', porque: 'Fecha a agenda.' }, { a: 'nada', b: 'regra:reg_1' }] } }, quem);
+    assert.deepEqual(nova.ler(p).fios.map(({ a, b, sim, porque }) => [a, b, sim, porque]), [['area:agenda', 'regra:reg_1', true, 'Fecha a agenda.']]);
+    nova.aplicar(p, { op: 'fios_guardar', args: { nao: [{ a: 'regra:reg_1', b: 'area:agenda' }] } }, quem);
+    assert.deepEqual(nova.ler(p).fios.map((x) => x.sim), [false]);
+    assert.throws(() => nova.aplicar(p, { op: 'fios_guardar', args: { sim: [] } }, quem), /o que quer ligar/);
+  });
+  test('à IA vai só o que ainda não está ligado, com nomes curtos', () => {
+    const p = projecto();
+    const antes = porLigar(p);
+    assert.deepEqual(antes.modulos.map((m) => [m.id, m.no]), [['M1', 'area:agenda'], ['M2', 'area:caixa']]);
+    assert.deepEqual(antes.itens.map((x) => x.id), ['R1', 'D1']);
+    nova.aplicar(p, { op: 'fios_guardar', args: { sim: [{ a: 'area:agenda', b: 'regra:reg_1' }] } }, quem);
+    assert.deepEqual(porLigar(p).itens.map((x) => x.id), ['D1']);
+  });
+  test('um pedido traz a regra do módulo de que fala, mesmo sem nenhuma palavra em comum', () => {
+    const p = projecto();
+    const texto = 'Quero marcar uma hora na agenda por telefone';
+    const com = () => novoPedido.ligaveis(p, { texto }).itens.findIndex((x) => /depois das sete/.test(x.nome));
+    nova.aplicar(p, { op: 'fios_guardar', args: { sim: [{ a: 'area:agenda', b: 'regra:reg_1' }] } }, quem);
+    assert.ok(com() >= 0);
+    assert.ok(doProjecto(p).falaDe(texto).length);
+  });
+});

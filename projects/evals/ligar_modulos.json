@@ -1,0 +1,257 @@
+[
+  {
+    "id": "jornadas-no-sitio",
+    "nome": "Cada jornada fica com a parte que a faz",
+    "projecto": "salao_modulos",
+    "pede": {
+      "pedido": "ligar"
+    },
+    "inteira": true,
+    "verifica": [
+      {
+        "nome": "Liga pelo menos a jornada de marcar, a de fechar o dia e uma regra.",
+        "campo": "liga",
+        "min": 3
+      },
+      {
+        "nome": "A dona fecha o dia na Caixa.",
+        "campo": "",
+        "diz": "\"modulo\":\"Caixa\",\"nome\":\"A dona fecha o dia\""
+      },
+      {
+        "nome": "A cliente marca na página de marcar.",
+        "campo": "",
+        "diz": "\"modulo\":\"Página de marcar\",\"nome\":\"A cliente marca à noite\""
+      },
+      {
+        "nome": "O porquê diz o que o módulo faz, não que está relacionado.",
+        "campo": "liga.*.porque",
+        "nao_diz": "relacionad|mesmo assunto|mesma coisa"
+      },
+      {
+        "nome": "Cada porquê é uma frase.",
+        "campo": "liga.*.porque",
+        "frases": 1
+      }
+    ],
+    "boa": {
+      "liga": [
+        {
+          "item": "J1",
+          "modulo": "M1",
+          "porque": "Mostra as horas livres, que é onde a cliente começa."
+        },
+        {
+          "item": "J2",
+          "modulo": "M2",
+          "porque": "Soma o que entrou e diz o que falta receber."
+        },
+        {
+          "item": "R1",
+          "modulo": "M3",
+          "porque": "Não deixa marcar duas vezes a mesma hora."
+        }
+      ],
+      "projecto": [
+        "P1"
+      ]
+    },
+    "ma": {
+      "liga": [
+        {
+          "item": "J2",
+          "modulo": "M3",
+          "porque": "Estão relacionados com o salão."
+        },
+        {
+          "item": "J1",
+          "modulo": "M1",
+          "porque": "Falam do mesmo assunto."
+        }
+      ],
+      "projecto": []
+    }
+  },
+  {
+    "id": "regra-na-parte-que-a-cumpre",
+    "nome": "Uma regra fica com a parte que a faz cumprir",
+    "projecto": "salao_modulos",
+    "pede": {
+      "pedido": "ligar"
+    },
+    "guardado": true,
+    "verifica": [
+      {
+        "nome": "«Cada hora é só de uma pessoa» é das Marcações.",
+        "campo": "",
+        "diz": "\"modulo\":\"Marcações\",\"nome\":\"Cada hora é só de uma pessoa\""
+      },
+      {
+        "nome": "A regra não é da Caixa.",
+        "campo": "",
+        "nao_diz": "\"modulo\":\"Caixa\",\"nome\":\"(Cada hora é só|Só se desmarca)"
+      },
+      {
+        "nome": "Não fala de ficheiros.",
+        "campo": "liga.*.porque",
+        "nao_diz": "src/|\\.js|ficheiro"
+      }
+    ],
+    "boa": {
+      "liga": [
+        {
+          "item": "R1",
+          "modulo": "M3",
+          "porque": "Não deixa marcar duas vezes a mesma hora."
+        },
+        {
+          "item": "R2",
+          "modulo": "M3",
+          "porque": "Guarda as marcações e sabe até quando se podem tirar."
+        }
+      ],
+      "projecto": []
+    },
+    "ma": {
+      "liga": [
+        {
+          "item": "R1",
+          "modulo": "M2",
+          "porque": "A Caixa conta as horas em src/caixa."
+        },
+        {
+          "item": "R2",
+          "modulo": "M2",
+          "porque": "Desmarcar tira dinheiro à caixa."
+        }
+      ],
+      "projecto": []
+    }
+  },
+  {
+    "id": "nem-tudo-e-de-tudo",
+    "nome": "Não liga tudo a tudo",
+    "projecto": "salao_modulos",
+    "pede": {
+      "pedido": "ligar"
+    },
+    "inteira": true,
+    "verifica": [
+      {
+        "nome": "Não passa de nove ligações para seis itens.",
+        "campo": "liga",
+        "max": 9
+      },
+      {
+        "nome": "Liga alguma coisa.",
+        "campo": "liga",
+        "min": 2
+      },
+      {
+        "nome": "«A dona fecha o dia» não é da página de marcar.",
+        "campo": "",
+        "nao_diz": "\"modulo\":\"Página de marcar\",\"nome\":\"A dona fecha o dia\""
+      }
+    ],
+    "juiz": [
+      "Cada ligação passa esta prova: sem aquele módulo, o item deixava de ser verdade ou de funcionar."
+    ],
+    "boa": {
+      "liga": [
+        {
+          "item": "P2",
+          "modulo": "M1",
+          "porque": "Deixa marcar sem telefonar, enquanto a dona corta cabelo."
+        },
+        {
+          "item": "J2",
+          "modulo": "M2",
+          "porque": "Soma o que entrou e o que falta receber."
+        }
+      ],
+      "projecto": [
+        "P1"
+      ]
+    },
+    "ma": {
+      "liga": [
+        {
+          "item": "P1",
+          "modulo": "M1",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "P1",
+          "modulo": "M2",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "P1",
+          "modulo": "M3",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "P2",
+          "modulo": "M1",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "P2",
+          "modulo": "M2",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "P2",
+          "modulo": "M3",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "R1",
+          "modulo": "M1",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "R1",
+          "modulo": "M2",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "R1",
+          "modulo": "M3",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "J1",
+          "modulo": "M1",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "J1",
+          "modulo": "M2",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "J1",
+          "modulo": "M3",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "J2",
+          "modulo": "M1",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "J2",
+          "modulo": "M2",
+          "porque": "Este módulo serve isto."
+        },
+        {
+          "item": "J2",
+          "modulo": "M3",
+          "porque": "Este módulo serve isto."
+        }
+      ],
+      "projecto": []
+    }
+  }
+]

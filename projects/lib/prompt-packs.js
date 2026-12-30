@@ -408,6 +408,31 @@ PACKS.preparar_pedido = {
   inputError: ({ input }) => (umaLinha(input?.texto).length < 8 ? 'Escreva o que quer mudar, numa frase.' : ''),
 };
 
+/** What still belongs to no part of the product: the AI says which module each serves, and why (lib/nova-fio.js). A person says yes. */
+PACKS.ligar_modulos = {
+  label: 'Ligar o negócio ao código',
+  describe: { slice: 'Os módulos, com o que cada um promete, e o que ainda não está ligado a nenhum.', change: 'O que se pede.' },
+  skill: '_packs/ligar-modulos',
+  sliceLabel: 'O projecto:',
+  sliceMax: 30000,
+  slice: ({ input }) => `Módulos (id | nome | o que faz):\n${(input.modulos || []).map((x) => `${x.id} | ${x.nome}${x.diz ? ` | ${x.diz}` : ''}`).join('\n')}\n\nPor ligar (id | o que é | nome | o que diz):\n${(input.itens || []).map((x) => `${x.id} | ${x.tipo} | ${x.nome}${x.diz ? ` | ${x.diz}` : ''}`).join('\n')}`,
+  change: ({ input }) => `Diga a que módulos pertence cada um dos ${(input.itens || []).length} por ligar.`,
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"liga":[{"item":"<id do que está por ligar>","modulo":"<id do módulo>","porque":"<o que o módulo faz por ele, numa frase>"}],"projecto":["<id do que é do projecto inteiro, e de nenhum módulo>"]}',
+  validate(answer, { input }) {
+    const vistos = new Set(); let fora = 0; const liga = []; const quantos = new Map();
+    for (const x of Array.isArray(answer?.liga) ? answer.liga : []) {
+      const item = input.itens.find((y) => y.id === String(x?.item || '').trim()); const modulo = input.modulos.find((y) => y.id === String(x?.modulo || '').trim()); const porque = umaLinha(x?.porque, 200);
+      const k = `${item?.id}|${modulo?.id}`;
+      if (!item || !modulo || !porque || vistos.has(k) || (quantos.get(item.id) || 0) >= 3) { fora += 1; continue; }
+      vistos.add(k); quantos.set(item.id, (quantos.get(item.id) || 0) + 1);
+      liga.push({ a: modulo.no, b: item.no, modulo: modulo.nome, nome: item.nome, porque });
+    }
+    const projecto = (Array.isArray(answer?.projecto) ? answer.projecto : []).map((id) => input.itens.find((y) => y.id === id && !quantos.has(id))?.nome).filter(Boolean);
+    return { result: { liga, projecto, summary: `${liga.length} ligações propostas.` }, dropped: fora };
+  },
+  inputError: ({ input }) => (!input?.modulos?.length ? 'Ainda não há módulos: faltam requisitos por área, ou partes no Desenho.' : !input?.itens?.length ? 'Não há nada por ligar.' : ''),
+};
+
 /** One decision or one piece of code, in other words. */
 PACKS.explicar = {
   label: 'Explicar',

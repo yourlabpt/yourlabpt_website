@@ -56,7 +56,7 @@ function guiadoCanvas() {
   const c = canvasDe(S.sub);
   const fim = S.sub ? `<p class="m">O que está no canvas de ${h(S.d.projecto?.name)} vale aqui também. Só se responde ao que é diferente.</p>` : '';
   if (i >= l.length) {
-    return cartao(`<h2>O que pensamos agora</h2><div class="w">${perguntas().filter((q) => respondida(q)).map((q) => { const r = respostas()[q.id]; return `<div class="r"><span><b>${h(q.nome)}</b><br>${h(r.texto || q.pergunta)}</span><span class="lado m ${r.prova === 'perguntar' || r.prova === 'caiu' ? 'av' : ''}">${PROVA[r.prova]}</span></div>`; }).join('')}</div><div class="fila">${c.rascunho ? bt('Pôr esta versão em uso', usarCanvas, 'p') : ''}${bt('Ver os requisitos', () => ir({ pag: 'Requisitos' }), c.rascunho ? 's' : 'p')}${bt('Melhorar as respostas', () => { S.qn = 0; S.melhora = true; desenhar(); }, 's')}</div>`) + fim;
+    return cartao(`<h2>O que pensamos agora</h2><div class="w">${perguntas().filter((q) => respondida(q)).map((q) => { const r = respostas()[q.id]; return `<div class="r"><span>${r.texto && !S.sub ? elo(q.nome, abrirNo(`razao:${q.id}`)) : `<b>${h(q.nome)}</b>`}<br>${h(r.texto || q.pergunta)}</span><span class="lado m ${r.prova === 'perguntar' || r.prova === 'caiu' ? 'av' : ''}">${PROVA[r.prova]}</span></div>`; }).join('')}</div><div class="fila">${c.rascunho ? bt('Pôr esta versão em uso', usarCanvas, 'p') : ''}${bt('Ver os requisitos', () => ir({ pag: 'Requisitos' }), c.rascunho ? 's' : 'p')}${bt('Melhorar as respostas', () => { S.qn = 0; S.melhora = true; desenhar(); }, 's')}</div>`) + fim;
   }
   const q = l[i];
   const r = respostas()[q.id] || {};
@@ -207,7 +207,7 @@ function cartaoCumpridas() {
   if (!l.length) return '';
   const diz = (a) => { const f = S.d.deriva ? cumpreSe(a) : ''; return !S.d.deriva ? ['Por verificar', 'm'] : /não a cumpre/.test(f) ? ['Não se cumpre', 'e av'] : f ? ['Cumpre-se', 'e ok'] : ['Sem verificação', 'm']; };
   const naOrdem = [...l].sort((a, b) => Number(diz(b)[0] === 'Não se cumpre') - Number(diz(a)[0] === 'Não se cumpre'));
-  return cartao(`<div class="fila entre"><h3>Já tomadas, e a ser cumpridas?</h3>${bt('Verificar agora', verificarDecisoes)}</div><div class="w">${naOrdem.slice(0, 5).map((a) => { const [t, c] = diz(a); return linhaSimples(`<b>${h(curto(semMarcas(a.title), 120))}</b>`, t, () => (t === 'Não se cumpre' ? verTudo('Verificações') : abrirFicheiro(a.file, a.title)), fraseInteira(a.decision, 130), c); }).join('')}</div>`, 'junto');
+  return cartao(`<div class="fila entre"><h3>Já tomadas, e a ser cumpridas?</h3>${bt('Verificar agora', verificarDecisoes)}</div><div class="w">${naOrdem.slice(0, 5).map((a) => { const [t, c] = diz(a); return linhaSimples(`<b>${h(curto(semMarcas(a.title), 120))}</b>`, t, () => (t === 'Não se cumpre' ? verTudo('Verificações') : verDecisao(a.file)), fraseInteira(a.decision, 130), c); }).join('')}</div>`, 'junto');
 }
 function guiadoDecisoes() {
   const todas = porEscolher();

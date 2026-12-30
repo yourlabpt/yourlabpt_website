@@ -25,6 +25,20 @@ const VAZIAS = new Set('para pelo pela como quando onde esta este isso mais cada
 /** The words that say what a text is about, cut to their first letters: «marcar» meets «marcações». */
 const palavras = (v) => new Set((String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]{4,}/g) || []).filter((p) => !VAZIAS.has(p)).map((p) => p.slice(0, 5)));
 
+/**
+ * The module a request speaks of, and what is tied to it (lib/nova-fio.js): its reasons, rules, decisions and
+ * requirements weigh more, even when they use other words. Names are the lines' own, so nothing new is said.
+ */
+function doModulo(project, texto) {
+  const f = require('./nova-fio').doProjecto(project);
+  const pesos = new Map();
+  for (const { id } of f.falaDe(texto, 2)) {
+    const m = f.modulo(id);
+    for (const l of Object.values(m.itens)) for (const x of l) if (x.de !== 'talvez') pesos.set(linha(f.nos.get(x.id).nome, 160).toLowerCase(), x.id.startsWith('requisito:') ? 0.4 : 1.2);
+  }
+  return pesos;
+}
+
 /** Every line of the project, before choosing: { campo, nome, texto }. */
 function tudo(project, sub = '') {
   const n = nova.ler(project);
@@ -67,8 +81,11 @@ function tudo(project, sub = '') {
   for (const c of lista(snap.project?.characteristics)) por('modo', c.name, [c.why, c.check && `verifica-se: ${c.check}`].filter(Boolean).join('; '));
   for (const r of nova.verCasa().regras.split('\n')) por('modo', r);
 
+  const nomes = (ids) => ids.map((id) => n.blocos.find((x) => x.id === id)?.nome).filter(Boolean).slice(0, 4).join(', ');
+  // Changing a part may break the ones that need it: who builds has to know which.
+  const precisa = (b) => { const l = nomes(n.ligacoes.filter((x) => x.para === b.id).map((x) => x.de)); return l && `é preciso para ${l}`; };
   for (const b of n.blocos.filter((x) => !['pessoa', 'sistema'].includes(x.tipo) && (!sub || !x.sub || x.sub === sub))) {
-    por('codigo', b.nome, [b.frase, lista(b.ficheiros).length ? `código em ${b.ficheiros.slice(0, 4).join(', ')}` : b.tipo === 'externo' ? 'serviço de fora' : C4.papelDe(b) ? C4.nomePapel(C4.papelDe(b)).toLowerCase() : ''].filter(Boolean).join('; '));
+    por('codigo', b.nome, [b.frase, precisa(b), lista(b.ficheiros).length ? `código em ${b.ficheiros.slice(0, 4).join(', ')}` : b.tipo === 'externo' ? 'serviço de fora' : C4.papelDe(b) ? C4.nomePapel(C4.papelDe(b)).toLowerCase() : ''].filter(Boolean).join('; '));
   }
   return out.filter((x) => !SECRET_PATTERNS.some(([p]) => p.test(`${x.nome} ${x.texto}`)));
 }
@@ -78,8 +95,9 @@ function ligaveis(project, { sub = '', texto = '' } = {}) {
   const alvo = palavras(texto);
   const linhas = tudo(project, sub).map((x, i) => ({ ...x, i, tem: palavras(`${x.nome} ${x.texto}`) }));
   // A word that is everywhere («dona», in a salon) says little; one that few lines have says what this is about.
+  const perto = sub || !texto ? new Map() : doModulo(project, texto);
   const valor = new Map([...alvo].map((p) => [p, linhas.filter((x) => x.tem.has(p)).length]).map(([p, em]) => [p, em ? Math.log((linhas.length + 1) / em) : 0]));
-  const l = linhas.map(({ tem, ...x }) => ({ ...x, peso: [...tem].reduce((s, p) => s + (valor.get(p) || 0), 0) }));
+  const l = linhas.map(({ tem, ...x }) => ({ ...x, peso: [...tem].reduce((s, p) => s + (valor.get(p) || 0), 0) + (perto.get(x.nome.toLowerCase().replace(/^(jornada|sequência|diagrama|percurso) «(.*)»$/, '$2')) || 0) }));
   const itens = [];
   const fora = {};
   for (const c of CAMPOS) {

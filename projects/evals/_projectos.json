@@ -1195,5 +1195,119 @@
         ]
       }
     }
+  },
+  "salao_modulos": {
+    "name": "Agenda do salão, por módulos",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Marcações de um salão de cabeleireiro, sem telefonemas a meio de um corte.",
+    "requirements": [
+      {
+        "id": "r1",
+        "title": "Marcar uma hora livre",
+        "type": "functional",
+        "status": "approved"
+      },
+      {
+        "id": "r2",
+        "title": "Desmarcar até à véspera",
+        "type": "functional",
+        "status": "draft"
+      }
+    ],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Cada hora é só de uma pessoa",
+          "quem": "a dona do salão"
+        },
+        {
+          "id": "reg_2",
+          "texto": "Só se desmarca até à véspera",
+          "quem": "a dona do salão"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá.",
+                "prova": "por_provar"
+              },
+              "valor": {
+                "texto": "A dona perde marcações porque está a cortar cabelo quando o telefone toca.",
+                "prova": "provado"
+              }
+            }
+          }
+        }
+      },
+      "adiadas": [
+        {
+          "id": "a1",
+          "titulo": "Pagar no momento de marcar?",
+          "sinal": "três clientes faltarem na mesma semana"
+        }
+      ],
+      "blocos": [
+        {
+          "id": "b1",
+          "nome": "Marcações",
+          "frase": "guarda as horas e não deixa marcar duas vezes a mesma",
+          "tipo": "aplicacao",
+          "ficheiros": [
+            "src/marcacoes"
+          ]
+        },
+        {
+          "id": "b4",
+          "nome": "Página de marcar",
+          "frase": "mostra as horas livres a quem quer marcar",
+          "tipo": "aplicacao",
+          "ficheiros": [
+            "src/pagina"
+          ]
+        },
+        {
+          "id": "b5",
+          "nome": "Caixa",
+          "frase": "soma o que entrou e o que falta receber",
+          "tipo": "aplicacao",
+          "ficheiros": [
+            "src/caixa"
+          ]
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "b4",
+          "para": "b1",
+          "frase": "pede as horas livres"
+        }
+      ],
+      "jornadas": [
+        {
+          "id": "j1",
+          "titulo": "A cliente marca à noite",
+          "quem": "Cliente",
+          "passos": [
+            "Cliente: abre a página",
+            "Cliente: escolhe uma hora livre"
+          ]
+        },
+        {
+          "id": "j2",
+          "titulo": "A dona fecha o dia",
+          "quem": "A dona do salão",
+          "passos": [
+            "Dona: conta o que recebeu",
+            "Dona: vê o que falta receber"
+          ]
+        }
+      ]
+    }
   }
 }

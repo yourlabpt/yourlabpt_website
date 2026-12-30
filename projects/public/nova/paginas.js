@@ -43,6 +43,8 @@ function aEspera() {
   if (quer('revisoes')) for (const r of revisoes()) l.push({ id: `e:${r.id}`, nome: `${r.pagina}: ${r.texto}`, desc: r.porque, estado: 'Para rever', sub: r.sub, fazer: () => ir({ pag: r.pagina, sub: r.sub || S.sub }), botao: `Abrir ${r.pagina}`, extra: ac('Já revi, está certo', () => mudar('revisao_fechar', { id: r.id })) });
   if (quer('problemas')) for (const p of N().problemas.filter((x) => x.estado === 'aberto' && aqui(x.sub))) l.push({ id: `e:${p.id}`, nome: `Problema: ${p.titulo}`, desc: p.detalhe, estado: 'Aberto', sub: p.sub, fazer: () => ir({ pag: 'Observar', vista: 'guiado' }), botao: 'Ver o problema' });
   if (!S.sub && porVer().length && oPacote()?.estado !== 'a_fazer' && quer('canvas')) l.push({ id: 'e:pacote', nome: `Rever o que a IA preparou: ${porVer().length}`, desc: 'São rascunhos. Leia, corrija a frase que estiver errada, e diga o que está certo.', estado: 'Para rever', fazer: () => rever(), botao: 'Continuar a revisão' });
+  const porPassar = !S.sub && oCaderno() ? KD.decididasPorPassar(oCaderno()).length : 0;
+  if (porPassar) l.push({ id: 'e:caderno', nome: `Passar para o projecto ${conta(porPassar, 'decisão do Caderno', 'decisões do Caderno')}`, desc: 'Já estão decididas. Enquanto não passarem, a IA não as lê quando constrói.', estado: 'Falta passar', fazer: () => ir({ pag: 'Caderno', vista: 'guiado' }), botao: 'Abrir o Caderno' });
   const falta1 = porVer().length ? null : porResponder()[0];
   // Quem já contou o que quer, ou já constrói, não volta atrás para responder a um questionário.
   if (falta1 && quer('canvas') && (S.sub || (!N().ideia && !aConstrucao().pecas.length))) l.push({ id: 'e:canvas', nome: `Responder ao canvas de ${S.sub ? nomeSub(S.sub) : S.d.projecto?.name}`, desc: `${conta(porResponder().length, 'pergunta', 'perguntas')} por responder. A primeira: ${falta1.pergunta}`, estado: 'Falta responder', fazer: () => ir({ pag: 'Canvas', vista: 'guiado' }), botao: 'Começar' });
@@ -243,13 +245,17 @@ const PAGINAS = {
       'Desde a última visita': avisos,
     },
   },
+  Mapa: {
+    g: '', so: true, porque: 'Do porquê ao código, módulo a módulo.', fontes: ['projecto', 'nova', 'pasta', 'tarefas', 'mockups'],
+    guiado: paginaMapa, tabs: {},
+  },
   Caderno: {
-    g: 'Pensar', porque: 'As decisões por tomar, em caixas para marcar, com quem conhece o negócio.', fontes: ['projecto', 'nova'], vem: ['Hoje'], vai: ['Canvas', 'Requisitos', 'Decisões', 'Plano'],
+    g: 'Pensar', porque: 'As decisões por tomar, em caixas para marcar, com quem conhece o negócio.', fontes: ['projecto', 'nova'],
     guiado: guiadoCaderno,
     tabs: tabsCaderno,
   },
   Canvas: {
-    g: 'Pensar', porque: 'Quem precisa disto, e o que ainda é palpite.', fontes: ['projecto', 'nova'], vem: ['Observar'], vai: ['Requisitos', 'Plano'],
+    g: 'Pensar', porque: 'Quem precisa disto, e o que ainda é palpite.', fontes: ['projecto', 'nova'],
     quadro: quadroCanvas, fontesQuadro: ['pasta', 'decisoes', 'tarefas'], guiado: guiadoCanvas,
     tabs: {
       Blocos: () => comTexto('O negócio numa página. Cada bloco diz se é facto ou palpite.', [ac('Pedir à IA uma proposta', proporTodas), ac('Ver em grande', canvasGrande), ac('Exportar', () => guardarNoAparelho(`Canvas ${S.d.projecto.name}.md`, canvasTexto()))], linhas(perguntas().map((q) => { const r = respostas()[q.id] || {}; return { id: q.id, nome: q.nome, desc: r.texto || q.pergunta, estado: r.texto || r.prova === 'perguntar' ? PROVA[r.prova] : q.depois ? 'Mais tarde' : 'Falta responder', corpo: () => `<p class="m">${h(r.quem ? `Quem o disse: ${r.quem}` : `Exemplo: ${q.exemplo}`)}</p>`, accoes: [ac(r.texto ? 'Editar' : 'Responder', () => responder(q)), r.texto ? ac('Aprofundar com a IA', aprofundar(q)) : ac('Pedir à IA uma proposta', propor(q)), r.texto && r.prova !== 'provado' ? ac('Marcar como provado', () => responder(q, { ...r, prova: 'provado', nota: 'Escreva quem o disse, e a frase exacta.' })) : null, ac('Versões', () => ir({ tab: 'Versões' }))] }; })))
@@ -260,7 +266,7 @@ const PAGINAS = {
     },
   },
   Requisitos: {
-    g: 'Pensar', porque: 'O que cada pessoa consegue fazer, sem falar de tecnologia.', fontes: ['projecto', 'nova', 'mockups', 'pasta', 'tarefas'], vem: ['Canvas', 'Observar'], vai: ['Ecrãs', 'Desenho'],
+    g: 'Pensar', porque: 'O que cada pessoa consegue fazer, sem falar de tecnologia.', fontes: ['projecto', 'nova', 'mockups', 'pasta', 'tarefas'],
     guiado: requisitosGuiado,
     tabs: {
       Jornadas: jornadas,
@@ -270,12 +276,12 @@ const PAGINAS = {
     },
   },
   Ecrãs: {
-    g: 'Pensar', porque: 'Ver e experimentar antes de haver código.', fontes: ['projecto', 'nova', 'mockups', 'pasta', 'tarefas'], vem: ['Requisitos', 'Observar'], vai: ['Trabalho'],
+    g: 'Pensar', porque: 'Ver e experimentar antes de haver código.', fontes: ['projecto', 'nova', 'mockups', 'pasta', 'tarefas'],
     guiado: guiadoEcras,
     tabs: { Todos: listaEcras },
   },
   Desenho: {
-    g: 'Pensar', porque: 'De que peças é feito, do sistema inteiro até ao código.', fontes: ['projecto', 'nova', 'pasta'], vem: ['Requisitos', 'Trabalho'], vai: ['Decisões', 'Trabalho'],
+    g: 'Pensar', porque: 'De que peças é feito, do sistema inteiro até ao código.', fontes: ['projecto', 'nova', 'pasta'],
     guiado: mesa,
     tabs: {
       Níveis: () => comTexto('Do sistema inteiro ao código. Cada aplicação desce até às suas peças.', [ac('Desenhar', () => ir({ vista: 'guiado' })), ac('Comparar com o código', irComparar()), ac('Apresentar', apresentar), ac('Exportar', exportarDesenho)], linhas([
@@ -293,7 +299,7 @@ const PAGINAS = {
     },
   },
   Decisões: {
-    g: 'Pensar', porque: 'O que é caro desfazer, com o motivo escrito.', fontes: ['projecto', 'nova', 'decisoes', 'tarefas'], vem: ['Desenho', 'Observar'], vai: ['Desenho', 'Trabalho'],
+    g: 'Pensar', porque: 'O que é caro desfazer, com o motivo escrito.', fontes: ['projecto', 'nova', 'decisoes', 'tarefas'],
     guiado: guiadoDecisoes,
     tabs: {
       'Por decidir': () => falta('decisoes', 'as decisões') + comTexto('A IA prepara as opções. Escolhe uma pessoa.', [ac('Nova decisão', () => prepararOpcoes()), ac('Escrever à mão', () => novaDecisao()), ac('Ver o que falta para construir', verPronto)], linhas([...lista(N().abertas).filter((d) => aqui(d.sub)).map((d) => ({ id: d.id, nome: d.titulo, desc: d.opcoes.some((o) => o.recomendada) ? `Recomendado: ${d.opcoes.find((o) => o.recomendada).nome}` : d.opcoes.map((o) => o.nome).join(' ou '), sub: d.sub, estado: 'Falta decidir', accoes: [ac('Decidir', () => ir({ vista: 'guiado' })), ac('Explicar', () => explicar(d.titulo, d.opcoes.map((o) => `${o.nome}. Ganha: ${o.ganha} Custa: ${o.custa}`).join('\n\n'))), ac('Pesquisar opções actuais', () => pesquisarOpcoes(d.titulo)), ac('Adiar com um sinal', () => adiar(d.titulo, d.sinal, d.id)), ac('Apagar', () => mudar('decisao_apagar', { id: d.id }))] })), ...pendentes().map((a) => ({ id: a.file, nome: semMarcas(a.title), desc: fraseInteira(a.decision, 200), estado: 'Falta decidir', corpo: () => corpoAdr(a), accoes: [ac('Aceitar', () => decidirAdr(a, true)), ac('Rejeitar', () => decidirAdr(a, false)), ac('Explicar', () => explicar(a.title, [a.context, a.decision, a.consequences].filter(Boolean).join('\n\n'))), ac('Preparar outras opções', () => prepararOpcoes(a.title)), ac('Pesquisar opções actuais', () => pesquisarOpcoes(a.title)), ac('Abrir o ficheiro', () => abrirFicheiro(a.file, a.title)), ac('Adiar com um sinal', () => adiar(a.title))] })), ...propostas().map((e) => ({ id: e.updateId, nome: e.proposal, estado: 'Falta decidir', accoes: [ac('Aceitar', () => decidirProposta(e, true)), ac('Rejeitar', () => decidirProposta(e, false))] }))], 'Nada por decidir.')),
@@ -303,7 +309,7 @@ const PAGINAS = {
     },
   },
   Plano: {
-    g: 'Construir', porque: 'A ordem do trabalho, em partes que se conseguem acabar.', fontes: ['projecto', 'nova', 'tarefas', 'pasta'], vem: ['Canvas', 'Requisitos'], vai: ['Trabalho'],
+    g: 'Construir', porque: 'A ordem do trabalho, em partes que se conseguem acabar.', fontes: ['projecto', 'nova', 'tarefas', 'pasta'],
     guiado: guiadoPlanoInteiro,
     tabs: {
       Ciclo: () => comTexto('Uma meta por semana.', [!cicloAgora() && ac('Novo ciclo', novoCiclo), !cicloAgora() && ac('Pedir à IA uma proposta', rascunhoDe('ciclo'))], linhas(N().ciclos.map((c) => ({ id: c.id, nome: `Ciclo ${c.numero}: ${c.meta}`, desc: c.licao ? `Aprendeu: ${c.licao}` : c.ate ? `Até ${c.ate}` : '', estado: c.estado === 'em_curso' ? 'Em curso' : c.cumprida ? 'Meta cumprida' : 'Meta falhada', accoes: c.estado === 'em_curso' ? [ac('Mudar a meta ou o prazo', () => janela(`Ciclo ${c.numero}`, [{ id: 'meta', nome: 'Meta', padrao: 'meta', valor: c.meta, obrigatorio: true }, { id: 'ate', nome: 'Até quando', tipo: 'date', valor: c.ate }], (v) => mudar('ciclo_editar', { id: c.id, ...v }))), ac('Fechar o ciclo', () => fecharCiclo(c))] : [ac('Ver o resultado', () => verCiclo(c))] })), 'Ainda não há ciclos.')),
@@ -313,7 +319,7 @@ const PAGINAS = {
     },
   },
   Trabalho: {
-    g: 'Construir', porque: 'Uma mudança de cada vez. Nada entra no projecto sem você ver, e o que ficar preso resolve-se aqui.', fontes: ['projecto', 'nova', 'tarefas'], vem: ['Plano', 'Decisões'], vai: ['Desenho', 'Publicar'],
+    g: 'Construir', porque: 'Uma mudança de cada vez. Nada entra no projecto sem você ver, e o que ficar preso resolve-se aqui.', fontes: ['projecto', 'nova', 'tarefas'],
     guiado: guiadoTrabalho,
     tabs: {
       Tarefas: () => { const l = tarefas().filter((t) => passa(t.title) && !['completed', 'cancelled'].includes(t.status)); return falta('tarefas', 'as tarefas') + comTexto('Tudo o que há para fazer, por pessoas ou pela IA.', [ac('Pedir uma mudança', pedirMudanca), ac('Nova tarefa manual', novaTarefa), ac('Ver em quadro', quadro), ac('Mudar várias', mudarVariasT)], `${tarefas().length > 12 ? filtro('título') : ''}${linhas(l.slice(0, ALVO).map(linhaTarefa), 'Nada por fazer.')}`); },
@@ -324,7 +330,7 @@ const PAGINAS = {
     },
   },
   Publicar: {
-    g: 'Usar', porque: 'Pôr nas mãos de quem usa, sempre com volta atrás.', fontes: ['projecto', 'nova', 'servidor', 'tarefas'], vem: ['Trabalho'], vai: ['Observar'],
+    g: 'Usar', porque: 'Pôr nas mãos de quem usa, sempre com volta atrás.', fontes: ['projecto', 'nova', 'servidor', 'tarefas'],
     guiado: guiadoPublicar,
     tabs: {
       Ambientes: ambientes,
@@ -335,7 +341,7 @@ const PAGINAS = {
     },
   },
   Observar: {
-    g: 'Usar', porque: 'Ver o que aconteceu, e saber a que página voltar.', fontes: ['projecto', 'nova', 'medidas', 'tarefas', 'decisoes', 'pasta'], vem: ['Publicar'], vai: ['Canvas', 'Requisitos', 'Trabalho'],
+    g: 'Usar', porque: 'Ver o que aconteceu, e saber a que página voltar.', fontes: ['projecto', 'nova', 'medidas', 'tarefas', 'decisoes', 'pasta'],
     guiado: guiadoObservar,
     tabs: {
       Sinais: sinais,

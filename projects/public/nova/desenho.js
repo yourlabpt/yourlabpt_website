@@ -149,11 +149,16 @@ function painelBloco(b, pick) {
   const dentro = N().blocos.filter((x) => x.pai === b.id).length;
   const papel = C4.papelDe(b);
   const papeis = b.tipo === 'sistema' || b.tipo === 'pessoa' ? '' : `<section class="bx-sec bx-papel"><p class="ios-footnote"><b>Que papel tem?</b></p><div class="papeis">${C4.PAPEIS.slice().reverse().map(([k, n, diz]) => `<button type="button" class="btn tiny p-${k}" data-qb="papel:${k}" aria-pressed="${papel === k}" title="${h(diz)}">${h(n)}</button>`).join('')}</div></section>`;
-  return `${papeis}<section class="bx-sec">${usa ? `<p class="ios-footnote"><b>Precisa de</b> ${usa}</p>` : ''}${usado ? `<p class="ios-footnote"><b>É preciso para</b> ${usado}</p>` : ''}${fora ? '' : `<p class="ios-footnote"><b>Código</b> ${h(b.ficheiros.join(', ') || 'por dizer')}</p>`}
+  const f = fioAgora();
+  const m = f.modulo(f.moduloDe(`bloco:${b.id}`));
+  const nomes1 = (t, max = 3) => { const l = m.itens[t].filter((y) => y.de !== 'talvez'); return l.length ? `<p class="ios-footnote"><b>${Fio.TIPOS.find(([k]) => k === t)[1]}</b> ${l.slice(0, max).map((y) => h(curto(semMarcas(f.nos.get(y.id).nome), 80))).join('; ')}${l.length > max ? `; e mais ${l.length - max}` : ''}</p>` : ''; };
+  const porque = m ? `<section class="bx-sec">${['razao', 'regra', 'jornada', 'requisito', 'decisao'].map((t) => nomes1(t)).join('') || '<p class="ios-footnote">Ainda ninguém disse para que serve.</p>'}${botao('modulo', 'Ver do porquê ao código')}</section>` : '';
+  return `${porque}${papeis}<section class="bx-sec">${usa ? `<p class="ios-footnote"><b>Precisa de</b> ${usa}</p>` : ''}${usado ? `<p class="ios-footnote"><b>É preciso para</b> ${usado}</p>` : ''}${fora ? '' : `<p class="ios-footnote"><b>Código</b> ${h(b.ficheiros.join(', ') || 'por dizer')}</p>`}
 ${b.tipo === 'sistema' ? botao('dentro', 'Ver as aplicações') : fora ? '' : `${botao('dentro', dentro ? `Ver por dentro: ${conta(dentro, 'peça', 'peças')}` : 'Desenhar por dentro')}${b.ficheiros.length ? botao('codigo', 'Ver o código (nível 4)') : ''}${botao('pastas', b.ficheiros.length ? 'Mudar onde está o código' : 'Dizer onde está o código')}`}
 ${!b.pai && !b.sub && b.tipo === 'aplicacao' ? botao('sub', 'Tornar subprojecto') : ''}</section>`;
 }
 const NO_PAINEL = {
+  modulo: async (b) => { await largarQuadro(); return irMapa(fioAgora().moduloDe(`bloco:${b.id}`)); },
   papel: async (b, papel) => { await largarQuadro(); return mudar('bloco_editar', { id: b.id, papel }, { calado: true }); },
   dentro: (b) => descer(b),
   codigo: (b) => explorarCodigo(b),
