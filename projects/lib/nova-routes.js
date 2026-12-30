@@ -12,6 +12,7 @@
 const nova = require('./nova');
 const novaIA = require('./nova-ia');
 const novoPedido = require('./nova-pedido');
+const archifyDiagram = require('../public/archify-diagram');
 const pacotes = require('./nova-pacote');
 const Campos = require('../public/nova/pacote-campos');
 const promptRegistry = require('./prompt-registry');
@@ -39,7 +40,8 @@ const leitura = require('./canvas-leitura');
 const { host } = require('./packs-canvas');
 
 const MAX_LOCAL = 900;
-const MAX_REMOTO = 120;
+// Eight at a time (lib/em-paralelo.js): a real project has some three hundred, and a third of them read said things that were not true.
+const MAX_REMOTO = 400;
 const MAX_CARACTERES = 400000;
 const ESTADOS = new Set(['active', 'on_hold', 'arquivado', 'lixo']);
 const DIAGRAMA = /^yourlab\/diagrams\/[\w.-]+\.json$/;
@@ -518,17 +520,23 @@ function registerNovaRoutes(app, deps) {
       const pai = String(req.query?.pai || '');
       const blocos = n.blocos.filter((b) => b.pai === pai);
       const prefixos = [...new Set(blocos.flatMap((b) => b.ficheiros))];
-      if (!prefixos.length) return res.status(409).json({ message: 'Nenhum bloco deste nível diz onde está o seu código. Escolha um bloco e escreva a pasta ou o ficheiro.' });
       const reader = await leitor(req.loadedProject);
       const tecto = reader.kind === 'local' ? MAX_LOCAL : MAX_REMOTO;
       const arvore = await reader.listTree('', { limit: 20000 });
+      // Nobody said yet where the code of this level is: instead of stopping, say where it probably is, for a person to confirm.
+      if (!prefixos.length) {
+        const cima = n.blocos.find((b) => b.id === pai);
+        const diagramas = (req.loadedProject.workspace?.snapshot?.diagrams || []).filter((d) => d.kind === 'architecture' && d.format === 'archify').map((d) => ({ titulo: d.title, blocos: nova.deArchify(archifyDiagram.parse(d.source).diagram).blocos }));
+        const pecas = nova.ondeEsta(blocos, { dentro: cima?.ficheiros || [], caminhos: arvore.filter((p) => !TESTE.test(p) && !/(^|\/)(node_modules|dist|vendor)\//.test(p)), diagramas });
+        return res.json({ porDizer: { pecas, dentro: cima?.ficheiros || [] } });
+      }
       const todos = arvore.filter((p) => codeMap.SOURCE.test(p) && !TESTE.test(p) && prefixos.some((x) => p === x || p.startsWith(`${x}/`)));
       const files = await emParalelo(todos.slice(0, tecto), async (path) => ({ path, content: String(await reader.readFile(path).catch(() => '')).slice(0, MAX_CARACTERES) }));
       // A style sheet, a page or a runbook is there, and imports nothing: only what is in no place at all is missing.
       const semNada = prefixos.filter((x) => !arvore.some((p) => p === x || p.startsWith(`${x}/`)));
       const ha = await emParalelo(semNada, async (x) => Boolean(await reader.readFile(x).catch(() => '')) || (await reader.listTree(`${x}/`).catch(() => [])).length > 0);
       const semCodigo = semNada.filter((_, i) => !ha[i]);
-      return res.json({ ...nova.comparar(blocos, n.ligacoes, files, codeMap), incompleta: todos.length > tecto, total: todos.length, semCodigo });
+      return res.json({ ...nova.comparar(blocos, n.ligacoes, files, codeMap, { porLer: todos.slice(tecto) }), incompleta: todos.length > tecto, total: todos.length, semCodigo });
     } catch (error) {
       return falhou(res, error);
     }

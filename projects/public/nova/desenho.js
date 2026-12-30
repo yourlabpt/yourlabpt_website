@@ -283,9 +283,30 @@ function parecer() {
 async function comparar() {
   await largarQuadro();
   avisar('A ler o código…');
-  S.comp = { pai: paiAgora(), ...(await api(`${Q()}/nova/comparar?pai=${encodeURIComponent(paiAgora())}`)) };
+  const r = await api(`${Q()}/nova/comparar?pai=${encodeURIComponent(paiAgora())}`);
+  if (r.porDizer) return dizerOndeEsta(r.porDizer);
+  S.comp = { pai: paiAgora(), ...r };
   avisar(`Li ${S.comp.ficheirosLidos} ficheiros.`);
   desenhar();
+}
+
+/** Neste nível ninguém disse onde está o código. A plataforma propõe, a pessoa confirma, e a comparação segue. */
+function dizerOndeEsta({ pecas, dentro }) {
+  const cima = bloco(paiAgora());
+  const nome = cima ? `«${cima.nome}»` : 'este desenho';
+  if (!pecas.length) {
+    if (cima && !dentro.length) return janela(`Onde está o código de ${nome}?`, [{ id: 'f', nome: 'Pastas ou ficheiros, um por linha', tipo: 'texto', linhas: 3, padrao: '', obrigatorio: true, ajuda: 'Exemplo: src/agenda' }], async (v) => { await mudar('bloco_editar', { id: cima.id, ficheiros: linhasTexto(v.f) }, { calado: true }); return desenhoDoCodigo(); }, { botao: 'Continuar', texto: 'Ainda não há peças aqui dentro para comparar. Com a pasta, a plataforma propõe-as.' });
+    avisar(`Ainda não há peças dentro de ${nome} para comparar. Pode criá-las a partir das pastas.`);
+    return desenhoDoCodigo();
+  }
+  const achou = pecas.filter((p) => p.ficheiros.length).length;
+  return janela(`Onde está o código de ${nome}?`, pecas.map((p) => ({ id: `f:${p.id}`, nome: p.nome, tipo: 'texto', linhas: 2, padrao: '', valor: p.ficheiros.join('\n'), ajuda: p.de ? (p.de === 'o nome' ? 'Sugeri pelo nome. Confirme.' : `Vem d${p.de}. Confirme.`) : 'Não encontrei nada com este nome. Pode ficar em branco.' })), async (v) => {
+    const ditos = pecas.map((p) => ({ id: p.id, ficheiros: linhasTexto(v[`f:${p.id}`]) })).filter((p) => p.ficheiros.length);
+    if (!ditos.length) throw new Error('Diga pelo menos onde está o código de uma peça.');
+    for (const p of ditos) await mudar('bloco_editar', p, { calado: true });
+    // Se a leitura falhar, a janela fica aberta e diz porquê.
+    return comparar();
+  }, { botao: 'Guardar e comparar', texto: `${achou ? `Encontrei um sítio provável para ${achou} de ${pecas.length}.` : 'Os nomes das peças não aparecem nos nomes dos ficheiros.'} Uma pasta ou um ficheiro por linha.${dentro.length ? ` ${cima.nome} está em ${dentro.slice(0, 3).join(', ')}.` : ''}` });
 }
 
 const onde = (o) => lista(o).map((x) => `${x.ficheiro}${x.linha ? `, linha ${x.linha}` : ''}`).join('\n');
@@ -303,8 +324,9 @@ function diferencas() {
     desenhar();
   };
   const nota = [
-    `${c.certas} ${c.certas === 1 ? 'ligação do desenho está' : 'ligações do desenho estão'} no código.`,
-    c.incompleta ? `Só li ${c.ficheirosLidos} de ${c.total} ficheiros.` : '',
+    `${c.certas} ${c.certas === 1 ? 'ligação do desenho vê-se' : 'ligações do desenho vêem-se'} no código.`,
+    lista(c.pelaRede).length ? `${lista(c.pelaRede).length === 1 ? 'Uma passa' : `${c.pelaRede.length} passam`} pela rede ou pela base de dados, e isso não se vê nos ficheiros: não conta como diferença.` : '',
+    c.incompleta ? `Só li ${c.ficheirosLidos} de ${c.total} ficheiros${lista(c.porConfirmar).length ? `, e por isso não digo nada de ${conta(c.porConfirmar.length, 'ligação', 'ligações')}` : ''}.` : '',
     c.semFicheiros.length ? `Não comparei ${c.semFicheiros.map(nome).join(', ')}: falta dizer onde está o código.` : '',
     c.semCodigo.length ? `Não encontrei ${c.semCodigo.join(', ')}.` : '',
     'Só vejo o que um ficheiro importa de outro. Serviços passados por um objecto comum não aparecem aqui.',
@@ -316,7 +338,7 @@ function diferencas() {
   const peso = (l) => (directo(l) ? 0 : l.circulo ? 1 : 2);
   const todas = [...faltam.sort((a, b) => peso(a) - peso(b)), ...sobram];
   const mostra = c.mostra || 3;
-  return cartao(`<h3>${faltam.length + sobram.length ? `${faltam.length + sobram.length} diferenças. Quem tem razão?` : 'O desenho e o código dizem o mesmo'}</h3><p class="m">${h(nota)}</p>`)
+  return cartao(`<h3>${faltam.length + sobram.length ? `${conta(faltam.length + sobram.length, 'diferença', 'diferenças')}. Quem tem razão?` : 'O desenho e o código dizem o mesmo'}</h3><p class="m">${h(nota)}</p>`)
     + todas.slice(0, mostra).map((l) => (l.onde ? aMais(l) : aMenos(l))).join('')
     + (todas.length > mostra ? cartao(`<p>Mostrei as ${mostra} que mais pesam. Resolva estas primeiro.</p>${bt(`Ver mais ${Math.min(10, todas.length - mostra)}`, () => { c.mostra = mostra + 10; desenhar(); }, 's')}`) : '');
 }

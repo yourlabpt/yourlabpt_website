@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const nova = require('../lib/nova');
+const codeMap = require('../lib/code-map');
 const cadernos = require('../lib/nova-caderno');
 const proposal = require('../lib/proposal-generator');
 const workspaceIo = require('../lib/workspace-io');
@@ -134,7 +135,6 @@ test('git is asked once for each path, however many arrows point at it', async (
 });
 
 test('comparing the drawing with the code: a whole does not «need» its own part, and two parts still do', () => {
-  const codeMap = require('../lib/code-map');
   const blocos = [{ id: 's', nome: 'Servidor', ficheiros: ['server'], tipo: 'aplicacao' }, { id: 'a', nome: 'Agenda', ficheiros: ['server/agenda'], tipo: 'aplicacao' }, { id: 'c', nome: 'Conta', ficheiros: ['server/conta'], tipo: 'aplicacao' }];
   const files = [{ path: 'server/principal.js', content: "require('./agenda/x')" }, { path: 'server/agenda/x.js', content: "require('../base'); require('../conta/y')" }, { path: 'server/base.js', content: '' }, { path: 'server/conta/y.js', content: '' }];
   const r = nova.comparar(blocos, [], files, codeMap);
@@ -154,4 +154,25 @@ test('an open review is not thrown away to be read again: only the tests of the 
   const pedir = fs.readFileSync(path.join(PUBLICO, 'nova/pedir.js'), 'utf8');
   assert.doesNotMatch(pedir, /aberta: null/);
   assert.match(pedir, /\/change\/ci/);
+});
+
+test('comparar: o que passa pela rede, ou não se leu, não é uma diferença', () => {
+  const blocos = [['a', 'app'], ['b', 'server'], ['c', 'scripts'], ['d', 'lib']].map(([id, p]) => ({ id, nome: id, tipo: 'aplicacao', ficheiros: [p] }));
+  const ligacoes = [{ de: 'a', para: 'b', frase: 'pede e grava', como: 'JSON /api/loja' }, { de: 'b', para: 'd', frase: 'lê e grava · SQL' }, { de: 'c', para: 'b', frase: 'corre à mão' }, { de: 'd', para: 'b', frase: 'avisa' }];
+  const files = [{ path: 'app/x.js', content: '' }, { path: 'server/x.js', content: '' }, { path: 'scripts/x.js', content: '' }, { path: 'lib/x.js', content: '' }];
+  const r = nova.comparar(blocos, ligacoes, files, codeMap, { porLer: ['scripts/y.js'] });
+  assert.deepEqual(r.pelaRede.map((l) => l.de), ['a', 'b']);
+  assert.deepEqual(r.porConfirmar, [{ de: 'c', para: 'b' }]);
+  assert.deepEqual(r.sobram, [{ de: 'd', para: 'b' }]);
+});
+
+test('um nível onde ninguém disse o código: propõe onde está, sem inventar', () => {
+  const blocos = [{ id: '1', nome: 'Agenda', tipo: 'peca' }, { id: '2', nome: 'Finanças do dono', tipo: 'peca' }, { id: '3', nome: 'Arranque', tipo: 'peca' }, { id: '4', nome: 'Stripe', tipo: 'externo' }, { id: '5', nome: 'Voz', tipo: 'peca' }, { id: '6', nome: 'Agenda antiga', tipo: 'peca' }];
+  const caminhos = ['public/app/agenda/lista.js', 'public/app/agenda/dia.js', 'public/app/financas.js', 'public/app/financasGraficos.js', 'public/app/main.js', 'server/agenda/rotas.js'];
+  const diagramas = [{ titulo: 'App por dentro', blocos: [{ nome: 'Arranque', ficheiros: ['public/app/main.js', 'public/app/apagado.js'] }] }];
+  const r = nova.ondeEsta(blocos, { dentro: ['public/app'], caminhos, diagramas });
+  assert.deepEqual(r.map((p) => [p.nome, p.ficheiros]), [['Agenda', ['public/app/agenda']], ['Finanças do dono', ['public/app/financas.js', 'public/app/financasGraficos.js']], ['Arranque', ['public/app/main.js']], ['Voz', []], ['Agenda antiga', []]]);
+  assert.match(r[2].de, /App por dentro/);
+  assert.deepEqual(nova.ondeEsta([], { caminhos }), []);
+  assert.deepEqual(nova.ondeEsta([blocos[0]], { caminhos })[0].ficheiros, ['server/agenda', 'public/app/agenda'], 'sem pasta de cima, procura em todo o repositório');
 });

@@ -1010,7 +1010,41 @@ function blocoDe(blocos, ficheiro) {
  */
 /** One block's folder holds the other's: a whole and its part. That is not one needing the other. */
 const inclui = (todo, parte) => todo.ficheiros.some((t) => parte.ficheiros.some((p) => p.startsWith(`${t.replace(/\/$/, '')}/`)));
-function comparar(blocos, ligacoes, files, { importsOf, resolveImport }) {
+/** An arrow that crosses a network: one file never imports the other, so the files cannot say whether it is there. */
+const PELA_REDE = /https?|\bjson\b|\bsql\b|webhook|websocket|\brest\b|\bmcp\b|\bsmtp\b|\/api\b|\bbrowser\b|cloudflare/i;
+
+/**
+ * Where the code of each part probably is, for a level where nobody said it yet. First what a diagram of the
+ * repository says of a part with the same name; then the folders and files whose name is the part's. Only a
+ * suggestion: a person confirms it. `dentro`: the folders of the block above, when it has them.
+ */
+const raizes = (v) => String(v || '').replace(/([a-z])([A-Z])/g, '$1 $2').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length > 3).map((p) => p.slice(0, 5));
+function ondeEsta(blocos, { dentro = [], caminhos = [], diagramas = [] } = {}) {
+  const por = (p, x) => p === x || p.startsWith(`${x}/`);
+  const meus = dentro.length ? caminhos.filter((p) => dentro.some((x) => por(p, x))) : caminhos;
+  // Every folder and file, with the words of its own name. The folders of the block above say nothing about its parts.
+  const sitios = new Map();
+  for (const p of meus) {
+    const partes = p.split('/');
+    for (let i = 1; i <= partes.length; i += 1) { const s = partes.slice(0, i).join('/'); if (!dentro.some((x) => por(x, s)) && !sitios.has(s)) sitios.set(s, new Set(raizes(partes[i - 1].replace(/\.\w+$/, '')))); }
+  }
+  const comuns = new Set([...new Set([...sitios.values()].flatMap((s) => [...s]))].filter((r) => [...sitios.values()].filter((s) => s.has(r)).length > Math.max(12, sitios.size * 0.3)));
+  const pecas = blocos.filter((b) => !['pessoa', 'externo', 'sistema'].includes(b.tipo)).map((b) => {
+    const nome = b.nome.toLowerCase();
+    const dito = diagramas.flatMap((d) => d.blocos.filter((x) => x.nome.toLowerCase() === nome).flatMap((x) => x.ficheiros.map((p) => ({ p, de: d.titulo })))).filter(({ p }) => meus.some((c) => por(c, p)));
+    if (dito.length) return { id: b.id, nome: b.nome, ficheiros: [...new Set(dito.map((x) => x.p))].slice(0, 6), de: `o diagrama «${dito[0].de}»` };
+    const minhas = raizes(b.nome).filter((r) => !comuns.has(r));
+    const achados = [...sitios].filter(([, s]) => minhas.some((r) => s.has(r))).map(([p]) => p).sort((a, z) => a.length - z.length);
+    const ficam = achados.filter((p, i) => !achados.slice(0, i).some((x) => por(p, x))).slice(0, 4);
+    return { id: b.id, nome: b.nome, ficheiros: ficam, de: ficam.length ? 'o nome' : '' };
+  });
+  // The same place cannot be two parts: the first that asked for it by name keeps it.
+  const tomados = new Set();
+  for (const p of pecas) { p.ficheiros = p.ficheiros.filter((x) => !tomados.has(x) && tomados.add(x)); if (!p.ficheiros.length) p.de = ''; }
+  return pecas;
+}
+
+function comparar(blocos, ligacoes, files, { importsOf, resolveImport }, { porLer = [] } = {}) {
   const existe = new Set(files.map((f) => f.path));
   const ids = new Set(blocos.map((b) => b.id));
   const provas = new Map();
@@ -1039,9 +1073,15 @@ function comparar(blocos, ligacoes, files, { importsOf, resolveImport }) {
   const temLigacao = (l) => desenhadas.some((d) => d.de === l.de && d.para === l.para);
   const doCodigo = [...provas.values()].sort((a, b) => b.vezes - a.vezes);
   const comFicheiros = new Set(blocos.filter((b) => b.ficheiros.length).map((b) => b.id));
+  // What was not seen is only missing when it could have been seen: every file of the block read, and an arrow that a file can show.
+  const aMeio = new Set(porLer.map((p) => blocoDe(blocos, p)?.id).filter(Boolean));
+  const naoVistas = desenhadas.filter((l) => comFicheiros.has(l.de) && comFicheiros.has(l.para) && !provas.has(`${l.de}>${l.para}`));
+  const rede = (l) => PELA_REDE.test(`${l.frase || ''} ${l.como || ''}`);
   return {
     faltam: doCodigo.filter((l) => !temLigacao(l)).map((l) => ({ ...l, circulo: chega([...desenhadas, ...doCodigo], l.para, l.de) })),
-    sobram: desenhadas.filter((l) => comFicheiros.has(l.de) && comFicheiros.has(l.para) && !provas.has(`${l.de}>${l.para}`)).map((l) => ({ de: l.de, para: l.para })),
+    sobram: naoVistas.filter((l) => !rede(l) && !aMeio.has(l.de)).map((l) => ({ de: l.de, para: l.para })),
+    pelaRede: naoVistas.filter(rede).map((l) => ({ de: l.de, para: l.para })),
+    porConfirmar: naoVistas.filter((l) => !rede(l) && aMeio.has(l.de)).map((l) => ({ de: l.de, para: l.para })),
     certas: desenhadas.filter((l) => provas.has(`${l.de}>${l.para}`)).length,
     circulos: circulos(doCodigo),
     semFicheiros: blocos.filter((b) => !b.ficheiros.length && !['pessoa', 'externo', 'sistema'].includes(b.tipo)).map((b) => b.id),
@@ -1103,4 +1143,4 @@ function registarProposta(project, id, config, agora = new Date().toISOString())
   project.nova = n;
 }
 
-module.exports = { mercado, perguntasDoCanvas, registarProposta, pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
+module.exports = { mercado, perguntasDoCanvas, registarProposta, pronto, regrasDe, perguntasDoModelo, PONTOS, trocarIds, OPS, CANVAS, CONFIRMACOES, LIXO_DIAS, normalizar, ler, perguntasDe, chega, circulos, aplicar, blocoDe, comparar, ondeEsta, deArchify, paraQuemVe, faltaParaCriticar, paraCriticar, desenhoDaTarefa, definirCasa, verCasa, separar, TIPOS_CRITICA };
