@@ -31,6 +31,10 @@ A requirement (`requisitos`):
 - Covers the actions first: for each journey, what each person has to manage to do, from the beginning to the end. Then how
   well. A list with only rules and limits builds nothing: somebody has to be able to do the main thing.
 - Starts with a verb and says what a person manages to do, or how well, not the technology.
+- The owner of the business understands it at first reading, in the words they use. Up to 30 words. No
+  address, function, file or table name, no arrow. Read it aloud to someone who does not program: if
+  you would have to explain a word, change the word.
+- «Rápido», «fácil» and «intuitivo» cannot be tried. Say how much, if the material says it, or what is seen.
 - One reason to change: if two different people would ask to change it, it is two requirements.
 - `etiqueta`: `regra` when it is always true, even on paper; `caso` when it is something a person
   does; `qualidade` when it says how well. `estrutura`, `codigo`, `paradigma` and `tecnologia` only for

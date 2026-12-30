@@ -588,6 +588,7 @@ function readSpec(file, content, note) {
         priority: clean(requirement.priority),
         shall: clean(requirement.shall),
         rationale: clean(requirement.rationale),
+        code: clean(requirement.code),
         scenarios: (requirement.scenarios || []).map((scenario) => ({
           title: clean(scenario.title),
           when: clean(scenario.when),

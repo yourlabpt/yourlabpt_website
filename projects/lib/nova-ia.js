@@ -13,6 +13,7 @@ const nova = require('./nova');
 const pecas = require('./nova-pecas');
 const leitura = require('./canvas-leitura');
 const paginas = require('./nova-pagina');
+const novoPedido = require('./nova-pedido');
 
 /** What a person wrote is never cut without a word: past what fits, it says so. */
 const LONGO = 12000;
@@ -92,7 +93,8 @@ function montar(project, body = {}, { fontes = [], textoLido = '' } = {}) {
     return { pack: 'criticar_desenho', input: { sub, desenho: nova.paraCriticar(project, pai), ids: n.blocos.filter((b) => b.pai === pai).map((b) => b.id) } };
   }
   if (pedido === 'preparar') {
-    return { pack: 'preparar_pedido', input: { sub, texto: inteiro(body.texto), blocos: n.blocos.map((b) => b.id), projecto: [n.ideia && `O que a pessoa contou:\n${n.ideia}`, nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
+    const texto = inteiro(body.texto);
+    return { pack: 'preparar_pedido', input: { sub, texto, blocos: n.blocos.map((b) => b.id), ligaveis: novoPedido.ligaveis(project, { sub, texto }), projecto: [n.ideia && `O que a pessoa contou:\n${n.ideia}`, nova.paraCriticar(project, ''), raiz && nova.paraCriticar(project, raiz.id)].filter(Boolean).join('\n\n') } };
   }
   if (pedido === 'explicar') return { pack: 'explicar', input: { sub, nome: String(body.nome || '').slice(0, 200), texto: String(body.texto || '').slice(0, 14000) } };
   // The caderno (lib/nova-caderno.js). The plan rules; then what the project says; then what was already decided.

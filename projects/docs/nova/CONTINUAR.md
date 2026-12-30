@@ -16,6 +16,8 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/sequencia.js` | Uma sequência: a árvore, as mudanças, de uma jornada, para o ficheiro e de volta, por palavras, em Mermaid, os casos, o que falta, o confronto com o Desenho e os pedidos. Puro, também no servidor e nos testes |
 | `projects/public/nova/sequencias.js` | O quadro das sequências, no Desenho e nas Jornadas, e o que está à volta dele |
 | `projects/public/nova/pedir-seq.js` | Pedir ao Claude a partir de uma sequência, e os documentos que faltam |
+| `projects/public/nova/frase-clara.js` | O que faz de um requisito uma frase que se percebe: o código que lá está, os termos de quem programa, o que é comprido ou vago. Puro, também no servidor (`lib/fitness.js`) e nos testes |
+| `projects/lib/nova-pedido.js`, `projects/public/nova/pedido-texto.js` | A que se pode ligar um pedido, campo a campo, e o texto inteiro que a IA recebe. Puros |
 | `projects/lib/nova-documentos.js` | Que documentos o projecto devia ter, quais faltam, e os pedidos que os escrevem |
 | `projects/public/nova/caderno.js` | O caderno de decisões: as folhas, o que é uma caixa, o que conta como decidido, o que falta passar, e o que a IA e o cliente lêem. Puro, também no servidor e nos testes |
 | `projects/public/nova/decidir.js` | A página Caderno: o que cada toque faz, o que se guarda, a conversa com o cliente, a vista dele, passar para o projecto e imprimir |
@@ -129,6 +131,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] As páginas refeitas pelo novo desenho (29-12-2026): fonte e estado em cada uma, Ecrãs, rever pela ordem do que se vê, e a IA em cada página. Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira e com projectos verdadeiros
 - [x] O aspecto da DIGITU com peças do iOS, um princípio por página, os requisitos numa lista que se lê, e as fases ligadas à proposta e aos pagamentos (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro. Falta com projectos verdadeiros
 - [x] A leitura de cada aspecto do canvas, com pontuação, e os concorrentes no mesmo canvas (29-12-2026). Ensaiado numa cópia, em computador, telemóvel e tema escuro, com uma IA a fingir. Falta com a chave verdadeira da DeepInfra e com a pesquisa ligada
+- [x] Requisitos em frases que se percebem, e o pedido montado e lido por inteiro antes de se enviar (30-12-2026). Ensaiado numa cópia, em computador e telemóvel, com uma IA a fingir e sem IA. Falta com a chave verdadeira: `node projects/scripts/avaliar-ia.js preparar_pedido`, `rascunho_pagina` e `melhorar_texto`
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

@@ -992,5 +992,208 @@
         }
       }
     }
+  },
+  "salao_inteiro": {
+    "name": "Agenda do salão",
+    "projectType": "interno",
+    "clientName": "",
+    "description": "Marcações de um salão de cabeleireiro, sem telefonemas a meio de um corte.",
+    "requirements": [],
+    "nova": {
+      "regras": [
+        {
+          "id": "reg_1",
+          "texto": "Cada hora é só de uma pessoa",
+          "quem": "a dona do salão"
+        },
+        {
+          "id": "reg_2",
+          "texto": "Só se desmarca até à véspera",
+          "quem": "a dona do salão"
+        }
+      ],
+      "canvas": {
+        "": {
+          "rascunho": {
+            "v": 1,
+            "respostas": {
+              "clientes": {
+                "texto": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá.",
+                "prova": "por_provar"
+              },
+              "valor": {
+                "texto": "A dona perde marcações porque está a cortar cabelo quando o telefone toca.",
+                "prova": "provado"
+              }
+            }
+          }
+        }
+      },
+      "adiadas": [
+        {
+          "id": "a1",
+          "titulo": "Pagar no momento de marcar?",
+          "sinal": "três clientes faltarem na mesma semana"
+        }
+      ],
+      "blocos": [
+        {
+          "id": "b1",
+          "nome": "Marcações",
+          "frase": "guarda as horas e não deixa marcar duas vezes a mesma",
+          "tipo": "aplicacao",
+          "papel": "regra",
+          "pai": "",
+          "forma": "",
+          "ficheiros": [
+            "src/agenda"
+          ]
+        },
+        {
+          "id": "b2",
+          "nome": "WhatsApp",
+          "frase": "leva o aviso à cliente",
+          "tipo": "externo",
+          "papel": "ferramenta",
+          "pai": "",
+          "forma": "",
+          "ficheiros": []
+        },
+        {
+          "id": "b3",
+          "nome": "Cliente do salão",
+          "frase": "marca à noite",
+          "tipo": "pessoa",
+          "papel": "",
+          "pai": "",
+          "forma": ""
+        },
+        {
+          "id": "b4",
+          "nome": "Página de marcar",
+          "frase": "mostra as horas livres",
+          "tipo": "aplicacao",
+          "papel": "tradutor",
+          "pai": "",
+          "forma": "",
+          "ficheiros": [
+            "src/pagina"
+          ]
+        }
+      ],
+      "ligacoes": [
+        {
+          "de": "b1",
+          "para": "b2",
+          "frase": "avisa a cliente"
+        },
+        {
+          "de": "b3",
+          "para": "b4",
+          "frase": "escolhe a hora"
+        },
+        {
+          "de": "b4",
+          "para": "b1",
+          "frase": "pede as horas livres"
+        }
+      ],
+      "jornadas": [
+        {
+          "id": "jor_1",
+          "titulo": "Desmarcar uma hora",
+          "quem": "Cliente do salão",
+          "passos": [
+            "Cliente do salão: abre a marcação dela",
+            "Cliente do salão: desmarca até à véspera",
+            "Marcações: deixa a hora livre"
+          ],
+          "falha": "no próprio dia, telefona para o salão"
+        }
+      ]
+    },
+    "workspace": {
+      "snapshot": {
+        "files": [],
+        "approvals": [],
+        "project": {
+          "purpose": "Uma cliente marca a hora sozinha, e a dona não pára de cortar para atender o telefone.",
+          "characteristics": [
+            {
+              "name": "Simplicidade",
+              "why": "a dona trata disto sozinha",
+              "check": "cada módulo novo tem uma decisão escrita"
+            }
+          ],
+          "deferred": []
+        },
+        "requirements": [
+          {
+            "capability": "marcacoes",
+            "title": "Marcações",
+            "requirements": [
+              {
+                "id": "FR-01",
+                "title": "Marcar uma hora livre",
+                "type": "functional",
+                "shall": "O sistema SHALL deixar uma cliente marcar uma hora livre.",
+                "scenarios": []
+              },
+              {
+                "id": "FR-02",
+                "title": "Desmarcar até à véspera",
+                "type": "functional",
+                "shall": "O sistema SHALL deixar uma cliente desmarcar até à véspera, e a hora volta a ficar livre.",
+                "scenarios": []
+              },
+              {
+                "id": "FR-03",
+                "title": "Ver as marcações do dia",
+                "type": "functional",
+                "shall": "O sistema SHALL mostrar à dona as marcações do dia, por ordem de hora.",
+                "scenarios": []
+              }
+            ]
+          },
+          {
+            "capability": "montra",
+            "title": "Montra",
+            "requirements": [
+              {
+                "id": "FR-04",
+                "title": "Mostrar fotografias dos penteados",
+                "type": "functional",
+                "shall": "O sistema SHALL mostrar as fotografias que a dona escolheu.",
+                "scenarios": []
+              }
+            ]
+          }
+        ],
+        "diagrams": [
+          {
+            "file": "yourlab/diagrams/marcar.json",
+            "title": "Percurso de marcar e desmarcar",
+            "kindLabel": "Fluxo",
+            "format": "archify",
+            "source": "{}"
+          }
+        ],
+        "workflows": [],
+        "phases": [],
+        "sessions": [],
+        "ideas": [],
+        "questions": [],
+        "decisions": [
+          {
+            "number": 1,
+            "file": "yourlab/decisions/0001-avisos-por-uma-so-porta.md",
+            "title": "Os avisos saem todos pelo mesmo sítio",
+            "decision": "Vamos ter uma só parte que envia avisos, para se trocar de serviço sem mexer nas marcações.",
+            "status": "accepted",
+            "checks": []
+          }
+        ]
+      }
+    }
   }
 }

@@ -46,7 +46,7 @@ function grupoDe(r, como) {
 }
 
 // ---- o que se está a escrever ----------------------------------------------------------
-const CAMPOS_REPO = ['title', 'type', 'id', 'module', 'priority', 'shall', 'rationale', 'scenarios'];
+const CAMPOS_REPO = ['title', 'type', 'id', 'module', 'priority', 'shall', 'rationale', 'code', 'scenarios'];
 const CAMPOS_PLAT = ['title', 'type', 'status', 'module', 'submodule', 'priority', 'phase', 'need', 'earsPattern', 'condition', 'shall', 'measure', 'rationale', 'verification', 'relatedRequirementIds', 'notes'];
 const camposDe = (r) => (r.repo ? CAMPOS_REPO : CAMPOS_PLAT);
 const soCampos = (r) => Object.fromEntries(camposDe(r).map((k) => [k, k === 'scenarios' ? lista(r.scenarios).map(({ title = '', when = '', then = '' }) => ({ title, when, then })) : k === 'relatedRequirementIds' ? lista(r[k]).join(', ') : k === 'shall' ? r.shall || r.description || '' : k === 'status' ? r.status || 'draft' : r[k] || '']));
@@ -183,6 +183,17 @@ function faltaNoRequisito(r, v) {
   return f.length ? `Para aprovar falta: ${f.join('; ')}.` : '';
 }
 
+/** Lê-se bem por quem não programa? O que há a dizer, enquanto se escreve. */
+const claroHtml = (v) => { const l = FraseClara.doRequisito(v); return l.map((p) => `<p>${h(p.onde)}: ${h(p.texto)}</p>`).join(''); };
+/** Passa o código que está entre parênteses para a linha própria. O que sobrar na frase só se resolve a reescrever. */
+function arrumarCodigo(r) {
+  const x = FraseClara.arrumar(rascunhoReq(r) || soCampos(r));
+  if (!x.mudou) throw new Error('O código faz parte da frase. Escreva-a de outra maneira, ou use «Melhorar com a IA».');
+  porRascunhoReq(r, x.requisito);
+  desenhar();
+  avisar(x.resta ? 'Passei o que estava entre parênteses. Ainda há código na frase: reescreva-a.' : 'O código passou para a linha dele. Leia a frase, e guarde.');
+}
+
 // ---- o formulário ----------------------------------------------------------------------
 function formularioReq(r, l) {
   const v = rascunhoReq(r) || soCampos(r);
@@ -214,7 +225,7 @@ ${r.repo ? `<datalist id="req-modulos">${[...new Set(l.map((x) => x.module).filt
 ${teste ? '' : `<p class="m">${h(etq.diz)}</p>${negocio
     ? `<label class="campo">${h(pergunta1('quem'))}<input class="i" data-rot="quem" value="${h(rot.quem)}" placeholder="a dona do salão" /></label><p class="m" data-quem ${Ideias.maisDeUma(rot.quem) ? '' : 'hidden'}>Mais do que uma pessoa? Então é melhor ter dois cartões: cada um muda por causa de uma só.</p>`
     : `<label class="campo">${h(pergunta1('serve'))}<select data-rot="serve"><option value="">Ainda não sei</option>${necessidades().filter(([k]) => k !== r.chave).map(([k, t]) => `<option value="${h(k)}" ${k === rot.serve ? 'selected' : ''}>${h(curto(t, 90))}</option>`).join('')}</select></label>${rot.serve ? '' : '<p class="m">Nada técnico devia existir sem motivo.</p>'}`}<div>${pq(negocio ? 'quem' : 'serve')}</div>`}
-<fieldset><legend>A frase</legend>${r.repo ? '' : escolha('earsPattern', 'Como está escrito', FORMAS_FRASE.map(([k, n]) => [k, n]))}${!r.repo && forma[2] ? linha1('condition', forma[2], 'a recepção confirma uma reserva') : ''}${texto('shall', r.repo ? 'O sistema SHALL…' : 'O que faz o sistema', { linhas: 3, dica: r.repo ? 'A Digitu SHALL …' : 'avisar o consultor no telemóvel' }).replace('A Digitu SHALL …', 'O sistema SHALL …')}<p class="frase" data-frase ${r.repo && fraseBoa(v) ? 'hidden' : ''}>${h(fraseDe(r, v))}</p>${texto('rationale', 'Porque é preciso', { linhas: 2 })}</fieldset>
+<fieldset><legend>A frase</legend>${r.repo ? '' : escolha('earsPattern', 'Como está escrito', FORMAS_FRASE.map(([k, n]) => [k, n]))}${!r.repo && forma[2] ? linha1('condition', forma[2], 'a recepção confirma uma reserva') : ''}${texto('shall', r.repo ? 'O sistema SHALL…' : 'O que faz o sistema', { linhas: 3, dica: r.repo ? 'A Digitu SHALL …' : 'avisar o consultor no telemóvel' }).replace('A Digitu SHALL …', 'O sistema SHALL …')}<p class="frase" data-frase ${r.repo && fraseBoa(v) ? 'hidden' : ''}>${h(fraseDe(r, v))}</p><div class="alerta calma" data-claro role="status" ${teste || !claroHtml(v) ? 'hidden' : ''}><h3>Quem não programa percebe isto?</h3><div data-claro-diz>${teste ? '' : claroHtml(v)}</div>${r.repo ? `<div class="fila" data-claro-arruma ${FraseClara.temCodigo(v) ? '' : 'hidden'}>${bt('Passar o código para a linha dele', () => arrumarCodigo(r), 's')}</div>` : ''}</div>${texto('rationale', 'Porque é preciso', { linhas: 2 })}${r.repo ? `<details ${v.code ? 'open' : ''}><summary>Código: onde isto está feito</summary>${linha1('code', 'Para quem programa', 'agenda.cancelar, POST /marcacoes')}</details>` : ''}</fieldset>
 ${r.repo ? `<fieldset><legend>Os casos que dizem quando está certo</legend>${negocio && pergunto('semecra') ? `<p class="m">${h(pergunta1('semecra'))} Um caso que teste a regra, e não o botão. ${pq('semecra')}</p>` : ''}<div data-casos-req>${v.scenarios.map(caso).join('') || '<p class="m">Ainda não há casos.</p>'}</div><div>${bt('Juntar um caso', () => { const n = { ...v, ...(rascunhoReq(r) || {}) }; porRascunhoReq(r, { ...n, scenarios: [...n.scenarios, { title: '', when: '', then: '' }] }); desenhar(); [...document.querySelectorAll('[data-rc=title]')].pop()?.focus(); }, 's')}</div></fieldset><details><summary>Mais: o tipo no ficheiro</summary><div class="req-linha">${tipo}</div></details>`
     : `<fieldset><legend>Como se sabe que está feito</legend><div class="req-linha">${linha1('measure', 'Quanto, ou em quanto tempo', 'ao fim de duas horas')}${linha1('verification', negocio ? 'Como se testa, sem abrir o ecrã?' : 'Como se testa', 'desmarcar uma hora cria um aviso')}</div>${negocio ? `<div>${pq('semecra')}</div>` : ''}${testes.length ? `<p class="m">${testes.map((t) => `${h(t.title)}: ${t.status === 'validated' ? 'passa' : 'por confirmar'}`).join('. ')}</p>` : ''}</fieldset>
 <details ${v.need || v.notes || v.relatedRequirementIds || v.submodule ? 'open' : ''}><summary>Mais: tipo, necessidade, área, fase, relações e notas</summary><div class="dentro-req">${texto('need', 'A necessidade de quem pede')}<div class="req-linha">${tipo}${linha1('submodule', 'Área', 'entradas, pagamentos')}${escolha('phase', 'Fase', [['Backlog', 'Sem fase'], ...[...fasesReq().values()].filter(Boolean).map((n) => [n, n])])}</div>${linha1('relatedRequirementIds', 'Depende de, ou relaciona-se com', 'FR-03, FR-07')}${texto('notes', 'Notas')}</div></details>`}
@@ -298,6 +309,14 @@ function escreverReq(ev) {
   if (rq === 'earsPattern' && ev.type === 'change') { desenhar(); document.querySelector('[data-rq=condition]')?.focus(); return; }
   const mudou = mudouReq(r);
   Object.assign(casa.querySelector('[data-frase]'), { textContent: fraseDe(r, v), hidden: r.repo && fraseBoa(v) });
+  const claro = casa.querySelector('[data-claro]');
+  if (claro && !['test_case', 'out_of_scope'].includes(r.type)) {
+    const diz = claroHtml(v);
+    claro.hidden = !diz;
+    claro.querySelector('[data-claro-diz]').innerHTML = diz;
+    const a = claro.querySelector('[data-claro-arruma]');
+    if (a) a.hidden = !FraseClara.temCodigo(v);
+  }
   const falta = faltaNoRequisito(r, v);
   Object.assign(casa.querySelector('[data-falta]'), { textContent: falta, hidden: !falta });
   casa.querySelector('[data-guardar-req]').disabled = !mudou;

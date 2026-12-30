@@ -175,5 +175,73 @@
     }
    ]
   }
+ },
+ {
+  "id": "requisito-com-codigo",
+  "nome": "Um requisito cheio de código passa a dizer o que a pessoa consegue",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "melhorar",
+   "titulo": "Requisito: Cancelar",
+   "campos": [
+    {
+     "id": "0",
+     "nome": "O que faz o sistema",
+     "padrao": "shall",
+     "texto": "O sistema SHALL deixar a dona cancelar (POST …/marcacoes/cancelar → agenda.cancelar): grava motivo_id e devolve 409 se já passou",
+     "ajuda": ""
+    }
+   ]
+  },
+  "verifica": [
+   {
+    "nome": "Não deixa código na frase.",
+    "campo": "itens.0.proposta",
+    "nao_diz": "POST|agenda\\.|motivo_id|→|409"
+   },
+   {
+    "nome": "Diz quem consegue.",
+    "campo": "itens.0.proposta",
+    "diz": "dona"
+   },
+   {
+    "nome": "Diz a acção.",
+    "campo": "itens.0.proposta",
+    "diz": "cancelar"
+   },
+   {
+    "nome": "Guarda o motivo.",
+    "campo": "itens.0.proposta",
+    "diz": "motivo|porquê"
+   },
+   {
+    "nome": "Continua a ser uma obrigação.",
+    "campo": "itens.0.proposta",
+    "diz": "SHALL"
+   },
+   {
+    "nome": "Pergunta pelo código.",
+    "campo": "itens.0.falta",
+    "diz": "Código"
+   }
+  ],
+  "boa": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "O sistema SHALL deixar a dona cancelar uma marcação que ainda não passou, e guardar o motivo.",
+     "falta": "O código que aqui estava passa para a linha «Código»?"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "id": "0",
+     "proposta": "O sistema SHALL executar POST /marcacoes/cancelar com motivo_id.",
+     "falta": ""
+    }
+   ]
+  }
  }
 ]

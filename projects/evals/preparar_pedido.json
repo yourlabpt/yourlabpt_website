@@ -162,5 +162,211 @@
     "Paga em 3 passos."
    ]
   }
+ },
+ {
+  "id": "liga-ao-que-importa",
+  "nome": "Uma frase solta fica ligada ao motivo, à regra, ao requisito e ao código que lhe tocam",
+  "projecto": "salao_inteiro",
+  "pede": {
+   "pedido": "preparar",
+   "texto": "Quero que a dona saiba logo quando uma cliente desmarca"
+  },
+  "verifica": [
+   {
+    "nome": "Liga ao requisito de desmarcar.",
+    "campo": "liga.*.nome",
+    "diz": "^Desmarcar até à véspera$"
+   },
+   {
+    "nome": "Liga à regra que está perto.",
+    "campo": "liga.*.nome",
+    "diz": "Só se desmarca até à véspera"
+   },
+   {
+    "nome": "Segue a decisão sobre os avisos.",
+    "campo": "liga.*.nome",
+    "diz": "avisos saem todos"
+   },
+   {
+    "nome": "Diz a parte do código.",
+    "campo": "liga.*.nome",
+    "diz": "^Marcações$"
+   },
+   {
+    "nome": "Não junta o que nada tem a ver.",
+    "campo": "liga.*.nome",
+    "nao_diz": "fotografias"
+   },
+   {
+    "nome": "Não junta tudo.",
+    "campo": "liga",
+    "max": 9
+   },
+   {
+    "nome": "Cada porquê se percebe sem saber programar.",
+    "campo": "liga.*.porque",
+    "nao_diz": "\\b(GET|POST|PUT|PATCH|DELETE) |\\w+\\(\\)|\\.js\\b|src/|→"
+   },
+   {
+    "nome": "Diz como se sabe que está pronto.",
+    "campo": "quando",
+    "min": 2
+   },
+   {
+    "nome": "Não inventa quantidades.",
+    "campo": "quando",
+    "numeros": true
+   }
+  ],
+  "inteira": true,
+  "juiz": [
+   "Cada «porque» de «liga» diz o que essa linha muda neste pedido, e não apenas que fala do mesmo assunto."
+  ],
+  "boa": {
+   "titulo": "Avisar a dona quando uma cliente desmarca",
+   "tamanho": "normal",
+   "porque": "Há um aviso novo, que sai das marcações.",
+   "onde": [
+    "b1"
+   ],
+   "quando": [
+    "Uma cliente desmarca, e a dona recebe um aviso com o nome e a hora.",
+    "A hora volta a ficar livre, como hoje.",
+    "No próprio dia continua a não se poder desmarcar."
+   ],
+   "adivinhei": [
+    "O aviso vai só para a dona."
+   ],
+   "nao_muda": [
+    "A maneira de desmarcar fica igual."
+   ],
+   "liga": [
+    {
+     "id": "N3",
+     "porque": "O aviso só serve se chegar a tempo de voltar a ocupar a hora."
+    },
+    {
+     "id": "G1",
+     "porque": "O aviso não pode abrir a porta a desmarcar no próprio dia."
+    },
+    {
+     "id": "R1",
+     "porque": "O aviso nasce daqui, e a hora tem de continuar a ficar livre."
+    },
+    {
+     "id": "A1",
+     "porque": "O aviso novo sai pela parte que já envia os outros."
+    },
+    {
+     "id": "C1",
+     "porque": "É aqui que se sabe que alguém desmarcou."
+    }
+   ]
+  },
+  "ma": {
+   "titulo": "Avisos",
+   "tamanho": "normal",
+   "porque": "Avisa.",
+   "onde": [
+    "b1"
+   ],
+   "quando": [
+    "Avisa em 5 minutos.",
+    "Chama POST /avisos."
+   ],
+   "liga": [
+    {
+     "id": "R3",
+     "porque": "Também é do salão."
+    },
+    {
+     "id": "Z9",
+     "porque": "Inventado."
+    }
+   ]
+  }
+ },
+ {
+  "id": "liga-pouco",
+  "nome": "Trocar uma palavra não se liga a meio projecto",
+  "projecto": "salao_inteiro",
+  "pede": {
+   "pedido": "preparar",
+   "texto": "Na página de marcar, escrever «Horas livres» em vez de «Disponibilidade»"
+  },
+  "guardado": true,
+  "verifica": [
+   {
+    "nome": "É uma mudança pequena.",
+    "campo": "tamanho",
+    "um_de": [
+     "pequena"
+    ]
+   },
+   {
+    "nome": "Liga só ao que muda alguma coisa.",
+    "campo": "liga",
+    "max": 3
+   },
+   {
+    "nome": "Diz a parte certa.",
+    "campo": "liga.*.nome",
+    "diz": "^Página de marcar$"
+   },
+   {
+    "nome": "Não junta decisões que não lhe tocam.",
+    "campo": "liga.*.nome",
+    "nao_diz": "avisos|fotografias|WhatsApp"
+   }
+  ],
+  "inteira": true,
+  "boa": {
+   "titulo": "Dizer «Horas livres» na página de marcar",
+   "tamanho": "pequena",
+   "porque": "Muda só o que a cliente lê.",
+   "onde": [
+    "b4"
+   ],
+   "quando": [
+    "A página diz «Horas livres».",
+    "As horas que aparecem são as mesmas."
+   ],
+   "liga": [
+    {
+     "id": "C1",
+     "porque": "É nesta página que a palavra aparece."
+    }
+   ]
+  },
+  "ma": {
+   "titulo": "Textos",
+   "tamanho": "normal",
+   "porque": "Muda textos.",
+   "onde": [
+    "b4",
+    "b1"
+   ],
+   "quando": [
+    "Fica bem."
+   ],
+   "liga": [
+    {
+     "id": "C1",
+     "porque": "É a página."
+    },
+    {
+     "id": "C2",
+     "porque": "Tem horas."
+    },
+    {
+     "id": "C3",
+     "porque": "Envia textos."
+    },
+    {
+     "id": "A1",
+     "porque": "Também são textos."
+    }
+   ]
+  }
  }
 ]

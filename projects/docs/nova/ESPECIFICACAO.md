@@ -412,6 +412,8 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
 23. **O «E se» fica no caso de uso, e não no passo do percurso.** Um caso não diz a que passo pertence, e adivinhá-lo punha perguntas no sítio errado.
 24. **O caderno não tem gesto para apagar uma caixa de vez.** Largar em «Sai» guarda-a riscada, porque também é uma decisão. Apagar está em «Mudar tudo».
 25. **Não há uma nota para um concorrente.** Pediu-se «saber até onde já chegaram»: a resposta são os degraus provados e quantos estão por saber. Uma nota escondia que não se sabe quase nada de um deles.
+26. **Um requisito é uma frase que o dono do negócio percebe à primeira,** a pedido do Tulio (30-12-2026). Os endereços, as funções e os ficheiros vão numa linha à parte, `_Código:_`. Há dois pesos: código dentro da frase trava uma mudança da IA; uma palavra técnica, uma frase comprida ou um «rápido» só avisam. Os que já lá estavam não travam nada: a página de Requisitos diz quantos são, e pede à IA que reescreva uma área de cada vez.
+27. **O pedido lê-se por inteiro antes de se enviar,** a pedido do Tulio (30-12-2026). A pessoa escreve uma frase. A IA liga-a ao que o projecto já diz, por esta ordem: porque se faz, regras, o que já se prometeu, desenhos, já decidido, como se constrói aqui, partes e código. Só escolhe de uma lista fechada (`lib/nova-pedido.js`), e cada linha diz o que muda neste pedido. Tira-se, junta-se, ou muda-se o texto à mão. O que se lê é o que se guarda na tarefa e o que a IA recebe, palavra por palavra. Sem IA, o pedido monta-se na mesma, com as linhas que falam das mesmas coisas.
 
 ## Por decidir
 

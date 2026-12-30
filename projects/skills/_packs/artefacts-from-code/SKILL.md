@@ -10,6 +10,10 @@ finally has on paper what it has in code. You are describing, not designing.
 
 How to write each requirement:
 - One behaviour per requirement, stated as "O sistema SHALL …" (the system shall …).
+- The owner of the business reads it, not a programmer. Say who gets what, in everyday words, up to 30
+  words: «O sistema SHALL deixar o dono concluir o perfil, e preencher o que faltar com valores habituais.»
+  Never «POST /perfil/concluir aplica derivar()»: addresses, functions, tables and files go in `code`.
+- `code`: where it is in the code, so an engineer finds it. Empty if there is nothing worth naming.
 - Pick its type honestly:
   - `functional` — something the app does for someone.
   - `non_functional` — a limit or quality the code enforces (validation, auth, rate limit, timeout).

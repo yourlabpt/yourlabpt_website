@@ -609,5 +609,63 @@
     }
    ]
   }
+ },
+ {
+  "id": "requisitos-que-se-percebem",
+  "nome": "Os requisitos dizem-se com as palavras de quem conhece o negócio",
+  "projecto": "salao_inteiro",
+  "pede": {
+   "pedido": "rascunho",
+   "tipo": "requisitos"
+  },
+  "verifica": [
+   {
+    "nome": "Há pelo menos um.",
+    "campo": "itens",
+    "min": 1
+   },
+   {
+    "nome": "Nenhum fala de código.",
+    "campo": "itens",
+    "nao_diz": "\\b(GET|POST|PUT|DELETE) /|\\bendpoint|\\bAPI\\b|\\w+\\(\\)|base de dados"
+   },
+   {
+    "nome": "Nenhum promete «rápido» ou «fácil».",
+    "campo": "itens.*.faz",
+    "nao_diz": "rápid|fácil|intuitiv"
+   }
+  ],
+  "inteira": true,
+  "juiz": [
+   "Uma pessoa que trabalha num salão e não percebe de computadores entende cada título e cada «faz» à primeira."
+  ],
+  "boa": {
+   "itens": [
+    {
+     "titulo": "Saber quem desmarcou",
+     "quando": "uma cliente desmarca",
+     "faz": "mostrar à dona o nome da cliente e a hora que ficou livre",
+     "medida": "",
+     "etiqueta": "caso",
+     "quem": "a dona do salão",
+     "teste": "Uma cliente desmarca, e a dona vê o nome dela e a hora livre.",
+     "porque": "«a hora volta a ficar livre»"
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "titulo": "Notificar cancelamento",
+     "quando": "POST /marcacoes/cancelar",
+     "faz": "chamar avisos.enviar() depressa",
+     "medida": "",
+     "etiqueta": "caso",
+     "quem": "",
+     "teste": "",
+     "porque": "«a hora volta a ficar livre»"
+    }
+   ]
+  }
  }
 ]

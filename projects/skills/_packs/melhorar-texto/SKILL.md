@@ -16,6 +16,9 @@ Hard rules:
 - Never add a fact, a number, a name, a tool or a promise the text does not contain. What is
   missing goes in `falta`, never in `proposta`.
 - Keep every fact, number and name the person wrote, tools included.
+- When the shape asks for words the owner of the business uses, code is not a fact to keep in the
+  sentence: an address (`POST /…`), a function, a file or a table. Say what the person gets, and ask in
+  `falta` whether that code goes to the line «Código».
 - If the text says two different things and the shape asks for one, keep both in `proposta` and
   say in `falta` that they may be two.
 - When the shape asks for one item per line, keep one per line, without bullets or numbers.

@@ -26,6 +26,8 @@ const aiSteps = require('./ai-steps');
 const { REQUIREMENT_TYPES, kindOf, isWritablePath } = require('./workspace-format');
 const diagramKinds = require('./diagram-kinds');
 const archify = require('./archify');
+const novoPedido = require('./nova-pedido');
+const FraseClara = require('../public/nova/frase-clara');
 const archifyDiagram = require('../public/archify-diagram');
 const ArtefactLine = require('../public/artefact-line');
 const { normalizeRepoPath, isInScope } = require('./agent-code-commit');
@@ -349,7 +351,8 @@ const RASCUNHOS = {
     nome: 'requisitos',
     forma: `{"titulo":"<começa por um verbo>","quando":"<quando acontece>","faz":"<o que faz o sistema>","medida":"<quanto, ou em quanto tempo; vazio se o material não o diz>","etiqueta":"<${Ideias.ETIQUETAS.map((e) => e.id).join('|')}>","quem":"<quem pode pedir para mudar isto: uma pessoa ou um papel; vazio se o material não o diz>","teste":"<como se experimenta sem abrir o ecrã: o que se dá, e o que tem de sair>","porque":"<de onde vem>"}`,
     le: (x) => ({ titulo: umaLinha(x?.titulo, 160), quando: umaLinha(x?.quando, 300), faz: umaLinha(x?.faz, 300), medida: umaLinha(x?.medida, 200), etiqueta: Ideias.ETIQUETAS.some((e) => e.id === x?.etiqueta) ? x.etiqueta : 'caso', quem: umaLinha(x?.quem, 160), teste: umaLinha(x?.teste, 300) }),
-    ok: (x) => x.titulo && x.faz,
+    // One that speaks of code is not for who has to approve it.
+    ok: (x) => x.titulo && x.faz && !FraseClara.temCodigo({ title: x.titulo, shall: x.faz, condition: x.quando }),
   },
   // A rule holds without a computer: one that names a tool, or what «o sistema» does, is something else.
   regras: { nome: 'regras do negócio', forma: '{"texto":"<uma frase que é sempre verdade, mesmo sem computador>","quem":"<quem pode pedir para a mudar: uma pessoa ou um papel; vazio se o material não o diz>","porque":"<de onde vem>"}', le: (x) => ({ texto: umaLinha(x?.texto, 300).replace(/\.$/, ''), quem: umaLinha(x?.quem, 160) }), ok: (x) => x.texto && !/^o (sistema|programa|site)\b|\bSHALL\b/i.test(x.texto) && !Ideias.ferramentasEm(x.texto).length },
@@ -382,21 +385,25 @@ const TAMANHOS_PEDIDO = ['pequena', 'normal', 'grande'];
 /** A change asked for in a sentence: how big it is, where it may write and what makes it done. */
 PACKS.preparar_pedido = {
   label: 'Preparar um pedido',
-  describe: { slice: 'O desenho deste nível, o canvas e os requisitos.', change: 'A frase que a pessoa escreveu.' },
+  describe: { slice: 'O desenho deste nível, o canvas, e a lista do que se pode ligar ao pedido.', change: 'A frase que a pessoa escreveu.' },
   skill: '_packs/preparar-pedido',
   sliceLabel: 'O projecto:',
-  slice: ({ input }) => input.projecto,
+  // Two parts, each with its room: a long drawing never pushes out the list the AI has to choose from.
+  sliceMax: 22000,
+  slice: ({ input }) => [cap(input.projecto, 7000), input.ligaveis?.itens?.length ? `O que se pode ligar ao pedido, e mais nada (id | nome | o que diz):\n${novoPedido.emTexto(input.ligaveis)}` : ''].filter(Boolean).join('\n\n'),
   changeMax: 14000,
   change: ({ input }) => `O pedido: ${input.texto}`,
-  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"titulo":"<até dez palavras>","tamanho":"<pequena|normal|grande>","porque":"<uma ou duas frases>","onde":["<id do bloco>"],"quando":["<um caso que se experimenta>"],"adivinhei":["<o que assumiu sem lho dizerem>"],"nao_muda":["<o que fica igual>"]}',
+  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"titulo":"<até dez palavras>","tamanho":"<pequena|normal|grande>","porque":"<uma ou duas frases>","onde":["<id do bloco>"],"quando":["<um caso que se experimenta>"],"adivinhei":["<o que assumiu sem lho dizerem>"],"nao_muda":["<o que fica igual>"],"liga":[{"id":"<id da lista do que se pode ligar>","porque":"<o que isto muda neste pedido, numa frase>"}]}',
   validate(answer, { input }) {
     const frases = (v) => (Array.isArray(v) ? v : []).map((x) => umaLinha(x, 240)).filter(Boolean).slice(0, 4);
+    const { liga, fora } = novoPedido.escolhidas(answer?.liga, input.ligaveis?.itens || []);
     const r = {
+      liga,
       adivinhei: frases(answer?.adivinhei), naoMuda: frases(answer?.nao_muda),
       titulo: umaLinha(answer?.titulo, 160), tamanho: TAMANHOS_PEDIDO.includes(answer?.tamanho) ? answer.tamanho : 'normal', porque: umaLinha(answer?.porque),
       onde: (Array.isArray(answer?.onde) ? answer.onde : []).filter((id) => input.blocos.includes(id)), quando: (Array.isArray(answer?.quando) ? answer.quando : []).map((x) => umaLinha(x)).filter(Boolean).slice(0, 4),
     };
-    return { result: { ...r, summary: `Mudança ${r.tamanho}.` }, dropped: r.porque ? 0 : 1 };
+    return { result: { ...r, summary: `Mudança ${r.tamanho}.` }, dropped: (r.porque ? 0 : 1) + fora };
   },
   inputError: ({ input }) => (umaLinha(input?.texto).length < 8 ? 'Escreva o que quer mudar, numa frase.' : ''),
 };
@@ -508,7 +515,8 @@ PACKS.artefacts_from_code = {
     'Responda APENAS com este JSON, sem texto antes ou depois:',
     '{"capability":"<slug>","summary":"<uma frase>",',
     ' "requirements":[{"title":"<curto>","type":"functional|non_functional|stakeholder|undefined",',
-    '   "shall":"O sistema SHALL …","scenarios":[{"title":"…","when":"…","then":"…"}]}]}',
+    '   "shall":"O sistema SHALL …","code":"<onde está no código: endereços, funções, ficheiros>","scenarios":[{"title":"…","when":"…","then":"…"}]}]}',
+    FraseClara.REGRA,
     'No máximo 12 requisitos e 3 cenários por requisito.',
   ].join('\n'),
   validate(answer, { input }) {
@@ -519,6 +527,7 @@ PACKS.artefacts_from_code = {
         // A type the platform does not know is not guessed into one it does.
         type: REQUIREMENT_TYPES.includes(String(entry?.type)) && entry.type !== 'test_case' && entry.type !== 'out_of_scope' ? entry.type : 'undefined',
         shall: String(entry?.shall || '').trim().slice(0, 600),
+        code: String(entry?.code || '').replace(/\s+/g, ' ').trim().slice(0, 300),
         module: input.area,
         scenarios: (Array.isArray(entry?.scenarios) ? entry.scenarios : []).slice(0, 3).map((scenario) => ({
           title: String(scenario?.title || '').trim().slice(0, 140),
@@ -527,6 +536,8 @@ PACKS.artefacts_from_code = {
         })).filter((scenario) => scenario.title),
       }))
       .filter((entry) => entry.title && entry.shall)
+      // What it put between brackets goes to its own line; what is still code in the sentence is asked again (recheck).
+      .map((entry) => FraseClara.arrumar(entry).requisito)
       .slice(0, 12);
     const capability = openspecFormat.slugify(String(answer?.capability || input.area.split('/').pop() || 'codigo')) || 'codigo';
     const spec = openspecFormat.serializeSpec({
@@ -541,6 +552,8 @@ PACKS.artefacts_from_code = {
       dropped: raw.length - requirements.length,
     };
   },
+  refusedLabel: 'Estas frases têm código, e quem conhece o negócio não as percebe:',
+  recheck: (result) => result.requirements.flatMap((r) => FraseClara.doRequisito(r).filter((p) => p.codigo).map((p) => `- «${r.title}». ${p.onde}: ${p.texto}`)).join('\n'),
   inputError: ({ input, code }) => {
     if (!input?.area) return 'Escolha uma parte do código.';
     return code?.length ? '' : 'Não encontrei ficheiros de código nessa parte.';

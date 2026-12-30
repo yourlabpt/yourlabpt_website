@@ -17,6 +17,8 @@ const codeMap = require('./code-map');
 const format = require('./workspace-format');
 const { linksOf } = require('./artefact-drift');
 const { emParalelo } = require('./em-paralelo');
+const openspecFormat = require('./openspec-format');
+const FraseClara = require('../public/nova/frase-clara');
 
 // ponytail: fixed limits; per-project settings once real changes show where they bite (I8 measures it).
 const LIMITS = { files: 8, lines: 400 };
@@ -108,6 +110,17 @@ async function checkChange({ files = [], before = new Map(), snapshot = null, de
       if (finding.level === 'error') results.push({ id: 'format', level: 'error', file: file.path, line: finding.line, message: finding.message, source: 'yourlab/GUIDE.md' });
       // c4 — the diagram review checklist (c4 ch18), as warnings for the reviewer.
       else if (finding.message.startsWith('C4: ')) results.push({ id: 'c4', level: 'warning', file: file.path, line: finding.line, message: finding.message.slice(4), source: 'C4' });
+    }
+  }
+
+  // plain — a requirement is read by who knows the business. Only what this change writes or touches:
+  // a file full of old ones can still be improved one at a time.
+  for (const file of files.filter((entry) => format.kindOf(entry.path) === 'spec')) {
+    if (!ran.includes('plain')) ran.push('plain');
+    const said = (r) => JSON.stringify([r.title, r.shall, r.condition, (r.scenarios || []).map(({ when, then }) => [when, then])]);
+    const old = new Set(openspecFormat.parseSpec(before.get(file.path) || '').requirements.map(said));
+    for (const r of openspecFormat.parseSpec(file.content).requirements.filter((entry) => !['test_case', 'out_of_scope'].includes(entry.type) && !old.has(said(entry)))) {
+      for (const p of FraseClara.doRequisito(r)) results.push({ id: 'plain', level: p.codigo ? 'error' : 'warning', file: file.path, line: lineWith(file.content, r.title), source: 'yourlab-spec', message: `«${String(r.title).slice(0, 80)}». ${p.onde}: ${p.texto}` });
     }
   }
 

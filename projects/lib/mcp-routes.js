@@ -130,7 +130,7 @@ const TOOLS = [
   },
   {
     name: 'ler_skill',
-    description: 'O texto de uma skill da YourLab (o método e o formato de cada artefacto), na versão que a plataforma usa: yourlab-build, yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup. Use quando ler_tarefa (skills.use) pede uma skill que não tem carregada, e antes de escrever um artefacto sem a skill dele. Siga-a como se estivesse carregada.',
+    description: 'O texto de uma skill da YourLab (o método e o formato de cada artefacto), na versão que a plataforma usa: yourlab-build, yourlab-diagram, yourlab-spec, yourlab-adr, yourlab-phase, yourlab-project, yourlab-mockup, yourlab-canvas, yourlab-request. Use quando ler_tarefa (skills.use) pede uma skill que não tem carregada, e antes de escrever um artefacto sem a skill dele. Siga-a como se estivesse carregada.',
     inputSchema: { type: 'object', properties: { nome: { type: 'string' }, projeto: projectArg, tarefa: taskArg }, required: ['nome'] },
     annotations: { readOnlyHint: true },
   },

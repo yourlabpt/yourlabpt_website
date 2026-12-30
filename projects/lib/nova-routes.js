@@ -11,6 +11,7 @@
  */
 const nova = require('./nova');
 const novaIA = require('./nova-ia');
+const novoPedido = require('./nova-pedido');
 const pacotes = require('./nova-pacote');
 const Campos = require('../public/nova/pacote-campos');
 const promptRegistry = require('./prompt-registry');
@@ -107,6 +108,14 @@ function registerNovaRoutes(app, deps) {
     } catch (error) { return falhou(res, error); }
   });
 
+  /** What a request can be tied to, without any AI: to add by hand, and for when the AI does not answer. */
+  app.post('/api/projects/:projectId/nova/ligaveis', authMiddleware, interno, loadProjectForUser, (req, res) => {
+    try {
+      const l = novoPedido.ligaveis(req.loadedProject, { sub: String(req.body?.sub || ''), texto: String(req.body?.texto || '').slice(0, 12000) });
+      return res.json({ ...l, sugeridas: novoPedido.sugeridas(l) });
+    } catch (error) { return falhou(res, error); }
+  });
+
   /** Help from the AI that writes nothing: it answers, and the person keeps what they want. */
   app.post('/api/projects/:projectId/nova/ia', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
     try {
@@ -131,7 +140,7 @@ function registerNovaRoutes(app, deps) {
       const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
       if (!outcome.error || (outcome.status || 400) >= 409) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
       if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
-      return res.json({ ...outcome.result, runId: outcome.runId || '', ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
+      return res.json({ ...outcome.result, runId: outcome.runId || '', ...(input.ligaveis ? { ligaveis: input.ligaveis.itens } : {}), ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
     } catch (error) { return falhou(res, error); }
   });
 

@@ -40,6 +40,16 @@ decisoes: …
 
 or `PERGUNTAR: <the question>` when you would have called `perguntar_pessoa`.
 
+## Where a request comes from
+
+A person writes one sentence. The platform ties it to the project (reasons, rules, requirements, diagrams,
+decisions, code), shows them the whole text, and only sends it after their yes. That text is the task's
+description: the person's own words come first and rule; what comes under «O que o projecto já diz sobre
+isto» is material to read, not extra work to do.
+
+When there is no platform task, only a sentence typed to you, read `yourlab-request` first: you do the
+same mapping, show the request, and wait for the yes before writing code.
+
 ## The master rule: code and its artefacts change together
 
 | You changed | You also change, on the same branch |
@@ -58,6 +68,7 @@ The platform blocks the merge when:
 
 Each artefact has its own skill — read it before writing that file:
 `yourlab-diagram` · `yourlab-spec` · `yourlab-adr` · `yourlab-phase` · `yourlab-project` · `yourlab-mockup`.
+A requirement you write or change is read by the owner of the business: plain sentences, code on its own line.
 Before you conclude a code task, read `yourlab-canvas`: it finds the documents and boxes the change reaches.
 Before a design choice, use `yourlab-engineering` if it is installed.
 

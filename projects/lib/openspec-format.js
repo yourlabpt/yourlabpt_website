@@ -133,6 +133,8 @@ function serializeRequirement(requirement) {
   const statement = ears.toSentence(requirement) || text(requirement.shall);
   if (statement) lines.push('', statement);
   if (text(requirement.rationale)) lines.push('', `_Porque:_ ${text(requirement.rationale)}`);
+  // Where the code does it: apart, so the sentence stays one that anybody understands (public/nova/frase-clara.js).
+  if (text(requirement.code)) lines.push('', `_Código:_ ${text(requirement.code)}`);
   for (const scenario of requirement.scenarios || []) {
     lines.push('', serializeScenario(scenario));
   }
@@ -187,7 +189,8 @@ function parseSpec(markdown, { capability = '' } = {}) {
     if (!requirement) return;
     const body = bodyLines.join('\n').trim();
     const rationaleMatch = body.match(/_Porque:_\s*(.+)/);
-    const statementText = body.replace(/_Porque:_\s*.+/, '').trim();
+    const codeMatch = body.match(/_C[óo]digo:_\s*(.+)/);
+    const statementText = body.replace(/_Porque:_\s*.+/, '').replace(/_C[óo]digo:_\s*.+/, '').trim();
     // Split the sentence back into trigger and response, so the structured fields
     // survive a pull rather than only the prose. A sentence that is not in an EARS
     // shape is kept exactly as written — that is a requirement too, just not one the
@@ -204,6 +207,7 @@ function parseSpec(markdown, { capability = '' } = {}) {
       requirement.earsPattern = requirement.earsPattern || '';
     }
     requirement.rationale = rationaleMatch ? text(rationaleMatch[1]) : '';
+    if (codeMatch) requirement.code = text(codeMatch[1]);
     spec.requirements.push(requirement);
     requirement = null;
     bodyLines = [];

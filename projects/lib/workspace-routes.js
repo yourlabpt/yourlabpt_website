@@ -53,6 +53,7 @@ const PerguntaIA = require('../public/nova/pergunta-ia');
 const accessKeys = require('./access-keys');
 const gitSettings = require('./git-provider-settings');
 const claudePrompts = require('./claude-prompts');
+const { soPedido } = require('../public/nova/pedido-texto');
 const { contextText, MAX_CONTEXT_CHARS } = require('./project-context');
 const mcpRoutes = require('./mcp-routes');
 const taskState = require('../public/task-state');
@@ -286,6 +287,8 @@ function registerWorkspaceRoutes(app, deps) {
         title: clean(src.title, 140) || 'Requisito',
         shall: clean(src.shall),
         rationale: clean(src.rationale),
+        // A page that does not know this line yet must not erase it.
+        ...(src.code === undefined ? {} : { code: clean(src.code) }),
         // The sentence is written as typed; an EARS shape read earlier would rebuild the old one.
         earsPattern: '',
         condition: '',
@@ -1146,7 +1149,7 @@ function registerWorkspaceRoutes(app, deps) {
   }
 
   /** The skills a task needs, from its words and the files it points at or already changed. */
-  const skillsFor = (task) => yourlabSkills.forTask({ title: task?.title, description: task?.descriptionMarkdown, paths: [...(task?.sourceRefs || []).filter((ref) => ref.type === 'artifact').map((ref) => String(ref.id)), ...(task?.change?.paths || [])] });
+  const skillsFor = (task) => yourlabSkills.forTask({ title: task?.title, description: soPedido(task?.descriptionMarkdown), paths: [...(task?.sourceRefs || []).filter((ref) => ref.type === 'artifact').map((ref) => String(ref.id)), ...(task?.change?.paths || [])] });
 
   const MASTER_RULE = 'Siga a skill yourlab-build (ou ler_skill, se não a tem) (regra-mestra, o que vai para a tarefa, como escreve). Vale mais do que a skill: não pare por faltar informação. Procure-a no repositório; o que não estiver lá, decida pelo mais simples que se possa desfazer, diga-o em decisoes e continue; o que só o cliente sabe vai em abrir_questao. Em resumo: código e os artefactos que o descrevem mudam juntos, no mesmo ramo; no fim, concluir_tarefa com `testes` (comando e resultado) e, se nenhum artefacto mudou, `sem_artefactos` (porquê). Não escreva registos de sessão em ficheiros. Sem isto a alteração não se junta.';
 

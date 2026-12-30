@@ -78,7 +78,7 @@
       oque: 'O que cada pessoa tem de conseguir fazer, e quão bem. Cada um tem uma etiqueta: do negócio, ou de engenharia.',
       porque: 'É o contrato entre quem pede e quem constrói. Sem ele, «está pronto» quer dizer uma coisa diferente para cada pessoa.',
       ler: 'Leia o título, depois «quando» e «o que faz». Acabe em «como se experimenta»: se não perceber o teste, o requisito ainda não está claro.',
-      fazer: 'Comece por um verbo. Um requisito tem uma só razão para mudar e uma só pessoa que a pode pedir. Diga como se experimenta sem abrir o ecrã. Um requisito do negócio nunca nomeia uma ferramenta.',
+      fazer: 'Comece por um verbo. Um requisito tem uma só razão para mudar e uma só pessoa que a pode pedir. Diga como se experimenta sem abrir o ecrã. Um requisito do negócio nunca nomeia uma ferramenta. Leia-o em voz alta a quem não programa: se for preciso explicar, reescreva. Endereços, funções e ficheiros vão na linha «Código».',
       bom: 'Marcar uma hora livre. Teste: pedir uma hora já ocupada, e ela é recusada.', mau: 'Integração com calendário e notificações.',
       pergunta: 'Se isto existisse, como o experimentava em um minuto?', depois: 'Desenho e Trabalho' },
     { id: 'prototipo', grupo: 'O quê', nome: 'Ecrãs', pag: 'Ecrãs', ir: { pag: 'Ecrãs', vista: 'guiado' },

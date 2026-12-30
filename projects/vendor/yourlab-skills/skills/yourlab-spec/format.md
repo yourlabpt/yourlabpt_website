@@ -8,11 +8,15 @@ kind of requirement it is — without it the requirement shows up under **Não D
 ### Requirement: Iniciar sessão
 <!-- yourlab: id=FR-01; type=functional; module=Backend; priority=high -->
 
-The system SHALL let a client sign in with email and password.
+O sistema SHALL deixar um cliente entrar com o email e a palavra-passe dele.
 
-#### Scenario: Password certa
-- **WHEN** the client submits a correct email and password
-- **THEN** the client sees their coupons
+_Porque:_ os cupões são de cada cliente, e mais ninguém os pode ver.
+
+_Código:_ src/auth, POST /entrar
+
+#### Scenario: Palavra-passe certa
+- **WHEN** o cliente escreve o email e a palavra-passe certos
+- **THEN** vê os cupões dele
 ```
 
 `type` is one of:
@@ -25,6 +29,10 @@ The system SHALL let a client sign in with email and password.
 | `test_case` | an acceptance case (TC) |
 | `undefined` | not decided yet (UQ) |
 | `out_of_scope` | deliberately not doing it (OOS) |
+
+The sentence is for people: whoever knows the business understands it at first reading. `_Porque:_` (why it
+is needed) and `_Código:_` (where the code does it: folders, functions, addresses) are optional, one line
+each. Code is never in the title, the sentence or the scenarios.
 
 `module` and `priority` are optional. Scenarios under a requirement are its acceptance
 cases — they are what tests get written from.

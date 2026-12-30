@@ -42,7 +42,7 @@ async function installInto(claudeHome) {
   }
 }
 
-const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup', 'yourlab-canvas'];
+const NAMES = ['yourlab-build', 'yourlab-diagram', 'yourlab-spec', 'yourlab-adr', 'yourlab-phase', 'yourlab-project', 'yourlab-mockup', 'yourlab-canvas', 'yourlab-request'];
 // Which artefact skill a path needs (the same map as lib/eval-cases.js).
 const BY_PATH = [
   [/^yourlab\/diagrams\/|^yourlab\/database\.md$|^yourlab\/workflows\//, 'yourlab-diagram'],
