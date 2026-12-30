@@ -60,6 +60,7 @@ projects/data/codigo/
 projects/data/*.tmp
 projects/data/construcoes.json
 projects/data/prompt-registry.json
+projects/data/nova-motores.json
 # Servidor mode: each task's clone and its Claude session (lib/claude-runner.js).
 projects/data/runner/
 projects/data/.secret-key

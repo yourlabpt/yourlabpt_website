@@ -58,6 +58,9 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/ecras.js` | A página Ecrãs, e as molduras onde a aplicação corre dentro de uma página |
 | `projects/public/nova/rever.js` | Rever uma mudança, do que se vê até ao código |
 | `projects/public/nova/conversa.js`, `projects/lib/nova-pagina.js` | «Trabalhar com a IA nesta página»: a conversa, e o que a IA lê e pode mudar em cada uma |
+| `projects/public/nova/pedido-ia.js`, `quem-responde.js` | Os géneros de pedido, a escolha do modelo, a lista de mudanças ao caderno, e «Que modelo faz o quê» |
+| `projects/lib/motores.js`, `llm-call.js` | Que modelo faz que trabalho, e como se fala com cada fornecedor |
+| `projects/public/nova/plano-caixas.js` | Ler sem IA as caixas que um plano já numera, e conferir as que faltam |
 | `projects/public/nova/promessas.js` | Uma promessa ao lado do que se mede. Puro, também nos testes |
 | `projects/lib/nova-ordens.js` | Os pedidos de publicação e o filtro do que o servidor devolve |
 | `projects/public/nova/oficina.js` | O que veio da antiga: o editor de diagramas, os ficheiros do repositório, os ecrãs, os requisitos por área, o resultado de uma tarefa |
@@ -151,6 +154,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] Menos à primeira vista: três páginas no menu, o Mapa como investigação, e o cimo das páginas só com o nome e uma frase (30-12-2026). `tests/nova-simples.test.js` corre o menu e diz se alguma página se perdeu
 - [x] A mesa de pedido: a frase, o projecto para ligar e desligar, o pedido inteiro ao lado, e diagramas em que cada caixa diz de onde veio (30-12-2026). Ensaiada com uma IA a fingir; os exames dos dois métodos (`perceber_pedido`, `desenhar_diagrama`) ainda não correram com a chave a sério
 - [x] As sequências na largura toda, e o modo estúdio em todas as páginas (30-12-2026). Visto de 1366 a 2560 px, no telemóvel e no tema escuro
+- [x] O Caderno copia o plano inteiro, corrige-se no cartão, e escolhe-se entre o rápido, o Sonnet e o Opus (30-12-2026). Ensaiado com uma IA a fingir. **Falta:** correr os exames com a chave do Claude (`node projects/scripts/avaliar-ia.js caderno_corrigir --motor sonnet`, e também `caderno_folha` e `trabalhar_pagina`), e ler PDF e Word digitalizados, que ainda não dão texto
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira
 

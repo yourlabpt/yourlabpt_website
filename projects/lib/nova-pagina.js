@@ -35,6 +35,8 @@ const PAGINAS = {
 };
 const NOME_LIDO = { caderno: 'o caderno de decisões, com as respostas e as notas', estados: 'os estados por que cada coisa passa', canvas: 'o canvas', leituras: 'o que a leitura de cada aspecto diz que falta', concorrentes: 'o que se provou dos concorrentes', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', sequencias: 'as sequências, quem fala com quem por ordem', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
 
+/** What fits in one request of a page. The caderno has its own limit (public/nova/caderno.js), and the rules go after it. */
+const CABE = Caderno.CABE + 12000;
 function pagina(project, qual, sub = '') {
   const p = PAGINAS[qual];
   if (!p) throw new Error('Esta página não tem esta ajuda.');
@@ -51,6 +53,7 @@ function pagina(project, qual, sub = '') {
   const ciclo = n.ciclos.find((x) => x.estado === 'em_curso');
   const casa = nova.verCasa().regras;
   const linhas = (l, fn, max = 60) => l.slice(0, max).map((x) => `- ${fn(x)}`).join('\n');
+  const lido = qual === 'Caderno' && n.cadernos[sub] ? Caderno.leituraIA(n.cadernos[sub]) : { texto: '', fora: [] };
   const textos = {
     canvas: () => perguntas.filter((q) => respostas[q.id]?.texto).map((q) => `- ${q.pergunta} ${respostas[q.id].texto} (${{ provado: 'provado', caiu: 'caiu', perguntar: 'por perguntar' }[respostas[q.id].prova] || 'ainda é palpite'})`).join('\n'),
     leituras: () => (sub ? '' : G.ASPECTOS.filter((a) => n.leituras[a.id]).map((a) => { const l = n.leituras[a.id]; return `- ${G.nome(a.id)} (sabe-se ${G.nota({ ...l, id: a.id }).valor} de 100): ${l.sentido} Por responder: ${Object.values(l.pontos).map((x) => x.falta).filter(Boolean).join(' ') || 'nada'}`; }).join('\n').slice(0, 6000)),
@@ -63,7 +66,7 @@ function pagina(project, qual, sub = '') {
     perguntas: () => linhas(lista(project.clarificationQuestions).filter((q) => !q.answer), (q) => corta(q.question, 240), 30),
     requisitos: () => linhas([...reqs.map((r) => r.title), ...doRepo], (t) => corta(t, 200), 80),
     jornadas: () => linhas(n.jornadas.filter(aqui), (j) => `${j.titulo}: ${j.passos.join('; ')}`.slice(0, 600), 10),
-    caderno: () => (n.cadernos[sub] ? Caderno.paraIA(n.cadernos[sub], { max: 14000 }) : ''),
+    caderno: () => (n.cadernos[sub] ? lido.texto : ''),
     estados: () => n.estados.filter(aqui).map((e) => `${e.nome}:\n${Estados.paraLinhas(e.passos)}`).join('\n\n').slice(0, 4000),
     sequencias: () => n.sequencias.filter(aqui).slice(0, 8).map((s) => `${s.titulo}${s.comeca ? ` (começa quando ${s.comeca})` : ''}:\n${SQ.palavras(s.desenho)}`.slice(0, 2400)).join('\n\n'),
     ecras: () => linhas(Object.values(n.ecras).flatMap((e) => e.notas.filter((x) => !x.tratada)), (x) => `${x.parte ? `${x.parte}: ` : ''}${x.texto}`, 30),
@@ -85,10 +88,22 @@ function pagina(project, qual, sub = '') {
     pergunta: () => [NOVA_PERGUNTA],
     casa: () => [{ id: 'casa:regra', nome: 'Uma regra da casa, para todos os projectos', agora: '' }],
   };
+  // Whole, or it says what stayed out: an answer about half of a page is a wrong answer.
+  const partes = p.le.map((k) => [NOME_LIDO[k], textos[k]()]).filter(([, t]) => t);
+  const fora = lido.fora.length ? [`${lido.fora.length} caixas do caderno (${lido.fora.slice(0, 12).join(', ')}${lido.fora.length > 12 ? '…' : ''})`] : [];
+  let sobra = CABE;
+  const texto = partes.map(([nome, t]) => {
+    const cabe = t.slice(0, Math.max(0, sobra));
+    sobra -= cabe.length + nome.length + 4;
+    if (cabe.length < t.length) fora.push(cabe ? `o fim de: ${nome}` : nome);
+    return cabe ? `${nome.charAt(0).toUpperCase()}${nome.slice(1)}:\n${cabe}` : '';
+  }).filter(Boolean).join('\n\n');
   return {
     pagina: qual,
     le: p.le.map((k) => NOME_LIDO[k]),
-    texto: p.le.map((k) => [NOME_LIDO[k], textos[k]()]).filter(([, t]) => t).map(([nome, t]) => `${nome.charAt(0).toUpperCase()}${nome.slice(1)}:\n${t}`).join('\n\n').slice(0, 16000),
+    texto,
+    fora,
+    codigos: qual === 'Caderno' ? lista(n.cadernos[sub]?.caixas).map((x) => x.codigo) : [],
     alvos: p.alvos.flatMap((k) => alvosDe[k]()),
   };
 }

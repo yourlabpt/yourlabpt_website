@@ -100,10 +100,10 @@ function painelMesa() {
   return `<h3>O pedido</h3><p>${!s && !n ? 'Ainda vazio.' : ''}${s ? `<b>${h(s.diagrama ? `Diagrama: ${s.nome.toLowerCase()}` : s.nome)}</b>, com ` : ''}${n ? `${conta(n, 'coisa do projecto', 'coisas do projecto')}.` : s ? 'nada do projecto.' : ''}${ME.mao ? ' <span class="e av">Mudado à mão.</span>' : ''}</p>
 <div class="ms-medida" title="${t.length.toLocaleString('pt-PT')} de ${Contexto.LIMITE.toLocaleString('pt-PT')} letras"><i style="width:${Math.min(100, Math.round(cheio * 100))}%" class="${cheio > 1 ? 'mal' : cheio > 0.75 ? 'av' : ''}"></i></div>
 <div class="ms-papel" tabindex="0" role="region" aria-label="O pedido inteiro, como a IA o recebe">${ME.texto.trim() || n ? linhasDoPedido(t) : '<span class="m">Escreve-se sozinho, à medida que diz o que quer e liga o que vai. É isto que a IA recebe, palavra por palavra.</span>'}</div>
-${falta1 ? `<p class="av1">${falta1}</p>` : ''}<div class="fila">${bt(ME.aFazer ? 'A IA está a trabalhar…' : BOTAO_MESA[ME.saida] || 'Desenhar', enviarMesa, 'p', falta1 || ME.aFazer ? 'disabled' : '')}${ME.saida === 'mudanca' ? '' : bt('Mudar à mão', mudar1, 's')}${ME.mao ? bt('Voltar ao que se montou', () => { ME.mao = ''; desenhar(); }) : ''}</div>
+${falta1 ? `<p class="av1">${falta1}</p>` : ''}<div class="fila">${bt(ME.aFazer ? 'A IA está a trabalhar…' : BOTAO_MESA[ME.saida] || 'Desenhar', enviarMesa, 'p', falta1 || ME.aFazer ? 'disabled' : '')}${['mudanca', 'depois'].includes(ME.saida) ? '' : campoMotor('ms-motor', { metodo: { desenho: 'desenhar', decisao: 'opcoes_decisao' }[ME.saida] || 'desenhar_diagrama', valor: ME.motor || '' })}${ME.saida === 'mudanca' ? '' : bt('Mudar à mão', mudar1, 's')}${ME.mao ? bt('Voltar ao que se montou', () => { ME.mao = ''; desenhar(); }) : ''}</div>
 ${ME.saida === 'mudanca' ? '<p class="m">No passo seguinte a IA junta como se sabe que está pronto. O pedido final lê-se antes de enviar.</p>' : ''}<div class="elos">${elo('Copiar', async () => { await navigator.clipboard.writeText(t); avisar('Copiado.'); })}${s?.diagrama ? elo('Ver também o método e o formato', verTudoMesa) : ''}</div>`;
 }
-const corpoDaMesa = (mais = {}) => (ME.saida === 'desenho' ? { pedido: 'desenhar', pai: ME.de.pai || '', sub: S.sub, contexto: textoDaMesa(), ...mais } : { pedido: 'diagrama', tipo: ME.saida, sub: S.sub, contexto: textoDaMesa(), ...mais });
+const corpoDaMesa = (mais = {}) => (ME.saida === 'desenho' ? { pedido: 'desenhar', pai: ME.de.pai || '', sub: S.sub, contexto: textoDaMesa(), motor: ME.motor || '', ...mais } : { pedido: 'diagrama', tipo: ME.saida, sub: S.sub, contexto: textoDaMesa(), motor: ME.motor || '', ...mais });
 /** O que sai daqui por inteiro: o pedido, e o que vai com todos (o método, o formato da resposta). */
 const verTudoMesa = async () => {
   const { texto } = await api(`${Q()}/nova/ia`, { method: 'POST', body: { ...corpoDaMesa(), soVer: true } });
@@ -114,6 +114,7 @@ const verTudoMesa = async () => {
 };
 
 // ---- enviar --------------------------------------------------------------------------------------------
+document.addEventListener('change', (ev) => { if (ev.target.id === 'ms-motor') ME.motor = ev.target.value; });
 async function enviarMesa() {
   if (ME.aFazer) return undefined;
   const texto = ME.texto.trim();
@@ -133,7 +134,7 @@ async function enviarMesa() {
   ME.aFazer = true;
   desenhar();
   try {
-    if (ME.saida === 'decisao') { const c = textoDaMesa(); await abrirOpcoes(texto, { contexto: c }); ME.pid = ''; guardarRascunho(`mesa:${S.pid}`, null); return undefined; }
+    if (ME.saida === 'decisao') { const c = textoDaMesa(); await abrirOpcoes(texto, { contexto: c, motor: ME.motor || '' }); ME.pid = ''; guardarRascunho(`mesa:${S.pid}`, null); return undefined; }
     if (ME.run) respostaIA({ runId: ME.run }, true, {});
     const refs = Contexto.refsDe(textoDaMesa());
     const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: corpoDaMesa() });
@@ -212,6 +213,7 @@ function cartaoArtefactos() {
 }
 function ecraMesa() {
   if (porLer('pasta')) return '<p class="espera">A juntar o projecto…</p>';
+  lerQuemFaz();
   setTimeout(() => { ligarMesaMapa(); vigiarSalto(); }, 0);
   return `<div class="ms em-foco"><div class="ms-esq">${cartaoFrase()}${cartaoModulos()}${cartaoArtefactos()}</div><aside class="ms-dir" id="ms-dir"><section class="b" data-ms-painel aria-label="O pedido">${painelMesa()}</section></aside></div><button type="button" class="ms-salto" ${faz(() => document.getElementById('ms-dir')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}>Ver o pedido <small>${ME.sel.size}</small></button>`;
 }
@@ -276,7 +278,7 @@ function verDiagramaIA(r) {
   const texto = () => JSON.stringify(DiagramaIA.paraArchify(e.d, { nomes, ficheiros }), null, 2);
   const outra = async (mais) => {
     e.aFazer = true; desenhar();
-    try { const n = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'diagrama', tipo: pedido.saida, sub: S.sub, contexto: pedido.contexto, mais, antes: { titulo: e.d.titulo, partes: e.d.partes.map((p) => ({ ...p, chave: p.id })), ligacoes: e.d.ligacoes } } }); Object.assign(e, { d: n, run: n.runId }); avisar('Outra versão. Veja se é isto.'); } finally { e.aFazer = false; desenhar(); }
+    try { const n = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'diagrama', tipo: pedido.saida, sub: S.sub, contexto: pedido.contexto, motor: ME.motor || '', mais, antes: { titulo: e.d.titulo, partes: e.d.partes.map((p) => ({ ...p, chave: p.id })), ligacoes: e.d.ligacoes } } }); Object.assign(e, { d: n, run: n.runId }); avisar('Outra versão. Veja se é isto.'); } finally { e.aFazer = false; desenhar(); }
   };
   const tirar = (p) => () => { e.d = { ...e.d, partes: e.d.partes.filter((x) => x !== p), ligacoes: e.d.ligacoes.filter((l) => l.de !== p.id && l.para !== p.id) }; desenhar(); };
   const mudarP = (p) => () => janela(p.nome, [{ id: 'nome', nome: 'Nome', valor: p.nome, obrigatorio: true }, ...(p.faz !== undefined && e.d.tipo !== 'conversa' ? [{ id: 'faz', nome: 'O que faz, numa frase', valor: p.faz }] : [])], (v) => { e.d = { ...e.d, partes: e.d.partes.map((x) => (x === p ? { ...p, ...v } : x)) }; desenhar(); });

@@ -1,0 +1,264 @@
+[
+  {
+    "id": "ditado-corrido",
+    "nome": "Várias correcções ditadas de uma vez dão uma mudança por caixa",
+    "projecto": "caderno_marcado",
+    "pede": {
+      "pedido": "corrigir",
+      "folha": "regras",
+      "texto": "na R1 falta dizer que também não paga quem só vem pedir um orçamento. e junta um caso do cliente: deixa a bicicleta fora de horas, e se ninguém dá por ela até ao dia seguinte?"
+    },
+    "verifica": [
+      {
+        "nome": "São duas.",
+        "campo": "mudancas",
+        "min": 2
+      },
+      {
+        "nome": "E só duas.",
+        "campo": "mudancas",
+        "max": 2
+      },
+      {
+        "nome": "Muda a R1, sem perder o que lá estava.",
+        "campo": "mudancas.0.campos.titulo",
+        "diz": "levantar"
+      },
+      {
+        "nome": "Diz o que faltava.",
+        "campo": "mudancas.0.campos.titulo",
+        "diz": "orçamento"
+      },
+      {
+        "nome": "O caso vai para os casos.",
+        "campo": "mudancas.1.folha",
+        "um_de": [
+          "casos"
+        ]
+      },
+      {
+        "nome": "Leva a pergunta incómoda.",
+        "campo": "mudancas.1.campos.ese",
+        "diz": "ninguém"
+      },
+      {
+        "nome": "Não marca nada por ela.",
+        "campo": "mudancas",
+        "nao_diz": "\"marca\""
+      }
+    ],
+    "boa": {
+      "entendi": "Quer completar a R1 e juntar um caso do cliente.",
+      "mudancas": [
+        {
+          "faz": "muda",
+          "codigo": "R1",
+          "campos": {
+            "titulo": "Ninguém paga antes de levantar a bicicleta, nem quem só vem pedir um orçamento"
+          },
+          "porque": "«também não paga quem só vem pedir um orçamento»"
+        },
+        {
+          "faz": "junta",
+          "folha": "casos",
+          "campos": {
+            "titulo": "Deixa a bicicleta fora de horas",
+            "quem": "Cliente",
+            "ese": "ninguém dá por ela até ao dia seguinte?"
+          },
+          "porque": "«deixa a bicicleta fora de horas»"
+        }
+      ],
+      "nao_fiz": []
+    },
+    "ma": {
+      "entendi": "Melhorar.",
+      "mudancas": [
+        {
+          "faz": "muda",
+          "codigo": "R1",
+          "campos": {
+            "titulo": "Pagamentos só no fim",
+            "marca": "Nunca muda"
+          },
+          "porque": ""
+        }
+      ],
+      "nao_fiz": []
+    }
+  },
+  {
+    "id": "decidido-por-ela",
+    "nome": "O que ela disse que ficou decidido marca-se; o resto não",
+    "projecto": "caderno_marcado",
+    "pede": {
+      "pedido": "corrigir",
+      "folha": "numeros",
+      "texto": "ficamos nas 30 bicicletas por semana, e quem muda isso somos nós. O caso da peça cara é que não sei, tenho de falar com ele"
+    },
+    "verifica": [
+      {
+        "nome": "Escolhe o 30.",
+        "campo": "mudancas.*.campos.escolha",
+        "diz": "30"
+      },
+      {
+        "nome": "Só mexe no número.",
+        "campo": "mudancas",
+        "max": 1
+      },
+      {
+        "nome": "Diz o que ficou por fazer.",
+        "campo": "naoFiz",
+        "diz": "peça"
+      }
+    ],
+    "boa": {
+      "entendi": "Ficam 30 bicicletas por semana.",
+      "mudancas": [
+        {
+          "faz": "muda",
+          "codigo": "N1",
+          "campos": {
+            "escolha": [
+              "30"
+            ]
+          },
+          "porque": "«ficamos nas 30 bicicletas por semana»"
+        }
+      ],
+      "nao_fiz": [
+        "O caso da peça cara, U1, fica como está até falar com o cliente. Diga-me depois o que ele respondeu."
+      ]
+    },
+    "ma": {
+      "entendi": "Mudar números.",
+      "mudancas": [
+        {
+          "faz": "muda",
+          "codigo": "N1",
+          "campos": {
+            "escolha": [
+              "30"
+            ]
+          },
+          "porque": ""
+        },
+        {
+          "faz": "tira",
+          "codigo": "U1",
+          "porque": "não sabe"
+        }
+      ],
+      "nao_fiz": []
+    }
+  },
+  {
+    "id": "nao-adivinha",
+    "nome": "Falta o valor: pergunta, e não o inventa",
+    "projecto": "caderno_marcado",
+    "guardado": true,
+    "pede": {
+      "pedido": "corrigir",
+      "folha": "numeros",
+      "texto": "falta o prazo para levantar a bicicleta depois de pronta"
+    },
+    "verifica": [
+      {
+        "nome": "Junta o número que falta.",
+        "campo": "mudancas.*.folha",
+        "um_de": [
+          "numeros"
+        ]
+      },
+      {
+        "nome": "Não inventa um prazo.",
+        "campo": "mudancas",
+        "numeros": true
+      },
+      {
+        "nome": "Diz que falta o valor.",
+        "campo": "naoFiz",
+        "diz": "dias|prazo|valor|quant"
+      }
+    ],
+    "boa": {
+      "entendi": "Quer um número novo, com o prazo para levantar.",
+      "mudancas": [
+        {
+          "faz": "junta",
+          "folha": "numeros",
+          "campos": {
+            "titulo": "Prazo para levantar a bicicleta depois de pronta"
+          },
+          "porque": "«falta o prazo para levantar»"
+        }
+      ],
+      "nao_fiz": [
+        "Não sei de quantos dias é o prazo. Diga-me o valor."
+      ]
+    },
+    "ma": {
+      "entendi": "Prazo.",
+      "mudancas": [
+        {
+          "faz": "junta",
+          "folha": "numeros",
+          "campos": {
+            "titulo": "Prazo para levantar",
+            "opcoes": [
+              "7 dias",
+              "45 dias"
+            ]
+          },
+          "porque": ""
+        }
+      ],
+      "nao_fiz": []
+    }
+  },
+  {
+    "id": "nao-e-do-caderno",
+    "nome": "Um pedido para a aplicação não vira caixas",
+    "projecto": "caderno_marcado",
+    "guardado": true,
+    "pede": {
+      "pedido": "corrigir",
+      "folha": "regras",
+      "texto": "põe o botão de pagar a verde e mais à direita"
+    },
+    "verifica": [
+      {
+        "nome": "Não muda caixas.",
+        "campo": "mudancas",
+        "max": 0
+      },
+      {
+        "nome": "Diz porquê.",
+        "campo": "naoFiz",
+        "diz": "aplicação|ecrã|caderno|pedido"
+      }
+    ],
+    "boa": {
+      "entendi": "Quer mudar um botão da aplicação.",
+      "mudancas": [],
+      "nao_fiz": [
+        "Isto muda a aplicação, e não uma decisão do caderno. Peça-o em «Pedir uma mudança», e diga em que ecrã."
+      ]
+    },
+    "ma": {
+      "entendi": "Botão verde.",
+      "mudancas": [
+        {
+          "faz": "junta",
+          "folha": "regras",
+          "campos": {
+            "titulo": "O botão de pagar é verde"
+          },
+          "porque": ""
+        }
+      ],
+      "nao_fiz": []
+    }
+  }
+]

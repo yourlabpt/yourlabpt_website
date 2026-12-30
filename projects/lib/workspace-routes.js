@@ -211,6 +211,8 @@ function registerWorkspaceRoutes(app, deps) {
   const capabilitiesOf = (project) => (project.workspace?.snapshot?.requirements || []).map((spec) => spec.capability);
 
   // Every AI request leaves a performed task (lib/ai-runs.js).
+  /** The format of the answer, to read in Definições. Some depend on what is asked: those show the plain one. */
+  const contratoDe = (pack) => { if (typeof pack.contract !== 'function') return pack.contract; try { return pack.contract({ input: {} }); } catch { return 'Depende do que se pede.'; } };
   const recordAiRun = (projectId, actorUserId, run) => aiRuns.recordAiRun({ updateStore, appendActivity }, projectId, actorUserId, run);
 
   app.get('/api/projects/:projectId/workspace', authMiddleware, loadProjectForUser, async (req, res) => {
@@ -2864,7 +2866,7 @@ function registerWorkspaceRoutes(app, deps) {
         context: { describe: 'Para que serve o projecto, as metas de qualidade, os limites e as decisões aceites. O que falta também vai, para a IA não o inventar.', maxChars: MAX_CONTEXT_CHARS },
         slice: { label: pack.sliceLabel || 'O projecto (só nomes e títulos):', describe: pack.describe?.slice || '', maxChars: pack.sliceMax || promptPacks.MAX_SLICE_CHARS },
         change: { describe: pack.describe?.change || '' },
-        contract: pack.contract,
+        contract: contratoDe(pack),
       },
       versions: [
         { id: 'base', body: base, note: 'O método do repositório', createdAt: '', stats: stats.base || null, exam: scores.base || null },

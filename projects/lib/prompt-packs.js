@@ -17,6 +17,8 @@
  * history.
  */
 const llmCall = require('./llm-call');
+const motores = require('./motores');
+const llmProviderSettings = require('./llm-provider-settings');
 const { TIPOS_CRITICA } = require('./nova');
 const promptRegistry = require('./prompt-registry');
 const skills = require('./skills');
@@ -160,7 +162,7 @@ const Padroes = require('../public/nova/padroes');
 const Ideias = require('../public/nova/ideias');
 const { desenhar, melhorarMetodo } = require('./packs-desenho');
 const { perceberPedido, desenharDiagrama } = require('./packs-mesa');
-const { cadernoFolha, cadernoLer } = require('./packs-caderno');
+const { cadernoFolha, cadernoLer, cadernoCorrigir } = require('./packs-caderno');
 const { dividirPecas } = require('./packs-pecas');
 const { juntarVersoes } = require('./packs-juntar');
 const { nomearPartes } = require('./packs-leitura');
@@ -474,20 +476,33 @@ PACKS.explicar_codigo = {
 };
 
 /** A question or a change asked at the end of a page. What it may write in is a closed list, made from the project. */
+/** The kind of answer the person asked for with a touch. Nothing chosen: the words say it, as before. */
+const QUER = {
+  responder: 'Quer uma resposta, e não que se mude nada. ',
+  propor: 'Quer uma proposta de texto para um dos sítios da lista. Se nenhum serve, diga-o na resposta. ',
+  pensar: 'Quer que pense a fundo: leia tudo, compare as partes umas com as outras, e traga em «pontos» o que ela ainda não viu. ',
+};
 PACKS.trabalhar_pagina = {
   label: 'Ajuda numa página',
   describe: { slice: 'O que a página mostra, e o que se pode mudar nela.', change: 'O que a pessoa escreveu.' },
   skill: '_packs/trabalhar-pagina',
   sliceLabel: 'O que a página mostra:',
-  sliceMax: 20000,
+  sliceMax: 160000,
+  maxTokens: 6000,
   slice: ({ input }) => `${input.projecto || 'Ainda não há nada escrito.'}\n\nO que pode propor mudar, e mais nada:\n${(input.alvos || []).map((a) => `${a.id} | ${a.nome}${a.agora ? ` | agora: ${a.agora}` : ' | ainda vazio'}`).join('\n') || 'Nada: nesta página só responde e pergunta.'}`,
   changeMax: 14000,
-  change: ({ input }) => `Página: ${input.pagina}. A pessoa escreveu: ${input.texto}${input.recusada ? `\nJá propôs isto, e a pessoa não quis: ${input.recusada}\nPorquê: ${input.motivo || 'não disse'}` : ''}`,
-  contract: 'Responda APENAS com este JSON, sem texto antes ou depois:\n{"entendi":"<o que a pessoa quer, numa frase>","tipo":"<resposta|proposta|pedido>","resposta":"<a resposta, até quatro frases>","alvo":"<um id da lista, ou vazio>","depois":"<o texto inteiro como deve ficar>","porque":"<uma ou duas frases>","de":"<de onde vem, com as palavras do projecto>","aprender":"<uma frase que ajude a pessoa a fazer melhor da próxima vez>"}',
+  change: ({ input }) => `Página: ${input.pagina}. ${QUER[input.tipo] || ''}A pessoa escreveu: ${input.texto}${input.recusada ? `\nJá propôs isto, e a pessoa não quis: ${input.recusada}\nPorquê: ${input.motivo || 'não disse'}` : ''}`,
+  contract: ({ input }) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"entendi":"<o que a pessoa quer, numa frase>","tipo":"<resposta|proposta|pedido>","resposta":"<a resposta, até ${input?.tipo === 'pensar' ? 'seis' : 'quatro'} frases>",${input?.tipo === 'pensar' ? '"pontos":[{"diz":"<uma coisa que encontrou, numa ou duas frases>","onde":["<o código de uma caixa, ou o título exacto do que leu>"],"faca":"<o que fazer a seguir, numa frase que começa por um verbo>"}],' : ''}"alvo":"<um id da lista, ou vazio>","depois":"<o texto inteiro como deve ficar>","porque":"<uma ou duas frases>","de":"<de onde vem, com as palavras do projecto>","aprender":"<uma frase que ajude a pessoa a fazer melhor da próxima vez>"}${input?.tipo === 'pensar' ? '\nDe três a dez pontos, o que mais pesa primeiro.' : ''}`,
   validate(answer, { input }) {
-    const alvo = (input.alvos || []).find((a) => a.id === answer?.alvo);
+    const alvo = input.tipo === 'responder' || input.tipo === 'pensar' ? null : (input.alvos || []).find((a) => a.id === answer?.alvo);
     const depois = porLinhas(answer?.depois, 3000);
     const r = { entendi: umaLinha(answer?.entendi, 300), resposta: porLinhas(answer?.resposta, 1600), porque: umaLinha(answer?.porque, 600), de: umaLinha(answer?.de, 400), aprender: umaLinha(answer?.aprender, 400) };
+    if (input.fora?.length) r.fora = input.fora;
+    // Each point says where it is: a code or a title that is really on the page. Anything else is left out of «onde».
+    const codigos = new Set(input.codigos || []);
+    const li = String(input.projecto || '').toLowerCase();
+    const pontos = input.tipo === 'pensar' ? (Array.isArray(answer?.pontos) ? answer.pontos : []).map((x) => ({ diz: umaLinha(x?.diz, 500), faca: umaLinha(x?.faca, 300), onde: (Array.isArray(x?.onde) ? x.onde : [x?.onde]).map((o) => umaLinha(o, 120)).filter((o) => codigos.has(o) || (!/^[A-Z]\d{1,3}$/.test(o) && o.length > 5 && li.includes(o.toLowerCase()))).slice(0, 6) })).filter((x) => x.diz).slice(0, 10) : [];
+    if (pontos.length) return { result: { ...r, tipo: 'pontos', pontos, summary: r.entendi || pontos[0].diz.slice(0, 160) }, dropped: 0 };
     // Only what is on the list may be proposed, and only when it changes something.
     if (answer?.tipo === 'proposta' && alvo && depois && depois !== alvo.agora.trim()) return { result: { ...r, tipo: 'proposta', alvo: alvo.id, nome: alvo.nome, agora: alvo.agora, depois, summary: r.entendi }, dropped: 0 };
     const tipo = answer?.tipo === 'pedido' ? 'pedido' : 'resposta';
@@ -921,7 +936,7 @@ const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cad
 
 // And the principle of each page a request writes for (public/nova/principios.js).
 const PRINCIPIOS_DE = {
-  caderno_folha: ['Caderno'], caderno_ler: ['Caderno'],
+  caderno_folha: ['Caderno'], caderno_ler: ['Caderno'], caderno_corrigir: ['Caderno'],
   canvas_ajuda: ['Canvas'], canvas_inteiro: ['Canvas'], canvas_ler: ['Canvas'], opcoes_decisao: ['Decisões'], comparar_fontes: ['Decisões'], desenhar: ['Desenho'], criticar_desenho: ['Desenho'],
   preparar_pedido: ['Trabalho', 'Ecrãs'], split_task: ['Plano', 'Trabalho'], dividir_pecas: ['Plano', 'Trabalho'],
 };
@@ -936,12 +951,20 @@ PACKS.canvas_concorrente = canvasConcorrente;
 PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;
+PACKS.caderno_corrigir = cadernoCorrigir;
 PACKS.perceber_pedido = perceberPedido;
 PACKS.desenhar_diagrama = desenharDiagrama;
 PACKS.juntar_versoes = juntarVersoes;
 PACKS.nomear_partes = nomearPartes;
 PACKS.dividir_pecas = dividirPecas;
 PACKS.melhorar_metodo = melhorarMetodo;
+
+/** Which providers have a key. A folder that cannot be read counts as ready: the call itself says what is wrong. */
+async function ligadosDe(dataDir) {
+  if (!dataDir) return {};
+  const s = await llmProviderSettings.readLlmProviderSettings(dataDir).catch(() => null);
+  return s ? { deepinfra: Boolean(s.providers.deepinfra.apiKey), anthropic: Boolean(s.providers.anthropic.apiKey) } : {};
+}
 
 /** Builds the runner the route calls. Same connection rules as the mockup runner. */
 function createPackRunner(deps) {
@@ -966,6 +989,10 @@ function createPackRunner(deps) {
         }
       }
     }
+    // Who answers: what the person chose for this one, or what this kind of work asks for.
+    const guardado = await motores.ler(dataDir).catch(() => motores.normalizar({}));
+    const quem = motores.escolher({ pack: packId, tipo: context.input?.tipo || '', pedido: context.motor || '', guardado, ligados: await ligadosDe(dataDir) });
+    if (quem.erro && !context.soVer) return { error: quem.erro, status: 409, falta: quem.falta };
     const started = Date.now();
     const tokensOf = (reply) => Number(reply?.usage?.total_tokens) || (Number(reply?.usage?.prompt_tokens) || 0) + (Number(reply?.usage?.completion_tokens) || 0);
 
@@ -989,7 +1016,8 @@ function createPackRunner(deps) {
     const record = (fields) => promptRegistry.recordRun(dataDir, { packId, version, projectId: context.projectId || '', ...fields }).catch(() => '');
     try {
       const limits = pack.maxTokens ? { maxTokens: pack.maxTokens, timeoutMs: ARCHIFY_TIMEOUT_MS } : {};
-      const reply = await complete({ dataDir, prompt, ...limits });
+      const doMotor = { motor: quem.motor, modelo: quem.modelo, esforco: quem.esforco };
+      const reply = await complete({ dataDir, prompt, ...limits, ...doMotor });
       if (reply.error) return reply;
       const answer = parseAnswer(reply.text);
       if (!answer) {
@@ -1004,7 +1032,7 @@ function createPackRunner(deps) {
       // A diagram that cannot be drawn goes back once, with what is wrong.
       const refused = pack.recheck ? await pack.recheck(result, context) : '';
       if (refused) {
-        const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused, pack.refusedLabel), ...limits });
+        const retry = await complete({ dataDir, prompt: repairPrompt(prompt, reply.text, refused, pack.refusedLabel), ...limits, ...doMotor });
         const again = retry.error ? null : parseAnswer(retry.text);
         costUsd += Math.max(0, Number(retry.costUsd) || 0);
         tokens += tokensOf(retry);
@@ -1016,12 +1044,12 @@ function createPackRunner(deps) {
       const seconds = Math.round((Date.now() - started) / 100) / 10;
       const runId = await record({ costUsd, model: reply.model, dropped, seconds, tokens });
       if (runId && remember) remember(runId, { packId, version, projectId: context.projectId || '', input: context.input || {}, rest: prompt.slice(method.length), result });
-      return { result, dropped, costUsd, seconds, tokens, model: reply.model, runId, promptVersion: version, prompt };
+      return { result, dropped, costUsd, seconds, tokens, model: reply.model, quem, runId, promptVersion: version, prompt };
     } catch (error) {
       await record({ ok: false });
-      return { error: `A DeepInfra não respondeu: ${error.message}`, status: 502 };
+      return { error: `A IA não respondeu: ${error.message}`, status: 502 };
     }
   };
 }
 
-module.exports = { PACKS, decisionsOf, isSignificant, acceptedDecisions, fixedArtefacts, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, codeFileOk, createPackRunner, MAX_SLICE_CHARS, MAX_CODE_FILE_CHARS };
+module.exports = { ligadosDe, PACKS, decisionsOf, isSignificant, acceptedDecisions, fixedArtefacts, mermaidToArchifyType, buildInstructions, parseAnswer, projectOutline, splitDrafts, codeFileOk, createPackRunner, MAX_SLICE_CHARS, MAX_CODE_FILE_CHARS };

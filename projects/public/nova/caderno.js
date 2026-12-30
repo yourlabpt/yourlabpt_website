@@ -17,7 +17,7 @@
 }(typeof self !== 'undefined' ? self : this, (Estados) => {
   const lista = (v) => (Array.isArray(v) ? v : []);
   const texto = (v, max = 400) => String(v ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, max);
-  const MAX = { caixas: 500, notas: 400, porFolha: 60, riscos: 240, pontos: 400 };
+  const MAX = { caixas: 500, notas: 400, porFolha: 150, riscos: 240, pontos: 400 };
 
   const FICA = [['fica', 'Fica'], ['depois', 'Depois'], ['sai', 'Sai']];
   const MUDA = [['fica', 'Fica'], ['muda', 'Muda'], ['sai', 'Sai']];
@@ -70,6 +70,8 @@
     const ve = c.ve && typeof c.ve === 'object' ? Object.fromEntries(Object.entries(c.ve).filter(([k, v]) => texto(k) && VE.some(([x]) => x === v)).slice(0, 8).map(([k, v]) => [texto(k, 60), v])) : {};
     return {
       id: texto(c.id, 60), folha: f.id, codigo: texto(c.codigo, 8), titulo: texto(c.titulo, 300) || 'Sem nome', texto: texto(c.texto, 900), de: ['plano', 'proposta', 'projecto', 'nova'].includes(c.de) ? c.de : 'nova', ref: texto(c.ref, 60),
+      // O código que o plano lhe dá. Quase sempre é também o da caixa; se já havia outra com ele, a caixa tem outro.
+      noPlano: texto(c.noPlano, 8),
       quem: texto(c.quem, 80), feito: texto(c.feito), ese: texto(c.ese), contra: texto(c.contra), passa: texto(c.passa, 160), tipo: ['pessoa', 'nosso', 'fora'].includes(c.tipo) ? c.tipo : f.id === 'volta' ? 'fora' : '', grupo: texto(c.grupo, 120), pesa: texto(c.pesa), dono: texto(c.dono, 80), pede: texto(c.pede, 120), alvo: texto(c.alvo, 60), porque: texto(c.porque),
       opcoes: linhasDe(c.opcoes), plano: linhasDe(c.plano), passos: Estados.normalizar(Array.isArray(c.passos) ? c.passos : Estados.deLinhas(c.passos)), ve,
       marca: (f.marcas || []).some(([k]) => k === c.marca) ? c.marca : '', escolha: linhasDe(c.escolha), outro: texto(c.outro, 300), resposta: texto(c.resposta, 2000),
@@ -86,11 +88,15 @@
       id: texto(c.id, 60), v: Math.max(0, Math.round(Number(c.v) || 0)), em: texto(c.em, 40), por: texto(c.por, 80), partilhado: c.partilhado === true,
       plano: { nome: texto(c.plano?.nome, 160), texto: String(c.plano?.texto || '').slice(0, 60000) },
       personas: linhasDe(c.personas, 6, 60),
+      // Os códigos do plano que alguém apagou: não voltam a contar como esquecidos.
+      tiradas: linhasDe(c.tiradas, 400, 8),
+      // De que folha é uma letra do plano, quando foi uma pessoa a dizê-lo.
+      folhasDe: Object.fromEntries(Object.entries(c.folhasDe || {}).filter(([k, v]) => /^[A-Z]$/.test(k) && folha(v)?.letra)),
       caixas: lista(c.caixas).map(caixa).filter((x) => x && !vistos.has(x.id) && vistos.add(x.id)).slice(0, MAX.caixas),
       notas: lista(c.notas).map(nota).filter(Boolean).slice(0, MAX.notas),
       riscos: lista(c.riscos).map(risco).filter(Boolean).slice(-MAX.riscos),
       sessoes: lista(c.sessoes).filter((s) => texto(s?.id)).slice(-40).map((s) => ({ id: texto(s.id, 60), em: texto(s.em, 40), ate: texto(s.ate, 40), com: texto(s.com, 200), por: texto(s.por, 80) })),
-      escrever: c.escrever && ['a_fazer', 'pronto', 'parado'].includes(c.escrever.estado) ? { estado: c.escrever.estado, faltam: lista(c.escrever.faltam).filter(folha), agora: folha(c.escrever.agora) ? c.escrever.agora : '', erro: texto(c.escrever.erro), mexeu: texto(c.escrever.mexeu, 40), custoUsd: Math.max(0, Number(c.escrever.custoUsd) || 0), mal: lista(c.escrever.mal).map((x) => texto(x, 200)).slice(0, 20) } : null,
+      escrever: c.escrever && ['a_fazer', 'pronto', 'parado'].includes(c.escrever.estado) ? { estado: c.escrever.estado, faltam: lista(c.escrever.faltam).filter(folha), agora: folha(c.escrever.agora) ? c.escrever.agora : '', erro: texto(c.escrever.erro), mexeu: texto(c.escrever.mexeu, 40), custoUsd: Math.max(0, Number(c.escrever.custoUsd) || 0), mal: lista(c.escrever.mal).map((x) => texto(x, 200)).slice(0, 20), so: c.escrever.so === 'plano' ? 'plano' : '', motor: texto(c.escrever.motor, 12) } : null,
       leitura: c.leitura?.em ? { em: texto(c.leitura.em, 40), v: Math.round(Number(c.leitura.v) || 0), resumo: texto(c.leitura.resumo, 1200), conversa: linhasDe(c.leitura.conversa, 6, 300) } : null,
     };
   }
@@ -249,17 +255,31 @@
     const out = { soNestaVersao: de(r.versao), numerosQuePodemMudar: de(r.numeros), jaEscolhido: de(r.escolhido), naoSeFaz: r.fora.map((x) => `${x.codigo}: ${x.titulo}${x.marca === 'depois' ? ' (depois)' : ''}`).slice(0, 40), oQueMaisPesa: de(daFolha(c, 'qualidades').filter(decidida).sort((a, b) => Number(a.escolha[0]) - Number(b.escolha[0]))), correuBemSe: de(daFolha(c, 'medidas').filter((x) => x.marca === 'fica')) };
     return Object.fromEntries(Object.entries(out).filter(([, l]) => l.length));
   }
-  /** O caderno inteiro em texto, com códigos, marcas, notas e o que falta. `privadas`: as notas só da equipa também. */
-  function paraIA(c, { privadas = true, max = 24000 } = {}) {
+  /** O que cabe num pedido à IA. Um caderno cheio anda pelas 60 mil letras: cabe inteiro. */
+  const CABE = 110000;
+  /**
+   * O caderno inteiro em texto, com códigos, marcas, notas e o que falta. `privadas`: as notas só da equipa também.
+   * Se não couber, encurta-se primeiro o que ninguém decidiu, e o que mesmo assim ficar de fora vai em `fora`, pelos
+   * códigos, e diz-se no próprio texto: quem lê um pedaço tem de saber que é um pedaço.
+   */
+  function leituraIA(c, { privadas = true, max = CABE } = {}) {
     const ns = (x) => c.notas.filter((n) => n.caixa === x && (privadas || !n.privada)).map((n) => `\n    ${TIPOS_NOTA.find(([k]) => k === n.tipo)[1]}${n.cliente ? ' do cliente' : ''}: ${n.texto.replace(/\n+/g, ' ')}`).join('');
-    const de = COM_CAIXAS.map((f) => { const l = daFolha(c, f.id); return l.length ? `## ${f.nome}\n${l.map((x) => `- ${x.codigo} [${decidida(x) ? nomeMarca(x) || 'decidido' : 'por decidir'}${x.de === 'proposta' ? ', era uma proposta' : ''}${x.cliente ? ', disse o cliente' : ''}] ${emFrase(x)}${!decidida(x) && x.opcoes.length ? ` Opções: ${x.opcoes.join(' | ')}` : ''}${ns(x.id)}`).join('\n')}` : ''; }).filter(Boolean);
+    const uma = (x, curta) => `- ${x.codigo} [${decidida(x) ? nomeMarca(x) || 'decidido' : 'por decidir'}${x.de === 'proposta' ? ', era uma proposta' : ''}${x.cliente ? ', disse o cliente' : ''}] ${curta && !decidida(x) ? x.titulo : `${emFrase(x)}${!decidida(x) && x.folha === 'choques' ? ` O plano diz: ${x.texto}. E também: ${x.contra}.` : ''}${!decidida(x) && x.opcoes.length ? ` Opções: ${x.opcoes.join(' | ')}` : ''}`}${ns(x.id)}`;
     const soltas = c.notas.filter((n) => !c.caixas.some((x) => x.id === n.caixa) && (privadas || !n.privada));
-    if (soltas.length) de.push(`## Notas soltas\n${soltas.map((n) => `- ${n.cliente ? '(cliente) ' : ''}${n.folha !== 'livre' ? `Em «${folha(n.folha).nome}»: ` : ''}${n.texto.replace(/\n+/g, ' ')}`).join('\n')}`);
-    if (c.riscos.length) de.push('Há também um desenho feito à mão na folha livre, que não se consegue ler em texto.');
-    return de.join('\n\n').slice(0, max);
+    const fim = [soltas.length && `## Notas soltas\n${soltas.map((n) => `- ${n.cliente ? '(cliente) ' : ''}${n.folha !== 'livre' ? `Em «${folha(n.folha).nome}»: ` : ''}${n.texto.replace(/\n+/g, ' ')}`).join('\n')}`, c.riscos.length && 'Há também um desenho feito à mão na folha livre, que não se consegue ler em texto.'].filter(Boolean).join('\n\n');
+    const tudo = (curta, sem = new Set()) => [...COM_CAIXAS.map((f) => { const l = daFolha(c, f.id).filter((x) => !sem.has(x.id)); return l.length ? `## ${f.nome}\n${l.map((x) => uma(x, curta)).join('\n')}` : ''; }), fim].filter(Boolean).join('\n\n');
+    let t = tudo(false);
+    if (t.length > max) t = tudo(true);
+    const sem = new Set();
+    // Do fim para o princípio, e só o que ninguém decidiu; o que está decidido sai em último lugar.
+    const porSair = [...c.caixas.filter((x) => !decidida(x)).reverse(), ...c.caixas.filter(decidida).reverse()];
+    while (t.length > max - 700 && porSair.length && (sem.size || t.length > max)) { let conta1 = 0; while (porSair.length && conta1 < t.length - max + 900) { const x = porSair.shift(); sem.add(x.id); conta1 += uma(x, true).length + 1; } t = tudo(true, sem); }
+    const fora = c.caixas.filter((x) => sem.has(x.id)).map((x) => x.codigo);
+    return { texto: `${t}${fora.length ? `\n\nATENÇÃO: ${fora.length} caixas não couberam aqui, e não as leu: ${fora.join(', ').slice(0, 500)}. Diga-o se fizer diferença para a resposta.` : ''}`, fora };
   }
+  const paraIA = (c, o) => leituraIA(c, o).texto;
   /** O que o cliente pode ver: nada do que é só da equipa. */
   const paraCliente = (c) => ({ ...c, plano: { nome: c.plano.nome, texto: '' }, notas: c.notas.filter((n) => !n.privada), caixas: c.caixas.map(({ foi, porque, ...x }) => ({ ...x, foi: null, porque: '' })), escrever: null, leitura: null });
 
-  return { FOLHAS, GRUPOS, COM_CAIXAS, CAMPOS, VE, TIPOS_NOTA, MAX, folha, nomeCampo, normalizar, caixa, codigoNovo, decidida, contar, daFolha, porDizer, semPergunta, nomeMarca, escolhas, valor, emFrase, resumo, impressao, unidades, porPassar, decididasPorPassar, gestos, deUmaVez, pessoasDe, porEscrever, pessoasDoPercurso, estranhas, escala, paraTarefa, paraIA, paraCliente, linhasDe };
+  return { FOLHAS, GRUPOS, COM_CAIXAS, CAMPOS, VE, TIPOS_NOTA, MAX, folha, nomeCampo, normalizar, caixa, codigoNovo, decidida, contar, daFolha, porDizer, semPergunta, nomeMarca, escolhas, valor, emFrase, resumo, impressao, unidades, porPassar, decididasPorPassar, gestos, deUmaVez, pessoasDe, porEscrever, pessoasDoPercurso, estranhas, escala, paraTarefa, paraIA, leituraIA, CABE, paraCliente, linhasDe };
 }));

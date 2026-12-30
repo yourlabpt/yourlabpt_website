@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const packs = require('./prompt-packs');
 const skills = require('./skills');
+const motores = require('./motores');
 const registry = require('./prompt-registry');
 const aiCases = require('./ai-cases');
 const { montar } = require('./nova-ia');
@@ -106,10 +107,10 @@ const JUIZ = (caso, criterio, result) => [
 ].join('\n\n');
 
 /** One case, on one version of the method. */
-async function umCaso(caso, metodo, { complete, dataDir }) {
+async function umCaso(caso, metodo, { complete, dataDir, quem = {} }) {
   const pack = packs.PACKS[caso.packId];
   let custoUsd = 0;
-  const pergunta = async (prompt, opcoes = {}) => { const r = await complete({ dataDir, prompt, ...opcoes }); if (r.error) throw Object.assign(new Error(r.error), { status: r.status || 502 }); custoUsd += Math.max(0, Number(r.costUsd) || 0); return r; };
+  const pergunta = async (prompt, opcoes = {}) => { const r = await complete({ dataDir, prompt, ...opcoes, motor: quem.motor, modelo: quem.modelo, esforco: quem.esforco }); if (r.error) throw Object.assign(new Error(r.error), { status: r.status || 502 }); custoUsd += Math.max(0, Number(r.costUsd) || 0); return r; };
   const prompt = caso.rest ? `${metodo}${caso.rest}` : packs.buildInstructions(caso.packId, { project: caso.project, snapshot: null, input: caso.input }, metodo);
   const base = { id: caso.id, nome: caso.nome, guardado: caso.guardado === true };
   const r = await pergunta(prompt, pack.maxTokens ? { maxTokens: pack.maxTokens } : {});
@@ -129,11 +130,11 @@ async function umCaso(caso, metodo, { complete, dataDir }) {
 
 const nota = (l) => ({ passou: l.filter((c) => c.ok).length, total: l.length });
 /** The whole exam, a few cases at a time. A provider that refuses stops it: half an exam is not a score. */
-async function examinar({ packId, metodo, casos, complete, dataDir }) {
+async function examinar({ packId, metodo, casos, complete, dataDir, quem = {} }) {
   const comecou = Date.now();
   const feitos = new Array(casos.length);
   let i = 0;
-  await Promise.all(Array.from({ length: Math.min(AT_ONCE, casos.length) }, async () => { while (i < casos.length) { const k = i; i += 1; feitos[k] = await umCaso(casos[k], metodo, { complete, dataDir }); } }));
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, casos.length) }, async () => { while (i < casos.length) { const k = i; i += 1; feitos[k] = await umCaso(casos[k], metodo, { complete, dataDir, quem }); } }));
   return {
     em: new Date().toISOString(), packId, model: feitos[0]?.model || '', custoUsd: feitos.reduce((s, c) => s + c.custoUsd, 0), segundos: Math.round((Date.now() - comecou) / 1000),
     ...nota(feitos), aberto: nota(feitos.filter((c) => !c.guardado)), guardado: nota(feitos.filter((c) => c.guardado)),
@@ -156,11 +157,14 @@ function criarExames({ dataDir, complete = require('./llm-call').complete }) {
   const exigeExame = (packId, casos) => { if (!packs.PACKS[packId]) throw Object.assign(new Error('Método desconhecido.'), { status: 404 }); if (!casos.length) throw Object.assign(new Error('Este método ainda não tem casos. Corrija uma resposta dele e guarde-a como caso.'), { status: 409 }); };
 
   /** Try one version, and keep its score. */
-  async function avaliar(packId, version = '') {
+  async function avaliar(packId, version = '', motor = '') {
     const casos = await casosDe(dataDir, packId);
     exigeExame(packId, casos);
     const m = await metodoDe(dataDir, packId, version);
-    const r = await examinar({ packId, metodo: m.body, casos, complete, dataDir });
+    // With the model that does this work every day, unless somebody wants to compare another.
+    const quem = motores.escolher({ pack: packId, pedido: motor, guardado: await motores.ler(dataDir).catch(() => motores.normalizar({})), ligados: await packs.ligadosDe(dataDir) });
+    if (quem.erro) throw Object.assign(new Error(quem.erro), { status: 409 });
+    const r = await examinar({ packId, metodo: m.body, casos, complete, dataDir, quem });
     await registry.saveEval(dataDir, packId, m.version, r);
     return { version: m.version, ...r };
   }

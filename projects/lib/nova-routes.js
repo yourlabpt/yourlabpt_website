@@ -37,6 +37,8 @@ const projectAccess = require('./project-access');
 const pesquisa = require('./pesquisa');
 const documentos = require('./nova-documentos');
 const cadernos = require('./nova-caderno');
+const motores = require('./motores');
+const { PACKS, ligadosDe } = require('./prompt-packs');
 const Caderno = require('../public/nova/caderno');
 const novaPagina = require('./nova-pagina');
 const pecas = require('./nova-pecas');
@@ -103,6 +105,14 @@ function registerNovaRoutes(app, deps) {
   // ---- the house: rules and canvas questions, for every project
   const ficheiroCasa = path.join(dataDir, 'nova-casa.json');
   const lerCasa = fs.readFile(ficheiroCasa, 'utf8').then((t) => nova.definirCasa(JSON.parse(t))).catch(() => null);
+  // Which model does what (lib/motores.js): read by the team, changed by who runs the platform.
+  const verMotores = async () => { const [guardado, ligados] = await Promise.all([motores.ler(dataDir), ligadosDe(dataDir)]); return { ...motores.paraVer(guardado, ligados, Object.fromEntries(Object.entries(PACKS).map(([k, p]) => [k, p.label]))) }; };
+  app.get('/api/projects/nova-motores', authMiddleware, interno, async (req, res) => { try { return res.json(await verMotores()); } catch (error) { return falhou(res, error); } });
+  app.put('/api/projects/nova-motores', authMiddleware, requireRole('super_admin'), async (req, res) => { try { await motores.guardar(dataDir, req.body || {}); return res.json(await verMotores()); } catch (error) { return falhou(res, error); } });
+  /** Who answered, for the person who asked: the model, and why it was not the one this kind of work asks for. */
+  const quemFoi = (o) => (o.quem ? { motor: o.quem.motor, nome: o.quem.nome, modelo: o.model || o.quem.modelo, porque: o.quem.porque, emVezDe: o.quem.emVezDe ? motores.MOTORES[o.quem.emVezDe].nome : '' } : null);
+  const pedeCad = (b) => ({ so: b?.so === 'plano' ? 'plano' : '', motor: motores.MOTORES[b?.motor] ? b.motor : '' });
+
   app.get('/api/projects/nova-casa', authMiddleware, interno, async (req, res) => { await lerCasa; return res.json({ casa: nova.verCasa() }); });
   app.put('/api/projects/nova-casa', authMiddleware, requireRole('super_admin'), async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Só uma pessoa, na plataforma.' });
@@ -145,12 +155,12 @@ function registerNovaRoutes(app, deps) {
       const { pack, input } = novaIA.montar(project, req.body || {}, { fontes, textoLido });
       // «Ver tudo o que a IA recebe»: the same text the click would send, and nothing is sent.
       if (req.body?.soVer) { const v = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input, soVer: true }); return v.error ? res.status(v.status || 400).json({ message: v.error }) : res.json({ texto: v.prompt || '' }); }
-      const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input });
+      const outcome = await runPack(pack, { projectId: project.id, snapshot: project.workspace?.snapshot || null, input, motor: String(req.body?.motor || '') });
       // On the request table a failure is told there and then, and the person goes on: it leaves nothing to unblock.
       const daMesa = outcome.error && ['perceber', 'diagrama'].includes(pedido);
-      if (!daMesa && (!outcome.error || (outcome.status || 400) >= 409)) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
-      if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error });
-      return res.json({ ...outcome.result, runId: outcome.runId || '', ...(input.ligaveis ? { ligaveis: input.ligaveis.itens } : {}), ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
+      if (!daMesa && !outcome.falta && (!outcome.error || (outcome.status || 400) >= 409)) await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], request: input.pergunta || input.nome || input.texto?.slice(0, 200) || '', outcome, error: outcome.error || '' }).catch(() => null);
+      if (outcome.error) return res.status(outcome.status || 502).json({ message: outcome.error, falta: outcome.falta || '' });
+      return res.json({ ...outcome.result, quem: quemFoi(outcome), runId: outcome.runId || '', ...(input.ligaveis ? { ligaveis: input.ligaveis.itens } : {}), ...(input.fontes ? { fontes: input.fontes.map(({ texto: _, ...f }) => f) } : {}), custoUsd: outcome.costUsd });
     } catch (error) { return falhou(res, error); }
   });
 
@@ -353,21 +363,26 @@ function registerNovaRoutes(app, deps) {
         const comIA = req.body?.ia === true;
         const r = await mudar(req, 'nova_caderno_comecar', (project) => {
           if (accao === 'comecar') cadernos.comecar(project, { sub, plano: o, quem: de }); else pacotes.mexer(project, (n) => { if (!n.cadernos[sub]) throw new Error('Este projecto ainda não tem caderno.'); n.cadernos[sub].plano = o; n.cadernos[sub].v += 1; });
-          if (comIA) cadernos.pedirFolhas(project, sub, []);
+          if (comIA) cadernos.pedirFolhas(project, sub, [], pedeCad(req.body));
           return { aviso: comIA ? 'A IA está a escrever as folhas. Pode ir lendo.' : 'Caderno aberto.' };
         });
         if (comIA) escreverCaderno(id, req.auth.user.id, sub).catch(() => null);
         return res.json(r);
       }
       if (accao === 'escrever') {
-        const r = await mudar(req, 'nova_caderno_escrever', (project) => { cadernos.pedirFolhas(project, sub, req.body?.folhas); return { aviso: 'A IA está a escrever. Pode ir lendo.' }; });
+        const r = await mudar(req, 'nova_caderno_escrever', (project) => { cadernos.pedirFolhas(project, sub, req.body?.folhas, pedeCad(req.body)); return { aviso: 'A IA está a escrever. Pode ir lendo.' }; });
         escreverCaderno(id, req.auth.user.id, sub).catch(() => null);
         return res.json(r);
       }
       if (accao === 'parar') return res.json(await mudar(req, 'nova_caderno_parar', (project) => { pacotes.mexer(project, (n) => { if (n.cadernos[sub]) { n.cadernos[sub].escrever = null; n.cadernos[sub].v += 1; } }); return { aviso: 'Parou. O que já escreveu fica.' }; }));
+      // The coded boxes of the plan that are still missing, as the plan has them. No AI in this.
+      if (accao === 'trazer') {
+        const letra = /^[A-Z]$/.test(req.body?.letra || '') && Caderno.folha(req.body?.para)?.letra ? req.body.letra : '';
+        return res.json(await mudar(req, 'nova_caderno_trazer', (project) => { const n1 = cadernos.trazer(project, sub, { letra, para: String(req.body?.para || ''), confusasTambem: true }); return { aviso: n1 ? `${n1 === 1 ? 'Entrou uma caixa' : `Entraram ${n1} caixas`}, com as palavras do plano.` : 'Já lá estavam todas.' }; }));
+      }
       if (accao === 'ler') {
         const { pack, input } = novaIA.montar(req.loadedProject, { pedido: 'caderno_ler', sub });
-        const o = await runPack(pack, { projectId: id, snapshot: req.loadedProject.workspace?.snapshot || null, input });
+        const o = await runPack(pack, { projectId: id, snapshot: req.loadedProject.workspace?.snapshot || null, input, motor: String(req.body?.motor || '') });
         await recordAiRun({ updateStore, appendActivity }, id, req.auth.user.id, { title: 'Ler as respostas do caderno', outcome: o, error: o.error || '' }).catch(() => null);
         if (o.error) return res.status(o.status || 502).json({ message: o.error });
         let postas = 0;

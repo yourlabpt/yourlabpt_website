@@ -211,8 +211,43 @@ module.exports = function registos(h) {
       const c = oCaderno(n, a.sub);
       const x = achar(c.caixas, a.id, 'Caixa');
       c.caixas = c.caixas.filter((y) => y !== x);
+      if (x.noPlano) c.tiradas = [...(c.tiradas || []), x.noPlano];
       c.v += 1;
       return { aviso: `${x.codigo} saiu do caderno.`, anular: paraLixo(n, 'caixa', `${x.codigo}: ${x.titulo}`, x, ctx, { caderno: texto(a.sub) }).id };
+    },
+    /**
+     * Several changes read and ticked by a person, all or none: what the AI proposed to correct (packs-caderno.js),
+     * or the ideas of the AI thrown out in one go. One «Anular» puts everything back.
+     */
+    caderno_varias(n, a, ctx) {
+      const c = oCaderno(n, a.sub);
+      const l = lista(a.mudancas).slice(0, Caderno.MAX.caixas);
+      if (!l.length) erro('Não escolheu nenhuma mudança.');
+      const antes = [];
+      const juntas = [];
+      const seguinte = {};
+      let nova = [...c.caixas];
+      const sessao = c.sessoes.find((s) => !s.ate)?.id || '';
+      for (const m of l) {
+        const x = m.faz === 'junta' ? null : achar(nova, m.id, 'Caixa');
+        if (x) antes.push(x);
+        if (m.faz === 'tira') { seguinte[x.id] = nova[nova.indexOf(x) + 1]?.id || ''; nova = nova.filter((y) => y !== x); continue; }
+        const f = Caderno.folha(x?.folha || m.folha);
+        if (!f?.letra) erro('Folha desconhecida.');
+        const k = Object.fromEntries([...f.campos, 've', 'marca', 'escolha', 'outro', 'resposta'].filter((y) => m.campos?.[y] !== undefined).map((y) => [y, m.campos[y]]));
+        if (k.titulo !== undefined && !texto(k.titulo)) erro('Uma caixa não pode ficar sem nome.');
+        if (!x && !texto(k.titulo)) erro('Escreva o que é, numa frase.');
+        if (!x && nova.length >= Caderno.MAX.caixas) erro('Este caderno está cheio. Apague o que já não serve.');
+        const decide = ['marca', 'escolha', 'outro', 'resposta', 've'].some((y) => k[y] !== undefined);
+        const y = Caderno.caixa({ ...(x || { id: novoId('cx'), folha: f.id, codigo: Caderno.codigoNovo({ ...c, caixas: nova }, f.id), de: 'nova' }), ...k, ...(decide || !x ? { por: ctx.nome, em: ctx.agora, cliente: false, sessao: decide ? sessao : '' } : {}) });
+        if (x) nova[nova.indexOf(x)] = y; else { juntas.push(y.id); const i = nova.map((z) => z.folha).lastIndexOf(f.id); nova.splice(i < 0 ? nova.length : i + 1, 0, y); }
+      }
+      c.caixas = nova;
+      const tira = l.filter((m) => m.faz === 'tira').map((m) => antes.find((x) => x.id === m.id)?.noPlano).filter(Boolean);
+      if (tira.length) c.tiradas = [...(c.tiradas || []), ...tira];
+      c.v += 1;
+      const lixo = paraLixo(n, 'caixas', `${l.length === 1 ? 'Uma mudança' : `${l.length} mudanças`} no caderno`, { antes, juntas, seguinte }, ctx, { caderno: texto(a.sub) });
+      return { aviso: `${l.length === 1 ? 'Uma mudança escrita' : `${l.length} mudanças escritas`} no caderno.`, anular: lixo.id, registo: `Caderno: ${l.length} mudanças de uma vez` };
     },
     caderno_ordem(n, a) {
       const c = oCaderno(n, a.sub);

@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const nova = require('./nova');
 const { mexer } = require('./nova-pacote');
 const Caderno = require('../public/nova/caderno');
+const PlanoCaixas = require('../public/nova/plano-caixas');
 const comercial = require('./nova-comercial');
 const { documentos } = require('./canvas-leitura');
 
@@ -81,27 +82,78 @@ function responderPagina(c, vindas, documentos = '') {
   }
   return postas;
 }
-/** New boxes from the AI, without the ones that are there already in other letters. */
-function juntarCaixas(c, vindas, documentos = '') {
+/**
+ * New boxes, without the ones that are there already in other letters. A box the plan has with a code keeps that
+ * code and its words: `entradas` are the plan's own (public/nova/plano-caixas.js). `so`: «plano» takes nothing the
+ * plan does not say.
+ */
+function juntarCaixas(c, vindas, documentos = '', { so = '', entradas = [] } = {}) {
   const ha = new Set(c.caixas.map((x) => `${x.folha}/${chave(x.titulo)}`));
+  const codigos = new Set(c.caixas.map((x) => x.codigo));
+  const trazidos = new Set(c.caixas.map((x) => x.noPlano).filter(Boolean));
+  const doPlano = new Map(entradas.map((e) => [e.codigo, e]));
+  const fonte = `${c.plano.texto}\n${documentos}`;
   let postas = 0;
-  for (const v of lista(vindas)) {
+  for (const v0 of lista(vindas)) {
+    const e = doPlano.get(texto(v0.codigo, 8));
+    if (e && trazidos.has(e.codigo)) continue;
+    const dito = Boolean(e) || noPlano(fonte, v0.citacao);
+    if (so === 'plano' && !dito) continue;
+    // What the plan does not say never goes in as if it did. A box it wrote with a code keeps only its own words; one
+    // the AI put together keeps the questions and the ways out, which are for choosing, and loses any reason it made up.
+    const v = !dito ? { ...v0 } : e ? PlanoCaixas.soOQueDiz(v0, `${e.corpo} ${e.secao}`).caixa : PlanoCaixas.soOQueDiz(v0, fonte, { campos: ['texto', 'contra', 'passa', 'pesa'] }).caixa;
+    if (e && PlanoCaixas.parecido(e.corpo, v.titulo) < 0.6) v.titulo = PlanoCaixas.inteira(v.folha, e).titulo;
     const k = `${v.folha}/${chave(v.titulo)}`;
-    if (!Caderno.folha(v.folha)?.letra || !chave(v.titulo) || ha.has(k) || c.caixas.filter((x) => x.folha === v.folha).length >= Caderno.MAX.porFolha || c.caixas.length >= Caderno.MAX.caixas) continue;
+    if (!Caderno.folha(v.folha)?.letra || !chave(v.titulo) || (!e && ha.has(k)) || c.caixas.filter((x) => x.folha === v.folha).length >= Caderno.MAX.porFolha || c.caixas.length >= Caderno.MAX.caixas) continue;
     ha.add(k);
-    const x = Caderno.caixa({ ...v, id: novoId('cx'), codigo: Caderno.codigoNovo(c, v.folha), de: noPlano(`${c.plano.texto}\n${documentos}`, v.citacao) ? 'plano' : 'proposta', marca: '', escolha: [], outro: '', resposta: '', foi: null });
+    const codigo = e && !codigos.has(e.codigo) ? e.codigo : Caderno.codigoNovo(c, v.folha);
+    codigos.add(codigo);
+    if (e) trazidos.add(e.codigo);
+    const x = Caderno.caixa({ ...v, id: novoId('cx'), codigo, noPlano: e?.codigo || '', ref: v.ref || '', porque: v.porque || '', de: !dito || e?.proposta ? 'proposta' : 'plano', marca: '', escolha: [], outro: '', resposta: '', foi: null });
     // A value the plan has is shown as the plan's, and nobody has chosen it yet.
     x.plano = x.plano.filter((p) => x.opcoes.includes(p));
     c.caixas.push(x);
     if (x.quem && c.personas.length < 6 && ['casos', 'percurso'].includes(x.folha) && !c.personas.some((p) => chave(p) === chave(x.quem))) c.personas.push(x.quem);
     postas += 1;
   }
+  // The boxes of a sheet are read in the plan's order, and the ideas after them.
+  if (entradas.length) {
+    const lugar = new Map(entradas.map((e, i) => [e.codigo, i]));
+    const { folha } = lista(vindas)[0] || {};
+    const [dela, outras] = [c.caixas.filter((x) => x.folha === folha), c.caixas.filter((x) => x.folha !== folha)];
+    const n = (x) => (lugar.has(x.noPlano) ? lugar.get(x.noPlano) : 1e6);
+    c.caixas = [...outras, ...dela.map((x, i) => [x, i]).sort((p, q) => n(p[0]) - n(q[0]) || p[1] - q[1]).map(([x]) => x)];
+  }
   return postas;
 }
-const pedirFolhas = (project, sub, folhas) => mexer(project, (n) => {
+/**
+ * What the plan has with a code for one sheet: what goes in as it is, what needs somebody to put it in order, and
+ * what came mixed up (a scan read in columns): those only the AI can untangle, and if it does not they show as missing.
+ */
+function doPlanoPara(c, folha) {
+  const { traz, faltam } = PlanoCaixas.daFolha(c, folha);
+  const lidas = faltam.map((e) => ({ e, x: PlanoCaixas.emCampos(folha, e) }));
+  return { traz, prontas: lidas.filter(({ x }) => x.limpa && !x.sobra), dificeis: lidas.filter(({ x }) => x.limpa && x.sobra).map(({ e }) => e), confusas: lidas.filter(({ x }) => !x.limpa).map(({ e }) => e) };
+}
+/** Every coded box the plan has and the caderno has not, word for word, without any AI. */
+function trazer(project, sub = '', { folhas = [], letra = '', para = '', confusasTambem = false } = {}) {
+  let postas = 0;
+  mexer(project, (n) => {
+    const c = n.cadernos[sub] || erro('Este projecto ainda não tem caderno.');
+    if (letra) c.folhasDe = { ...c.folhasDe, [letra]: para };
+    for (const f of Caderno.COM_CAIXAS.map((x) => x.id).filter((x) => !['qualidades', 'pagina'].includes(x) && (!folhas.length || folhas.includes(x)))) {
+      const { traz, prontas, dificeis, confusas } = doPlanoPara(c, f);
+      postas += juntarCaixas(c, [...prontas.map(({ e }) => e), ...dificeis, ...(confusasTambem ? confusas : [])].map((e) => PlanoCaixas.inteira(f, e)), '', { entradas: traz });
+    }
+    if (postas) c.v += 1;
+  });
+  return postas;
+}
+/** `so`: «plano», only what it says; «ideias», what it leaves out too, kept apart. `motor`: who writes, when a person chose. */
+const pedirFolhas = (project, sub, folhas, { so = '', motor = '' } = {}) => mexer(project, (n) => {
   const c = n.cadernos[sub] || erro('Este projecto ainda não tem caderno.');
   const l = ORDEM.filter((f) => !lista(folhas).length || folhas.includes(f));
-  c.escrever = { estado: 'a_fazer', faltam: l, agora: l[0], erro: '', mexeu: new Date().toISOString(), custoUsd: 0, mal: [] };
+  c.escrever = { estado: 'a_fazer', faltam: l, agora: l[0], erro: '', mexeu: new Date().toISOString(), custoUsd: 0, mal: [], so: so === 'plano' ? 'plano' : '', motor };
 });
 
 /** One sheet at a time, saved after each: closing the page loses nothing, and what is written can already be read. */
@@ -116,20 +168,39 @@ async function escrever({ gravar, runPack, projectId, sub = '' }) {
       return JSON.parse(JSON.stringify(project));
     });
     if (!p) return;
-    const f = nova.ler(p).cadernos[sub].escrever.faltam[0];
-    let itens = [];
+    const c0 = nova.ler(p).cadernos[sub];
+    const f = c0.escrever.faltam[0];
+    const { so, motor } = c0.escrever;
+    const vindas = [];
     let mal = '';
     let parar = false;
     let custo = 0;
     const docs = sub ? '' : documentos(p.workspace?.snapshot);
+    // What the plan has with a code goes in first, as it is written: it costs nothing, and none can be lost.
+    const { traz, prontas, dificeis, confusas } = doPlanoPara(c0, f);
+    const porArrumar = [...dificeis, ...confusas];
+    vindas.push(...prontas.map(({ x }) => ({ ...x, folha: f })));
+    /** One question to the AI about this sheet. */
+    const perguntar = async (mais) => {
+      const { pack, input } = montar(p, { pedido: 'caderno_folha', folha: f, sub, so, ...mais });
+      const o = await runPack(pack, { projectId, project: p, snapshot: p.workspace?.snapshot || null, input, motor });
+      custo += Math.max(0, Number(o.costUsd) || 0);
+      if (o.error) throw Object.assign(new Error(o.error), { status: o.status });
+      return o.result.itens.map((x) => ({ ...x, folha: f }));
+    };
+    const jaVao = () => vindas.map((x) => ({ codigo: x.codigo || '', titulo: x.titulo }));
     try {
-      // With every question of the first page answered there is nothing to ask the AI.
-      if (f !== 'pagina' || Caderno.daFolha(nova.ler(p).cadernos[sub], f).some(Caderno.porEscrever)) {
-        const { pack, input } = montar(p, { pedido: 'caderno_folha', folha: f, sub });
-        const o = await runPack(pack, { projectId, project: p, snapshot: p.workspace?.snapshot || null, input });
-        custo = Math.max(0, Number(o.costUsd) || 0);
-        if (o.error) throw Object.assign(new Error(o.error), { status: o.status });
-        itens = o.result.itens;
+      for (let i = 0; i < porArrumar.length; i += 20) vindas.push(...await perguntar({ entradas: porArrumar.slice(i, i + 20) }));
+      // With every question of the first page answered there is nothing to ask the AI. A sheet the plan already brings
+      // whole asks for ideas only when somebody wants them.
+      const porPerguntar = f === 'pagina' ? Caderno.daFolha(c0, f).some(Caderno.porEscrever) : !(traz.length && so === 'plano');
+      if (porPerguntar) {
+        const novas = await perguntar({ jaVao: jaVao(), soIdeias: traz.length > 0 });
+        vindas.push(...novas);
+        // A second look at a plan without codes: what is there and did not come. Only what can be quoted goes in.
+        if (f !== 'pagina' && !traz.length && c0.plano.texto.length > 600 && novas.some((x) => noPlano(`${c0.plano.texto}\n${docs}`, x.citacao))) {
+          vindas.push(...(await perguntar({ jaVao: jaVao(), confere: true, so: 'plano' })).filter((x) => noPlano(`${c0.plano.texto}\n${docs}`, x.citacao)));
+        }
       }
     } catch (e) { mal = String(e.message || e).slice(0, 200); parar = [402, 409].includes(e.status); }
     await gravar((project) => mexer(project, (n) => {
@@ -137,13 +208,16 @@ async function escrever({ gravar, runPack, projectId, sub = '' }) {
       if (c?.escrever?.estado !== 'a_fazer') return;
       const w = c.escrever;
       Object.assign(w, { mexeu: new Date().toISOString(), custoUsd: w.custoUsd + custo });
+      if (f === 'pagina') responderPagina(c, vindas, docs); else juntarCaixas(c, vindas, docs, { so, entradas: traz });
+      // The ones the AI was asked to put in order and did not bring back: with everything the plan says, as it says it.
+      if (!parar && dificeis.length) juntarCaixas(c, dificeis.map((e) => PlanoCaixas.inteira(f, e)), docs, { entradas: traz });
+      c.v += 1;
       if (parar) { Object.assign(w, { estado: 'parado', erro: mal }); return; }
       if (mal) w.mal.push(`${Caderno.folha(f).nome}: ${mal}`);
       w.faltam = w.faltam.filter((x) => x !== f);
-      if (f === 'pagina') responderPagina(c, itens, docs); else juntarCaixas(c, itens.map((x) => ({ ...x, folha: f })), docs);
-      c.v += 1;
     }));
-    if (parar) return;
+    // Without the AI the writing stops here, but what the plan has with a code still goes in.
+    if (parar) { await gravar((project) => (nova.ler(project).cadernos[sub] ? trazer(project, sub) : 0)); return; }
   }
 }
 /** The AI read the answers and the notes: what they imply becomes new boxes, waiting for a yes like any other. */
@@ -339,4 +413,4 @@ function passar(project, { sub = '', chaves = [] }, { nome = '', quemId = '', ag
   return { feitas, falhou };
 }
 
-module.exports = { ORDEM, PARADO_MS, daPlataforma, comecar, parou, pedirFolhas, escrever, juntarCaixas, juntarLeitura, noPlano, passar };
+module.exports = { ORDEM, PARADO_MS, daPlataforma, comecar, parou, pedirFolhas, escrever, juntarCaixas, juntarLeitura, noPlano, passar, trazer, doPlanoPara };

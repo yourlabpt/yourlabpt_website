@@ -459,6 +459,16 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **«Esc» sai,** menos a meio de um texto ou com uma peça do desenho escolhida. O estúdio fica no endereço (`estudio=1`): recarregar ou partilhar abre-o igual. O cliente não o tem.
     - Um pedido que falha na mesa de pedido diz-se ali, e já não deixa uma tarefa para desbloquear em Hoje.
 
+36. **O Caderno copia o plano inteiro, corrige-se no cartão, e escolhe-se quem responde,** a pedido do Tulio (30-12-2026). (`public/nova/plano-caixas.js`, `pedido-ia.js`, `quem-responde.js`, `lib/motores.js`)
+    - **Um plano que já numera as caixas não passa pela IA.** Cada «R4 …», «P7 …» entra com o código e com as palavras dele, campo a campo, mesmo sem chave de IA. A IA só arruma o que não se percebeu, e o que ela não trouxer entra na mesma como está escrito. Uma família são três ou mais códigos da mesma letra; a folha sai do nome da secção, e se não se perceber pergunta-se.
+    - **O que o plano não diz não entra como se o dissesse.** Numa caixa do plano, um campo cujas palavras lá não estão fica vazio. As ideias da IA pedem-se à parte, dizem «Ideia da IA», contam-se, e tiram-se de uma vez. Ao começar, escolhe-se se as quer.
+    - **«Conferir com o plano»** diz, folha a folha, quantas o plano traz e quais faltam. Num plano sem códigos não se consegue contar, e diz-se. Esse lê-se duas vezes, e à segunda só entra o que tem citação.
+    - **A IA lê o Caderno inteiro** (até 110 mil letras; um cheio anda pelas 60 mil). Se não couber, o texto e a página dizem que caixas ficaram de fora.
+    - **Corrige-se no próprio cartão,** decidido ou não: todos os campos da folha, as respostas possíveis, a ordem e apagar. Escrever um caso: o nome, «Enter», e «Enter» passa de campo em campo até voltar a onde se escreve outro. Também em «Por decidir».
+    - **Quatro géneros de pedido:** responder, propor um texto, corrigir o caderno, pensar a fundo. As palavras escolhem, um toque muda. «Corrigir» transforma um texto corrido numa lista de mudanças com o antes e o depois; entram as que ficarem escolhidas, todas ou nenhuma, e um «Anular» repõe tudo (`caderno_varias`). «Pensar a fundo» traz pontos, cada um com os códigos onde está e o que fazer.
+    - **Quem responde:** o rápido (DeepInfra) arruma e explica, o Sonnet escreve e responde, o Opus pensa. Muda-se em cada pedido, na mesa de pedido, ao começar o caderno, e por método em Definições, IA, «Que modelo faz o quê». Diz-se sempre quem respondeu e quanto custou. Sem a chave do Claude responde o rápido, e diz-se; se alguém escolheu o Sonnet ou o Opus, não se troca sem dizer.
+    - O Sonnet e o Opus pedem uma chave da API do Claude (`sk-ant-api…`), paga por uso. A subscrição que escreve o código não serve aqui.
+
 ## Por decidir
 
 - As partes, as ligações e os acessos do Desenho passam para ficheiros do repositório? Hoje são a única coisa do desenho que a IA lê da plataforma e não de lá.

@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const SLOW = [
   /^\/api\/projects\/[^/]+\/packs\/[^/]+$/,
   /^\/api\/projects\/[^/]+\/ai-steps\/run$/,
-  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia|pecas|sincronizar)$/,
+  /^\/api\/projects\/[^/]+\/nova\/(criticar|ia|pecas|sincronizar|caderno)$/,
   // Writing the drawings read from the code: a commit per file on a Git host.
   /^\/api\/projects\/[^/]+\/nova\/sincronizar\/usar$/,
   // A whole exam, or a method rewritten and tried twice (lib/pack-evals.js).

@@ -1,0 +1,74 @@
+Horta do bairro · plano v2 de 10/11/2026
+Cada linha tem o código da caixa e, entre parênteses, a secção do plano. Onde diz «proposta», não está no plano.
+
+O PROJETO NUMA PÁGINA
+O que é (§1): Um sítio onde vizinhos partilham talhões de uma horta. O dono do terreno abre talhões, o vizinho reserva um, cuida dele e leva o que colher.
+De onde vem o dinheiro (§1): Uma quota por talhão e por mês. O valor está por fixar.
+
+REGRAS DO NEGÓCIO (quem pode mudar: a associação, o dono, a lei)
+R1 (§5): O dono do terreno decide quantos talhões abre e a quem os dá.
+R2 (§3): A quota paga-se antes do princípio do mês.
+R3 (§5): Ninguém usa veneno na horta, nem num talhão que seja seu.
+R4 (§3): Um talhão sem rega durante 15 dias volta à lista.
+R5 (proposta): Quem sai leva o que semeou até ao fim da estação.
+
+OS NÚMEROS QUE PODEM MUDAR
+N1 Talhões no primeiro ano (§3): 10, 20, 30, 40. No plano: 20.
+N2 Quota por mês (§6): 5 €, 8 €, 12 €. O plano não diz.
+N3 Dias sem rega até perder o talhão (§3): 7, 15, 30. No plano: 15.
+N4 Talhões por pessoa (proposta): 1, 2, 3. O plano não diz.
+
+ONDE O PLANO AINDA NÃO ENCAIXA
+T1 Quem dá o talhão? Uma parte: O dono decide a quem dá (§5). A outra: O vizinho reserva sozinho (M1). Saídas: entra logo; o dono confirma; vai a sorteio.
+T2 O que prova a rega? Uma parte: Sem rega 15 dias perde o talhão (§3). A outra: Não há contador de água por talhão (§6). Saídas: o vizinho marca; o dono passa e vê; um contador por talhão.
+T3 A quota é igual para todos? Uma parte: Uma quota por talhão (§1). A outra: Os talhões têm tamanhos diferentes (§3). Saídas: igual para todos; por metro; três escalões.
+
+CASOS DE USO DO DONO DO TERRENO
+P1 Abre um talhão (M0). Feito quando o talhão aparece na lista. E se o terreno não é dele?
+P2 Diz o tamanho e o que lá cresce (M0). Feito quando o vizinho sabe o que pode semear. E se a terra mudou?
+P3 Aceita ou recusa um vizinho (§5). Feito quando o vizinho sabe a resposta. E se não responde numa semana?
+P4 Fecha um talhão para descansar (M1). Feito quando ninguém o pode reservar. E se já está semeado?
+P5 Avisa que a água vai faltar (proposta). Feito quando todos sabem o dia. E se falta sem aviso?
+
+CASOS DE USO DO VIZINHO
+A1 Reserva um talhão (M1). Feito quando o talhão é dele. E se dois querem o mesmo?
+A2 Paga a quota (M2). Feito quando recebe o recibo. E se o cartão é recusado?
+A3 Marca que regou (M1). Feito quando o dia fica registado. E se marcou sem regar?
+A4 Pede ajuda para as férias (proposta). Feito quando outro vizinho aceita. E se ninguém aceita?
+A5 Deixa o talhão (M2). Feito quando o talhão volta à lista. E se deixa ervas e lixo?
+A6 Troca de talhão (proposta). Feito quando os dois concordam. E se um já pagou o mês?
+
+CASOS DE USO NA HORTA (quem: quem está na horta)
+S1 Encontra o seu talhão (M1). Feito quando chega lá sem perguntar. E se a placa caiu?
+S2 Pede uma ferramenta emprestada (M3). Feito quando sabe quem a tem. E se volta partida?
+S3 Avisa de uma praga (M3). Feito quando os vizinhos do lado sabem. E se é falso alarme?
+S4 Leva o que sobra para a banca (proposta). Feito quando alguém o levou. E se ninguém o quer?
+
+CASOS DE USO DA ASSOCIAÇÃO
+O1 Aprova um terreno novo (M0). Feito quando o dono já pode abrir talhões. E se a câmara diz que não?
+O2 Recebe as quotas (M2). Feito quando o mês fecha sem faltas. E se alguém paga em dinheiro?
+O3 Resolve uma zanga entre vizinhos (M3). Feito quando fica escrito o que se decidiu. E se é com o dono?
+O4 Fecha o ano (proposta). Feito quando se sabe quem fica. E se falta metade das pessoas?
+
+QUANDO CORRE MAL (nada disto está decidido)
+F1 Falta a água: rega-se à mão; vêm os bombeiros; espera-se pela chuva.
+F2 Alguém rouba o que cresceu: fica por isso; fecha-se o portão; avisa-se a polícia.
+F3 Um cão entra na horta: tira-se o cão; põe-se uma rede; fala-se com o dono do cão.
+
+O QUE SE GUARDA, E POR QUANTO TEMPO (o prazo está por decidir)
+G1 Conta: nome e telefone. Para avisar da água. De quem: todos.
+G2 Quotas pagas. Para provar que se pagou. De quem: vizinho.
+G3 Conversas entre vizinhos. Falta o motivo. De quem: todos.
+
+OS MARCOS
+M0 Fundações: Lista de terrenos; Contas por convite. Pronto quando um dono abre um talhão.
+M1 Vizinho: Reservar; Marcar a rega. Pronto quando um vizinho reserva e rega durante um mês.
+M2 Quotas: Pagar com cartão; Recibo. Pronto quando um mês fecha sem papel.
+M3 Horta aberta: Ferramentas; Pragas. Pronto quando 20 talhões têm dono.
+
+DEPOIS DO PRIMEIRO ANO (§4)
+Banca de trocas aberta à rua; Cursos ao sábado; Horta na escola.
+
+DA REGRA À FERRAMENTA
+Pagamento (R2, A2 O2). Tem de: Cartão e recibo. Não pode: Guardar o número do cartão.
+Avisos (P5 S3). Tem de: Chegar a todos no mesmo dia. Não pode: Depender de uma aplicação instalada.

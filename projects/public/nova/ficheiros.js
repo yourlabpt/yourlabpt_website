@@ -164,13 +164,13 @@ const prepararOpcoes = (pergunta = '') => janela('Nova decisão', [
   await mudar('adiar', { titulo: v.pergunta, sinal: v.sinal, sub: S.sub });
   return undefined;
 }, { botao: 'Continuar', texto: 'A IA mostra duas ou três opções, o que cada uma ganha e custa, e a certeza que tem. Com a pesquisa ligada, a pergunta sai para a internet: não escreva nomes de clientes nem segredos.' });
-const pedirOpcoes = async (pergunta, mais = '', contexto = '') => {
-  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta, mais, contexto } });
+const pedirOpcoes = async (pergunta, mais = '', contexto = '', motor = '') => {
+  const r = await api(`${Q()}/nova/ia`, { method: 'POST', body: { pedido: 'opcoes', pergunta, mais, contexto, motor } });
   if (!r.opcoes.length) throw new Error('A IA não encontrou opções claras. Escreva a pergunta com mais contexto.');
   return { opcoes: r.opcoes, sinal: r.sinal, confirmar: r.confirmar, certeza: r.certeza, falta: r.falta, pesquisou: r.pesquisou, inclina: r.inclina, runId: r.runId };
 };
-async function abrirOpcoes(pergunta, { serve = '', adiada = '', contexto = '' } = {}) {
-  const { inclina, ...o } = await pedirOpcoes(pergunta, '', contexto);
+async function abrirOpcoes(pergunta, { serve = '', adiada = '', contexto = '', motor = '' } = {}) {
+  const { inclina, ...o } = await pedirOpcoes(pergunta, '', contexto, motor);
   const r = await mudar('decisao_abrir', { sub: S.sub, titulo: pergunta, serve, ...o }, { calado: true });
   (S.runDec = S.runDec || {})[r.id] = o.runId;
   // Só deixa de esperar quando já há com que decidir.

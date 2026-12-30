@@ -71,5 +71,5 @@ describe('o estúdio', () => {
   it('as páginas de trabalho dizem qual é a sua peça', () => {
     for (const f of ['desenho', 'sequencias', 'codigo', 'jornadas', 'requisitos', 'quadro', 'perguntas', 'mercado', 'ecras', 'decidir', 'mapa', 'mesa', 'oficina']) assert.match(ler(`${f}.js`), /em-foco/, f);
   });
-  it('o programa está na página', () => { assert.match(ler('index.html'), /estudio\.js\?v=45/); });
+  it('o programa está na página', () => { assert.match(ler('index.html'), /estudio\.js\?v=\d+/); });
 });

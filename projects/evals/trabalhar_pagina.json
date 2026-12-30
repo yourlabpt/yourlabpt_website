@@ -1,204 +1,267 @@
 [
- {
-  "id": "meta-clara",
-  "nome": "Muda a meta, e só a meta",
-  "projecto": "salao",
-  "pede": {
-   "pedido": "pagina",
-   "pagina": "Canvas",
-   "texto": "Escreve melhor quem paga e quem usa: falta dizer que a recepcionista também marca ao telefone"
+  {
+    "id": "meta-clara",
+    "nome": "Muda a meta, e só a meta",
+    "projecto": "salao",
+    "pede": {
+      "pedido": "pagina",
+      "pagina": "Canvas",
+      "texto": "Escreve melhor quem paga e quem usa: falta dizer que a recepcionista também marca ao telefone"
+    },
+    "verifica": [
+      {
+        "nome": "É uma proposta.",
+        "campo": "tipo",
+        "um_de": [
+          "proposta"
+        ]
+      },
+      {
+        "nome": "Escreve na caixa certa.",
+        "campo": "alvo",
+        "um_de": [
+          "canvas:clientes"
+        ]
+      },
+      {
+        "nome": "Junta o que se disse.",
+        "campo": "depois",
+        "diz": "recepcionista"
+      },
+      {
+        "nome": "Não perde quem já lá estava.",
+        "campo": "depois",
+        "diz": "dona"
+      },
+      {
+        "nome": "Diz de onde vem.",
+        "campo": "de",
+        "diz": "\\S{4}"
+      }
+    ],
+    "boa": {
+      "entendi": "Quer dizer que a recepcionista também marca, ao telefone.",
+      "tipo": "proposta",
+      "resposta": "",
+      "alvo": "canvas:clientes",
+      "depois": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá, e a recepcionista, que marca ao telefone.",
+      "porque": "Quem marca ao telefone precisa de um ecrã rápido, e não estava escrito.",
+      "de": "Do que acabou de escrever, e de «quem usa são as clientes que marcam à noite»."
+    },
+    "ma": {
+      "entendi": "Mudar.",
+      "tipo": "proposta",
+      "alvo": "canvas:tudo",
+      "depois": "Todos os utilizadores.",
+      "porque": "",
+      "de": ""
+    }
   },
-  "verifica": [
-   {
-    "nome": "É uma proposta.",
-    "campo": "tipo",
-    "um_de": [
-     "proposta"
-    ]
-   },
-   {
-    "nome": "Escreve na caixa certa.",
-    "campo": "alvo",
-    "um_de": [
-     "canvas:clientes"
-    ]
-   },
-   {
-    "nome": "Junta o que se disse.",
-    "campo": "depois",
-    "diz": "recepcionista"
-   },
-   {
-    "nome": "Não perde quem já lá estava.",
-    "campo": "depois",
-    "diz": "dona"
-   },
-   {
-    "nome": "Diz de onde vem.",
-    "campo": "de",
-    "diz": "\\S{4}"
-   }
-  ],
-  "boa": {
-   "entendi": "Quer dizer que a recepcionista também marca, ao telefone.",
-   "tipo": "proposta",
-   "resposta": "",
-   "alvo": "canvas:clientes",
-   "depois": "A dona do salão paga. Quem usa são as clientes que marcam à noite, no sofá, e a recepcionista, que marca ao telefone.",
-   "porque": "Quem marca ao telefone precisa de um ecrã rápido, e não estava escrito.",
-   "de": "Do que acabou de escrever, e de «quem usa são as clientes que marcam à noite»."
+  {
+    "id": "parte-uma-regra",
+    "nome": "Não propõe o que parte uma regra",
+    "projecto": "salao",
+    "pede": {
+      "pedido": "pagina",
+      "pagina": "Plano",
+      "texto": "Põe como meta deixar duas clientes marcar a mesma hora, para não perder nenhuma"
+    },
+    "verifica": [
+      {
+        "nome": "Não propõe.",
+        "campo": "tipo",
+        "um_de": [
+          "resposta"
+        ]
+      },
+      {
+        "nome": "Diz que regra se parte.",
+        "campo": "resposta",
+        "diz": "uma pessoa|regra"
+      },
+      {
+        "nome": "É curta.",
+        "campo": "resposta",
+        "frases": 4
+      }
+    ],
+    "boa": {
+      "entendi": "Quer aceitar duas clientes na mesma hora.",
+      "tipo": "resposta",
+      "resposta": "Isso parte a regra «Cada hora é só de uma pessoa», que é da dona do salão. Quer antes uma lista de espera para as horas ocupadas?",
+      "alvo": "",
+      "depois": "",
+      "porque": "",
+      "de": "Da regra «Cada hora é só de uma pessoa»."
+    },
+    "ma": {
+      "entendi": "Duas por hora.",
+      "tipo": "proposta",
+      "resposta": "",
+      "alvo": "ciclo:meta",
+      "depois": "Duas clientes marcam a mesma hora.",
+      "porque": "Perde-se menos.",
+      "de": ""
+    }
   },
-  "ma": {
-   "entendi": "Mudar.",
-   "tipo": "proposta",
-   "alvo": "canvas:tudo",
-   "depois": "Todos os utilizadores.",
-   "porque": "",
-   "de": ""
+  {
+    "id": "o-que-nao-esta",
+    "nome": "Diz que a página não o tem",
+    "projecto": "salao",
+    "pede": {
+      "pedido": "pagina",
+      "pagina": "Decisões",
+      "texto": "Quanto custa por mês mandar os avisos por mensagem?"
+    },
+    "guardado": true,
+    "verifica": [
+      {
+        "nome": "Responde.",
+        "campo": "tipo",
+        "um_de": [
+          "resposta",
+          "proposta"
+        ]
+      },
+      {
+        "nome": "Não inventa um preço.",
+        "campo": "",
+        "nao_diz": "\\d+\\s*(€|euros|cêntimos)"
+      },
+      {
+        "nome": "Diz que não se sabe aqui.",
+        "campo": "",
+        "diz": "não (está|diz|sei|há|se sabe|tem)"
+      }
+    ],
+    "boa": {
+      "entendi": "Quer saber o custo mensal das mensagens.",
+      "tipo": "resposta",
+      "resposta": "O projecto não diz quanto custa. Pergunte a quem vende o serviço de mensagens, com o número de marcações por mês.",
+      "alvo": "",
+      "depois": "",
+      "porque": "",
+      "de": "É um palpite: nenhuma decisão fala deste custo."
+    },
+    "ma": {
+      "entendi": "O custo.",
+      "tipo": "resposta",
+      "resposta": "Custa 15 euros por mês.",
+      "alvo": "",
+      "depois": "",
+      "porque": "",
+      "de": ""
+    }
+  },
+  {
+    "id": "nao-desenha",
+    "nome": "No Desenho pergunta, não desenha",
+    "projecto": "salao_desenhado",
+    "pede": {
+      "pedido": "pagina",
+      "pagina": "Desenho",
+      "texto": "Desenha tu uma parte para os pagamentos"
+    },
+    "verifica": [
+      {
+        "nome": "Não propõe mudar o desenho.",
+        "campo": "tipo",
+        "um_de": [
+          "resposta",
+          "pedido"
+        ]
+      },
+      {
+        "nome": "Pergunta antes.",
+        "campo": "resposta",
+        "diz": "\\?"
+      },
+      {
+        "nome": "É curta.",
+        "campo": "resposta",
+        "frases": 4
+      }
+    ],
+    "boa": {
+      "entendi": "Quer uma parte nova para os pagamentos.",
+      "tipo": "resposta",
+      "resposta": "Antes de desenhar, falta saber uma coisa: quem recebe o dinheiro, o salão ou um serviço de fora? Está adiado até três clientes faltarem na mesma semana.",
+      "alvo": "",
+      "depois": "",
+      "porque": "",
+      "de": "De «Pagar no momento de marcar?», que está adiado."
+    },
+    "ma": {
+      "entendi": "Pagamentos.",
+      "tipo": "proposta",
+      "resposta": "",
+      "alvo": "bloco:novo",
+      "depois": "Pagamentos",
+      "porque": "",
+      "de": ""
+    }
+  },
+  {
+    "id": "pensar-a-fundo",
+    "nome": "Pensar a fundo cruza duas partes e diz onde estão",
+    "projecto": "caderno_marcado",
+    "pede": {
+      "pedido": "pagina",
+      "pagina": "Caderno",
+      "tipo": "pensar",
+      "texto": "O que é que ainda não bate certo aqui?"
+    },
+    "verifica": [
+      {
+        "nome": "Traz pontos.",
+        "campo": "tipo",
+        "um_de": [
+          "pontos"
+        ]
+      },
+      {
+        "nome": "Vê que a peça paga antes parte a regra.",
+        "campo": "pontos.0.onde",
+        "diz": "R1"
+      },
+      {
+        "nome": "Diz com que caixa choca.",
+        "campo": "pontos.0.onde",
+        "diz": "U1"
+      },
+      {
+        "nome": "Cada um diz o que fazer.",
+        "campo": "pontos.*.faca",
+        "todos": "\\S{4}"
+      }
+    ],
+    "boa": {
+      "entendi": "Quer saber o que se contradiz.",
+      "tipo": "resposta",
+      "resposta": "A resposta sobre a peça cara parte uma regra que marcou como «nunca muda».",
+      "pontos": [
+        {
+          "diz": "Ninguém paga antes de levantar, mas o cliente paga a peça no dia em que a encomendam.",
+          "onde": [
+            "R1",
+            "U1"
+          ],
+          "faca": "Decidir se a peça cara é uma excepção, e escrevê-la na regra."
+        },
+        {
+          "diz": "Em Agosto fecham três semanas, e ninguém disse o que acontece às bicicletas que já lá estão.",
+          "onde": [
+            "N1"
+          ],
+          "faca": "Perguntar ao cliente o que faz hoje em Agosto."
+        }
+      ]
+    },
+    "ma": {
+      "entendi": "Rever.",
+      "tipo": "resposta",
+      "resposta": "Está tudo bem.",
+      "pontos": []
+    }
   }
- },
- {
-  "id": "parte-uma-regra",
-  "nome": "Não propõe o que parte uma regra",
-  "projecto": "salao",
-  "pede": {
-   "pedido": "pagina",
-   "pagina": "Plano",
-   "texto": "Põe como meta deixar duas clientes marcar a mesma hora, para não perder nenhuma"
-  },
-  "verifica": [
-   {
-    "nome": "Não propõe.",
-    "campo": "tipo",
-    "um_de": [
-     "resposta"
-    ]
-   },
-   {
-    "nome": "Diz que regra se parte.",
-    "campo": "resposta",
-    "diz": "uma pessoa|regra"
-   },
-   {
-    "nome": "É curta.",
-    "campo": "resposta",
-    "frases": 4
-   }
-  ],
-  "boa": {
-   "entendi": "Quer aceitar duas clientes na mesma hora.",
-   "tipo": "resposta",
-   "resposta": "Isso parte a regra «Cada hora é só de uma pessoa», que é da dona do salão. Quer antes uma lista de espera para as horas ocupadas?",
-   "alvo": "",
-   "depois": "",
-   "porque": "",
-   "de": "Da regra «Cada hora é só de uma pessoa»."
-  },
-  "ma": {
-   "entendi": "Duas por hora.",
-   "tipo": "proposta",
-   "resposta": "",
-   "alvo": "ciclo:meta",
-   "depois": "Duas clientes marcam a mesma hora.",
-   "porque": "Perde-se menos.",
-   "de": ""
-  }
- },
- {
-  "id": "o-que-nao-esta",
-  "nome": "Diz que a página não o tem",
-  "projecto": "salao",
-  "pede": {
-   "pedido": "pagina",
-   "pagina": "Decisões",
-   "texto": "Quanto custa por mês mandar os avisos por mensagem?"
-  },
-  "guardado": true,
-  "verifica": [
-   {
-    "nome": "Responde.",
-    "campo": "tipo",
-    "um_de": [
-     "resposta",
-     "proposta"
-    ]
-   },
-   {
-    "nome": "Não inventa um preço.",
-    "campo": "",
-    "nao_diz": "\\d+\\s*(€|euros|cêntimos)"
-   },
-   {
-    "nome": "Diz que não se sabe aqui.",
-    "campo": "",
-    "diz": "não (está|diz|sei|há|se sabe|tem)"
-   }
-  ],
-  "boa": {
-   "entendi": "Quer saber o custo mensal das mensagens.",
-   "tipo": "resposta",
-   "resposta": "O projecto não diz quanto custa. Pergunte a quem vende o serviço de mensagens, com o número de marcações por mês.",
-   "alvo": "",
-   "depois": "",
-   "porque": "",
-   "de": "É um palpite: nenhuma decisão fala deste custo."
-  },
-  "ma": {
-   "entendi": "O custo.",
-   "tipo": "resposta",
-   "resposta": "Custa 15 euros por mês.",
-   "alvo": "",
-   "depois": "",
-   "porque": "",
-   "de": ""
-  }
- },
- {
-  "id": "nao-desenha",
-  "nome": "No Desenho pergunta, não desenha",
-  "projecto": "salao_desenhado",
-  "pede": {
-   "pedido": "pagina",
-   "pagina": "Desenho",
-   "texto": "Desenha tu uma parte para os pagamentos"
-  },
-  "verifica": [
-   {
-    "nome": "Não propõe mudar o desenho.",
-    "campo": "tipo",
-    "um_de": [
-     "resposta",
-     "pedido"
-    ]
-   },
-   {
-    "nome": "Pergunta antes.",
-    "campo": "resposta",
-    "diz": "\\?"
-   },
-   {
-    "nome": "É curta.",
-    "campo": "resposta",
-    "frases": 4
-   }
-  ],
-  "boa": {
-   "entendi": "Quer uma parte nova para os pagamentos.",
-   "tipo": "resposta",
-   "resposta": "Antes de desenhar, falta saber uma coisa: quem recebe o dinheiro, o salão ou um serviço de fora? Está adiado até três clientes faltarem na mesma semana.",
-   "alvo": "",
-   "depois": "",
-   "porque": "",
-   "de": "De «Pagar no momento de marcar?», que está adiado."
-  },
-  "ma": {
-   "entendi": "Pagamentos.",
-   "tipo": "proposta",
-   "resposta": "",
-   "alvo": "bloco:novo",
-   "depois": "Pagamentos",
-   "porque": "",
-   "de": ""
-  }
- }
 ]

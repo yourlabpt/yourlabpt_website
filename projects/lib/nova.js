@@ -267,6 +267,7 @@ const SEM_REV = new Set(['caderno_marcar', 'caderno_marcar_cliente', 'caderno_no
 const comercial = require('./nova-comercial');
 const SQ = require('../public/nova/sequencia');
 const Caderno = require('../public/nova/caderno');
+const PlanoCaixas = require('../public/nova/plano-caixas');
 const leitura = require('./canvas-leitura');
 const Estados = require('../public/nova/estados');
 const Principios = require('../public/nova/principios');
@@ -833,6 +834,14 @@ const OPS = {
       const c = n.canvas[x.sub || ''];
       if (!c || c.rascunho) erro('Já há outro rascunho.');
       c.rascunho = l.item;
+    } else if (l.tipo === 'caixas') {
+      // Several changes made in one go: every box goes back to what it was, and the new ones leave.
+      const c = n.cadernos[x.caderno || ''] || erro('Este caderno já não existe.');
+      const antes = new Map(lista(l.item.antes).map((y) => [y.id, y]));
+      const juntas = new Set(lista(l.item.juntas));
+      c.caixas = c.caixas.filter((y) => !juntas.has(y.id)).map((y) => { const z = antes.get(y.id); antes.delete(y.id); return z || y; });
+      for (const z of antes.values()) { const i = c.caixas.findIndex((y) => y.id === l.item.seguinte?.[z.id]); c.caixas.splice(i < 0 ? c.caixas.length : i, 0, z); }
+      c.v += 1;
     } else if (l.tipo === 'caixa' || l.tipo === 'caderno') {
       const sub = x.caderno || x.sub || '';
       if (l.tipo === 'caderno') { if (n.cadernos[sub]) erro('Já há outro caderno.'); n.cadernos[sub] = l.item; } else { (n.cadernos[sub] || erro('Este caderno já não existe.')).caixas.push(l.item); n.cadernos[sub].v += 1; }
@@ -1159,7 +1168,7 @@ function paraQuemVe(project, user) {
       perguntasCliente: lista(project.clarificationQuestions).filter((q) => n.mostrar.includes(q.id)).map((q) => ({ id: q.id, pergunta: q.question, resposta: q.answer || '' })) };
   }
   // The plan's text is long, and only the AI reads it.
-  const cadernos = Object.fromEntries(Object.entries(n.cadernos).map(([k, x]) => [k, { ...x, plano: { nome: x.plano.nome, letras: x.plano.texto.length } }]));
+  const cadernos = Object.fromEntries(Object.entries(n.cadernos).map(([k, x]) => [k, { ...x, plano: { nome: x.plano.nome, letras: x.plano.texto.length }, contas: PlanoCaixas.conferir(x) }]));
   // A reading made from words that changed since says so: it is read again, never trusted.
   const leituras = Object.fromEntries(Object.entries(n.leituras).map(([k, l]) => [k, { ...l, velha: leitura.marcaDe(leitura.fontesDe(project, n, k, perguntasDoCanvas(project))) !== l.marca }]));
   return { ...base, ...n, leituras, cadernos, avisos: n.avisos[user?.id] || [], vistos: n.vistos[user?.id] || '', tiposAviso: registos.TIPOS_AVISO, casa: { regras: casa.regras, livro: casa.livro }, fasesDeModelo: comercial.deModelo(comercial.fasesDe({ phases: project?.phases })), pronto: PRONTO.pronto(project, n), regrasTodas: PRONTO.regrasDe(project, n), fases: comercial.fasesDe(project), pagamentos: comercial.pagamentos(n.comercial, comercial.fasesDe(project)), diferencas: comercial.diferencas(n.comercial, comercial.fasesDe(project)), documentos: require('./nova-documentos').documentos(project, n), partes: require('./nova-pecas').partes(project), porTrocar: require('./nova-pecas').porTrocar(project).map((t) => ({ id: t.id, titulo: t.title, modelo: eDeModelo(t) })), alertas: C4.alertas(n), lixo: n.lixo.map(({ item, extra, ...l }) => l), perguntas: { projecto: perguntasDe(project, ''), sub: comCasa(CANVAS.sub), modelo: perguntasDoModelo() }, circulos: circulos(n.ligacoes), confirmacoes: CONFIRMACOES, lixoDias: LIXO_DIAS, impressoes: Object.fromEntries(Object.keys(n.pareceres).map((k) => [k, impressao(n, k === 'topo' ? '' : k)])) };

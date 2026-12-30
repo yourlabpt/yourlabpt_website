@@ -14,11 +14,15 @@ What makes a good box:
 - Two honest people could mark it differently. A box nobody would ever refuse («os dados estão seguros») decides nothing.
 
 Where it comes from:
-- First everything the plan already says that belongs on this sheet. Copy the exact words into `citacao`: from the plan,
+- First everything the plan already says that belongs on this sheet, all of it, even when it is forty boxes. A box of the
+  plan is never dropped because it seems small, and two are never put together to save space. Copy the exact words into `citacao`: from the plan,
   letter by letter, never shortened or put right. `ref` is the section or milestone, when the plan has them.
 - Then what somebody will ask and the plan does not answer. Leave `citacao` empty: it will show as a proposal. These are
   the most useful ones. Think of the worst Tuesday: someone does not turn up, the payment fails, two want the same place.
 - Never present your idea as if the plan had said it. Never invent a number, a price, a name or a law.
+- When the plan gives its boxes a code (R4, P7), that code goes in `codigo` and the words are the plan's, field by field. A
+  field the plan leaves blank stays blank. If it says «falta o motivo», that is what the box says: finding a good reason
+  is work for the client, and a reason you supply hides that nobody has one.
 
 - A document of the project counts as the plan: quote it, and put its name in `ref`. What a document already answers is not
   a question any more. Look for the answer in all of them before you ask. When the project is already in use, the boxes are
@@ -42,7 +46,8 @@ For what changes state: an arrow leaves a state only if the thing can still chan
 can: who confirms a booking is whoever receives it.
 
 Before you answer, look at your list as the client would: which box makes them stop and think? Put those first, and take
-out the ones they would mark without reading. Fewer boxes that matter beat a full sheet.
+out the ones they would mark without reading. This is only about your own ideas: a few that matter beat many. What the plan
+says stays, all of it.
 
 When the material says what a reading of the canvas left unanswered, and it belongs on this sheet, ask it here, in the
 client's words.

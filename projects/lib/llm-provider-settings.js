@@ -15,6 +15,17 @@ const secretBox = require('./secret-box');
 const FILE_NAME = 'llm-provider.secret.json';
 
 const PROVIDER_DEFS = {
+  // Sonnet and Opus on the pages (lib/motores.js). Paid by use, and apart from the Claude account that builds.
+  anthropic: {
+    label: 'Claude (Sonnet e Opus)',
+    defaultApiBaseUrl: 'https://api.anthropic.com/v1',
+    needsApiKey: true,
+    healthPath: '/models',
+    defaultModel: 'claude-sonnet-5-6',
+    keyFormat: /^sk-ant-api\d\d-[\w-]{20,}$/,
+    keyHelp: 'Essa não é uma chave da API do Claude (começa por sk-ant-api). Cria-se em platform.claude.com, em «API keys».',
+    headers: (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01' }),
+  },
   deepinfra: {
     label: 'DeepInfra',
     defaultApiBaseUrl: 'https://api.deepinfra.com/v1/openai',
@@ -104,6 +115,8 @@ async function writeProviderSettings(dataDir, providerId, patch = {}, actorUserI
   let apiKey = current.providers[id].apiKey;
   if (src.apiKey !== undefined) {
     const incoming = text(src.apiKey);
+    const def = PROVIDER_DEFS[id];
+    if (incoming && def.keyFormat && !def.keyFormat.test(incoming)) throw new Error(def.keyHelp);
     apiKey = incoming ? secretBox.encryptSecret(dataDir, incoming) : null;
   }
 
@@ -191,7 +204,7 @@ async function verifyProvider(dataDir, providerId, fetchImpl = fetch) {
 
   const root = credential.apiBaseUrl.replace(/\/+$/, '');
   const url = `${def.healthPath.startsWith('/api/') ? root.replace(/\/v1$/, '') : root}${def.healthPath}`;
-  const headers = credential.apiKey ? { Authorization: `Bearer ${credential.apiKey}` } : {};
+  const headers = !credential.apiKey ? {} : def.headers ? def.headers(credential.apiKey) : { Authorization: `Bearer ${credential.apiKey}` };
 
   let response;
   try {
