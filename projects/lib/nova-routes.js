@@ -39,6 +39,8 @@ const documentos = require('./nova-documentos');
 const cadernos = require('./nova-caderno');
 const motores = require('./motores');
 const codigo = require('./nova-codigo');
+const PlanoCodigo = require('../public/nova/plano-codigo');
+const { jaDesenhado } = require('./desenho-lido');
 const { PACKS, ligadosDe } = require('./prompt-packs');
 const Caderno = require('../public/nova/caderno');
 const novaPagina = require('./nova-pagina');
@@ -269,7 +271,7 @@ function registerNovaRoutes(app, deps) {
    */
   /** The page Código: what the project says that weighs on the code, and the requests as they would leave now. */
   const verCodigo = (project, sub) => ({ fontes: codigo.fontes(project, sub).map(({ id, tipo, nome, texto, nomeTipo, h, caso }) => ({ id, tipo, nome, texto, nomeTipo, h, caso })), pedidos: codigo.pedidosDe(project, sub) });
-  app.get('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, async (req, res) => { try { return res.json(verCodigo(req.loadedProject, String(req.query.sub || ''))); } catch (error) { return falhou(res, error); } });
+  app.get('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, async (req, res) => { try { const sub = String(req.query.sub || ''); const trocas = codigo.trocasDeNumero(req.loadedProject, sub); const ha = Object.keys(trocas).length > 0; if (ha) { codigo.trocarNumeros(req.loadedProject, sub, trocas); await updateStore(async (store) => { const p = store.projects.find((x) => x.id === req.params.projectId); if (p) codigo.trocarNumeros(p, sub, trocas); }); } return res.json({ ...verCodigo(req.loadedProject, sub), ...(ha ? { trocas } : {}) }); } catch (error) { return falhou(res, error); } });
   app.post('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
     try {
       const { accao, passo } = req.body || {};
@@ -278,6 +280,38 @@ function registerNovaRoutes(app, deps) {
       if (accao === 'enviar') {
         if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Mandar escrever código é de uma pessoa.' });
         return res.json(await mudar(req, 'nova_codigo_enviar', (project) => { const ids = codigo.enviar(project, sub, req.body?.chaves, { ...quem(req), agora: new Date().toISOString() }); return { ids, aviso: ids.length === 1 ? 'O pedido está em Trabalho.' : `Os ${ids.length} pedidos estão em Trabalho, por ordem.` }; }));
+      }
+      // What the project already has: read from the repository and from the platform, without any AI.
+      if (accao === 'ler') {
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        let indice = null; const textos = new Map();
+        if (repository) {
+          const reader = await workspaceSync.pickReader(repository, { remoteClient });
+          // One pass over the files serves the index and the reading.
+          const guarda = { kind: reader.kind, ref: reader.ref, listTree: (...a) => reader.listTree(...a), readFile: async (p) => { const t = String(await reader.readFile(p)); textos.set(p, t); return t; } };
+          indice = await codeOutline.buildCodeIndex(guarda);
+          indice = indice.files.some((f) => f.symbols.length || /\.html?$/i.test(f.path)) ? codeNotes.join(indice, await codeNotes.read(dataDir, req.loadedProject.id).catch(() => ({}))) : null;
+        }
+        let r = null;
+        const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
+        const muda = [r.novos && `${r.novos} ${r.novos === 1 ? 'coisa nova' : 'coisas novas'}`, r.escritos && `${r.escritos} do plano já ${r.escritos === 1 ? 'está escrita' : 'estão escritas'}`, r.sairam && `${r.sairam} já não ${r.sairam === 1 ? 'está' : 'estão'} no código`].filter(Boolean);
+        return res.json({ ...saiu, comCodigo: Boolean(indice), contas: r, aviso: `${indice ? 'Li o código' : 'Li o que já havia no projecto'}: ${muda.join(', ') || 'nada de novo'}.` });
+      }
+      // The AI says what the code does and which line of the project it keeps, a few at a time; the page asks until nothing is left.
+      if (accao === 'perceber') {
+        if (typeof runPack !== 'function') return res.status(503).json({ message: 'A IA não está ligada nesta instalação.' });
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        const reader = repository ? await workspaceSync.pickReader(repository, { remoteClient }) : null;
+        const salta = (Array.isArray(req.body?.salta) ? req.body.salta : []).map(String).slice(0, 700);
+        const g = await codigo.porPerceber(req.loadedProject, sub, (p) => (reader && codeOutline.INDEXED.test(p) ? reader.readFile(p) : ''), { salta });
+        if (!g) return res.json({ nada: true, faltam: 0 });
+        const o = await runPack(g.pack, { projectId: req.loadedProject.id, project: req.loadedProject, snapshot: req.loadedProject.workspace?.snapshot || null, input: g.input, motor: String(req.body?.motor || '') });
+        await recordAiRun({ updateStore, appendActivity }, req.loadedProject.id, req.auth.user.id, { title: novaIA.TITULOS[g.pack], ...(o.error ? { error: o.error } : { outcome: o }) }).catch(() => null);
+        if (o.error) return res.status(o.status || 502).json({ message: o.error, falta: o.falta || '' });
+        let n = 0; let faltam = 0;
+        const passou = [...salta, ...g.ids];
+        const saiu = await mudar(req, 'nova_codigo_perceber', (project) => { n = codigo.juntarPercebido(project, sub, g.qual, o.result, g.ids); const f = PlanoCodigo.porPerceber(codigo.plano(project, sub)); const vistos = new Set(passou); faltam = [...f.modulos, ...f.ecras, ...f.pecas].filter((x) => !vistos.has(x.id)).length; return { aviso: '' }; });
+        return res.json({ ...saiu, ditos: n, faltam, passou, quem: quemFoi(o), custoUsd: o.costUsd || 0, runId: o.runId || '' });
       }
       if (accao !== 'pedir') return res.status(400).json({ message: 'Não sei o que fazer com isso.' });
       if (typeof runPack !== 'function') return res.status(503).json({ message: 'A IA não está ligada nesta instalação.' });

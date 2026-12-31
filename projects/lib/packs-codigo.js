@@ -78,11 +78,13 @@ const codigoTecnologia = {
     return { result: { opcoes: l, porque: linha(answer?.porque, 600), falta: perguntas(answer?.falta), summary: `${l.length} opções.` }, dropped: raw.length - l.length + (l.length < 2 ? 1 : 0) };
   },
 };
+/** What already exists is changed, not written again. */
+const mudamDe = (input, v) => { const daqui = new Set(lista(input.listaPecas).filter(PC.existe).map((p) => p.id)); return lista(v).map((x) => ({ id: input.ids?.[linha(x?.codigo, 12)] || '', muda: linha(x?.muda, 900) })).filter((x) => x.muda && daqui.has(x.id)).slice(0, 30); };
 const codigoPecas = {
   ...comum, label: 'Dizer que classes e interfaces se escrevem', skill: '_packs/codigo-pecas', maxTokens: 20000,
   describe: { slice: 'O que o projecto diz, com uma referência por linha.', change: 'A tecnologia, os ecrãs, os módulos, e as peças que já existem.' },
   change: ({ input }) => [`Com que se escreve:\n${input.tecnologia}`, `Os ecrãs:\n${input.ecras || '(nenhum)'}`, `Todos os módulos:\n${input.modulos}`, input.repos && `Outros repositórios:\n${input.repos}`, `Escreva agora só as peças destes módulos: ${input.agora}`, pedido(input)].filter(Boolean).join('\n\n'),
-  contract: ({ input } = {}) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"pecas":[{"codigo":"C1","nome":"<o nome no código>","tipo":"<${PC.TIPOS_PECA.map(([k]) => k).join('|')}>","modulo":"<código do módulo>","ficheiro":"<caminho inteiro, com a extensão>","faz":"<de que é responsável, numa frase>","nao_faz":"<o que alguém lhe quereria pôr, e fica noutro sítio>","metodos":[{"assinatura":"<como se escreve em ${linha(input?.linguagem, 40) || 'na linguagem escolhida'}, com os tipos>","faz":"<o que devolve ou muda, e quando falha>"}],"usa":["<códigos das peças de que precisa>"],"cumpre":"<código da interface que implementa, ou vazio>","ecra":"<código do ecrã, só na página que o mostra>","vem":["<referências do material>"]}],${FALTA}}\nNo máximo 60 peças e 5 perguntas.`,
+  contract: ({ input } = {}) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"pecas":[{"codigo":"C1","nome":"<o nome no código>","tipo":"<${PC.TIPOS_PECA.map(([k]) => k).join('|')}>","modulo":"<código do módulo>","ficheiro":"<caminho inteiro, com a extensão>","faz":"<de que é responsável, numa frase>","nao_faz":"<o que alguém lhe quereria pôr, e fica noutro sítio>","metodos":[{"assinatura":"<como se escreve em ${linha(input?.linguagem, 40) || 'na linguagem escolhida'}, com os tipos>","faz":"<o que devolve ou muda, e quando falha>"}],"usa":["<códigos das peças de que precisa>"],"cumpre":"<código da interface que implementa, ou vazio>","ecra":"<código do ecrã, só na página que o mostra>","vem":["<referências do material>"]}],"mudam":[{"codigo":"<código de uma peça que já existe>","muda":"<só o que passa a ser diferente nela>"}],${FALTA}}\nNo máximo 60 peças e 5 perguntas. «mudam» fica vazio quando ainda não há código.`,
   validate(answer, { input }) {
     const raw = lista(answer?.pecas).slice(0, 60);
     const d = dono(input, raw, 'n');
@@ -93,10 +95,32 @@ const codigoPecas = {
     const c = PC.normalizar({ ecras: input.listaEcras, modulos: input.listaModulos, pecas: [...lista(input.listaPecas), ...l] });
     // What is still to come in the next groups of modules is not a mistake of this one.
     const mal = PC.faltas(c, 'pecas').filter((x) => !/^(Ainda sem peças|Nenhuma página mostra|Ninguém cumpre)/.test(x) || input.ultimo);
-    return { result: { pecas: l, falta: perguntas(answer?.falta), mal, summary: `${l.length} peças de código.` }, dropped: raw.length - l.length };
+    return { result: { pecas: l, mudam: mudamDe(input, answer?.mudam), falta: perguntas(answer?.falta), mal, summary: `${l.length} peças de código.` }, dropped: raw.length - l.length };
   },
   refusedLabel: 'Isto não bate certo com a estrutura. Corrija e responda com a lista inteira destes módulos:',
   recheck: (r) => r.mal.map((x) => `- ${x}`).join('\n'),
 };
 
-module.exports = { codigoEcras, codigoEstrutura, codigoTecnologia, codigoPecas };
+const codigoLer = {
+  ...comum, label: 'Perceber o código que já existe', skill: '_packs/codigo-ler', maxTokens: 9000,
+  describe: { slice: 'O que o projecto diz, com uma referência por linha.', change: 'O que se encontrou no código: as pastas, as palavras dos ecrãs, ou as linhas de cada peça.' },
+  inputError: ({ input }) => (lista(input?.itens).length ? '' : 'Não há nada por explicar.'),
+  change: ({ input }) => `${{ modulos: 'Módulos', ecras: 'Ecrãs', pecas: 'Peças de código' }[input.qual]} que já existem, por explicar:\n\n${lista(input.itens).map((x) => `### ${x.codigo} ${x.nome} (${x.tipo})${x.faz ? `\nJá se sabe que faz: ${x.faz}` : ''}\n${x.factos}`).join('\n\n')}`,
+  contract: ({ input } = {}) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[{"codigo":"<o código dado>",${input?.qual === 'pecas' ? '' : '"nome":"<como lhe chama quem usa o sistema, até cinco palavras>",'}"faz":"<o que faz, numa frase>"${input?.qual === 'ecras' ? ',"quem":"<quem o usa; vazio se não se percebe>"' : ',"nao_faz":"<o que parece dele, e o código mostra que é de outro; vazio se não se percebe>"'},"vem":["<referência da linha do projecto que isto cumpre>"]}]}\nUm por cada um dos que recebeu, pela mesma ordem. Se o código não chega para saber o que faz, deixe «faz» vazio.`,
+  validate(answer, { input }) {
+    const de = new Map(lista(input.itens).map((x) => [x.codigo, x]));
+    const raw = lista(answer?.itens);
+    const ha = new Set();
+    const l = [];
+    for (const x of raw) {
+      const eu = de.get(linha(x?.codigo, 12));
+      if (!eu || ha.has(eu.id)) continue;
+      ha.add(eu.id);
+      const y = { id: eu.id, codigo: eu.codigo, nome: linha(x.nome, 80), faz: linha(x.faz, 400), naoFaz: linha(x.nao_faz, 300), quem: linha(x.quem, 80), serve: fontesDe(input, x.vem) };
+      if (y.faz || y.serve.length) l.push(y);
+    }
+    return { result: { itens: l, summary: `${l.length} explicados.` }, dropped: raw.filter((x) => !de.has(linha(x?.codigo, 12))).length };
+  },
+};
+
+module.exports = { codigoLer, codigoEcras, codigoEstrutura, codigoTecnologia, codigoPecas };

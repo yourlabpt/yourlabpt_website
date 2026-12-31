@@ -476,6 +476,11 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **A tecnologia:** a IA põe duas ou três opções lado a lado, uma pessoa escolhe e escreve porquê. O nome de cada biblioteca confere-se no npm, no PyPI ou no pub.dev, com a versão e a licença.
     - **Os pedidos não são escritos pela IA:** montam-se do plano, sempre da mesma maneira (`pedidos`, `textoPedido`). Dizem de que fazem parte, o que escrever e só isso, o que não escrever, o que já existe, com que se escreve e o que o projecto obriga. Vão para Trabalho por ordem, cada um à espera do anterior.
     - **Outros repositórios,** só do GitHub: o Claude recebe uma cópia sem histórico em `/ref/<pasta>`, só de leitura. Servem de exemplo, de biblioteca, de partes a aproveitar ou de ferramenta.
+    - **Parte do que já existe** (31-12-2026). Num projecto com repositório, ecrãs ou desenho, a página enche-se à primeira vez que se abre, sem gastar IA (`lib/codigo-lido.js`): os endereços a que o código responde e o que neles se lê, os módulos, a tecnologia em uso com as versões, as classes, interfaces e rotas com as assinaturas, e quem usa quem, do botão à rota que lhe responde. Só factos: o que ninguém escreveu fica por dizer.
+    - **«Explicar com a IA»** lê as linhas de cada coisa e diz o que faz, o que não faz e que requisito ou regra cumpre (`codigo_ler`). Enche só o que estava vazio, uns poucos de cada vez, e não volta a perguntar pelo que já viu.
+    - **Ler outra vez** muda os factos e nunca as frases nem as ligações. O que se planeou e já lá está passa a existir. O que saiu do código sai do plano, a não ser que alguém tenha dito alguma coisa dele.
+    - **O que existe não se manda escrever.** «Pedir uma mudança», ou dizer o que se quer por palavras, põe no pedido só o que muda, e quem já depende disso.
+    - **Tudo se liga:** à mão numa coisa, várias de uma vez com um palpite pelo nome, ou escrevendo o requisito que faltava. De um ecrã vai-se às classes, da classe ao código, ao módulo e ao requisito, e as páginas dos requisitos, dos ecrãs, do Desenho e das tarefas dizem que código é o seu (`ligadas`).
 
 ## Por decidir
 

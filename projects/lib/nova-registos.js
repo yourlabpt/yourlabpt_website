@@ -265,7 +265,9 @@ module.exports = function registos(h) {
       const y = PlanoCodigo.FORMAS[qual]({ ...(x || { id: novoId(qual.slice(0, 3)), codigo: PlanoCodigo.codigoNovo(c, qual) }), ...campos, id: x?.id || undefined, codigo: x?.codigo || PlanoCodigo.codigoNovo(c, qual) });
       if (!x) y.id = novoId(qual.slice(0, 3));
       if (x) c[qual][c[qual].indexOf(x)] = y; else c[qual].push(y);
-      c.v[PlanoCodigo.PASSO_DE[qual]] += 1;
+      if (qual === 'pecas') PlanoCodigo.ligarMuda(c);
+      // Dizer de onde vem não muda o que se planeou.
+      if (!x || Object.keys(campos).some((k) => k !== 'serve')) c.v[PlanoCodigo.PASSO_DE[qual]] += 1;
       return { id: y.id, aviso: '', registo: `Código: ${y.codigo} ${y.nome}` };
     },
     /** Out go one or several, and everything that pointed at them stops pointing. «Anular» brings back both. */
@@ -301,6 +303,20 @@ module.exports = function registos(h) {
       if (!PlanoCodigo.PASSOS.some((p) => p.id === a.passo)) erro('Não sei que passo é esse.');
       if (a.sim === false) delete c.certo[a.passo]; else { c.certo[a.passo] = c.v[a.passo]; PlanoCodigo.marcarBase(c, a.passo); }
       return { aviso: '' };
+    },
+    /** Várias ligações de uma vez: o ecrã, o módulo ou a peça, e o que no projecto o pede. */
+    codigo_ligar(n, a) {
+      const c = oCodigo(n, a.sub);
+      let conta = 0;
+      for (const p of lista(a.pares).slice(0, 200)) {
+        const qual = ['ecras', 'modulos', 'pecas'].find((k) => c[k].some((x) => x.id === p?.id));
+        const x = qual && c[qual].find((y) => y.id === p.id);
+        const id = texto(p?.fonte, 160);
+        if (!x || !id || x.serve.some((s) => s.id === id) || x.serve.length >= 24) continue;
+        x.serve.push({ id, h: texto(p.h, 12) });
+        conta += 1;
+      }
+      return { aviso: conta ? `${conta === 1 ? 'Uma ligação feita' : `${conta} ligações feitas`}.` : 'Já estavam ligados.' };
     },
     codigo_como(n, a) {
       const c = oCodigo(n, a.sub);

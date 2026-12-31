@@ -48,22 +48,24 @@
     ['partes', 'Trazer partes do código', 'Trazem-se só as partes que disser, com o aviso de licença.'], ['ferramenta', 'Ferramenta para a IA', 'Geradores, scripts ou regras que a IA usa enquanto escreve.'],
   ];
   const LETRA = { ecras: 'E', modulos: 'M', pecas: 'C', repos: 'K' };
-  const MAX = { ecras: 80, modulos: 40, pecas: 400, repos: 12 };
+  const MAX = { ecras: 120, modulos: 48, pecas: 500, repos: 12 };
   const nomeDe = (l, k) => l.find(([x]) => x === k)?.[1] || '';
 
   // ---- o que se guarda ------------------------------------------------------------------------------------
   /** `h`: a marca do que o artefacto dizia quando se planeou. Se mudou, a coisa está por rever. */
   const serve = (v) => { const ha = new Set(); return lista(v).map((x) => (typeof x === 'string' ? { id: x, h: '' } : { id: texto(x?.id, 160), h: texto(x?.h, 12) })).filter((x) => x.id && !ha.has(x.id) && ha.add(x.id)).slice(0, 24); };
-  const base = (x) => ({ id: texto(x.id, 60), codigo: /^[A-Z]\d{1,3}$/.test(x.codigo) ? x.codigo : '', nome: linha(x.nome, 120) || 'Sem nome', faz: linha(x.faz, 500), serve: serve(x.serve), de: x.de === 'ia' ? 'ia' : 'pessoa' });
+  /** Onde está no código, quando já lá está: o ficheiro ou as pastas, a linha, e se entretanto saiu. */
+  const cod = (v) => (v && typeof v === 'object' && texto(v.chave) ? { chave: texto(v.chave, 300), fic: texto(v.fic, 300), l: Math.max(0, Math.round(Number(v.l) || 0)), fontes: [...new Set(lista(v.fontes).map((p) => texto(p, 300)).filter(Boolean))].slice(0, 40), n: Math.max(0, Math.round(Number(v.n) || 0)), linhas: Math.max(0, Math.round(Number(v.linhas) || 0)), saiu: v.saiu === true, visto: v.visto === true } : null);
+  const base = (x) => ({ id: texto(x.id, 60), codigo: /^[A-Z]\d{1,3}$/.test(x.codigo) ? x.codigo : '', nome: linha(x.nome, 120) || 'Sem nome', faz: linha(x.faz, 500), serve: serve(x.serve), de: ['ia', 'codigo'].includes(x.de) ? x.de : 'pessoa', cod: cod(x.cod), muda: linha(x.muda, 900) });
   const ids = (v, n = 40) => [...new Set(lista(v).map((x) => texto(x, 60)).filter(Boolean))].slice(0, n);
   const FORMAS = {
-    ecras: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_ECRA) || 'detalhe', quem: linha(x.quem, 80), mostra: linhas(x.mostra), accoes: linhas(x.accoes), vai: ids(x.vai), desenho: texto(x.desenho, 80) }),
+    ecras: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_ECRA) || 'detalhe', quem: linha(x.quem, 80), mostra: linhas(x.mostra), accoes: linhas(x.accoes), vai: ids(x.vai), desenho: texto(x.desenho, 160), caminho: linha(x.caminho, 200) }),
     modulos: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_MODULO) || 'casos', naoFaz: linha(x.naoFaz, 400), usa: ids(x.usa), ecras: ids(x.ecras, 80), pasta: linha(x.pasta, 160).replace(/^\.?\//, '').replace(/\/$/, '') }),
-    pecas: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_PECA) || 'classe', modulo: texto(x.modulo, 60), ficheiro: linha(x.ficheiro, 240).replace(/^\.?\//, ''), naoFaz: linha(x.naoFaz, 400), metodos: lista(x.metodos).map((m) => ({ assinatura: linha(m?.assinatura, 220), faz: linha(m?.faz, 240) })).filter((m) => m.assinatura).slice(0, 14), usa: ids(x.usa), cumpre: texto(x.cumpre, 60), ecra: texto(x.ecra, 60) }),
+    pecas: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_PECA) || 'classe', modulo: texto(x.modulo, 60), ficheiro: linha(x.ficheiro, 240).replace(/^\.?\//, ''), naoFaz: linha(x.naoFaz, 400), metodos: lista(x.metodos).map((m) => ({ assinatura: linha(m?.assinatura, 220), faz: linha(m?.faz, 240) })).filter((m) => m.assinatura).slice(0, 40), usa: ids(x.usa, 60), cumpre: texto(x.cumpre, 60), ecra: texto(x.ecra, 60) }),
     repos: (x) => ({ ...base(x), endereco: linha(x.endereco, 200), uso: um(x.uso, USOS) || 'copiar', oque: linha(x.oque, 400), licenca: linha(x.licenca, 60), privado: x.privado === true }),
   };
   const biblioteca = (b) => ({ nome: linha(b?.nome, 80), pacote: linha(b?.pacote, 120), para: linha(b?.para, 200), versao: linha(b?.versao, 40), licenca: linha(b?.licenca, 60), estado: ['existe', 'falta'].includes(b?.estado) ? b.estado : '' });
-  const opcao = (o) => ({ id: texto(o.id, 60), nome: linha(o.nome, 120) || 'Sem nome', linguagem: linha(o.linguagem, 80), framework: linha(o.framework, 120), dados: linha(o.dados, 120), ecossistema: ['npm', 'pypi', 'pub'].includes(o.ecossistema) ? o.ecossistema : 'outro', bibliotecas: lista(o.bibliotecas).map(biblioteca).filter((b) => b.nome).slice(0, 16), paradigma: linha(o.paradigma, 400), regras: linhas(o.regras, 12, 260), ganha: linha(o.ganha, 400), custa: linha(o.custa, 400), recomendada: o.recomendada === true, de: o.de === 'ia' ? 'ia' : 'pessoa' });
+  const opcao = (o) => ({ id: texto(o.id, 60), nome: linha(o.nome, 120) || 'Sem nome', linguagem: linha(o.linguagem, 80), framework: linha(o.framework, 120), dados: linha(o.dados, 120), ecossistema: ['npm', 'pypi', 'pub'].includes(o.ecossistema) ? o.ecossistema : 'outro', bibliotecas: lista(o.bibliotecas).map(biblioteca).filter((b) => b.nome).slice(0, 40), paradigma: linha(o.paradigma, 400), regras: linhas(o.regras, 12, 260), ganha: linha(o.ganha, 400), custa: linha(o.custa, 400), recomendada: o.recomendada === true, de: ['ia', 'codigo'].includes(o.de) ? o.de : 'pessoa' });
 
   function normalizar(c) {
     if (!c || typeof c !== 'object') return null;
@@ -85,11 +87,15 @@
       certo: Object.fromEntries(PASSOS.filter(({ id }) => c.certo?.[id] !== undefined).map(({ id }) => [id, Math.round(Number(c.certo[id]) || 0)])),
       ordem: c.ordem === 'modulo' ? 'modulo' : 'ecra',
       temCodigo: c.temCodigo === true,
-      feitos: lista(c.feitos).map((f) => ({ chave: texto(f?.chave, 80), tarefa: texto(f?.tarefa, 80), pecas: ids(f?.pecas, 60) })).filter((f) => f.chave && f.tarefa).slice(0, 200),
+      // A última leitura do código que já existe (lib/codigo-lido.js): quando, e o que contou.
+      lido: c.lido && typeof c.lido === 'object' ? { em: texto(c.lido.em, 40), por: linha(c.lido.por, 80), ...Object.fromEntries(['ficheiros', 'linhas', 'pecasFora', 'testesSoltos', 'modulosFora'].map((k) => [k, Math.max(0, Math.round(Number(c.lido[k]) || 0))])), dificuldades: linhas(c.lido.dificuldades, 10, 400) } : null,
+      feitos: lista(c.feitos).map((f) => ({ chave: texto(f?.chave, 80), tarefa: texto(f?.tarefa, 80), pecas: ids(f?.pecas, 60), fechado: f?.fechado === true })).filter((f) => f.chave && f.tarefa).slice(0, 200),
     };
   }
   const vazio = () => normalizar({});
   /** O passo a que pertence cada lista. */
+  /** Já está escrito, e a última leitura encontrou-o. */
+  const existe = (x) => Boolean(x?.cod && !x.cod.saiu);
   const PASSO_DE = { ecras: 'ecras', modulos: 'estrutura', pecas: 'pecas', repos: 'repositorios' };
   const codigoNovo = (c, qual) => { const l = LETRA[qual]; return `${l}${Math.max(0, ...c[qual].map((x) => Number(x.codigo.slice(1)) || 0)) + 1}`; };
   const escolhida = (c) => c.tecnologia.opcoes.find((o) => o.id === c.tecnologia.escolhida) || null;
@@ -122,24 +128,35 @@
   /** O que não bate certo num passo. `fontes`: o que o projecto diz, para saber o que ainda não tem ecrã. */
   function faltas(c, passo, fontes = []) {
     const f = [];
+    const sairam = lista(c[{ ecras: 'ecras', estrutura: 'modulos', pecas: 'pecas' }[passo]]).filter((x) => x.cod?.saiu);
+    if (sairam.length) f.push(`Já não ${sairam.length > 1 ? 'estão' : 'está'} no código: ${junta(sairam)}. Não se mandam escrever outra vez. Apague-os, ou corrija onde estão.`);
     if (passo === 'ecras') {
       if (!c.ecras.length) return ['Ainda não há ecrãs.'];
       const chega = new Set(c.ecras.flatMap((e) => e.vai));
       const sos = c.ecras.filter((e) => !chega.has(e.id) && !e.vai.length);
-      if (c.ecras.length > 1 && sos.length) f.push(`Ninguém chega a ${junta(sos)}, nem sai de lá.`);
+      if (c.ecras.length > 1 && sos.length) f.push(sos.every(existe) ? `Não encontrei no código como se chega a ${junta(sos)}. Diga-o em «Mudar», ou confirme que ainda se usa.` : `Ninguém chega a ${junta(sos)}, nem sai de lá.`);
       const porChegar = c.ecras.filter((e) => !chega.has(e.id) && !['entrada', 'painel', 'leitura'].includes(e.tipo) && e.vai.length);
       if (porChegar.length) f.push(`Não se diz como se chega a ${junta(porChegar)}.`);
       const semOrigem = c.ecras.filter((e) => !e.serve.length);
-      if (semOrigem.length) f.push(`Nada no projecto pede ${junta(semOrigem)}. Ligue-o ao que o pede, ou tire-o.`);
+      const feitosJa = semOrigem.filter(existe);
+      const ideias = semOrigem.filter((e) => !existe(e));
+      if (feitosJa.length) f.push(`Já ${feitosJa.length > 1 ? 'existem, e ainda não se disse' : 'existe, e ainda não se disse'} o que os pede: ${junta(feitosJa)}.`);
+      if (ideias.length) f.push(`Nada no projecto pede ${junta(ideias)}. Ligue-o ao que o pede, ou tire-o.`);
       const servidos = new Set(c.ecras.flatMap((e) => e.serve.map((s) => s.id)));
       const casos = fontes.filter((x) => x.caso && !servidos.has(x.id));
-      if (casos.length) f.push(`${casos.length === 1 ? 'Há uma coisa que as pessoas fazem e ainda não tem' : `Há ${casos.length} coisas que as pessoas fazem e ainda não têm`} ecrã: ${casos.slice(0, 5).map((x) => `«${x.nome}»`).join(', ')}${casos.length > 5 ? ` e mais ${casos.length - 5}` : ''}.`);
+      if (casos.length) f.push(`${casos.length === 1 ? 'Há uma coisa que as pessoas fazem e ainda não está ligada a nenhum' : `Há ${casos.length} coisas que as pessoas fazem e ainda não estão ligadas a nenhum`} ecrã: ${casos.slice(0, 5).map((x) => `«${x.nome}»`).join(', ')}${casos.length > 5 ? ` e mais ${casos.length - 5}` : ''}.`);
     }
     if (passo === 'estrutura') {
       if (!c.modulos.length) return ['Ainda não há módulos.'];
       const de = new Map(c.modulos.map((m) => [m.id, m]));
-      for (const m of c.modulos) { const mal = m.usa.map((x) => de.get(x)).filter((y) => !TIPOS_MODULO.find(([k]) => k === m.tipo)[3].includes(y.tipo)); if (mal.length) f.push(`${nome(m)} (${nomeDe(TIPOS_MODULO, m.tipo).toLowerCase()}) não devia conhecer ${junta(mal)} (${nomeDe(TIPOS_MODULO, mal[0].tipo).toLowerCase()}). Ponha uma interface do lado de dentro, e quem está fora que a cumpra.`); }
-      for (const v of voltas(c.modulos)) f.push(`Andam à volta: ${v.map((x) => de.get(x).nome).join(' → ')}. Um deles tem de deixar de precisar do outro.`);
+      const divida = [];
+      for (const m of c.modulos) { const mal = m.usa.map((x) => de.get(x)).filter((y) => !TIPOS_MODULO.find(([k]) => k === m.tipo)[3].includes(y.tipo)); const hoje = mal.filter((y) => existe(m) && existe(y)); for (const y of hoje) { divida.push(`${m.nome} → ${y.nome}`); mal.splice(mal.indexOf(y), 1); } if (mal.length) f.push(`${nome(m)} (${nomeDe(TIPOS_MODULO, m.tipo).toLowerCase()}) não devia conhecer ${junta(mal)} (${nomeDe(TIPOS_MODULO, mal[0].tipo).toLowerCase()}). Ponha uma interface do lado de dentro, e quem está fora que a cumpra.`); }
+      // O que o código já faz é um facto, e não um erro do plano: diz-se de uma vez, para se saber onde custa mudar.
+      if (divida.length) f.push(`O código de hoje tem ${divida.length === 1 ? 'uma seta' : `${divida.length} setas`} ao contrário do que se aconselha: ${divida.slice(0, 6).join(', ')}${divida.length > 6 ? '…' : ''}. Não é preciso mudar já: evite juntar outras.`);
+      const vs = voltas(c.modulos);
+      const deHoje = vs.filter((v) => v.every((x) => existe(de.get(x))));
+      if (deHoje.length) f.push(`O código de hoje tem ${deHoje.length === 1 ? 'uma volta' : 'voltas'}, em que cada um precisa do outro: ${deHoje.slice(0, 3).map((v) => v.map((x) => de.get(x).nome).join(' → ')).join('; ')}. Mudar um pode partir o outro.`);
+      for (const v of vs.filter((x) => !deHoje.includes(x)).slice(0, 4)) f.push(`Andam à volta: ${v.map((x) => de.get(x).nome).join(' → ')}. Um deles tem de deixar de precisar do outro.`);
       const com = new Set(c.modulos.flatMap((m) => m.ecras));
       const sem = c.ecras.filter((e) => !com.has(e.id));
       if (sem.length) f.push(`Nenhum módulo trata de ${junta(sem)}.`);
@@ -169,17 +186,17 @@
       if (semE.length) f.push(`Nenhuma página mostra ${junta(semE)}.`);
       const semF = c.pecas.filter((p) => !p.ficheiro);
       if (semF.length) f.push(`Falta o ficheiro de ${junta(semF)}.`);
-      const interf = c.pecas.filter((p) => p.tipo === 'interface' && !c.pecas.some((q) => q.cumpre === p.id));
+      const interf = c.pecas.filter((p) => p.tipo === 'interface' && !existe(p) && !c.pecas.some((q) => q.cumpre === p.id));
       if (interf.length) f.push(`Ninguém cumpre ${junta(interf)}.`);
       for (const p of c.pecas) {
         const m = mod.get(p.modulo);
         if (!m) continue;
-        const mal = precisa(p).map((x) => de.get(x)).filter((q) => q.modulo && q.modulo !== p.modulo && !m.usa.includes(q.modulo));
+        const mal = precisa(p).map((x) => de.get(x)).filter((q) => q.modulo && q.modulo !== p.modulo && !m.usa.includes(q.modulo) && !(existe(p) && existe(q)));
         if (mal.length) f.push(`${nome(p)}, de «${m.nome}», usa ${junta(mal)}, e a estrutura não deixa. Mude a peça, ou a ligação entre os módulos.`);
       }
-      for (const v of voltas(c.pecas.map((p) => ({ ...p, usa: precisa(p) })))) f.push(`Andam à volta: ${v.map((x) => de.get(x).nome).join(' → ')}.`);
+      for (const v of voltas(c.pecas.filter((p) => !existe(p)).map((p) => ({ ...p, usa: precisa(p) })))) f.push(`Andam à volta: ${v.map((x) => de.get(x).nome).join(' → ')}.`);
       const vistos = new Map();
-      for (const p of c.pecas) { const k = `${p.modulo}/${p.nome.toLowerCase()}`; if (vistos.has(k)) f.push(`${nome(p)} e ${nome(vistos.get(k))} têm o mesmo nome no mesmo módulo.`); else vistos.set(k, p); }
+      for (const p of c.pecas.filter((x) => !existe(x))) { const k = `${p.modulo}/${p.nome.toLowerCase()}`; if (vistos.has(k)) f.push(`${nome(p)} e ${nome(vistos.get(k))} têm o mesmo nome no mesmo módulo.`); else vistos.set(k, p); }
     }
     if (passo === 'pedidos' && !c.pecas.length) return ['Primeiro as classes e interfaces: os pedidos saem delas.'];
     return f.slice(0, 12);
@@ -209,6 +226,18 @@
     return [...out.values()];
   }
 
+  /** O que no plano, em qualquer subprojecto, vem de um artefacto: para as outras páginas dizerem que código é o seu. */
+  function ligadas(codigos, id) {
+    const out = [];
+    for (const [sub, c] of Object.entries(codigos || {})) for (const [qual, passo] of [['ecras', 'ecras'], ['modulos', 'estrutura'], ['pecas', 'pecas']]) for (const x of lista(c[qual])) if (x.serve.some((s) => s.id === id) || (qual === 'ecras' && x.desenho && `ecra:${x.desenho}` === id)) out.push({ sub, passo, qual, id: x.id, codigo: x.codigo, nome: x.nome });
+    return out;
+  }
+  /** O que há por dizer do que já existe: sem frase, ou sem nada no projecto que o peça. */
+  /** O que a IA já viu, e não soube dizer, fica para uma pessoa: não se volta a pagar por ele. */
+  const porPerceber = (c) => ({ modulos: c.modulos.filter((x) => existe(x) && !x.cod.visto && (!x.faz || !x.naoFaz || !x.serve.length)), ecras: c.ecras.filter((x) => existe(x) && !x.cod.visto && (!x.faz || !x.serve.length)), pecas: c.pecas.filter((x) => existe(x) && !x.cod.visto && x.tipo !== 'teste' && !x.faz) });
+  /** O que muda numa peça chama muitas vezes uma nova, pelo nome: tem de vir depois dela. */
+  function ligarMuda(c) { for (const p of c.pecas) if (existe(p) && p.muda) for (const q of c.pecas) if (!existe(q) && q.id !== p.id && q.nome.length > 3 && !p.usa.includes(q.id) && new RegExp(`(^|[^\\w])${q.nome.replace(/[^\w]/g, '\\$&')}([^\\w]|$)`).test(p.muda)) p.usa.push(q.id); }
+
   // ---- os pedidos -----------------------------------------------------------------------------------------------
   const MAX_POR_PEDIDO = 9;
   /**
@@ -218,13 +247,16 @@
    */
   function pedidos(c) {
     const de = new Map(c.pecas.map((p) => [p.id, p]));
-    const feitas = new Set();
+    // O que já está escrito não se pede; pede-se o que nele se quer mudar.
+    const mudar = new Set(c.pecas.filter((p) => existe(p) && mudaDe(c, p)).map((p) => p.id));
+    const feitas = new Set(c.pecas.filter((p) => p.cod && !mudar.has(p.id)).map((p) => p.id));
     const out = [];
     // Um teste vai com aquilo que experimenta, e quem cumpre uma interface vai com ela: uma interface sozinha não faz nada.
     const companhia = (id) => c.pecas.filter((q) => q.cumpre === id || (q.tipo === 'teste' && q.usa.includes(id)));
     const fecho = (raizes) => {
       const vai = new Set();
-      const por = (p) => { if (!p || vai.has(p.id) || feitas.has(p.id)) return; vai.add(p.id); for (const x of precisa(p)) por(de.get(x)); for (const q of companhia(p.id)) por(q); };
+      const passou = new Set();
+      const por = (p) => { if (!p || vai.has(p.id) || passou.has(p.id)) return; if (feitas.has(p.id)) { passou.add(p.id); if (existe(p)) for (const x of precisa(p)) por(de.get(x)); return; } vai.add(p.id); for (const x of precisa(p)) por(de.get(x)); for (const q of companhia(p.id)) por(q); };
       raizes.forEach(por);
       return porOrdem(c.pecas.filter((p) => vai.has(p.id)), precisa);
     };
@@ -239,7 +271,7 @@
         parte.forEach((p) => feitas.add(p.id));
       }
     };
-    if (!c.temCodigo && c.pecas.length) {
+    if (!c.temCodigo && c.pecas.length && !c.pecas.some(existe)) {
       const cfg = c.pecas.filter((p) => p.tipo === 'config');
       out.push({ chave: 'arranque', titulo: 'Começar o projecto: a pasta, a tecnologia e o que faz correr', arranque: true, pecas: cfg.map((p) => p.id), ecras: [], mostra: true });
       cfg.forEach((p) => feitas.add(p.id));
@@ -248,8 +280,13 @@
     else for (const e of ecrasPorOrdem(c)) partir(`e:${e.id}`, `Ecrã ${e.nome}`, fecho(c.pecas.filter((p) => p.ecra === e.id)), { ecras: [e.id] });
     for (const m of porOrdem(c.modulos)) partir(`r:${m.id}`, `O que falta em ${m.nome}`, porOrdem(c.pecas.filter((p) => p.modulo === m.id && !feitas.has(p.id)), precisa), { ecras: [], modulo: m.id });
     partir('r:', 'Peças sem módulo', c.pecas.filter((p) => !feitas.has(p.id)), { ecras: [] });
-    return out.map((t, i) => ({ ...t, n: i + 1, codigo: `T${i + 1}` }));
+    // Num sistema que já existe, o pedido chama-se pelo que muda, e não pelo ecrã por onde se lá chega.
+    const nomes = (l) => `${l.slice(0, 2).map((p) => p.nome).join(' e ')}${l.length > 2 ? ` e mais ${l.length - 2}` : ''}`;
+    const chamar = (t) => { const l = t.pecas.map((x) => de.get(x)); const m = l.filter(existe); const n = l.filter((p) => !existe(p)); if (!m.length || t.arranque) return t.titulo; const e = m.length === 1 && m[0].tipo === 'pagina' && c.ecras.find((x) => x.id === m[0].ecra); return `Mudar ${e ? `o ecrã ${e.nome}` : nomes(m)}${n.length ? `, e escrever ${nomes(n)}` : ''}`; };
+    return out.map((t, i) => ({ ...t, titulo: chamar(t), n: i + 1, codigo: `T${i + 1}` }));
   }
+  /** O que se quer mudar numa coisa que já está escrita: nela, ou no ecrã que ela mostra. */
+  const mudaDe = (c, p) => [p.muda, p.tipo === 'pagina' && p.ecra && c.ecras.find((e) => e.id === p.ecra)?.muda].filter(Boolean).join(' ');
   /** Por onde se entra, e depois por onde se vai. */
   function ecrasPorOrdem(c) {
     const de = new Map(c.ecras.map((e) => [e.id, e]));
@@ -273,8 +310,10 @@
   /** Uma peça, com tudo o que se combinou dela. */
   function peca(c, p, curta = false) {
     const de = new Map(c.pecas.map((x) => [x.id, x]));
-    const cab = `${p.codigo} ${nomeDe(TIPOS_PECA, p.tipo).toLowerCase()} ${p.nome}${p.ficheiro ? `, em ${p.ficheiro}` : ''}`;
-    if (curta) return `- ${cab}${p.metodos.length ? `: ${p.metodos.map((m) => m.assinatura).join('; ')}` : ''}`;
+    const cab = `${p.codigo} ${nomeDe(TIPOS_PECA, p.tipo).toLowerCase()} ${p.nome}${p.ficheiro ? `, em ${p.ficheiro}${existe(p) && p.cod.l > 1 ? `, linha ${p.cod.l}` : ''}` : ''}`;
+    const muda = !curta && existe(p) && mudaDe(c, p);
+    if (muda) return `Mudar ${cab}\n  O que muda: ${muda}\n  O resto fica como está: não a escreva de novo.${p.faz ? `\n  Hoje faz: ${p.faz}` : ''}${p.metodos.length ? `\n${p.metodos.slice(0, 14).map((m) => `  · ${m.assinatura}`).join('\n')}` : ''}`;
+    if (curta) return `- ${cab}${p.metodos.length ? `: ${p.metodos.slice(0, 12).map((m) => m.assinatura).join('; ')}${p.metodos.length > 12 ? '; …' : ''}` : ''}`;
     return [
       `${cab}\n  Faz: ${p.faz || '(por dizer)'}`,
       p.metodos.length && p.metodos.map((m) => `  · ${m.assinatura}${m.faz ? ` : ${m.faz}` : ''}`).join('\n'),
@@ -291,8 +330,10 @@
     const ecras = t.ecras.map((x) => c.ecras.find((e) => e.id === x)).filter(Boolean);
     const mods = c.modulos.filter((m) => (t.arranque ? true : minhas.some((p) => p.modulo === m.id)));
     const antes = new Set(todos.filter((x) => x.n < t.n).flatMap((x) => x.pecas));
-    const usadas = [...new Set(minhas.flatMap(precisa))].filter((x) => antes.has(x) && !t.pecas.includes(x)).map((x) => deP.get(x));
+    const usadas = [...new Set(minhas.flatMap(precisa))].filter((x) => (antes.has(x) || existe(deP.get(x))) && !t.pecas.includes(x)).map((x) => deP.get(x));
     const depois = todos.filter((x) => x.n > t.n);
+    const mudam = minhas.filter(existe);
+    const dependem = c.pecas.filter((q) => existe(q) && !t.pecas.includes(q.id) && precisa(q).some((x) => mudam.some((p) => p.id === x)));
     const o = escolhida(c);
     const nomeE = (id) => c.ecras.find((e) => e.id === id)?.nome;
     const artefactos = [...new Set([...ecras, ...mods.filter(() => !t.arranque), ...minhas].flatMap((x) => x.serve.map((s) => s.id)))].map((x) => deF.get(x)).filter(Boolean);
@@ -301,8 +342,8 @@
     return [
       sec('De que faz parte', [
         sistema && `- O sistema: ${linha(sistema, 400)}`,
-        ...ecras.map((e) => `- O ecrã ${e.codigo} «${e.nome}» (${nomeDe(TIPOS_ECRA, e.tipo).toLowerCase()})${e.quem ? `, de ${e.quem}` : ''}. ${e.faz}${e.mostra.length ? ` Mostra: ${e.mostra.join('; ')}.` : ''}${e.accoes.length ? ` Faz-se nele: ${e.accoes.join('; ')}.` : ''}${e.vai.length ? ` Daqui vai-se para: ${e.vai.map(nomeE).join(', ')}.` : ''}`),
-        ...mods.map((m) => `- O módulo ${m.codigo} «${m.nome}» (${nomeDe(TIPOS_MODULO, m.tipo).toLowerCase()})${m.pasta ? `, em ${m.pasta}/` : ''}. ${m.faz}${m.usa.length ? ` Só pode precisar de: ${m.usa.map((x) => c.modulos.find((y) => y.id === x).nome).join(', ')}.` : ' Não precisa de nenhum outro.'}`),
+        ...ecras.map((e) => `- O ecrã ${e.codigo} «${e.nome}» (${nomeDe(TIPOS_ECRA, e.tipo).toLowerCase()})${e.quem ? `, de ${e.quem}` : ''}.${e.faz ? ` ${e.faz}` : ''}${e.mostra.length ? ` Mostra: ${e.mostra.join('; ')}.` : ''}${e.accoes.length ? ` Faz-se nele: ${e.accoes.join('; ')}.` : ''}${e.vai.length ? ` Daqui vai-se para: ${e.vai.map(nomeE).join(', ')}.` : ''}`),
+        ...mods.map((m) => `- O módulo ${m.codigo} «${m.nome}» (${nomeDe(TIPOS_MODULO, m.tipo).toLowerCase()})${m.pasta ? `, em ${m.pasta}/` : ''}.${m.faz ? ` ${m.faz}` : ''}${m.usa.length ? ` Só pode precisar de: ${m.usa.map((x) => c.modulos.find((y) => y.id === x).nome).join(', ')}.` : ' Não precisa de nenhum outro.'}`),
         `- É o pedido ${t.n} de ${todos.length}.${depois.length ? ` A seguir vem: ${depois.slice(0, 3).map((x) => x.titulo).join('; ')}.` : ''}`,
       ]),
       sec('O que escrever, e só isto', [
@@ -322,9 +363,11 @@
         '- Classes, ficheiros ou bibliotecas que não estejam neste pedido. Se achar que falta uma, diga qual e porquê, e não a escreva.',
       ]),
       sec('O que já existe, e se usa como está', [...usadas.map((p) => peca(c, p, true)), usadas.length && '- Se uma destas não for como aqui se diz, manda o código que lá está: diga a diferença.']),
+      dependem.length && sec('Quem já usa o que vai mudar, e não pode partir', [...dependem.slice(0, 20).map((p) => `- ${p.codigo} ${p.nome}${p.ficheiro ? `, em ${p.ficheiro}` : ''}`), dependem.length > 20 && `- (e mais ${dependem.length - 20}: procure quem a chama antes de lhe mexer)`]),
       o && sec('Com que se escreve', [
         `- ${[o.linguagem, o.framework, o.dados].filter(Boolean).join(', ')}`, o.paradigma && `- ${o.paradigma}`,
-        o.bibliotecas.length && `- Bibliotecas, e só estas: ${o.bibliotecas.filter((b) => b.estado !== 'falta').map((b) => `${b.pacote || b.nome}${b.versao ? ` ${b.versao}` : ''}${b.para ? ` (${b.para})` : ''}`).join('; ')}`,
+        o.de === 'codigo' && '- Bibliotecas: as que já estão no projecto. Nenhuma nova sem perguntar.',
+        o.de !== 'codigo' && o.bibliotecas.length && `- Bibliotecas, e só estas: ${o.bibliotecas.filter((b) => b.estado !== 'falta').map((b) => `${b.pacote || b.nome}${b.versao ? ` ${b.versao}` : ''}${b.para ? ` (${b.para})` : ''}`).join('; ')}`,
         ...o.regras.map((r) => `- ${r}`),
         '- As setas apontam para as regras: uma regra do negócio não conhece o ecrã, a base de dados nem um serviço de fora.',
       ]),
@@ -339,9 +382,12 @@
     const minhas = t.pecas.map((x) => deP.get(x)).filter(Boolean);
     return [
       ...(t.arranque ? ['Com o comando do README, a aplicação abre e mostra o nome do sistema.'] : []),
-      ...(t.mostra ? ecras.flatMap((e) => [`Abre-se «${e.nome}»${e.mostra.length ? ` e vê-se: ${e.mostra.slice(0, 4).join('; ')}` : ''}.`, ...e.accoes.slice(0, 4).map((a) => `Em «${e.nome}» consegue-se: ${a}.`)]) : []),
-      minhas.length && `Existem ${minhas.slice(0, 9).map((p) => p.nome).join(', ')}, nos ficheiros combinados e com as assinaturas combinadas.`,
+      ...(t.mostra ? ecras.filter((e) => existe(e) && !e.muda).map((e) => `«${e.nome}» continua a fazer tudo o que fazia.`) : []),
+      ...minhas.filter((p) => existe(p) && mudaDe(c, p)).map((p) => `${p.nome}: ${mudaDe(c, p)}`),
+      ...(t.mostra ? ecras.filter((e) => !existe(e)).flatMap((e) => [`Abre-se «${e.nome}»${e.mostra.length ? ` e vê-se: ${e.mostra.slice(0, 4).join('; ')}` : ''}.`, ...e.accoes.slice(0, 4).map((a) => `Em «${e.nome}» consegue-se: ${a}.`)]) : []),
+      minhas.some((p) => !existe(p)) && `Existem ${minhas.filter((p) => !existe(p)).slice(0, 9).map((p) => p.nome).join(', ')}, nos ficheiros combinados e com as assinaturas combinadas.`,
       !t.arranque && minhas.some((p) => ['classe', 'funcao'].includes(p.tipo) && ['regras', 'casos'].includes(c.modulos.find((m) => m.id === p.modulo)?.tipo)) && 'Cada regra tem um teste que corre sem ecrã e sem base de dados.',
+      minhas.some(existe) && 'O que já usava o que mudou continua a funcionar, e os testes que já lá estavam passam.',
       'Os testes, o verificador de estilo e o de módulos passam todos.',
     ].filter(Boolean).slice(0, 14).map((x) => linha(x, 290));
   }
@@ -403,5 +449,31 @@
     return { caixas: [...lugar.values()].filter((x) => !x.no.ponte).map(({ x, y, no }) => ({ ...no, x, y })), fios, w, h, largura: 16 + n * w + (n - 1) * vaoX, altura: altura + (baixo ? baixo * 9 + 12 : 0) };
   }
 
-  return { PASSOS, TIPOS_ECRA, TIPOS_MODULO, TIPOS_PECA, USOS, LETRA, MAX, FORMAS, PASSO_DE, DE_QUEM, MAX_POR_PEDIDO, nomeDe, normalizar, vazio, opcao, codigoNovo, escolhida, porOrdem, voltas, precisa, faltas, mudouAntes, marcarBase, cheio, estado, marcaDe, mudados, pedidos, ecrasPorOrdem, pastaDoRepo, textoPedido, prontoQuando, experimentar, cena };
+  /**
+   * Muitos módulos: uma coluna por género, de fora para dentro, e cada um sempre no mesmo sítio. As setas todas juntas
+   * não se lêem; quem desenha mostra as de um de cada vez.
+   */
+  function cenaPorTipo(nos, setas, { w = 178, h = 50, vaoX = 62, vaoY = 12 } = {}) {
+    const lugar = new Map();
+    let x = 8;
+    let alto = 0;
+    const titulos = [];
+    const MAX = 10;
+    for (const [k, n] of [['arranque', 'Arranque'], ['ecras', 'Ecrãs'], ['casos', 'Casos de uso'], ['regras', 'Regras'], ['dados', 'Dados'], ['fora', 'Ligações a fora'], ['comum', 'Comum']]) {
+      const l = nos.filter((y) => y.tipo === k);
+      if (!l.length) continue;
+      titulos.push({ nome: n, x });
+      for (let i = 0; i < l.length; i += MAX) { l.slice(i, i + MAX).forEach((y, j) => { lugar.set(y.id, { x, y: 30 + j * (h + vaoY), no: y }); alto = Math.max(alto, 30 + (j + 1) * (h + vaoY)); }); x += w + (i + MAX < l.length ? 14 : vaoX); }
+    }
+    const fios = setas.filter((s) => lugar.has(s.de) && lugar.has(s.para) && s.de !== s.para).map((s) => {
+      const [a, b] = [lugar.get(s.de), lugar.get(s.para)];
+      const [ay, by] = [a.y + h / 2, b.y + h / 2];
+      if (b.x > a.x) { const mx = (a.x + w + b.x) / 2; return { ...s, d: `M${a.x + w} ${ay}C${mx} ${ay} ${mx} ${by} ${b.x - 4} ${by}` }; }
+      if (b.x < a.x) { const mx = (a.x + b.x + w) / 2; return { ...s, volta: true, d: `M${a.x} ${ay}C${mx} ${ay} ${mx} ${by} ${b.x + w + 4} ${by}` }; }
+      return { ...s, d: `M${a.x + w} ${ay}C${a.x + w + 46} ${ay} ${a.x + w + 46} ${by} ${b.x + w + 4} ${by}` };
+    });
+    return { caixas: [...lugar.values()].map(({ x: cx, y, no }) => ({ ...no, x: cx, y })), fios, titulos, w, h, largura: x - vaoX + 56, altura: alto };
+  }
+
+  return { cenaPorTipo, PASSOS, TIPOS_ECRA, TIPOS_MODULO, TIPOS_PECA, USOS, LETRA, MAX, FORMAS, PASSO_DE, DE_QUEM, MAX_POR_PEDIDO, nomeDe, normalizar, vazio, opcao, codigoNovo, escolhida, existe, ligarMuda, mudaDe, ligadas, porPerceber, porOrdem, voltas, precisa, faltas, mudouAntes, marcarBase, cheio, estado, marcaDe, mudados, pedidos, ecrasPorOrdem, pastaDoRepo, textoPedido, prontoQuando, experimentar, cena };
 }));

@@ -937,7 +937,7 @@ const guiaDe = (packId, context) => (packId === 'tirar_de_texto' ? `O que é cad
 // And the principle of each page a request writes for (public/nova/principios.js).
 const PRINCIPIOS_DE = {
   caderno_folha: ['Caderno'], caderno_ler: ['Caderno'], caderno_corrigir: ['Caderno'],
-  codigo_ecras: ['Código', 'Ecrãs'], codigo_estrutura: ['Código', 'Desenho'], codigo_tecnologia: ['Código', 'Decisões'], codigo_pecas: ['Código', 'Desenho'],
+  codigo_ler: ['Código'], codigo_ecras: ['Código', 'Ecrãs'], codigo_estrutura: ['Código', 'Desenho'], codigo_tecnologia: ['Código', 'Decisões'], codigo_pecas: ['Código', 'Desenho'],
   canvas_ajuda: ['Canvas'], canvas_inteiro: ['Canvas'], canvas_ler: ['Canvas'], opcoes_decisao: ['Decisões'], comparar_fontes: ['Decisões'], desenhar: ['Desenho'], criticar_desenho: ['Desenho'],
   preparar_pedido: ['Trabalho', 'Ecrãs'], split_task: ['Plano', 'Trabalho'], dividir_pecas: ['Plano', 'Trabalho'],
 };
@@ -953,7 +953,7 @@ PACKS.perguntas_pesquisa = perguntasPesquisa;
 PACKS.resumir_pesquisa = resumirPesquisa;
 PACKS.desenhar = desenhar;
 PACKS.caderno_corrigir = cadernoCorrigir;
-{ const c = require('./packs-codigo'); Object.assign(PACKS, { codigo_ecras: c.codigoEcras, codigo_estrutura: c.codigoEstrutura, codigo_tecnologia: c.codigoTecnologia, codigo_pecas: c.codigoPecas }); }
+{ const c = require('./packs-codigo'); Object.assign(PACKS, { codigo_ler: c.codigoLer, codigo_ecras: c.codigoEcras, codigo_estrutura: c.codigoEstrutura, codigo_tecnologia: c.codigoTecnologia, codigo_pecas: c.codigoPecas }); }
 PACKS.perceber_pedido = perceberPedido;
 PACKS.desenhar_diagrama = desenharDiagrama;
 PACKS.juntar_versoes = juntarVersoes;

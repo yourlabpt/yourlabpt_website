@@ -60,6 +60,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/conversa.js`, `projects/lib/nova-pagina.js` | «Trabalhar com a IA nesta página»: a conversa, e o que a IA lê e pode mudar em cada uma |
 | `projects/public/nova/plano-codigo.js` | O plano do código: os seis passos, o que cada coisa pode precisar, o que falta, o que mudou, e o texto de cada pedido. Puro, também no servidor e nos testes |
 | `projects/public/nova/pagina-codigo.js`, `codigo.css` | A página Código. (`codigo.js` é outra coisa: o leitor do código que já existe, no nível 4 do Desenho) |
+| `projects/lib/codigo-lido.js` | Do código que existe para o plano da página Código: ecrãs, módulos, tecnologia e classes, e juntar uma leitura nova à de antes. Puro, sem rede nem IA |
 | `projects/lib/nova-codigo.js`, `packs-codigo.js` | O que o projecto diz que pesa no código, os quatro métodos da IA, juntar o que trazem, conferir bibliotecas, mandar pedidos para Trabalho, e os repositórios que o Claude recebe para ler |
 | `projects/public/nova/pedido-ia.js`, `quem-responde.js` | Os géneros de pedido, a escolha do modelo, a lista de mudanças ao caderno, e «Que modelo faz o quê» |
 | `projects/lib/motores.js`, `llm-call.js` | Que modelo faz que trabalho, e como se fala com cada fornecedor |

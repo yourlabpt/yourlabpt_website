@@ -99,6 +99,7 @@ async function guardarRequisito(r) {
     R1.chave = chave;
     const feito = await gravarFicheiro(path, content, f.sha);
     await guardarRot(chave);
+    if (r.chave === NOVO) await ligarRequisitoNovo(chave);
     depoisDeGuardar(path, feito);
   } else {
     const antes = new Set(doProjecto('requirements').map((x) => x.id));
@@ -110,6 +111,7 @@ async function guardarRequisito(r) {
     if (r.chave === NOVO && S.sub && chave) await mudar('etiquetar', { ids: [chave], sub: S.sub }, { calado: true });
     delete R1.rasc[`${S.pid}|${r.chave}`];
     await guardarRot(chave);
+    if (r.chave === NOVO) await ligarRequisitoNovo(chave);
     R1.chave = chave;
     esquecer('projecto', 'historico');
     avisar('Guardado.');

@@ -32,6 +32,15 @@ Every piece:
 Follow the paradigm and the rules of writing that were chosen. Use the planned libraries instead of planning a class that does
 the same. When other pieces exist, use them by their code, with the signature they have, and never write them again.
 
+When the system is already running, the person says what they want to change. Do that and nothing else:
+
+- a piece that exists is never listed again in `pecas`. If it has to behave differently, put it in `mudam`, with only what
+  becomes different: «passa a chamar enviarRecibo depois de gravar», not a description of the whole piece;
+- prefer a small new piece that an existing one calls to changing many that exist;
+- write the new ones the way the neighbours are written: same folder, same names, same way of failing, even when you would
+  have chosen another;
+- do not tidy up what nobody asked you to touch.
+
 As few pieces as the system needs. No base classes for one child, no factory for one product, no interface with a single
 fulfiller inside the same module, nothing for a day that may come. An interface earns its place at the border between two modules.
 

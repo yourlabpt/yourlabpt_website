@@ -177,8 +177,9 @@ function cartaoFio(id, { junto = false } = {}) {
   const talvez = mods.filter((y) => y.de === 'talvez');
   const chips = mods.map((y) => `<button type="button" class="mp-mod ${y.de === 'talvez' ? 'talvez' : ''}" ${faz(() => irMapa(y.id))}>${h(y.m.nome)}</button>`).join('');
   const pergunta = talvez.length ? `<div class="mp-pergunta"><span>${talvez.length === 1 ? `É mesmo de «${h(talvez[0].m.nome)}»?` : `É de ${h(talvez.map((y) => `«${y.m.nome}»`).join(' e de '))}?`} <span class="m">Pelas palavras, parece.</span></span><span class="fila junta">${bt('Sim', () => guardarFios(talvez.map((y) => ({ a: pontaDe(y.m), b: id, porque: y.porque }))), 's')}${bt('Não', () => guardarFios([], talvez.map((y) => ({ a: pontaDe(y.m), b: id }))))}</span></div>` : '';
+  const noPlano = noPlanoDoCodigo(id);
   const podeLigar = !['requisito', 'bloco', 'area', 'codigo', 'dados'].includes(x.no.tipo);
-  return cartao(`<div class="fila entre"><h3>Do negócio ao código</h3><span class="fila junta">${chips || '<span class="m">Ainda sem módulo</span>'}</span></div>${pergunta}${linhasF ? `<dl class="mp-fio">${linhasF}</dl>` : talvez.length ? '' : '<p class="m">Ainda não está ligado a nada.</p>'}<div class="elos">${mods[0] ? elo(`Investigar «${mods[0].m.nome}» a fundo`, () => irMapa(mods[0].id)) : ''}${podeLigar ? elo('Ligar a um módulo', () => ligarAoModulo(x.no)) : ''}</div>`, `completo ${junto ? 'junto' : ''}`);
+  return cartao(`<div class="fila entre"><h3>Do negócio ao código</h3><span class="fila junta">${chips || '<span class="m">Ainda sem módulo</span>'}</span></div>${pergunta}${linhasF || noPlano ? `<dl class="mp-fio">${linhasF}${noPlano}</dl>` : talvez.length ? '' : '<p class="m">Ainda não está ligado a nada.</p>'}<div class="elos">${mods[0] ? elo(`Investigar «${mods[0].m.nome}» a fundo`, () => irMapa(mods[0].id)) : ''}${podeLigar ? elo('Ligar a um módulo', () => ligarAoModulo(x.no)) : ''}</div>`, `completo ${junto ? 'junto' : ''}`);
 }
 /** Uma função, para trás: as promessas que a nomeiam, ou o módulo em que está. */
 function fioDoCodigo(path, nome = '', soPromessas = false) {

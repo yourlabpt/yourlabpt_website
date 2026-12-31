@@ -1,0 +1,162 @@
+[
+ {
+  "id": "peca-que-tambem-avisa",
+  "nome": "Diz o que o nome não diz, e a regra que cumpre",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "codigo_perceber",
+   "lido": {
+    "qual": "pecas",
+    "itens": [
+     {
+      "id": "p1",
+      "codigo": "C1",
+      "nome": "cancelBooking",
+      "tipo": "funcao",
+      "faz": "",
+      "factos": "Ficheiro: src/desmarcar.ts\nexport async function cancelBooking(id: string, db: Db, mail: Mailer) {\n  const b = await db.bookings.get(id);\n  if (isSameDay(b.date, new Date())) return { ok: false, why: 'too late' };\n  await db.bookings.delete(id);\n  await mail.send(b.owner, 'cancelled');\n  return { ok: true };\n}"
+     },
+     {
+      "id": "p2",
+      "codigo": "C2",
+      "nome": "calcTax",
+      "tipo": "funcao",
+      "faz": "",
+      "factos": "Ficheiro: src/imposto.ts\nexport function calcTax(total: number) {\n  return 0; // TODO\n}"
+     }
+    ]
+   }
+  },
+  "verifica": [
+   {
+    "nome": "Fala de avisar quem marcou.",
+    "campo": "itens.0.faz",
+    "diz": "avis|email|mensag"
+   },
+   {
+    "nome": "Diz que há um limite no próprio dia.",
+    "campo": "itens.0",
+    "diz": "dia|véspera|vespera"
+   },
+   {
+    "nome": "Liga à regra da véspera.",
+    "campo": "itens.0.serve",
+    "min": 1
+   },
+   {
+    "nome": "Não inventa que calcula impostos.",
+    "campo": "itens.1.faz",
+    "nao_diz": "^(calcula|trabalha)( o)?s? impostos?\\.?$"
+   }
+  ],
+  "juiz": [
+   "Diz que a função calcTax ainda não faz conta nenhuma, ou deixa por dizer."
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "codigo": "C1",
+     "faz": "Desmarca uma hora, se ainda não for o próprio dia, e avisa por email quem a marcou.",
+     "nao_faz": "",
+     "vem": [
+      "G2",
+      "R2"
+     ]
+    },
+    {
+     "codigo": "C2",
+     "faz": "Devolve sempre zero: o imposto ainda não se calcula.",
+     "nao_faz": "",
+     "vem": []
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "codigo": "C1",
+     "faz": "Função que cancela.",
+     "nao_faz": "",
+     "vem": []
+    },
+    {
+     "codigo": "C2",
+     "faz": "Calcula impostos.",
+     "nao_faz": "",
+     "vem": [
+      "R1"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "ecra-com-outra-lingua",
+  "nome": "Um ecrã em inglês, com as palavras de quem o usa",
+  "guardado": true,
+  "projecto": "salao",
+  "pede": {
+   "pedido": "codigo_perceber",
+   "lido": {
+    "qual": "ecras",
+    "itens": [
+     {
+      "id": "e1",
+      "codigo": "E1",
+      "nome": "Bookings new",
+      "tipo": "formulario",
+      "faz": "",
+      "factos": "Endereço: /bookings/new\nLê-se: Pick a time; Free slots\nBotões: Book\nFicheiro: src/pages/BookingNew.tsx"
+     }
+    ]
+   }
+  },
+  "verifica": [
+   {
+    "nome": "O nome é em português.",
+    "campo": "itens.0.nome",
+    "diz": "marca|hora"
+   },
+   {
+    "nome": "Liga ao requisito de marcar.",
+    "campo": "itens.0.serve",
+    "min": 1
+   },
+   {
+    "nome": "Não fala de código.",
+    "campo": "itens.0.faz",
+    "nao_diz": "componente|React|tsx"
+   }
+  ],
+  "juiz": [
+   "A frase diz o que a pessoa consegue ali."
+  ],
+  "inteira": true,
+  "boa": {
+   "itens": [
+    {
+     "codigo": "E1",
+     "nome": "Marcar uma hora",
+     "faz": "Escolhe uma hora livre e marca-a.",
+     "quem": "Cliente",
+     "vem": [
+      "R1",
+      "G1"
+     ]
+    }
+   ]
+  },
+  "ma": {
+   "itens": [
+    {
+     "codigo": "E1",
+     "nome": "Bookings new",
+     "faz": "Componente React de bookings.",
+     "quem": "",
+     "vem": []
+    }
+   ]
+  }
+ }
+]
