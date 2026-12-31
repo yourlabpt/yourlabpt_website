@@ -17,12 +17,13 @@ const SQ = require('../public/nova/sequencia');
 const Caderno = require('../public/nova/caderno');
 const Estados = require('../public/nova/estados');
 const PlanoCodigo = require('../public/nova/plano-codigo');
+const Caminhos = require('../public/nova/caminhos');
 
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
 
   const oCodigo = (n, sub) => { const k = subValido(n, sub) || ''; if (!n.codigos[k]) n.codigos[k] = PlanoCodigo.vazio(); return n.codigos[k]; };
-  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, JQ.MAX.passos), falha: texto(j.falha, 300), desenho: JQ.normalizar(j.desenho), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
+  const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, JQ.MAX.passos), falha: texto(j.falha, 300), desenho: JQ.normalizar(j.desenho), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40), actor: ['pessoa', 'sistema'].includes(j.actor) ? j.actor : '', percurso: Caminhos.percurso(j.percurso), doMapa: j.doMapa === true && Boolean(Caminhos.percurso(j.percurso)) } : null);
   const ponto = (p) => (p && texto(p.em) ? Object.fromEntries(Object.entries({ em: texto(p.em, 40), ambiente: p.ambiente === 'teste' ? 'teste' : 'producao', demoraMs: p.demoraMs, codigo: p.codigo, erro: p.erro ? texto(p.erro, 200) : undefined, pedidos: p.pedidos, erros: p.erros, disco: p.disco, carga: p.carga }).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null);
 
   function normalizar(n) {
@@ -117,7 +118,28 @@ module.exports = function registos(h) {
       const j = guardarOuCriar(n.jornadas, a.id, 'Jornada', { id: novoId('jor'), sub: subValido(n, a.sub) });
       // What was approved and then changed is a draft again: someone has to look at it.
       Object.assign(j, { titulo: a.titulo, quem: a.quem, passos, desenho, falha: a.falha !== undefined ? a.falha : j.falha, estado: 'rascunho', em: ctx.agora });
+      if (a.actor !== undefined) j.actor = a.actor === 'sistema' ? 'sistema' : 'pessoa';
       return { id: j.id, aviso: 'Jornada guardada, em rascunho.' };
+    },
+    /**
+     * A journey as a path of clicks on the map of the screens (public/nova/caminhos.js). One that was born from the map has its
+     * steps written from it, and they follow it; one that somebody drew keeps the drawing, and only gains the path.
+     */
+    jornada_caminho(n, a, ctx) {
+      const antes = a.id && achar(n.jornadas, a.id, 'Jornada');
+      const sub = antes ? antes.sub : subValido(n, a.sub) || '';
+      if (antes && a.percurso === null) { Object.assign(antes, { percurso: null, doMapa: false }); return { id: antes.id, aviso: 'O caminho volta a ler-se dos passos.' }; }
+      const p = Caminhos.percurso(a.percurso) || erro('Falta escolher pelo menos um clique.');
+      const ecras = new Map((n.codigos[sub]?.ecras || []).map((e) => [e.id, e]));
+      const perdido = [p.inicio, ...p.passos.flatMap((x) => [x.de, x.para])].find((id) => id && !ecras.has(id));
+      if (perdido) erro('Um dos ecrãs deste caminho já não existe. Escolha-o outra vez.');
+      if (!antes && !texto(a.titulo)) erro('O que quer conseguir quem faz isto?');
+      const j = antes || guardarOuCriar(n.jornadas, '', 'Jornada', { id: novoId('jor'), sub });
+      if (!antes) Object.assign(j, { titulo: texto(a.titulo, 160), quem: texto(a.quem, 160) || 'Quem usa', falha: '', passos: [], desenho: null, actor: 'pessoa' });
+      const nosso = n.subs.find((s) => s.id === sub)?.nome || ctx.project?.name || 'A aplicação';
+      if (!antes || antes.doMapa || !antes.passos.length) { const desenho = JQ.normalizar(Caminhos.emDesenho(j.quem, nosso, p, (id) => ecras.get(id)?.nome || 'outro ecrã')); Object.assign(j, { desenho, passos: JQ.passosDe(desenho), doMapa: true }); }
+      Object.assign(j, { percurso: p, estado: 'rascunho', em: ctx.agora });
+      return { id: j.id, aviso: antes ? 'Caminho guardado.' : 'Jornada guardada, em rascunho.' };
     },
     /** The board of a journey, as it is now. Its lines of text follow the drawing. */
     jornada_desenhar(n, a, ctx) {
@@ -125,7 +147,8 @@ module.exports = function registos(h) {
       const desenho = lerDesenho(a.desenho);
       if (JSON.stringify(desenho) === JSON.stringify(j.desenho)) return { aviso: '' };
       const era = j.estado;
-      Object.assign(j, { desenho, passos: JQ.passosDe(desenho), estado: 'rascunho', em: ctx.agora });
+      // Somebody drew it by hand: from now on the steps are theirs, and the path stays beside them.
+      Object.assign(j, { desenho, passos: JQ.passosDe(desenho), estado: 'rascunho', em: ctx.agora, doMapa: false });
       return { aviso: era === 'aprovada' ? 'Mudou: a jornada volta a rascunho.' : '' };
     },
     jornada_aprovar(n, a, ctx) {
@@ -272,6 +295,33 @@ module.exports = function registos(h) {
       if (!x || Object.keys(campos).some((k) => k !== 'serve')) c.v[PlanoCodigo.PASSO_DE[qual]] += 1;
       return { id: y.id, aviso: '', registo: `Código: ${y.codigo} ${y.nome}` };
     },
+    /**
+     * One click more on a screen, said by a person. If the screen is already written, this is something it has to change: it
+     * goes to the request of that screen, in the same words, and leaves it if the click is taken away.
+     */
+    codigo_clique(n, a) {
+      const c = oCodigo(n, a.sub);
+      const e = achar(c.ecras, a.ecra, 'Ecrã');
+      const dito = (k) => { const t = k.para && c.ecras.find((x) => x.id === k.para); return `Juntar «${k.em || `Ir para ${t?.nome}`}»${t ? `, que abre ${t.codigo} ${t.nome}` : ', sem sair do ecrã'}.`; };
+      const semIsso = (k) => e.muda.replace(dito(k), '').replace(/\s+/g, ' ').trim();
+      if (a.apagar) {
+        const k = achar(e.cliques, a.id, 'Clique');
+        if (k.de !== 'pessoa') erro('Este clique está no código ou no desenho. Peça a mudança do ecrã para o tirar.');
+        e.muda = semIsso(k); e.cliques = e.cliques.filter((x) => x !== k); if (!e.cliques.some((x) => x.para === k.para)) e.vai = e.vai.filter((x) => x !== k.para);
+        c.v.ecras += 1;
+        return { aviso: 'Clique tirado.' };
+      }
+      const k = { id: novoId('clq'), em: texto(a.em, 80), para: texto(a.para, 60), de: 'pessoa' };
+      if (k.para) achar(c.ecras, k.para, 'O ecrã para onde vai');
+      if (!k.em) erro('Em que é que se toca? Escreva o que lá se lê.');
+      if (e.cliques.length >= 40) erro('Já não cabem mais cliques neste ecrã.');
+      if (e.cliques.some((x) => Caminhos.liso(x.em) === Caminhos.liso(k.em) && x.para === k.para)) erro('Esse clique já lá está.');
+      e.cliques.push(k); if (k.para && k.para !== e.id && !e.vai.includes(k.para)) e.vai.push(k.para);
+      const pede = PlanoCodigo.existe(e);
+      if (pede) e.muda = `${e.muda} ${dito(k)}`.trim();
+      c.v.ecras += 1;
+      return { id: k.id, aviso: pede ? 'Fica no plano, e no pedido deste ecrã.' : 'Clique guardado.' };
+    },
     /** Out go one or several, and everything that pointed at them stops pointing. «Anular» brings back both. */
     codigo_apagar(n, a, ctx) {
       const qual = PlanoCodigo.PASSO_DE[a.qual] ? a.qual : erro('Não sei o que é isso.');
@@ -330,7 +380,8 @@ module.exports = function registos(h) {
       const lixo = paraLixo(n, 'codigo', `${x.codigo} ${x.nome}`, { antes: JSON.parse(JSON.stringify({ ecras: c.ecras, modulos: c.modulos, pecas: c.pecas, repos: c.repos })), saem: [x.id], qual }, ctx, { codigo: texto(a.sub) });
       for (const s of x.serve) if (!y.serve.some((z) => z.id === s.id) && y.serve.length < 60) y.serve.push(s);
       if (qual === 'ecras' && !y.desenho) y.desenho = x.desenho;
-      for (const k of ['ecras', 'modulos', 'pecas']) for (const z of c[k]) { for (const campo of ['vai', 'usa', 'ecras']) if (Array.isArray(z[campo]) && z[campo].includes(x.id)) z[campo] = [...new Set(z[campo].map((v) => (v === x.id ? y.id : v)))].filter((v) => v !== z.id); if (z.modulo === x.id) z.modulo = y.id; if (z.ecra === x.id) z.ecra = y.id; }
+      for (const k of ['ecras', 'modulos', 'pecas']) for (const z of c[k]) { for (const campo of ['vai', 'usa', 'ecras']) if (Array.isArray(z[campo]) && z[campo].includes(x.id)) z[campo] = [...new Set(z[campo].map((v) => (v === x.id ? y.id : v)))].filter((v) => v !== z.id); for (const q of z.cliques || []) if (q.para === x.id) q.para = y.id; if (z.modulo === x.id) z.modulo = y.id; if (z.ecra === x.id) z.ecra = y.id; }
+      for (const j of n.jornadas) if (qual === 'ecras' && j.percurso) for (const q of [j.percurso, ...j.percurso.passos]) for (const k of ['inicio', 'de', 'para']) if (q[k] === x.id) q[k] = y.id;
       c[qual] = c[qual].filter((z) => z !== x);
       return { id: y.id, aviso: `${x.nome} passou a ser ${y.codigo} ${y.nome}.`, anular: lixo.id };
     },

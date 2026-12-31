@@ -494,6 +494,14 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Pede-se em qualquer passo.** Os pedidos deixaram de ser o sexto passo: são um botão ao lado. A caixa «Pedir à IA» fala da coisa que está aberta, e mostra o pedido inteiro antes de ele ir. Um pedido vai sozinho, com os que escrevem aquilo de que precisa, e não com todos os que estão antes na lista.
     - **Uma leitura do disco de cada vez.** Depois de o servidor arrancar, dois pedidos ao mesmo tempo podiam pôr uma cópia antiga do projecto por cima do que se acabava de gravar. Há agora um só projecto em memória (`split-store.js`, `api.js`).
 40. **Os estados desenham-se sem nada por cima de nada,** a pedido do Tulio (31-12-2026). O segundo desvio do mesmo estado vai para a coluna do lado. Cada seta que não vai direita tem uma faixa só dela entre as caixas, e o que se diz dela escreve-se inteiro onde não houver nada: se não couber, o espaço alarga. (`cena`, em `public/nova/estados.js`)
+41. **As jornadas são caminhos de cliques, por actor,** a pedido do Tulio (31-12-2026). (`public/nova/caminhos.js`, `jornadas-mapa.js`)
+    - **Primeiro escolhe-se quem anda.** Uma pessoa, ou não: um serviço de fora, um relógio. De uma pessoa vêem-se os ecrãs que usa, em colunas: onde começa, a um clique, a dois. De quem não é uma pessoa, os passos das jornadas dele.
+    - **Cada linha é um clique.** Dentro de cada ecrã está tudo em que se toca, e a seta sai dessa linha. O que não sai do ecrã também lá está. As setas que voltam atrás só se desenham quando interessam, por cima das caixas e nunca através delas.
+    - **Onde não se vê como se chega, diz-se.** Um ecrã de onde se vai para outros e a que nada leva também é um princípio, com essa marca, até alguém dizer que se começa ali ou que botão o abre.
+    - **Um caminho de cada vez.** Escolhe-se uma jornada, ou toca-se num ecrã, e só esse caminho fica à vista, numerado, no mapa e numa tira com as fotografias.
+    - **Diz-se o que é comprido.** Conta-se cada clique; passando de cinco, avisa-se. Diz-se se há um caminho mais curto, e que botão poupava mais.
+    - **Não há uma segunda cópia.** Os cliques são os do plano do código (`cliques` em cada ecrã): lêem-se do código (o texto do botão e o que ele abre) e dos ecrãs desenhados, sem IA, e outra vez quando mudam. Um clique que uma pessoa junta entra no pedido desse ecrã, e sai de lá quando o código já o tem.
+    - **Uma jornada guarda o seu caminho** (`percurso`). Se um ecrã deixar de ter aquele botão, a jornada diz que se partiu, e onde. Os passos de uma jornada feita no mapa escrevem-se sozinhos; os que alguém desenhou não se mexem. Uma jornada antiga procura-se no mapa pelos passos dela, e uma pessoa confirma.
 
 ## Por decidir
 

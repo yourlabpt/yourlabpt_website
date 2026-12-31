@@ -12,6 +12,7 @@ const Caderno = require('../public/nova/caderno');
 const Estados = require('../public/nova/estados');
 const SQ = require('../public/nova/sequencia');
 const JQ = require('../public/nova/jornada-quadro');
+const Caminhos = require('../public/nova/caminhos');
 const mockupSessions = require('./mockup-sessions');
 const codigoLido = require('./codigo-lido');
 const ecraVivo = require('./ecra-vivo');
@@ -28,7 +29,7 @@ const LUGAR = Object.keys(NOMES);
 function ecrasDesenhados(project) {
   const n = nova.ler(project);
   const diz = (id) => ({ serve: n.ecras?.[id]?.serve || '', jornada: n.ecras?.[id]?.jornada || '' });
-  const daqui = mockupSessions.listSessions(project).filter((m) => m.status !== 'discarded').map((m) => ({ id: m.id, nome: m.title || texto(m.promptText, 60), texto: m.promptText || '', ficheiro: m.approvedPath || '', ...diz(m.id) }));
+  const daqui = mockupSessions.listSessions(project).filter((m) => m.status !== 'discarded').map((m) => ({ id: m.id, nome: m.title || texto(m.promptText, 60), texto: m.promptText || '', ficheiro: m.approvedPath || '', iteracao: lista(m.iterations).at(-1)?.id || '', ...diz(m.id) }));
   const ha = new Set(daqui.map((x) => x.ficheiro).filter(Boolean));
   const doRepo = lista(project.workspace?.snapshot?.mockup?.screens).filter((x) => !ha.has(`yourlab/mockup/${x.file}`)).map((x) => ({ id: `repo:${x.file}`, nome: x.title || x.file, texto: '', ficheiro: `yourlab/mockup/${x.file}`, ...diz(`repo:${x.file}`) }));
   return [...daqui, ...doRepo].filter((x) => x.nome);
@@ -300,7 +301,7 @@ function paraFicheiro(project, sub = '') {
  * and the parts of the drawing. `indice` and `textos` come from the repository; without them only the platform is read.
  * Ties are made where something says so: the same folder, a requirement that names the function, a screen with the same name.
  */
-function lerExistente(project, sub, { indice = null, textos = new Map(), desenhadas = [], sha = '', imagens = new Map(), quem }) {
+function lerExistente(project, sub, { indice = null, textos = new Map(), desenhadas = [], sha = '', imagens = new Map(), desenhos = new Map(), quem }) {
   const n0 = nova.ler(project);
   const blocos = n0.blocos.filter((x) => !sub || x.sub === sub);
   let lido = null;
@@ -342,6 +343,14 @@ function lerExistente(project, sub, { indice = null, textos = new Map(), desenha
       // What somebody asked the drawing to be is not what the screen does.
       if (y.faz && e.texto && y.faz === texto(e.texto, 300)) y.faz = '';
       if (!antes.has(y.id)) liga(y, [`ecra:${e.id}`, `requisito:${e.serve}`, `jornada:${e.jornada}`]);
+    }
+    // What one presses on a drawn screen, by the words that are there: the one with the name of another screen opens it.
+    for (const y of c.ecras) {
+      const d = y.desenho && desenhos.get(y.desenho);
+      if (!d) continue;
+      const alvo = (q) => { const f1 = String(q.link).split(/[?#]/)[0].split('/').pop().replace(/\.html?$/, ''); const l = c.ecras.filter((x) => x !== y && !x.cod?.saiu); return l.find((x) => f1.length > 2 && liso(x.nome) === liso(f1)) || l.map((x) => [x, Caminhos.parecido(q.em, x.nome)]).filter(([, k]) => k >= 0.8).sort((a, b) => b[1] - a[1])[0]?.[0]; };
+      codigoLido.porCliques(y, codigoLido.cliquesDoTexto(d.html, { tudo: true }).filter((q) => q.em).slice(0, 14).map((q) => ({ em: q.em, para: alvo(q)?.id || '' })), 'desenho');
+      y.desenhoLido = d.versao;
     }
     // The parts of the drawing: the ones with code are the modules that were just found; the others are still to write.
     const comPecas = new Set(blocos.map((b) => b.pai).filter(Boolean));

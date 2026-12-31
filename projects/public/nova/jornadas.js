@@ -165,10 +165,11 @@ async function requisitoDoPasso(q, passo, ligar) {
 }
 
 // ---- a página ------------------------------------------------------------------------------
-const abrirJornada = async (id) => { await largarJornada(); R1.vista = 'jor'; await ir({ pag: 'Requisitos', vista: 'guiado' }); S.jn = id; desenhar(); };
+const abrirJornada = async (id) => { await largarJornada(); R1.vista = 'jor'; await ir({ pag: 'Requisitos', vista: 'guiado' }); S.jn = id; const j = N().jornadas.find((x) => x.id === id); Object.assign(JM, { jn: id, dest: '', sel: '', grava: null, actor: j ? CJ.chaveActor(j.quem) : JM.actor }); S.jv = j && !j.passos.length ? 'passos' : ''; desenhar(); };
 /** Mudar o objectivo de uma jornada, ou começar outra. Os passos desenham-se. */
-const editarJornada = (j, quem = '') => janela(j ? j.titulo : 'Nova jornada', [
-  { id: 'quem', nome: 'Quem é?', valor: j?.quem || quem, obrigatorio: true, ajuda: 'Um tipo de pessoa. Exemplo: quem procura casa' },
+const editarJornada = (j, quem = '', actor = '') => janela(j ? j.titulo : 'Nova jornada', [
+  { id: 'quem', nome: 'Quem é?', valor: j?.quem || quem, obrigatorio: true, ajuda: 'Um tipo de pessoa, um serviço de fora, um relógio. Exemplo: quem procura casa' },
+  { id: 'actor', nome: 'É uma pessoa?', tipo: 'escolha', valor: j?.actor || actor || 'pessoa', opcoes: [['pessoa', 'Sim'], ['sistema', 'Não: um serviço, um relógio ou outro sistema']] },
   { id: 'titulo', nome: 'O que quer conseguir?', valor: j?.titulo, obrigatorio: true, ajuda: 'Exemplo: marcar uma visita sem telefonar' },
   { id: 'falha', nome: 'E se correr mal?', valor: j?.falha, ajuda: 'Exemplo: se a hora já não estiver livre, propõe outra' },
   ...(j ? [] : [{ id: 'passos', nome: 'Já sabe os passos?', tipo: 'texto', linhas: 4, ajuda: 'Pode deixar em branco e desenhar. Ou um por linha: quem, dois pontos, o que faz.' }]),
@@ -180,20 +181,24 @@ const editarJornada = (j, quem = '') => janela(j ? j.titulo : 'Nova jornada', [
   return abrirJornada(r.id);
 }, { botao: j ? 'Guardar' : 'Desenhar' });
 
+const MODOS_J = [['', 'Caminhos'], ['passos', 'Passos'], ['seq', 'Sequência']];
 function jornadasNoQuadro() {
   const l = jornadasAqui();
   const j = jornadaAgora();
   const comJornada = new Set(l.flatMap((x) => [x.quem, ...desenhoAgora(x).raias.map((r) => r.nome)]).map((n) => n.toLowerCase()));
   const esquecidas = quemJaConhecemos().filter((n) => !comJornada.has(n.toLowerCase())).slice(0, 5);
   const quemFalta = esquecidas.length ? cartao(`<h3>Quem ainda não tem jornada</h3><p class="m">Estão no projecto, e ainda ninguém contou o que fazem.</p><div class="fila junta">${esquecidas.map((n) => bt(n, () => editarJornada(null, n), 's')).join('')}</div>`) : '';
+  if (!j && !S.jv && (oPlano().ecras.length || temDeOnde())) return caminhosJm() + quemFalta;
   if (!j) return cartao(`<h2>O que faz cada pessoa, passo a passo</h2><p>Escolha uma pessoa e desenhe o que ela faz do princípio ao fim, com quem está à volta. Sem falar de tecnologia.</p><div class="fila">${bt('Desenhar a primeira', () => editarJornada(null), 'p')}${bt('Pedir à IA uma proposta', rascunhoDe('jornadas'), 's')}</div>`) + quemFalta;
   const emSeq = S.jv === 'seq';
-  if (!emSeq) prepararJornada(j);
+  const emMapa = !S.jv;
+  if (!emSeq && !emMapa) prepararJornada(j);
   const escolher = `<nav class="abas vai-barra" aria-label="Jornada">${l.map((x) => `<button type="button" class="t" aria-pressed="${x === j}" title="${h(`${x.quem}: ${x.titulo}`)}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jn = x.id; desenhar(); })}>${h(curto(x.titulo, 34))}</button>`).join('')}<button type="button" class="t" ${faz(() => editarJornada(null))}>+ Nova jornada</button></nav>`;
   const aprovada = j.estado === 'aprovada';
-  const modo = `<nav class="abas vai-barra" aria-label="Como ver esta jornada">${[['', 'Passos'], ['seq', 'Sequência']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.jv || '') === k}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jv = k; desenhar(); })}>${t}</button>`).join('')}</nav>`;
-  if (emSeq) return cartaoRepetidas() + escolher + modo + sequenciaDaJornada(j);
-  return `${cartaoRepetidas()}${escolher}${modo}<section class="b mesa-c4 em-foco"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
+  const modo = `<nav class="abas vai-barra" aria-label="Como ver esta jornada">${MODOS_J.map(([k, t]) => `<button type="button" class="t" aria-pressed="${(S.jv || '') === k}" ${faz(async () => { await largarJornada(); await largarSequencia(); S.jv = k; if (!k) Object.assign(JM, { jn: j?.id || '', dest: '', actor: j ? CJ.chaveActor(j.quem) : JM.actor }); desenhar(); })}>${t}</button>`).join('')}</nav>`;
+  if (emMapa) return cartaoRepetidas() + modo + caminhosJm() + quemFalta;
+  if (emSeq) return cartaoRepetidas() + modo + escolher + sequenciaDaJornada(j);
+  return `${cartaoRepetidas()}${modo}${escolher}<section class="b mesa-c4 em-foco"><div class="fila entre"><div><h2>${h(j.titulo)}</h2><p class="m">${h(j.quem)}. ${aprovada ? 'Aprovada.' : 'Em rascunho.'}${j.falha ? ` Se correr mal: ${h(j.falha)}` : ''}</p></div><span class="fila junta"><span class="m" data-guardado role="status"></span></span></div>
 <div data-jornada></div>
 <p class="dica"><b>Agora:</b> <span data-dica-jornada>${h(JQ.dica(desenhoAgora(j), j))}</span></p>
 <div class="fila">${aprovada ? bt('Ver o desenho', () => ir({ pag: 'Desenho' }), 'p') : bt('Está certo, aprovar', async () => { await largarJornada(); await mudar('jornada_aprovar', { id: j.id }); }, 'p')}${bt('Mudar o objectivo', () => editarJornada(j), 's')}${bt('Pedir outra à IA', rascunhoDe('jornadas'), 's')}${bt('Apagar', async () => { await largarJornada(); await mudar('jornada_apagar', { id: j.id }); })}</div></section>${cartaoFio(`jornada:${j.id}`)}${quemFalta}`;

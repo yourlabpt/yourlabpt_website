@@ -29,6 +29,7 @@ const workspaceIo = require('./workspace-io');
 const gitRepositories = require('./git-repositories');
 const { recordAiRun } = require('./ai-runs');
 const fs = require('fs').promises;
+const mockupSessions = require('./mockup-sessions');
 const path = require('path');
 const dns = require('dns').promises;
 const net = require('net');
@@ -321,8 +322,11 @@ function registerNovaRoutes(app, deps) {
           indice = await codeOutline.buildCodeIndex(guarda);
           indice = indice.files.some((f) => f.symbols.length || /\.html?$/i.test(f.path)) ? codeNotes.join(indice, await codeNotes.read(dataDir, req.loadedProject.id).catch(() => ({}))) : null;
         }
+        // The words on the drawn screens, in the version of now: what one presses there is part of the paths.
+        const desenhos = new Map();
+        for (const s of codigo.ecrasDesenhados(req.loadedProject)) { const html = s.iteracao ? await mockupSessions.loadIterationHtml({ dataDir, readJson: async (p) => JSON.parse(await fs.readFile(p, 'utf8')) }, req.loadedProject.id, s.iteracao).catch(() => '') : textos.get(s.ficheiro) || ''; if (html) desenhos.set(s.id, { html, versao: s.iteracao || s.ficheiro }); }
         let r = null;
-        const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, sha, imagens, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
+        const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, sha, imagens, desenhos, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
         const muda = [r.novos && `${r.novos} ${r.novos === 1 ? 'coisa nova' : 'coisas novas'}`, r.escritos && `${r.escritos} do plano já ${r.escritos === 1 ? 'está escrita' : 'estão escritas'}`, r.ligadas && `${r.ligadas} ${r.ligadas === 1 ? 'ligação' : 'ligações'} ao que o projecto diz`, r.sairam && `${r.sairam} já não ${r.sairam === 1 ? 'está' : 'estão'} no código`].filter(Boolean);
         return res.json({ ...saiu, comCodigo: Boolean(indice), contas: r, aviso: `${indice ? 'Li o código' : 'Li o que já havia no projecto'}: ${muda.join(', ') || 'nada de novo'}.` });
       }

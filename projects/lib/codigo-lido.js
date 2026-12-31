@@ -112,6 +112,31 @@ function palavrasDe(t) {
     links: [...t.matchAll(/\b(?:href|to|routerLink|action)=\{?\s*["'`]([^"'`]+)["'`]/g), ...t.matchAll(/\b(?:navigate|push|replace|redirect|goto|navigateTo|linkTo)\(\s*(?:\{\s*(?:to|pathname)\s*:\s*)?["'`]([^"'`]+)["'`]/g), ...t.matchAll(/\blocation(?:\.href)?\s*=\s*["'`]([^"'`]+)["'`]/g), ...t.matchAll(/\b(?:to|pathname)\s*:\s*["'`](\/[^"'`]*)["'`]/g)].map((m) => m[1]).filter((v) => !/^(https?:|mailto:|tel:|#|data:|javascript:)/.test(v)),
   };
 }
+const ONDE = /\b(?:href|to|routerLink|action)=\{?\s*["'`]([^"'`]+)["'`]|\b(?:navigate|push|replace|redirect|goto|navigateTo|linkTo)\(\s*(?:\{\s*(?:to|pathname)\s*:\s*)?["'`]([^"'`]+)["'`]|\blocation(?:\.href)?\s*=\s*["'`]([^"'`]+)["'`]/;
+const LEVA = /\b(?:href|to|routerLink|action|on[A-Z]\w*|onclick|@click|v-on:click|\(click\))=/;
+/**
+ * What one presses and where it leads: the words on the button beside the address it opens. A handler that is only a name is
+ * looked up in the same text. `tudo`: also the ones that lead nowhere (a drawing has no addresses, only words).
+ */
+function cliquesDoTexto(t, { tudo = false } = {}) {
+  const out = []; const ha = new Set();
+  for (const m of t.matchAll(/<([A-Za-z][\w.]*)\b((?:[^<>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*)>/g)) {
+    const [inteiro, tag, attrs] = m;
+    const botao = /^(a|button)$/i.test(tag) || /Button|Link/.test(tag);
+    if (/^(form|img|link|script|svg|path|use|div|section|main|body)$/i.test(tag) && !LEVA.test(attrs)) continue;
+    if (!LEVA.test(attrs) && !(tudo && botao)) continue;
+    let o = attrs.match(ONDE);
+    if (!o) { const n = attrs.match(/\bon[A-Z]\w*=\{\s*(?:\(\)\s*=>\s*)?(\w+)\s*(?:\(\s*\))?\s*\}/)?.[1]; const i = n ? t.search(new RegExp(`(?:function\\s+${n}\\b|\\b(?:const|let|var)\\s+${n}\\s*=)`)) : -1; if (i >= 0) { const corpo = t.slice(i, i + 700); const fim = corpo.slice(8).search(/\n\s{0,2}(?:const|let|var|function|return|export)\b/); o = corpo.slice(0, fim > 0 ? fim + 8 : 700).match(ONDE); } }
+    const link = o ? o[1] || o[2] || o[3] || '' : '';
+    if (!link && !tudo) continue;
+    const dentro = attrs.trim().endsWith('/') ? '' : t.slice(m.index + inteiro.length, m.index + inteiro.length + 600).split(new RegExp(`</${tag.replace('.', '\\.')}>`))[0];
+    const em = [limpo(dentro), attrs.match(/\b(?:title|label|aria-label|text)=\{?["'`]([^"'`]{2,60})["'`]/)?.[1] || ''].map((x) => x.replace(/^[^\p{L}\d]+|[\s→›»>]+$/gu, '')).find(ditoCurto) || '';
+    const k = `${liso(em)}|${link}`;
+    if ((!em && !link) || /^(form)$/i.test(tag) || ha.has(k)) continue;
+    ha.add(k); out.push({ em, link });
+  }
+  return out.slice(0, 60);
+}
 function tipoDoEcra(x, p) {
   const n = liso(`${x.caminho || ''} ${x.simbolo || ''} ${semFim(x.ficheiro)}`);
   const c = partesDoEndereco(x.caminho || '');
@@ -166,6 +191,8 @@ function lerEcras(indice, textos) {
     return f;
   };
   const vai = ditos.map((d, i) => [...new Set(d.links.map((v) => alvoDe(v, i)))].filter((k) => k >= 0 && k !== i));
+  // The words one presses, beside the screen they open.
+  const toca = l.map((x, i) => { const ha = new Set(); return feitoDe[i].filter((p) => !moldura(p)).flatMap((p) => cliquesDoTexto(textos.get(p) || '')).filter((q) => q.em && !/^(https?:|mailto:|tel:|#|data:|javascript:)/.test(q.link)).map((q) => ({ em: q.em, k: alvoDe(q.link, i) })).filter((q) => q.k >= 0 && q.k !== i && !ha.has(`${liso(q.em)}|${q.k}`) && ha.add(`${liso(q.em)}|${q.k}`)).slice(0, 24); });
   // On a phone one screen opens another by its name.
   l.forEach((x, i) => { if (!x.caminho && x.simbolo) { const t = textos.get(x.ficheiro) || ''; l.forEach((y, k) => { if (k !== i && y.simbolo && new RegExp(`\\b${y.simbolo}\\b`).test(t) && !vai[i].includes(k)) vai[i].push(k); }); } });
   // Screens that share one object open each other by calling a function the other one gave it.
@@ -180,7 +207,7 @@ function lerEcras(indice, textos) {
   nomes.forEach((n, i) => { if (l[i].caminho && l[i].caminho !== '/' && nomes.indexOf(n) !== i) nomes[i] = nomeDoEcra({ ...l[i], simbolo: '' }, ditos[i]); });
   return l.map((x, i) => ({
     chave: x.caminho || x.ficheiro, caminho: x.caminho || '', ficheiro: x.ficheiro, simbolo: x.simbolo || '', nome: nomes[i], tipo: tipoDoEcra(x, ditos[i]), quem: /(^|\/)admin/i.test(x.caminho || x.ficheiro) ? 'Quem administra' : '',
-    faz: frase(daqui.get(x.ficheiro)?.d), mostra: [...ditos[i].titulos, ...ditos[i].campos].slice(0, 8), accoes: ditos[i].botoes, vai: vai[i].map((k) => l[k].caminho || l[k].ficheiro),
+    faz: frase(daqui.get(x.ficheiro)?.d), mostra: [...ditos[i].titulos, ...ditos[i].campos].slice(0, 8), accoes: ditos[i].botoes, vai: vai[i].map((k) => l[k].caminho || l[k].ficheiro), cliques: toca[i].map((q) => ({ em: q.em, para: l[q.k].caminho || l[q.k].ficheiro })),
   }));
 }
 
@@ -383,6 +410,13 @@ function ler(indice0, textos = new Map(), { desenhadas = [] } = {}) {
   return { ecras, modulos: m.modulos.map(({ caminhos, ...x }) => x), pecas: p.pecas, tecnologia: lerTecnologia(indice, textos, leitura), dificuldades: leitura.dificuldades.map((d) => d.frase), contas: { ficheiros: indice.files.length, linhas: indice.files.reduce((n, f) => n + f.lines, 0), pecasFora: p.deFora, testesSoltos: p.testesSoltos, modulosFora: m.deFora } };
 }
 
+/** The clicks read from one place take the place of the ones read from there before. One a person had asked for and is now there is no longer asked. */
+function porCliques(y, novos, de) {
+  const igual = (a, b) => liso(a.em) === liso(b.em) && a.para === b.para;
+  const lidos = novos.map((q) => ({ id: `${de[0]}:${PC.marca(`${liso(q.em)}|${q.para}`)}`, em: q.em, para: q.para, de }));
+  y.cliques = [...lidos, ...lista(y.cliques).filter((q) => q.de !== de && !lidos.some((z) => igual(z, q)))].slice(0, 40);
+}
+
 /**
  * Puts a reading into a plan. What was there keeps its words, its ties and its code; only the facts change.
  * @returns how much is new, how much was planned and is now written, and how much left the code.
@@ -413,7 +447,7 @@ function juntarLido(c, lido, { em = '', por = '' } = {}) {
   const troca = (qual, l) => lista(l).map((k) => mapas[qual].get(k)).filter(Boolean);
   // What a person tied to something that is not written yet is a plan, and stays.
   const porFazer = (qual, l) => lista(l).filter((id) => { const y = deId(qual, id); return y && !y.cod; });
-  for (const x of lido.ecras) { const y = deId('ecras', mapas.ecras.get(x.chave)); if (!y) continue; y.caminho = x.caminho; y.vai = [...new Set([...troca('ecras', x.vai), ...lista(y.vai)])]; if (!lista(y.mostra).length) y.mostra = x.mostra; if (!lista(y.accoes).length) y.accoes = x.accoes; if (!y.quem) y.quem = x.quem; }
+  for (const x of lido.ecras) { const y = deId('ecras', mapas.ecras.get(x.chave)); if (!y) continue; y.caminho = x.caminho; y.vai = [...new Set([...troca('ecras', x.vai), ...lista(y.vai)])]; if (!lista(y.mostra).length) y.mostra = x.mostra; if (!lista(y.accoes).length) y.accoes = x.accoes; if (!y.quem) y.quem = x.quem; porCliques(y, lista(x.cliques).map((q) => ({ em: q.em, para: mapas.ecras.get(q.para) || '' })).filter((q) => q.para), 'codigo'); }
   for (const x of lido.modulos) { const y = deId('modulos', mapas.modulos.get(x.chave)); if (!y) continue; y.usa = [...new Set([...troca('modulos', x.usa), ...porFazer('modulos', y.usa)])]; y.ecras = [...new Set([...troca('ecras', x.ecras), ...lista(y.ecras)])]; if (!y.pasta) y.pasta = x.fontes.find((f) => !/\.\w+$/.test(f)) || pastaDe(x.fontes[0] || ''); }
   for (const x of lido.pecas) { const y = deId('pecas', mapas.pecas.get(x.chave)); if (!y) continue; Object.assign(y, { ficheiro: x.ficheiro, metodos: x.metodos.length ? x.metodos.map((m) => ({ ...m, faz: m.faz || lista(y.metodos).find((k) => k.assinatura.split('(')[0] === m.assinatura.split('(')[0])?.faz || '' })) : lista(y.metodos) }); const mod = mapas.modulos.get(x.modulo); if (mod) y.modulo = mod; y.usa = [...new Set([...troca('pecas', x.usa), ...porFazer('pecas', y.usa)])]; if (x.cumpre) y.cumpre = mapas.pecas.get(x.cumpre) || ''; if (x.ecra) y.ecra = mapas.ecras.get(x.ecra) || y.ecra || ''; }
   // The technology in use is one option more, and the chosen one unless a person already chose.
@@ -428,8 +462,8 @@ function juntarLido(c, lido, { em = '', por = '' } = {}) {
   const mexeu = r.novos || r.escritos || r.sairam;
   if (mexeu || !c.lido) for (const k of ['ecras', 'estrutura', 'tecnologia', 'pecas']) { c.v[k] += 1; }
   if (mexeu || !c.lido) for (const k of ['estrutura', 'tecnologia', 'pecas']) PC.marcarBase(c, k);
-  c.lido = { em, por, ...lido.contas, dificuldades: lido.dificuldades };
+  c.lido = { em, por, leitor: PC.LEITOR, ...lido.contas, dificuldades: lido.dificuldades };
   return r;
 }
 
-module.exports = { ler, juntarLido, ecrasDoCodigo, lerEcras, palavrasDe, idDe, humano };
+module.exports = { ler, juntarLido, porCliques, cliquesDoTexto, ecrasDoCodigo, lerEcras, palavrasDe, idDe, humano };

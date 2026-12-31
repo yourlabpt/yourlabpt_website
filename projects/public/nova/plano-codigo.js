@@ -49,6 +49,8 @@
   ];
   const LETRA = { ecras: 'E', modulos: 'M', pecas: 'C', repos: 'K' };
   const MAX = { ecras: 120, modulos: 48, pecas: 500, repos: 12 };
+  /** A versão do leitor do código (lib/codigo-lido.js). Sobe quando ele aprende a ler mais uma coisa. 2: em que se toca. */
+  const LEITOR = 2;
   const nomeDe = (l, k) => l.find(([x]) => x === k)?.[1] || '';
 
   // ---- o que se guarda ------------------------------------------------------------------------------------
@@ -60,8 +62,10 @@
   /** As fotografias de um ecrã, como a aplicação o mostra hoje. `h`: o que o código dele dizia quando se tirou. */
   const fotos = (v) => lista(v).map((x) => ({ id: texto(x?.id, 60), tam: x?.tam === 'largo' ? 'largo' : 'tele', de: ['mao', 'endereco', 'pagina', 'repositorio'].includes(x?.de) ? x.de : 'mao', fic: texto(x?.fic, 300), s: texto(x?.s, 64), h: texto(x?.h, 12), em: texto(x?.em, 40), por: linha(x?.por, 80) })).filter((x) => x.id || x.fic).slice(0, 6);
   const ids = (v, n = 40) => [...new Set(lista(v).map((x) => texto(x, 60)).filter(Boolean))].slice(0, n);
+  /** Em que se toca num ecrã, e o que isso abre. `para` vazio: fica-se no mesmo. `de`: lido do código ou do desenho, ou dito por alguém. */
+  const cliques = (v) => { const ha = new Set(); return lista(v).map((k) => ({ id: texto(k?.id, 80), em: linha(k?.em, 80), para: texto(k?.para, 60), de: ['codigo', 'desenho', 'pessoa'].includes(k?.de) ? k.de : 'pessoa' })).filter((k) => k.id && (k.em || k.para) && !ha.has(k.id) && ha.add(k.id)).slice(0, 40); };
   const FORMAS = {
-    ecras: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_ECRA) || 'detalhe', quem: linha(x.quem, 80), mostra: linhas(x.mostra), accoes: linhas(x.accoes), vai: ids(x.vai), desenho: texto(x.desenho, 160), caminho: linha(x.caminho, 200), vivo: linha(x.vivo, 400), fotos: fotos(x.fotos), desenhoFic: /^yourlab\/mockup\/[\w.-]+\.html$/.test(x.desenhoFic || '') ? x.desenhoFic : '' }),
+    ecras: (x) => ({ ...base(x), cliques: cliques(x.cliques), desenhoLido: texto(x.desenhoLido, 80), tipo: um(x.tipo, TIPOS_ECRA) || 'detalhe', quem: linha(x.quem, 80), mostra: linhas(x.mostra), accoes: linhas(x.accoes), vai: ids(x.vai), desenho: texto(x.desenho, 160), caminho: linha(x.caminho, 200), vivo: linha(x.vivo, 400), fotos: fotos(x.fotos), desenhoFic: /^yourlab\/mockup\/[\w.-]+\.html$/.test(x.desenhoFic || '') ? x.desenhoFic : '' }),
     modulos: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_MODULO) || 'casos', naoFaz: linha(x.naoFaz, 400), usa: ids(x.usa), ecras: ids(x.ecras, 80), pasta: linha(x.pasta, 160).replace(/^\.?\//, '').replace(/\/$/, '') }),
     pecas: (x) => ({ ...base(x), tipo: um(x.tipo, TIPOS_PECA) || 'classe', modulo: texto(x.modulo, 60), ficheiro: linha(x.ficheiro, 240).replace(/^\.?\//, ''), naoFaz: linha(x.naoFaz, 400), metodos: lista(x.metodos).map((m) => ({ assinatura: linha(m?.assinatura, 220), faz: linha(m?.faz, 240) })).filter((m) => m.assinatura).slice(0, 40), usa: ids(x.usa, 60), cumpre: texto(x.cumpre, 60), ecra: texto(x.ecra, 60) }),
     repos: (x) => ({ ...base(x), endereco: linha(x.endereco, 200), uso: um(x.uso, USOS) || 'copiar', oque: linha(x.oque, 400), licenca: linha(x.licenca, 60), privado: x.privado === true }),
@@ -75,7 +79,10 @@
     for (const k of Object.keys(FORMAS)) { const ha = new Set(); out[k] = lista(c[k]).filter((x) => x && texto(x.id)).map(FORMAS[k]).filter((x) => !ha.has(x.id) && ha.add(x.id)).slice(0, MAX[k]); }
     // Só se aponta para o que existe: apagar uma coisa tira-a de onde era precisa.
     const ha = Object.fromEntries(Object.keys(FORMAS).map((k) => [k, new Set(out[k].map((x) => x.id))]));
-    for (const e of out.ecras) e.vai = e.vai.filter((x) => ha.ecras.has(x) && x !== e.id);
+    for (const e of out.ecras) {
+      e.cliques = e.cliques.filter((k) => !k.para || ha.ecras.has(k.para));
+      e.vai = [...new Set([...e.vai, ...e.cliques.map((k) => k.para)])].filter((x) => ha.ecras.has(x) && x !== e.id);
+    }
     for (const m of out.modulos) { m.usa = m.usa.filter((x) => ha.modulos.has(x) && x !== m.id); m.ecras = m.ecras.filter((x) => ha.ecras.has(x)); }
     for (const p of out.pecas) { p.usa = p.usa.filter((x) => ha.pecas.has(x) && x !== p.id); if (!ha.pecas.has(p.cumpre) || p.cumpre === p.id) p.cumpre = ''; if (!ha.modulos.has(p.modulo)) p.modulo = ''; if (!ha.ecras.has(p.ecra)) p.ecra = ''; }
     const opcoes = lista(c.tecnologia?.opcoes).filter((o) => o && texto(o.id)).map(opcao).slice(0, 6);
@@ -90,7 +97,7 @@
       ordem: c.ordem === 'modulo' ? 'modulo' : 'ecra',
       temCodigo: c.temCodigo === true,
       // A última leitura do código que já existe (lib/codigo-lido.js): quando, e o que contou.
-      lido: c.lido && typeof c.lido === 'object' ? { em: texto(c.lido.em, 40), sha: texto(c.lido.sha, 64), por: linha(c.lido.por, 80), ...Object.fromEntries(['ficheiros', 'linhas', 'pecasFora', 'testesSoltos', 'modulosFora'].map((k) => [k, Math.max(0, Math.round(Number(c.lido[k]) || 0))])), dificuldades: linhas(c.lido.dificuldades, 10, 400) } : null,
+      lido: c.lido && typeof c.lido === 'object' ? { em: texto(c.lido.em, 40), sha: texto(c.lido.sha, 64), por: linha(c.lido.por, 80), ...Object.fromEntries(['ficheiros', 'linhas', 'pecasFora', 'testesSoltos', 'modulosFora', 'leitor'].map((k) => [k, Math.max(0, Math.round(Number(c.lido[k]) || 0))])), dificuldades: linhas(c.lido.dificuldades, 10, 400) } : null,
       // O plano escrito no repositório: o que dizia, e quando.
       guardado: c.guardado?.h ? { h: texto(c.guardado.h, 12), em: texto(c.guardado.em, 40), por: linha(c.guardado.por, 80) } : null,
       feitos: lista(c.feitos).map((f) => ({ chave: texto(f?.chave, 80), tarefa: texto(f?.tarefa, 80), pecas: ids(f?.pecas, 60), fechado: f?.fechado === true })).filter((f) => f.chave && f.tarefa).slice(0, 200),
@@ -536,5 +543,5 @@
     return { caixas: [...lugar.values()].map(({ x: cx, y, no }) => ({ ...no, x: cx, y })), fios, titulos, w, h, largura: x - vaoX + 56, altura: alto };
   }
 
-  return { deQuem, fotoDe, fotoVelha, porEscrever, antesDe, marca, cenaPorTipo, PASSOS, TIPOS_ECRA, TIPOS_MODULO, TIPOS_PECA, USOS, LETRA, MAX, FORMAS, PASSO_DE, DE_QUEM, MAX_POR_PEDIDO, nomeDe, normalizar, vazio, opcao, codigoNovo, escolhida, existe, ligarMuda, mudaDe, ligadas, porPerceber, porTraduzir, porOrdem, voltas, precisa, faltas, mudouAntes, marcarBase, cheio, estado, porLigar, propostos, marcaDe, mudados, pedidos, ecrasPorOrdem, pastaDoRepo, textoPedido, prontoQuando, experimentar, cena };
+  return { LEITOR, deQuem, fotoDe, fotoVelha, porEscrever, antesDe, marca, cenaPorTipo, PASSOS, TIPOS_ECRA, TIPOS_MODULO, TIPOS_PECA, USOS, LETRA, MAX, FORMAS, PASSO_DE, DE_QUEM, MAX_POR_PEDIDO, nomeDe, normalizar, vazio, opcao, codigoNovo, escolhida, existe, ligarMuda, mudaDe, ligadas, porPerceber, porTraduzir, porOrdem, voltas, precisa, faltas, mudouAntes, marcarBase, cheio, estado, porLigar, propostos, marcaDe, mudados, pedidos, ecrasPorOrdem, pastaDoRepo, textoPedido, prontoQuando, experimentar, cena };
 }));

@@ -15,7 +15,7 @@ function verSite(x) {
   if (EV.site[k]) return EV.site[k];
   if (!casaPublicada() && !/^https?:/i.test(x.vivo)) return (EV.site[k] = { url: '' });
   EV.site[k] = { aVer: true, url: '' };
-  api(`${Q()}/nova/codigo/site`, { method: 'POST', body: { sub: S.sub, ecra: x.id } }).then((r) => { EV.site[k] = r; }, (e) => { EV.site[k] = { url: '', erro: e.message }; }).finally(() => { if (['Código', 'Ecrãs'].includes(S.pag) && !aEscrever()) desenhar(); });
+  api(`${Q()}/nova/codigo/site`, { method: 'POST', body: { sub: S.sub, ecra: x.id } }).then((r) => { EV.site[k] = r; }, (e) => { EV.site[k] = { url: '', erro: e.message }; }).finally(() => { if (vePlano() && !aEscrever()) desenhar(); });
   return EV.site[k];
 }
 /** O endereço do site só corre aqui dentro se for outro sítio que não esta plataforma. */
@@ -75,7 +75,7 @@ async function tirarFotos(ids) {
     const r = await api(`${Q()}/nova/codigo/fotografar`, { method: 'POST', body: { sub: S.sub, ecras: ids } });
     S.d.nova = r.nova; for (const id of ids) EV.modo[id] = '';
     avisar(r.aviso);
-  } finally { EV.aTirar = false; if (['Código', 'Ecrãs'].includes(S.pag)) desenhar(); }
+  } finally { EV.aTirar = false; if (vePlano()) desenhar(); }
 }
 const pedirFotosIA = (ids) => confirmar('Pedir à IA que fotografe os ecrãs?', 'O Claude põe a aplicação a correr com dados inventados, abre cada ecrã e guarda as imagens no repositório, em yourlab/ecras/. Fica também o programa que as tira, para se repetir. É um pedido em Trabalho: manda começar lá, e nada entra sem o seu sim.', async () => { const r = await api(`${Q()}/nova/codigo`, { method: 'POST', body: { accao: 'pedirFotos', sub: S.sub, ecras: ids } }); S.d.nova = r.nova; esquecer('tarefas', 'historico'); await carregar(); avisar(r.aviso, ['Abrir', () => ir({ pag: 'Trabalho', tarefa: r.id })]); }, 'Criar o pedido');
 const dizerCasa = () => janela('Onde está a aplicação publicada?', [{ id: 'producao', nome: 'Endereço', valor: casaPublicada(), padrao: '', ajuda: 'Exemplo: https://app.exemplo.pt. É o mesmo de Publicar.' }], (v) => { if (v.producao && !/^https:\/\/\S+\.\S+/.test(v.producao)) throw new Error('Escreva o endereço inteiro, a começar por https://.'); return mudar('alojamento', { producao: v.producao }); });

@@ -8,6 +8,8 @@
 const PK = window.PlanoCodigo;
 const PCOD = { passo: '', sel: '', mais: '', aPensar: '', erro: '', r: null, motor: '', chave: '', dados: null, aLer: false, vao: null, abre: '', filtro: '', acha: '', aLerCod: false, erroLer: '', percebe: null, faltam: 0, aLigar: null, jaLeu: {}, mostra: '', sinc: {} };
 const oPlano = () => N().codigos?.[S.sub] || PK.vazio();
+/** As páginas que mostram o que está no plano do código, e por isso o querem a par do repositório. */
+const vePlano = () => ['Código', 'Ecrãs'].includes(S.pag) || noMapaJ();
 const fontesCod = () => lista(PCOD.dados?.fontes);
 const passoCod = () => PK.PASSOS.find((p) => p.id === PCOD.passo) || PK.PASSOS.find((p) => PK.estado(oPlano(), p.id) !== 'certo' && p.id !== 'repositorios') || PK.PASSOS[0];
 /** O que o projecto diz e os pedidos contam-se no servidor: lêem-se outra vez sempre que alguma coisa mudou. */
@@ -123,7 +125,7 @@ async function lerCodigoJa(calado) {
     if (pid === S.pid) { S.d.nova = r.nova; if (!calado || r.contas.novos) avisar(r.aviso); }
   } catch (e) { if (pid === S.pid) PCOD.erroLer = e.message; }
   PCOD.aLerCod = false;
-  if (pid === S.pid) { esquecer('historico'); PCOD.sinc.em = 0; if (['Código', 'Ecrãs'].includes(S.pag) && !aEscrever()) desenhar(); }
+  if (pid === S.pid) { esquecer('historico'); PCOD.sinc.em = 0; if (vePlano() && !aEscrever()) desenhar(); }
 }
 /** De uns poucos de cada vez, até não haver mais ou alguém parar: o que já disse fica. */
 async function perceberCod(outraVez = false) {
@@ -156,7 +158,7 @@ async function perceberCod(outraVez = false) {
  */
 async function sincCod() {
   const z = PCOD.sinc; const k = `${S.pid}/${S.sub}`;
-  if (!ligada() || PCOD.aLerCod || z.aVer || !['Código', 'Ecrãs'].includes(S.pag) || document.hidden) return;
+  if (!ligada() || PCOD.aLerCod || z.aVer || !vePlano() || document.hidden) return;
   if (z.k !== k) PCOD.sinc = { k, tentadas: new Set() };
   const y = PCOD.sinc;
   // Enquanto o servidor fotografa, vê-se de perto; depois, de minuto e meio em minuto e meio.
@@ -171,11 +173,13 @@ async function sincCod() {
   } catch (e) { y.erro = e.message; } finally { y.aVer = false; }
   const c = oPlano();
   const nunca = !c.lido && !doCodigo1(c).length && [c.ecras, c.modulos, c.pecas].some((l) => l.length);
-  if (y.sha && y.sha !== c.lido?.sha && !nunca && !y.tentadas.has(y.sha)) { y.tentadas.add(y.sha); await lerExistenteCod(true); y.em = Date.now(); y.lido = oPlano().lido?.sha || ''; }
-  if (['Código', 'Ecrãs'].includes(S.pag) && !aEscrever() && !document.querySelector('dialog[open]')) desenhar();
+  // O que se sabe ler também cresce: uma leitura feita por um leitor mais antigo faz-se outra vez.
+  const versao = `${y.sha}/${PK.LEITOR}`;
+  if (y.sha && (y.sha !== c.lido?.sha || (c.lido && c.lido.leitor < PK.LEITOR)) && !nunca && !y.tentadas.has(versao)) { y.tentadas.add(versao); await lerExistenteCod(true); y.em = Date.now(); y.lido = oPlano().lido?.sha || ''; }
+  if (vePlano() && !aEscrever() && !document.querySelector('dialog[open]')) desenhar();
 }
-setInterval(() => { if (['Código', 'Ecrãs'].includes(S.pag)) sincCod(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ['Código', 'Ecrãs'].includes(S.pag)) sincCod(); });
+setInterval(() => { if (vePlano()) sincCod(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && vePlano()) sincCod(); });
 /** Está tudo no repositório? O que lá está e aqui não, lê-se sozinho; o que está aqui e lá não, diz-se, com o que falta fazer. */
 function barraSinc(c) {
   if (!c.lido || !ligada()) return '';
@@ -381,7 +385,7 @@ const PASSO_VE = {
     if (!c.ecras.length) return '';
     const quem = [...new Set(c.ecras.map((e) => e.quem || ''))];
     const hoje = c.ecras.filter(PK.existe);
-    return (hoje.length ? cartao(`<h3>Os ecrãs, como estão hoje</h3>${barraFotos(hoje)}${galeriaEcras(hoje, { escolhido: PCOD.sel, aoTocar: (x) => escolherCod(x.id), diz: (x) => (x.muda ? 'vai mudar' : '') })}`) : '') + cartao(`<h3>Por onde se anda</h3>${svgCod(c.ecras, c.ecras.flatMap((e) => e.vai.map((x) => ({ de: e.id, para: x }))), PK.TIPOS_ECRA, 'Os ecrãs, e para onde se vai de cada um')}${c.ecras.length > 14 ? '<p class="m">Toque num ecrã: a verde, para onde se vai dele; a azul, de onde se chega.</p>' : ''}`, 'em-foco')
+    return (hoje.length ? cartao(`<h3>Os ecrãs, como estão hoje</h3>${barraFotos(hoje)}${galeriaEcras(hoje, { escolhido: PCOD.sel, aoTocar: (x) => escolherCod(x.id), diz: (x) => (x.muda ? 'vai mudar' : '') })}`) : '') + cartao(`<h3>Por onde se anda</h3>${svgCod(c.ecras, c.ecras.flatMap((e) => e.vai.map((x) => ({ de: e.id, para: x }))), PK.TIPOS_ECRA, 'Os ecrãs, e para onde se vai de cada um')}${c.ecras.length > 14 ? '<p class="m">Toque num ecrã: a verde, para onde se vai dele; a azul, de onde se chega.</p>' : ''}<div class="fila">${bt('Ver os caminhos de cada pessoa', async () => { R1.vista = 'jor'; await ir({ pag: 'Requisitos', vista: 'guiado' }); S.jv = ''; Object.assign(JM, { jn: '', dest: '', sel: '', todos: true }); desenhar(); }, 's')}</div>`, 'em-foco')
       + cartao(quem.map((q) => grupoCod(q || 'Sem dizer de quem', c.ecras.filter((e) => (e.quem || '') === q), c, 'ecras')).join(''));
   },
   estrutura(c) {
