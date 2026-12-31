@@ -493,6 +493,7 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Código lê-se sozinho.** Com a página aberta pergunta-se em que versão está o repositório (`sinc`), e se mudou lê-se outra vez, sem IA. O que está na plataforma e ainda não está no repositório diz-se no cimo, com «Pedir à IA» em cada coisa. O plano também se escreve no repositório (`yourlab/codigo.md`), quando uma pessoa manda.
     - **Pede-se em qualquer passo.** Os pedidos deixaram de ser o sexto passo: são um botão ao lado. A caixa «Pedir à IA» fala da coisa que está aberta, e mostra o pedido inteiro antes de ele ir. Um pedido vai sozinho, com os que escrevem aquilo de que precisa, e não com todos os que estão antes na lista.
     - **Uma leitura do disco de cada vez.** Depois de o servidor arrancar, dois pedidos ao mesmo tempo podiam pôr uma cópia antiga do projecto por cima do que se acabava de gravar. Há agora um só projecto em memória (`split-store.js`, `api.js`).
+40. **Os estados desenham-se sem nada por cima de nada,** a pedido do Tulio (31-12-2026). O segundo desvio do mesmo estado vai para a coluna do lado. Cada seta que não vai direita tem uma faixa só dela entre as caixas, e o que se diz dela escreve-se inteiro onde não houver nada: se não couber, o espaço alarga. (`cena`, em `public/nova/estados.js`)
 
 ## Por decidir
 

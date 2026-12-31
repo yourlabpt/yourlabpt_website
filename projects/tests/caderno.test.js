@@ -336,3 +336,44 @@ test('with the project in use, the AI reads its documents and is told what is li
   assert.match(input.documentos, /Quanto tempo se guarda a roupa que ninguém vem buscar\? 60 dias/);
   assert.match(cadernoFolha.change({ input }), /já está em uso/);
 });
+
+/** O que se vê num desenho de estados: nada por cima de nada. */
+function choques(c) {
+  const toca = (a, b, f = 0) => a[0] < b[2] - f && a[2] > b[0] + f && a[1] < b[3] - f && a[3] > b[1] + f;
+  const caixas = c.caixas.map((b) => [b.x, b.y, b.x + c.w, b.y + c.h]);
+  const trocos = c.setas.flatMap((s, i) => s.pontos.slice(1).map((q, k) => { const p = s.pontos[k]; return { i, deitada: p[1] === q[1], r: [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])] }; }));
+  const ditos = c.setas.map((s) => s.caixa).filter(Boolean);
+  const out = [];
+  for (const [i, a] of caixas.entries()) for (const b of caixas.slice(i + 1)) if (toca(a, b)) out.push('caixa em caixa');
+  for (const t of trocos) for (const b of caixas) if (toca([t.r[0] - 0.5, t.r[1] - 0.5, t.r[2] + 0.5, t.r[3] + 0.5], b, 1)) out.push(`a seta ${t.i} atravessa uma caixa`);
+  for (const [k, t] of trocos.entries()) for (const u of trocos.slice(k + 1)) if (t.i !== u.i && t.deitada === u.deitada && toca([t.r[0] - 1, t.r[1] - 1, t.r[2] + 1, t.r[3] + 1], [u.r[0] - 1, u.r[1] - 1, u.r[2] + 1, u.r[3] + 1], 0.5)) out.push(`a seta ${t.i} anda por cima da ${u.i}`);
+  for (const [i, a] of ditos.entries()) { for (const b of [...caixas, ...ditos.slice(i + 1)]) if (toca(a, b)) out.push('texto tapado'); for (const t of trocos) if (toca(a, [t.r[0] - 1, t.r[1] - 1, t.r[2] + 1, t.r[3] + 1])) out.push('seta por cima de um texto'); }
+  return out;
+}
+const AULA = 'Rascunho -> Publicada: professor publica\nPublicada -> Reservada: aluno reserva\nReservada -> Paga: aluno paga\nPaga -> A decorrer: chega a hora\nA decorrer -> Dada: termina\nReservada -> Expirou: não pagou a tempo\nPaga -> Cancelada: por quem? até quando?\nA decorrer -> Interrompida: falhou a net\nInterrompida -> A decorrer, devolve tempo: Recuperada\nInterrompida -> A recuperar: Falhou a aplicação\nA recuperar -> A decorrer: recuperada a aula, mesmo link\nA recuperar -> Interrompida pela App: falhou A recuperação\nInterrompida pela App -> Remarcada: Sugere nova marcação\nInterrompida pela App -> Cancelada: Não aceitou nova marcação, extorno ao aluno do valor pago';
+
+test('os estados desenham-se sem uma seta, uma caixa ou um texto por cima de outro', () => {
+  const c = Estados.cena(Estados.deLinhas(AULA));
+  assert.deepEqual(choques(c), []);
+  const de = (n) => c.caixas.find((b) => b.nome === n);
+  assert.equal(de('Interrompida').y, de('Cancelada').y);
+  assert.notEqual(de('A recuperar').x, de('A decorrer, devolve tempo').x, 'dois desvios do mesmo estado ficam lado a lado');
+  assert.equal(c.setas.at(-1).linhas.join(' '), 'Não aceitou nova marcação, extorno ao aluno do valor pago', 'o texto não se corta');
+  // Uma seta ainda sem dono também precisa de lugar para a pergunta.
+  assert.equal(Estados.cena(Estados.deLinhas('A -> B'), { vazio: 'Quem?' }).setas[0].linhas[0], 'Quem?');
+});
+
+test('nem com desenhos ao acaso, cheios de voltas', () => {
+  let x = 7; const ao = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
+  const PAL = ['o cliente paga', 'passou o prazo', 'falhou', 'alguém da equipa confirma que está tudo certo', '', 'desistiu', 'volta a tentar mais tarde'];
+  const maus = [];
+  for (let k = 0; k < 400; k += 1) {
+    const n = 3 + ao(9); const l = [];
+    for (let i = 1; i < n; i += 1) l.push({ de: `Estado ${ao(i)}`, para: `Estado ${i}`, quando: PAL[ao(7)] });
+    for (let i = 0; i < ao(6); i += 1) l.push({ de: `Estado ${ao(n)}`, para: `Estado ${ao(n)}`, quando: PAL[ao(7)] });
+    const p = Estados.normalizar(l);
+    const m = choques(Estados.cena(p));
+    if (m.length) maus.push([k, p.length, [...new Set(m)].join(', ')]);
+  }
+  assert.deepEqual(maus.slice(0, 8), [], `${maus.length} de 400`);
+});
