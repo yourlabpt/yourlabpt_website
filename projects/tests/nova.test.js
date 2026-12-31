@@ -621,7 +621,21 @@ describe('o desenho no quadro, por níveis C4', () => {
     assert.ok(!p.nova.blocos.some((b) => [ids.api, ids.agenda].includes(b.id)), 'vai com o que tem dentro');
     passar(p, apps, () => cheio);
     assert.ok(p.nova.blocos.some((b) => b.id === ids.agenda), 'volta inteiro');
+    assert.deepEqual(p.nova.ligacoes.filter((l) => l.de === ids.api).map((l) => l.para).sort(), [ids.dados, 'blc_fila'].sort(), 'e com as linhas que tinha');
     assert.equal(p.nova.lixo.filter((l) => l.tipo === 'bloco').length, 0);
+  });
+
+  it('uma parte nova não herda as linhas de uma que se apagou', () => {
+    const { p, ids } = comDesenho();
+    const mapa = {};
+    const nova1 = (t) => { const r = Editor.edit(t, { op: 'addPart', label: 'Nova parte', type: 'backend' }); for (const c of JSON.parse(r).components) if (!p.nova.blocos.some((b) => b.id === c.id)) mapa[c.id] = 'blc_um'; return r; };
+    passar(p, apps, nova1, mapa);
+    passar(p, apps, (t) => Editor.edit(t, { op: 'addLink', from: ids.api, to: 'blc_um' }));
+    assert.ok(p.nova.ligacoes.some((l) => l.para === 'blc_um'));
+    passar(p, apps, (t) => Editor.edit(t, { op: 'removePart', id: 'blc_um' }));
+    passar(p, apps, nova1, mapa);
+    assert.ok(p.nova.blocos.some((b) => b.id === 'blc_um'));
+    assert.ok(!p.nova.ligacoes.some((l) => l.para === 'blc_um' || l.de === 'blc_um'));
   });
 
   it('o sistema do meio passa a existir com a primeira mudança no contexto', () => {

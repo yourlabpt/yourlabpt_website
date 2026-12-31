@@ -477,7 +477,13 @@ const OPS = {
     for (const b of lista(a.criar)) {
       const id = /^[\w-]{3,60}$/.test(b?.id || '') ? b.id : erro('Um bloco veio sem identificação.');
       const noLixo = n.lixo.find((l) => l.tipo === 'bloco' && lista(l.item).some((x) => x.id === id));
-      if (noLixo) OPS.recuperar(n, { id: noLixo.id }, ctx);
+      if (noLixo) {
+        OPS.recuperar(n, { id: noLixo.id }, ctx);
+        // The board says which arrows this level has (`ligar`). The ones from the trash may belong to a part that was deleted on purpose.
+        // One that points at something kept off this board stays: the board cannot say it.
+        const daqui = (x) => n.blocos.some((y) => y.id === x && y.pai === pai) && !lista(a.fora).includes(x);
+        n.ligacoes = n.ligacoes.filter((x) => !((x.de === id && daqui(x.para)) || (x.para === id && daqui(x.de))));
+      }
       const deFora = ['pessoa', 'externo', 'sistema'].includes(b.tipo);
       const igual = n.blocos.find((x) => x.id === id) || (deFora && n.blocos.find((x) => !x.pai && x.tipo === b.tipo && x.nome.toLowerCase() === texto(b.nome).toLowerCase()));
       if (igual) { mapa[id] = igual.id; if (igual.id === id) OPS.bloco_editar(n, { ...b, id }, ctx); continue; }
