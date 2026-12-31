@@ -111,6 +111,26 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     return work;
   }
 
+  /**
+   * The other repositories of the plan (lib/nova-codigo.js, reposDaTarefa), one shallow copy each, for Claude to read:
+   * they are mounted read only, and without their git. One that cannot be copied is said, and the work goes on.
+   */
+  async function copiarReferencias(taskId, repos) {
+    const casa = path.join(taskDir(taskId), 'ref');
+    const falharam = [];
+    if (!repos.length) return { casa: '', falharam };
+    await fs.mkdir(casa, { recursive: true });
+    for (const r of repos) {
+      const destino = path.join(casa, r.pasta.replace(/[^\w.-]/g, ''));
+      if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.url) || path.dirname(destino) !== casa || /^\.+$/.test(path.basename(destino))) { falharam.push(r.url); continue; }
+      if (await fs.stat(destino).then(() => true, () => false)) continue;
+      const clonar = (auth) => git(root, ['clone', '--quiet', '--depth', '1', '--', `${r.url}.git`, destino], { auth });
+      // Ours with the key; somebody else's may refuse it, and open without.
+      await clonar(true).catch(() => clonar(false)).then(() => fs.rm(path.join(destino, '.git'), { recursive: true, force: true })).catch(() => falharam.push(r.url));
+    }
+    return { casa, falharam };
+  }
+
   async function ensureImage() {
     try { await exec('docker', ['image', 'inspect', IMAGE]); } catch { await exec('docker', ['build', '--quiet', '-t', IMAGE, IMAGE_DIR], { timeout: 15 * 60 * 1000 }); }
   }
@@ -144,6 +164,9 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
       work = job.repository ? await prepare(job.repository, job.taskId, job.branch) : path.join(taskDir(job.taskId), 'work');
       await fs.mkdir(work, { recursive: true });
       await fs.mkdir(home, { recursive: true });
+      const ref = await copiarReferencias(job.taskId, job.referencias || []);
+      if (ref.falharam.length) await onEvent(job, { step: 'a preparar', note: `não consegui copiar ${ref.falharam.join(', ')}` });
+      job = { ...job, ref: ref.casa };
       // The pinned yourlab skills, in the container's ~/.claude/skills: the same ones every Claude reads.
       await yourlabSkills.installInto(home);
       key = await accessKeys.create(dataDir, job.userId, `Servidor · ${job.taskId}`.slice(0, 60));
@@ -167,7 +190,7 @@ function createRunner({ dataDir, accessKeys, onEvent = async () => {}, onEnd = a
     const args = [
       'run', '--rm', '--name', name, '--memory', LIMITS.memory, '--cpus', LIMITS.cpus,
       '--add-host', 'host.docker.internal:host-gateway',
-      '-v', `${path.resolve(work)}:/work`, '-v', `${path.resolve(home)}:/home/node/.claude`, '-w', '/work',
+      '-v', `${path.resolve(work)}:/work`, '-v', `${path.resolve(home)}:/home/node/.claude`, ...(job.ref ? ['-v', `${path.resolve(job.ref)}:/ref:ro`] : []), '-w', '/work',
       '-e', 'CLAUDE_CODE_OAUTH_TOKEN', IMAGE,
       'claude', '-p', job.text, '--output-format', 'stream-json', '--verbose',
       ...(runSettings.model ? ['--model', runSettings.model] : []),

@@ -1,0 +1,278 @@
+[
+ {
+  "id": "salao-tecnologia",
+  "nome": "Um sistema pequeno, sem nada escolhido",
+  "projecto": "salao_estrutura",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "tecnologia"
+  },
+  "verifica": [
+   {
+    "nome": "Duas ou três.",
+    "campo": "opcoes",
+    "min": 2
+   },
+   {
+    "nome": "Diz o que custa.",
+    "campo": "opcoes.*.custa",
+    "todos": "\\S{3}"
+   },
+   {
+    "nome": "Uma recomendada.",
+    "campo": "opcoes.*.recomendada",
+    "diz": "true"
+   },
+   {
+    "nome": "Regras que se verificam.",
+    "campo": "opcoes.*.regras",
+    "nao_diz": "c[oó]digo limpo|boas pr[aá]ticas"
+   },
+   {
+    "nome": "Sem serviços a falar uns com os outros.",
+    "campo": "opcoes",
+    "nao_diz": "microsservi|kubernetes"
+   }
+  ],
+  "juiz": [
+   "As opções são mesmo diferentes, e não duas variantes da mesma."
+  ],
+  "inteira": true,
+  "boa": {
+   "opcoes": [
+    {
+     "nome": "Uma aplicação só, em TypeScript",
+     "linguagem": "TypeScript",
+     "framework": "Next.js",
+     "dados": "PostgreSQL",
+     "ecossistema": "npm",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "zod",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Uma função que calcula não grava",
+      "Nenhum ficheiro de regras importa o framework",
+      "Um erro esperado devolve-se",
+      "Cada regra tem um teste"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "Umas horas por mês a acompanhar versões.",
+     "recomendada": true
+    },
+    {
+     "nome": "Páginas feitas no servidor",
+     "linguagem": "Python",
+     "framework": "Django",
+     "dados": "PostgreSQL",
+     "ecossistema": "pypi",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "pydantic",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Uma função que calcula não grava",
+      "Nenhum ficheiro de regras importa o framework",
+      "Um erro esperado devolve-se",
+      "Cada regra tem um teste"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "Umas horas por mês a acompanhar versões.",
+     "recomendada": false
+    }
+   ],
+   "porque": "É uma aplicação pequena, mantida por uma pessoa.",
+   "falta": []
+  },
+  "ma": {
+   "opcoes": [
+    {
+     "nome": "Microsserviços",
+     "linguagem": "Go",
+     "framework": "Kubernetes",
+     "dados": "PostgreSQL",
+     "ecossistema": "outro",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "pydantic",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Código limpo"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "",
+     "recomendada": false
+    }
+   ],
+   "porque": "É moderno.",
+   "falta": []
+  }
+ },
+ {
+  "id": "salao-typescript",
+  "nome": "A pessoa já disse a linguagem",
+  "guardado": true,
+  "projecto": "salao_estrutura",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "tecnologia",
+   "mais": "Quero tudo em TypeScript."
+  },
+  "verifica": [
+   {
+    "nome": "Duas ou três.",
+    "campo": "opcoes",
+    "min": 2
+   },
+   {
+    "nome": "Diz o que custa.",
+    "campo": "opcoes.*.custa",
+    "todos": "\\S{3}"
+   },
+   {
+    "nome": "Uma recomendada.",
+    "campo": "opcoes.*.recomendada",
+    "diz": "true"
+   },
+   {
+    "nome": "Regras que se verificam.",
+    "campo": "opcoes.*.regras",
+    "nao_diz": "c[oó]digo limpo|boas pr[aá]ticas"
+   },
+   {
+    "nome": "Sem serviços a falar uns com os outros.",
+    "campo": "opcoes",
+    "nao_diz": "microsservi|kubernetes"
+   },
+   {
+    "nome": "Todas em TypeScript.",
+    "campo": "opcoes.*.linguagem",
+    "todos": "TypeScript"
+   }
+  ],
+  "juiz": [
+   "As opções diferem em algo que não é a linguagem."
+  ],
+  "inteira": true,
+  "boa": {
+   "opcoes": [
+    {
+     "nome": "Uma aplicação só, em TypeScript",
+     "linguagem": "TypeScript",
+     "framework": "Next.js",
+     "dados": "PostgreSQL",
+     "ecossistema": "npm",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "zod",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Uma função que calcula não grava",
+      "Nenhum ficheiro de regras importa o framework",
+      "Um erro esperado devolve-se",
+      "Cada regra tem um teste"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "Umas horas por mês a acompanhar versões.",
+     "recomendada": true
+    },
+    {
+     "nome": "Site e servidor separados",
+     "linguagem": "TypeScript",
+     "framework": "Hono",
+     "dados": "PostgreSQL",
+     "ecossistema": "npm",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "zod",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Uma função que calcula não grava",
+      "Nenhum ficheiro de regras importa o framework",
+      "Um erro esperado devolve-se",
+      "Cada regra tem um teste"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "Umas horas por mês a acompanhar versões.",
+     "recomendada": false
+    }
+   ],
+   "porque": "É uma aplicação pequena, mantida por uma pessoa.",
+   "falta": []
+  },
+  "ma": {
+   "opcoes": [
+    {
+     "nome": "Uma aplicação só, em TypeScript",
+     "linguagem": "TypeScript",
+     "framework": "Next.js",
+     "dados": "PostgreSQL",
+     "ecossistema": "npm",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "zod",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Uma função que calcula não grava",
+      "Nenhum ficheiro de regras importa o framework",
+      "Um erro esperado devolve-se",
+      "Cada regra tem um teste"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "Umas horas por mês a acompanhar versões.",
+     "recomendada": true
+    },
+    {
+     "nome": "Páginas feitas no servidor",
+     "linguagem": "Python",
+     "framework": "Django",
+     "dados": "PostgreSQL",
+     "ecossistema": "pypi",
+     "bibliotecas": [
+      {
+       "nome": "Validação",
+       "pacote": "pydantic",
+       "para": "validar o que chega dos formulários"
+      }
+     ],
+     "paradigma": "As regras são funções puras, e os casos de uso recebem o que precisam.",
+     "regras": [
+      "Uma função que calcula não grava",
+      "Nenhum ficheiro de regras importa o framework",
+      "Um erro esperado devolve-se",
+      "Cada regra tem um teste"
+     ],
+     "ganha": "Uma pessoa trata de tudo.",
+     "custa": "Umas horas por mês a acompanhar versões.",
+     "recomendada": false
+    }
+   ],
+   "porque": "É uma aplicação pequena, mantida por uma pessoa.",
+   "falta": []
+  }
+ }
+]

@@ -229,7 +229,7 @@ function paginaTarefa() {
   const aRever = t.change?.status === 'open' && !t.forClaude;
   const aConstruir = !aRever && !pergunta && (run || t.forClaude);
   const parou = ['failed', 'blocked'].includes(t.status);
-  const pedido = `<details ${aRever || aConstruir ? '' : 'open'}><summary>O pedido</summary><p class="dito">${h(t.descriptionMarkdown)}</p></details>`;
+  const pedido = `<details ${aRever || aConstruir ? '' : 'open'}><summary>O pedido</summary>${/^## /.test(t.descriptionMarkdown || '') ? `<div class="cg-texto">${textoCod(t.descriptionMarkdown)}</div>` : `<p class="dito">${h(t.descriptionMarkdown)}</p>`}</details>`;
   let corpo;
   if (pergunta) {
     corpo = cartaoPergunta(t, pergunta, relerT) + cartao(pedido, 'junto');

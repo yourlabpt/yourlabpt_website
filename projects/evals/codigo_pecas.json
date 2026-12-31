@@ -1,0 +1,643 @@
+[
+ {
+  "id": "salao-pecas",
+  "nome": "De dentro para fora, com a fronteira nas interfaces",
+  "projecto": "salao_tecnologia",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "pecas"
+  },
+  "verifica": [
+   {
+    "nome": "Nada bate errado.",
+    "campo": "mal",
+    "max": 0
+   },
+   {
+    "nome": "Há uma interface na fronteira.",
+    "campo": "pecas.*.tipo",
+    "diz": "^interface$"
+   },
+   {
+    "nome": "Há testes das regras.",
+    "campo": "pecas.*.tipo",
+    "diz": "^teste$"
+   },
+   {
+    "nome": "Sem peças para um dia que pode não vir.",
+    "campo": "pecas.*.nome",
+    "nao_diz": "Factory|Manager|Helper"
+   },
+   {
+    "nome": "Ficheiros de TypeScript.",
+    "campo": "pecas.*.ficheiro",
+    "todos": "\\.tsx?$"
+   }
+  ],
+  "juiz": [
+   "Nenhuma página fala com a base de dados.",
+   "A regra de só desmarcar até à véspera está numa só peça."
+  ],
+  "inteira": true,
+  "boa": {
+   "pecas": [
+    {
+     "codigo": "C1",
+     "nome": "Marcacao",
+     "tipo": "tipo",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/marcacao.ts",
+     "faz": "O que é uma marcação.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "type Marcacao = { id: string; hora: Date; cliente: string }",
+       "faz": ""
+      }
+     ],
+     "usa": [],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C2",
+     "nome": "podeDesmarcar",
+     "tipo": "funcao",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/regras.ts",
+     "faz": "Diz se ainda se pode desmarcar.",
+     "nao_faz": "Não apaga: isso é de desmarcar.",
+     "metodos": [
+      {
+       "assinatura": "podeDesmarcar(marcacao: Marcacao, agora: Date): boolean",
+       "faz": "Falso no próprio dia."
+      }
+     ],
+     "usa": [
+      "C1"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "G2",
+      "R2"
+     ]
+    },
+    {
+     "codigo": "C3",
+     "nome": "podeMarcar",
+     "tipo": "funcao",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/regras.ts",
+     "faz": "Diz se a hora ainda é livre.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "podeMarcar(hora: Date, marcadas: Marcacao[]): boolean",
+       "faz": "Falso se já é de alguém."
+      }
+     ],
+     "usa": [
+      "C1"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "G1",
+      "R1"
+     ]
+    },
+    {
+     "codigo": "C4",
+     "nome": "regras.teste",
+     "tipo": "teste",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/regras.test.ts",
+     "faz": "No próprio dia já não se desmarca, e uma hora com dono não se marca.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C2",
+      "C3"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "G1",
+      "G2"
+     ]
+    },
+    {
+     "codigo": "C5",
+     "nome": "GuardaMarcacoes",
+     "tipo": "interface",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/portas.ts",
+     "faz": "O que as Marcações pedem a quem guarda.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "doDia(dia: Date): Promise<Marcacao[]>",
+       "faz": ""
+      },
+      {
+       "assinatura": "guardar(marcacao: Marcacao): Promise<void>",
+       "faz": ""
+      },
+      {
+       "assinatura": "apagar(id: string): Promise<void>",
+       "faz": ""
+      }
+     ],
+     "usa": [
+      "C1"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C6",
+     "nome": "marcar",
+     "tipo": "funcao",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/marcar.ts",
+     "faz": "Marca uma hora para um cliente.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "marcar(hora: Date, cliente: string, guarda: GuardaMarcacoes): Promise<Resposta>",
+       "faz": "Devolve o motivo quando não pode."
+      }
+     ],
+     "usa": [
+      "C3",
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "R1"
+     ]
+    },
+    {
+     "codigo": "C7",
+     "nome": "desmarcar",
+     "tipo": "funcao",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/desmarcar.ts",
+     "faz": "Desmarca, se ainda se pode.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "desmarcar(id: string, guarda: GuardaMarcacoes): Promise<Resposta>",
+       "faz": "Devolve o motivo quando não pode."
+      }
+     ],
+     "usa": [
+      "C2",
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "R2"
+     ]
+    },
+    {
+     "codigo": "C8",
+     "nome": "MarcacoesPostgres",
+     "tipo": "classe",
+     "modulo": "M3",
+     "ficheiro": "src/dados/marcacoes.ts",
+     "faz": "Guarda as marcações no PostgreSQL.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [],
+     "cumpre": "C5",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C9",
+     "nome": "PaginaHoras",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/page.tsx",
+     "faz": "Mostra as horas livres.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C6"
+     ],
+     "cumpre": "",
+     "ecra": "E1",
+     "vem": []
+    },
+    {
+     "codigo": "C10",
+     "nome": "PaginaMarcacao",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/marcacao/[id]/page.tsx",
+     "faz": "Mostra uma marcação.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C7"
+     ],
+     "cumpre": "",
+     "ecra": "E2",
+     "vem": []
+    },
+    {
+     "codigo": "C11",
+     "nome": "PaginaDia",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/dia/page.tsx",
+     "faz": "Mostra o dia do salão.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "E3",
+     "vem": []
+    }
+   ],
+   "falta": []
+  },
+  "ma": {
+   "pecas": [
+    {
+     "codigo": "C1",
+     "nome": "BaseManager",
+     "tipo": "classe",
+     "modulo": "M1",
+     "ficheiro": "src/manager.js",
+     "faz": "Trata de tudo.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C2"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C2",
+     "nome": "Pagina",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/page.js",
+     "faz": "Mostra.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [],
+     "cumpre": "",
+     "ecra": "E1",
+     "vem": []
+    }
+   ],
+   "falta": []
+  }
+ },
+ {
+  "id": "salao-cancelar-dia",
+  "nome": "Uma coisa a mais, pedida pela pessoa",
+  "guardado": true,
+  "projecto": "salao_tecnologia",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "pecas",
+   "mais": "A dona tem de poder cancelar um dia inteiro quando adoece."
+  },
+  "verifica": [
+   {
+    "nome": "Nada bate errado.",
+    "campo": "mal",
+    "max": 0
+   },
+   {
+    "nome": "Há uma interface na fronteira.",
+    "campo": "pecas.*.tipo",
+    "diz": "^interface$"
+   },
+   {
+    "nome": "Há testes das regras.",
+    "campo": "pecas.*.tipo",
+    "diz": "^teste$"
+   },
+   {
+    "nome": "Sem peças para um dia que pode não vir.",
+    "campo": "pecas.*.nome",
+    "nao_diz": "Factory|Manager|Helper"
+   },
+   {
+    "nome": "Ficheiros de TypeScript.",
+    "campo": "pecas.*.ficheiro",
+    "todos": "\\.tsx?$"
+   },
+   {
+    "nome": "Cancelar um dia tem peça.",
+    "campo": "pecas.*.nome",
+    "diz": "dia"
+   }
+  ],
+  "juiz": [
+   "Cancelar o dia é uma peça sua, num módulo de casos de uso."
+  ],
+  "inteira": true,
+  "boa": {
+   "pecas": [
+    {
+     "codigo": "C1",
+     "nome": "Marcacao",
+     "tipo": "tipo",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/marcacao.ts",
+     "faz": "O que é uma marcação.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "type Marcacao = { id: string; hora: Date; cliente: string }",
+       "faz": ""
+      }
+     ],
+     "usa": [],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C2",
+     "nome": "podeDesmarcar",
+     "tipo": "funcao",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/regras.ts",
+     "faz": "Diz se ainda se pode desmarcar.",
+     "nao_faz": "Não apaga: isso é de desmarcar.",
+     "metodos": [
+      {
+       "assinatura": "podeDesmarcar(marcacao: Marcacao, agora: Date): boolean",
+       "faz": "Falso no próprio dia."
+      }
+     ],
+     "usa": [
+      "C1"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "G2",
+      "R2"
+     ]
+    },
+    {
+     "codigo": "C3",
+     "nome": "podeMarcar",
+     "tipo": "funcao",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/regras.ts",
+     "faz": "Diz se a hora ainda é livre.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "podeMarcar(hora: Date, marcadas: Marcacao[]): boolean",
+       "faz": "Falso se já é de alguém."
+      }
+     ],
+     "usa": [
+      "C1"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "G1",
+      "R1"
+     ]
+    },
+    {
+     "codigo": "C4",
+     "nome": "regras.teste",
+     "tipo": "teste",
+     "modulo": "M1",
+     "ficheiro": "src/agenda/regras.test.ts",
+     "faz": "No próprio dia já não se desmarca, e uma hora com dono não se marca.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C2",
+      "C3"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "G1",
+      "G2"
+     ]
+    },
+    {
+     "codigo": "C5",
+     "nome": "GuardaMarcacoes",
+     "tipo": "interface",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/portas.ts",
+     "faz": "O que as Marcações pedem a quem guarda.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "doDia(dia: Date): Promise<Marcacao[]>",
+       "faz": ""
+      },
+      {
+       "assinatura": "guardar(marcacao: Marcacao): Promise<void>",
+       "faz": ""
+      },
+      {
+       "assinatura": "apagar(id: string): Promise<void>",
+       "faz": ""
+      }
+     ],
+     "usa": [
+      "C1"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C6",
+     "nome": "marcar",
+     "tipo": "funcao",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/marcar.ts",
+     "faz": "Marca uma hora para um cliente.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "marcar(hora: Date, cliente: string, guarda: GuardaMarcacoes): Promise<Resposta>",
+       "faz": "Devolve o motivo quando não pode."
+      }
+     ],
+     "usa": [
+      "C3",
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "R1"
+     ]
+    },
+    {
+     "codigo": "C7",
+     "nome": "desmarcar",
+     "tipo": "funcao",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/desmarcar.ts",
+     "faz": "Desmarca, se ainda se pode.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "desmarcar(id: string, guarda: GuardaMarcacoes): Promise<Resposta>",
+       "faz": "Devolve o motivo quando não pode."
+      }
+     ],
+     "usa": [
+      "C2",
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": [
+      "R2"
+     ]
+    },
+    {
+     "codigo": "C8",
+     "nome": "MarcacoesPostgres",
+     "tipo": "classe",
+     "modulo": "M3",
+     "ficheiro": "src/dados/marcacoes.ts",
+     "faz": "Guarda as marcações no PostgreSQL.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [],
+     "cumpre": "C5",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C9",
+     "nome": "PaginaHoras",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/page.tsx",
+     "faz": "Mostra as horas livres.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C6"
+     ],
+     "cumpre": "",
+     "ecra": "E1",
+     "vem": []
+    },
+    {
+     "codigo": "C10",
+     "nome": "PaginaMarcacao",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/marcacao/[id]/page.tsx",
+     "faz": "Mostra uma marcação.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C7"
+     ],
+     "cumpre": "",
+     "ecra": "E2",
+     "vem": []
+    },
+    {
+     "codigo": "C11",
+     "nome": "PaginaDia",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/dia/page.tsx",
+     "faz": "Mostra o dia do salão.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "E3",
+     "vem": []
+    },
+    {
+     "codigo": "C12",
+     "nome": "cancelarDia",
+     "tipo": "funcao",
+     "modulo": "M2",
+     "ficheiro": "src/marcacoes/cancelar-dia.ts",
+     "faz": "Desmarca todas as marcações de um dia.",
+     "nao_faz": "",
+     "metodos": [
+      {
+       "assinatura": "cancelarDia(dia: Date, guarda: GuardaMarcacoes): Promise<number>",
+       "faz": "Devolve quantas desmarcou."
+      }
+     ],
+     "usa": [
+      "C5"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    }
+   ],
+   "falta": []
+  },
+  "ma": {
+   "pecas": [
+    {
+     "codigo": "C1",
+     "nome": "BaseManager",
+     "tipo": "classe",
+     "modulo": "M1",
+     "ficheiro": "src/manager.js",
+     "faz": "Trata de tudo.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [
+      "C2"
+     ],
+     "cumpre": "",
+     "ecra": "",
+     "vem": []
+    },
+    {
+     "codigo": "C2",
+     "nome": "Pagina",
+     "tipo": "pagina",
+     "modulo": "M4",
+     "ficheiro": "app/page.js",
+     "faz": "Mostra.",
+     "nao_faz": "",
+     "metodos": [],
+     "usa": [],
+     "cumpre": "",
+     "ecra": "E1",
+     "vem": []
+    }
+   ],
+   "falta": []
+  }
+ }
+]

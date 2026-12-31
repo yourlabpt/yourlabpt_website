@@ -200,17 +200,19 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
       : c.tipo === 'escolha' ? `<select ${at}>${c.opcoes.map(([v, n]) => `<option value="${h(v)}" ${String(v) === String(c.valor ?? '') ? 'selected' : ''}>${h(n)}</option>`).join('')}</select>`
         : c.tipo === 'cartoes' ? `<div class="cx-motores">${c.opcoes.map(([v, n, x, parado]) => `<label class="${parado ? 'cx-parado' : ''}"><input type="radio" name="${h(c.id)}" value="${h(v)}" ${v === c.valor && !parado ? 'checked' : ''} ${parado ? 'disabled' : ''} /><span><b>${h(n)}</b><span>${h(x)}</span></span></label>`).join('')}</div>`
         : c.tipo === 'casos' ? `<div class="casos" data-casos="${h(c.id)}">${lista(c.valor).map(linhaCaso).join('')}</div><button type="button" class="k" data-mais-caso>Juntar um caso</button>`
+        // Várias de uma lista: as escolhidas em cima, e uma procura quando são muitas.
+        : c.tipo === 'varios' ? `<div class="varios" data-varios="${h(c.id)}">${c.opcoes.length > 10 ? '<input class="i" type="search" data-acha placeholder="Procurar" aria-label="Procurar na lista" />' : ''}<div class="varios-l">${[...c.opcoes].sort((a, b) => Number(lista(c.valor).includes(b[0])) - Number(lista(c.valor).includes(a[0]))).map(([v, n]) => `<label><input type="checkbox" value="${h(v)}" ${lista(c.valor).includes(v) ? 'checked' : ''} /> <span>${h(n)}</span></label>`).join('') || '<p class="m">Ainda não há nenhum.</p>'}</div></div>`
         : c.tipo === 'ficheiro' ? `<input class="i" type="file" ${at} />`
           : `<input class="i" type="${c.tipo || 'text'}" ${at} value="${h(c.valor)}" ${c.tipo === 'password' ? 'autocomplete="new-password"' : ''} />`;
     // Uma pergunta para pensar, sem resposta obrigatória, e o porquê de um campo: abrem-se ali, para não se perder o que se escreveu.
     const porque = c.porque && pergunto(c.porque) ? `<details class="pq"><summary>Porquê?</summary><p>${h(ideia(c.porque).porque)}</p></details>` : '';
     if (c.tipo === 'ideia') return pergunto(c.id) ? `<div class="casa inteira"><details class="pq pensar"><summary>${h(ideia(c.id).pergunta)}</summary><p>${h(ideia(c.id).porque)}</p></details></div>` : '';
     const so = c.quando ? `data-quando="${h(c.quando.join('='))}"` : '';
-    const inteira = frase || ['texto', 'casos', 'cartoes', 'ficheiro'].includes(c.tipo) ? 'inteira' : '';
+    const inteira = frase || ['texto', 'casos', 'cartoes', 'varios', 'ficheiro'].includes(c.tipo) ? 'inteira' : '';
     // Uma escolha que quase sempre é a mesma diz-se numa linha, e só se abre para a mudar.
     const escolhida = c.dobra && c.opcoes.find(([v, , , parado]) => v === c.valor && !parado);
     if (escolhida) return `<div class="casa inteira" ${so}><details class="escolha1"><summary>${h(c.dobra)} <b data-escolhida>${h(escolhida[1])}</b></summary><div class="campo" role="group" aria-label="${h(c.nome)}">${dentro}</div></details></div>`;
-    if (['casos', 'cartoes'].includes(c.tipo)) return `<div class="casa inteira" ${so}><div class="campo" role="group" aria-label="${h(c.nome)}">${h(c.nome)}${dentro}</div></div>`;
+    if (['casos', 'cartoes', 'varios'].includes(c.tipo)) return `<div class="casa inteira" ${so}><div class="campo" role="group" aria-label="${h(c.nome)}">${h(c.nome)}${dentro}</div></div>`;
     return `<div class="casa ${inteira}" ${so}><label class="campo">${h(c.nome)}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}${dentro}</label>${porque}</div>`;
   };
   const escreve = campos.some((c) => padrao(c) || c.tipo === 'texto');
@@ -234,6 +236,7 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
   const acertar = () => { for (const x of f.querySelectorAll('[data-quando]')) { const [k, v] = x.dataset.quando.split('='); x.hidden = new FormData(f).get(k) !== v; } };
   if (rascunho) f.addEventListener('input', () => guardarRascunho(rascunho, Object.fromEntries([...new FormData(f)].filter(([k, x]) => typeof x === 'string' && f.elements[k]?.matches?.('textarea,input:not([type=password])')))));
   f.addEventListener('change', acertar);
+  f.addEventListener('input', (ev) => { if (!ev.target.matches('[data-acha]')) return; const q = ev.target.value.trim().toLowerCase(); for (const l of ev.target.closest('[data-varios]').querySelectorAll('label')) l.hidden = Boolean(q) && !l.textContent.toLowerCase().includes(q); });
   f.addEventListener('change', (ev) => { const d1 = ev.target.closest('.escolha1'); if (d1 && ev.target.checked) d1.querySelector('[data-escolhida]').textContent = ev.target.closest('label').querySelector('b').textContent; });
   acertar();
   f.addEventListener('click', (ev) => { if (ev.target.matches('[data-mais-caso]')) { const casa = ev.target.previousElementSibling; casa.insertAdjacentHTML('beforeend', linhaCaso()); casa.lastElementChild.querySelector('input').focus(); } if (ev.target.matches('[data-menos-caso]')) ev.target.closest('.caso').remove(); });
@@ -247,6 +250,7 @@ function janela(titulo, campos, fim, { botao = 'Guardar', texto = '', perigo = f
       const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, typeof x === 'string' ? x.trim() : x]));
       for (const el of f.querySelectorAll('[data-frase]')) if (typeof v[el.name] === 'string') v[el.name] = v[el.name].replace(/\s*\n\s*/g, ' ');
       for (const casa of f.querySelectorAll('[data-casos]')) v[casa.dataset.casos] = [...casa.querySelectorAll('.caso')].map((x) => { const [title, when, then] = [...x.querySelectorAll('input')].map((y) => y.value.trim()); return { title, when, then }; }).filter((x) => x.title || x.when || x.then);
+      for (const casa of f.querySelectorAll('[data-varios]')) v[casa.dataset.varios] = [...casa.querySelectorAll('input[type=checkbox]:checked')].map((x) => x.value);
       const r = await fim(v);
       if (rascunho) guardarRascunho(rascunho, null);
       if (r !== false && f.isConnected) d.close();

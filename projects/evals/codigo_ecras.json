@@ -1,0 +1,219 @@
+[
+ {
+  "id": "salao-de-raiz",
+  "nome": "Do que as pessoas fazem aos ecrãs",
+  "projecto": "salao",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "ecras"
+  },
+  "verifica": [
+   {
+    "nome": "Tudo o que se faz tem ecrã.",
+    "campo": "porCobrir",
+    "max": 0
+   },
+   {
+    "nome": "Pelo menos dois ecrãs.",
+    "campo": "ecras",
+    "min": 2
+   },
+   {
+    "nome": "E não um por cada coisa.",
+    "campo": "ecras",
+    "max": 9
+   },
+   {
+    "nome": "Cada um diz de quem é.",
+    "campo": "ecras.*.quem",
+    "todos": "\\S"
+   },
+   {
+    "nome": "Cada um tem tipo.",
+    "campo": "ecras.*.tipo",
+    "todos": "\\S"
+   },
+   {
+    "nome": "Não fala de tecnologia.",
+    "campo": "ecras",
+    "nao_diz": "React|SQL|API|backend"
+   }
+  ],
+  "juiz": [
+   "Marcar e desmarcar fazem-se em ecrãs onde se percebe até quando se pode desmarcar.",
+   "Nenhum ecrã é para uma coisa que o projecto não diz, sem o assumir com «vem» vazio."
+  ],
+  "inteira": true,
+  "boa": {
+   "ecras": [
+    {
+     "codigo": "E1",
+     "nome": "Horas livres",
+     "tipo": "lista",
+     "quem": "Cliente",
+     "faz": "Escolhe uma hora livre e marca-a.",
+     "mostra": [
+      "o que está livre"
+     ],
+     "accoes": [
+      "escolher"
+     ],
+     "vai": [
+      "E2"
+     ],
+     "vem": [
+      "R1",
+      "G1"
+     ]
+    },
+    {
+     "codigo": "E2",
+     "nome": "A minha marcação",
+     "tipo": "detalhe",
+     "quem": "Cliente",
+     "faz": "Vê a marcação, e desmarca-a até à véspera.",
+     "mostra": [
+      "o que está livre"
+     ],
+     "accoes": [
+      "escolher"
+     ],
+     "vai": [
+      "E1"
+     ],
+     "vem": [
+      "R2",
+      "G2"
+     ]
+    }
+   ],
+   "falta": [
+    "Quem marca tem de dizer que serviço quer?"
+   ]
+  },
+  "ma": {
+   "ecras": [
+    {
+     "codigo": "E1",
+     "nome": "Dashboard",
+     "tipo": "painel",
+     "quem": "",
+     "faz": "Vê tudo.",
+     "mostra": [
+      "o que está livre"
+     ],
+     "accoes": [
+      "escolher"
+     ],
+     "vai": [],
+     "vem": []
+    }
+   ],
+   "falta": []
+  }
+ },
+ {
+  "id": "horta-pouco-dito",
+  "nome": "Um projecto que diz pouco",
+  "guardado": true,
+  "projecto": "horta",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "ecras",
+   "mais": "A dona só usa o telemóvel."
+  },
+  "verifica": [
+   {
+    "nome": "Encomendar tem ecrã.",
+    "campo": "porCobrir",
+    "max": 0
+   },
+   {
+    "nome": "Poucos ecrãs.",
+    "campo": "ecras",
+    "max": 8
+   },
+   {
+    "nome": "Diz que há um limite de cabazes ou de dias.",
+    "campo": "ecras",
+    "diz": "cabaz"
+   },
+   {
+    "nome": "Não fala de tecnologia.",
+    "campo": "ecras",
+    "nao_diz": "React|SQL|API|backend"
+   }
+  ],
+  "juiz": [
+   "Quem encomenda percebe até quando pode fazê-lo."
+  ],
+  "inteira": true,
+  "boa": {
+   "ecras": [
+    {
+     "codigo": "E1",
+     "nome": "Os cabazes desta semana",
+     "tipo": "lista",
+     "quem": "Cliente",
+     "faz": "Vê os cabazes que ainda há, e encomenda até quinta.",
+     "mostra": [
+      "o que está livre"
+     ],
+     "accoes": [
+      "escolher"
+     ],
+     "vai": [
+      "E2"
+     ],
+     "vem": [
+      "R1",
+      "G1",
+      "G2"
+     ]
+    },
+    {
+     "codigo": "E2",
+     "nome": "A minha encomenda",
+     "tipo": "detalhe",
+     "quem": "Cliente",
+     "faz": "Confirma o cabaz que encomendou.",
+     "mostra": [
+      "o que está livre"
+     ],
+     "accoes": [
+      "escolher"
+     ],
+     "vai": [
+      "E1"
+     ],
+     "vem": [
+      "R1"
+     ]
+    }
+   ],
+   "falta": [
+    "Paga-se ao encomendar ou ao receber?"
+   ]
+  },
+  "ma": {
+   "ecras": [
+    {
+     "codigo": "E1",
+     "nome": "Entrar",
+     "tipo": "entrada",
+     "quem": "Cliente",
+     "faz": "Entra.",
+     "mostra": [
+      "o que está livre"
+     ],
+     "accoes": [
+      "escolher"
+     ],
+     "vai": [],
+     "vem": []
+    }
+   ],
+   "falta": []
+  }
+ }
+]

@@ -834,6 +834,14 @@ const OPS = {
       const c = n.canvas[x.sub || ''];
       if (!c || c.rascunho) erro('Já há outro rascunho.');
       c.rascunho = l.item;
+    } else if (l.tipo === 'codigo') {
+      const c = n.codigos[x.codigo || ''] || erro('Este plano já não existe.');
+      const { antes, saem, qual } = l.item;
+      const ha = new Set(c[qual].map((y) => y.id));
+      antes[qual].forEach((y, i) => { if (saem.includes(y.id) && !ha.has(y.id)) c[qual].splice(Math.min(i, c[qual].length), 0, y); });
+      // Whoever pointed at them points again; anything else changed since stays as it is now.
+      for (const k of ['ecras', 'modulos', 'pecas']) for (const y of c[k]) { const v = lista(antes[k]).find((z) => z.id === y.id); if (!v) continue; for (const campo of ['vai', 'usa', 'ecras']) if (Array.isArray(y[campo])) y[campo] = [...new Set([...y[campo], ...v[campo].filter((z) => saem.includes(z))])]; for (const campo of ['cumpre', 'modulo', 'ecra']) if (y[campo] === '' && saem.includes(v[campo])) y[campo] = v[campo]; }
+      c.v[require('../public/nova/plano-codigo').PASSO_DE[qual]] += 1;
     } else if (l.tipo === 'caixas') {
       // Several changes made in one go: every box goes back to what it was, and the new ones leave.
       const c = n.cadernos[x.caderno || ''] || erro('Este caderno já não existe.');
@@ -999,6 +1007,7 @@ function separar(origem, destino, subId, { nome = '', agora = new Date().toISOSt
   const semSub = (l) => l.filter((x) => x.sub === s.id).map((x) => ({ ...x, sub: '' }));
   for (const k of ['jornadas', 'sequencias', 'estados', 'entidades', 'problemas', 'adiadas', 'abertas']) { para[k] = semSub(de[k]); de[k] = de[k].filter((x) => x.sub !== s.id); }
   if (de.cadernos[s.id]) { para.cadernos[''] = de.cadernos[s.id]; delete de.cadernos[s.id]; }
+  if (de.codigos[s.id]) { para.codigos[''] = de.codigos[s.id]; delete de.codigos[s.id]; }
   // What it still uses from where it came: said in the new project, so nobody forgets it.
   const usa = raiz ? de.ligacoes.filter((l) => l.de === raiz.id).map((l) => de.blocos.find((b) => b.id === l.para)?.nome).filter(Boolean) : [];
   usa.forEach((u, i) => para.blocos.push({ id: novoId('blc'), nome: u, frase: `Vem de ${origem.name}`, tipo: 'externo', pai: '', sub: '', ficheiros: [], x: 8 + i * 160, y: 8 }));

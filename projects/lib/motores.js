@@ -26,7 +26,7 @@ const TRABALHOS = {
 const DE = {
   melhorar_texto: 'arrumar', explicar: 'arrumar', perguntas_pesquisa: 'arrumar', nomear_partes: 'arrumar',
   trabalhar_pagina: 'responder', perceber_pedido: 'responder', ligar_modulos: 'responder', resumir_pesquisa: 'responder', explicar_codigo: 'responder', caderno_corrigir: 'escrever',
-  caderno_ler: 'pensar', opcoes_decisao: 'pensar', comparar_fontes: 'pensar', criticar_desenho: 'pensar', canvas_ler: 'pensar', desenhar: 'pensar', desenhar_diagrama: 'pensar',
+  caderno_ler: 'pensar', opcoes_decisao: 'pensar', comparar_fontes: 'pensar', criticar_desenho: 'pensar', canvas_ler: 'pensar', codigo_ecras: 'escrever', codigo_estrutura: 'pensar', codigo_tecnologia: 'pensar', codigo_pecas: 'pensar', desenhar: 'pensar', desenhar_diagrama: 'pensar',
   dividir_pecas: 'pensar', split_task: 'pensar', impact: 'pensar', resolve_task: 'pensar', juntar_versoes: 'pensar', melhorar_metodo: 'pensar',
 };
 const trabalhoDe = (pack) => (TRABALHOS[DE[pack]] ? DE[pack] : 'escrever');

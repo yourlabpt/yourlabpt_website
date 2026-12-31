@@ -16,10 +16,12 @@ const comercial = require('./nova-comercial');
 const SQ = require('../public/nova/sequencia');
 const Caderno = require('../public/nova/caderno');
 const Estados = require('../public/nova/estados');
+const PlanoCodigo = require('../public/nova/plano-codigo');
 
 module.exports = function registos(h) {
   const { texto, lista, numero, novoId, erro, achar, paraLixo, subValido, porRever } = h;
 
+  const oCodigo = (n, sub) => { const k = subValido(n, sub) || ''; if (!n.codigos[k]) n.codigos[k] = PlanoCodigo.vazio(); return n.codigos[k]; };
   const jornada = (j) => (j && texto(j.id) ? { id: texto(j.id, 60), sub: texto(j.sub, 60), titulo: texto(j.titulo, 160) || 'Sem nome', quem: texto(j.quem, 160), passos: lista(j.passos).map((p) => texto(p, 300)).filter(Boolean).slice(0, JQ.MAX.passos), falha: texto(j.falha, 300), desenho: JQ.normalizar(j.desenho), estado: j.estado === 'aprovada' ? 'aprovada' : 'rascunho', em: texto(j.em, 40) } : null);
   const ponto = (p) => (p && texto(p.em) ? Object.fromEntries(Object.entries({ em: texto(p.em, 40), ambiente: p.ambiente === 'teste' ? 'teste' : 'producao', demoraMs: p.demoraMs, codigo: p.codigo, erro: p.erro ? texto(p.erro, 200) : undefined, pedidos: p.pedidos, erros: p.erros, disco: p.disco, carga: p.carga }).filter(([, v]) => v !== undefined && v !== null && v !== '')) : null);
 
@@ -28,6 +30,8 @@ module.exports = function registos(h) {
       jornadas: lista(n.jornadas).map(jornada).filter(Boolean),
       // The decisions still to take, to mark with the client (public/nova/caderno.js). One per level.
       cadernos: Object.fromEntries(Object.entries(n.cadernos || {}).map(([sub, c]) => [sub === '' ? '' : texto(sub, 60), Caderno.normalizar(c)]).filter(([, c]) => c)),
+      // How the code is planned, from the screens to the requests (public/nova/plano-codigo.js). One per level.
+      codigos: Object.fromEntries(Object.entries(n.codigos || {}).map(([sub, c]) => [sub === '' ? '' : texto(sub, 60), PlanoCodigo.normalizar(c)]).filter(([, c]) => c)),
       // What a lesson, an order or a payment goes through. A business drawing: every arrow says who moves it.
       estados: lista(n.estados).map((e) => (e && texto(e.id) ? { id: texto(e.id, 60), sub: texto(e.sub, 60), nome: texto(e.nome, 160) || 'Sem nome', passos: Estados.normalizar(e.passos), em: texto(e.em, 40), por: texto(e.por, 80) } : null)).filter(Boolean).slice(0, 40),
       sequencias: lista(n.sequencias).map(sequencia).filter(Boolean).slice(0, 60),
@@ -249,6 +253,67 @@ module.exports = function registos(h) {
       const lixo = paraLixo(n, 'caixas', `${l.length === 1 ? 'Uma mudança' : `${l.length} mudanças`} no caderno`, { antes, juntas, seguinte }, ctx, { caderno: texto(a.sub) });
       return { aviso: `${l.length === 1 ? 'Uma mudança escrita' : `${l.length} mudanças escritas`} no caderno.`, anular: lixo.id, registo: `Caderno: ${l.length} mudanças de uma vez` };
     },
+    // ---- o plano do código
+    codigo_guardar(n, a) {
+      const qual = PlanoCodigo.PASSO_DE[a.qual] ? a.qual : erro('Não sei o que é isso.');
+      const c = oCodigo(n, a.sub);
+      const x = a.id ? achar(c[qual], a.id, 'Isto') : null;
+      const campos = a.campos && typeof a.campos === 'object' ? a.campos : {};
+      if (campos.nome !== undefined ? !texto(campos.nome) : !x) erro('Falta o nome.');
+      if (qual === 'repos' && campos.endereco !== undefined && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(campos.endereco)) erro('Escreva o endereço inteiro do repositório, como https://github.com/dono/nome.');
+      if (!x && c[qual].length >= PlanoCodigo.MAX[qual]) erro('Já não cabem mais aqui.');
+      const y = PlanoCodigo.FORMAS[qual]({ ...(x || { id: novoId(qual.slice(0, 3)), codigo: PlanoCodigo.codigoNovo(c, qual) }), ...campos, id: x?.id || undefined, codigo: x?.codigo || PlanoCodigo.codigoNovo(c, qual) });
+      if (!x) y.id = novoId(qual.slice(0, 3));
+      if (x) c[qual][c[qual].indexOf(x)] = y; else c[qual].push(y);
+      c.v[PlanoCodigo.PASSO_DE[qual]] += 1;
+      return { id: y.id, aviso: '', registo: `Código: ${y.codigo} ${y.nome}` };
+    },
+    /** Out go one or several, and everything that pointed at them stops pointing. «Anular» brings back both. */
+    codigo_apagar(n, a, ctx) {
+      const qual = PlanoCodigo.PASSO_DE[a.qual] ? a.qual : erro('Não sei o que é isso.');
+      const c = oCodigo(n, a.sub);
+      const l = lista(a.ids).map((id) => achar(c[qual], id, 'Isto'));
+      if (!l.length) erro('Não escolheu nada.');
+      const lixo = paraLixo(n, 'codigo', l.length === 1 ? `${l[0].codigo} ${l[0].nome}` : `${l.length} do plano do código`, { antes: JSON.parse(JSON.stringify({ ecras: c.ecras, modulos: c.modulos, pecas: c.pecas, repos: c.repos })), saem: l.map((x) => x.id), qual }, ctx, { codigo: texto(a.sub) });
+      c[qual] = c[qual].filter((x) => !l.includes(x));
+      c.v[PlanoCodigo.PASSO_DE[qual]] += 1;
+      return { aviso: l.length === 1 ? `${l[0].codigo} saiu do plano.` : `Saíram ${l.length}.`, anular: lixo.id };
+    },
+    codigo_tecnologia(n, a, ctx) {
+      const c = oCodigo(n, a.sub);
+      const t = c.tecnologia;
+      if (a.apagar) { achar(t.opcoes, a.id, 'Opção'); t.opcoes = t.opcoes.filter((o) => o.id !== a.id); if (t.escolhida === a.id) t.escolhida = ''; c.v.tecnologia += 1; return { aviso: 'Opção tirada.' }; }
+      const x = a.id ? achar(t.opcoes, a.id, 'Opção') : null;
+      let id = x?.id;
+      if (a.campos) {
+        const y = PlanoCodigo.opcao({ ...(x || { id: novoId('tec') }), ...a.campos, id: x?.id || novoId('tec') });
+        if (!y.linguagem) erro('Falta a linguagem.');
+        if (x) t.opcoes[t.opcoes.indexOf(x)] = y; else t.opcoes = [...t.opcoes, y].slice(-6);
+        id = y.id;
+      }
+      if (a.escolher) { t.escolhida = id; if (a.porque !== undefined) t.porque = texto(a.porque, 600); t.por = ctx.nome; t.em = ctx.agora; PlanoCodigo.marcarBase(c, 'tecnologia'); }
+      c.v.tecnologia += 1;
+      return { id, aviso: a.escolher ? `Escolhida: ${t.opcoes.find((o) => o.id === id).nome}.` : 'Guardado.' };
+    },
+    /** «Está certo»: this step, as it is now, made from the ones before as they are now. */
+    codigo_certo(n, a) {
+      const c = oCodigo(n, a.sub);
+      if (!PlanoCodigo.PASSOS.some((p) => p.id === a.passo)) erro('Não sei que passo é esse.');
+      if (a.sim === false) delete c.certo[a.passo]; else { c.certo[a.passo] = c.v[a.passo]; PlanoCodigo.marcarBase(c, a.passo); }
+      return { aviso: '' };
+    },
+    codigo_como(n, a) {
+      const c = oCodigo(n, a.sub);
+      if (a.ordem !== undefined) c.ordem = a.ordem === 'modulo' ? 'modulo' : 'ecra';
+      if (a.temCodigo !== undefined) c.temCodigo = a.temCodigo === true;
+      return { aviso: '' };
+    },
+    /** An artefact changed and somebody looked at what was planned from it: it is still right, with what it says now. */
+    codigo_revisto(n, a) {
+      const c = oCodigo(n, a.sub);
+      for (const k of ['ecras', 'modulos', 'pecas']) for (const x of c[k]) x.serve = x.serve.map((s) => (s.id === a.fonte ? (a.h ? { id: s.id, h: texto(a.h, 12) } : null) : s)).filter(Boolean);
+      return { aviso: 'Fica como está, já visto.' };
+    },
     caderno_ordem(n, a) {
       const c = oCaderno(n, a.sub);
       const x = achar(c.caixas, a.id, 'Caixa');
@@ -310,6 +375,7 @@ module.exports = function registos(h) {
       const c = oCaderno(n, a.sub);
       const sub = texto(a.sub);
       delete n.cadernos[sub];
+      delete n.codigos[sub];
       return { aviso: 'Caderno no lixo. O que já passou para o projecto fica.', anular: paraLixo(n, 'caderno', 'Caderno de decisões', c, ctx, { sub }).id };
     },
 

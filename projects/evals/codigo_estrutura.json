@@ -1,0 +1,315 @@
+[
+ {
+  "id": "salao-modulos",
+  "nome": "As setas vão para as regras",
+  "projecto": "salao_ecras",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "estrutura"
+  },
+  "verifica": [
+   {
+    "nome": "Nada bate errado.",
+    "campo": "mal",
+    "max": 0
+   },
+   {
+    "nome": "As regras têm um módulo seu.",
+    "campo": "modulos.*.tipo",
+    "diz": "^regras$"
+   },
+   {
+    "nome": "Cada um diz o que não faz.",
+    "campo": "modulos.*.naoFaz",
+    "todos": "\\S"
+   },
+   {
+    "nome": "Poucos.",
+    "campo": "modulos",
+    "max": 8
+   },
+   {
+    "nome": "Sem gavetas de tudo.",
+    "campo": "modulos.*.nome",
+    "nao_diz": "util|helper|manager|comuns? geral"
+   }
+  ],
+  "juiz": [
+   "O módulo das regras diz quando se pode desmarcar, e mais nenhum o decide."
+  ],
+  "inteira": true,
+  "boa": {
+   "modulos": [
+    {
+     "codigo": "M1",
+     "nome": "Regras da agenda",
+     "tipo": "regras",
+     "faz": "Diz se uma hora se pode marcar ou desmarcar.",
+     "nao_faz": "Não grava: isso é de Guardar.",
+     "usa": [],
+     "ecras": [],
+     "vem": [
+      "G1",
+      "G2"
+     ]
+    },
+    {
+     "codigo": "M2",
+     "nome": "Marcações",
+     "tipo": "casos",
+     "faz": "Marca e desmarca uma hora.",
+     "nao_faz": "Não mostra nada: isso é do Site.",
+     "usa": [
+      "M1"
+     ],
+     "ecras": [],
+     "vem": [
+      "R1",
+      "R2"
+     ]
+    },
+    {
+     "codigo": "M3",
+     "nome": "Guardar",
+     "tipo": "dados",
+     "faz": "Guarda as marcações.",
+     "nao_faz": "Não decide se a hora está livre.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [],
+     "vem": []
+    },
+    {
+     "codigo": "M4",
+     "nome": "Site",
+     "tipo": "ecras",
+     "faz": "Mostra os ecrãs.",
+     "nao_faz": "Não decide se se pode desmarcar.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [
+      "E1",
+      "E2",
+      "E3"
+     ],
+     "vem": []
+    }
+   ],
+   "falta": []
+  },
+  "ma": {
+   "modulos": [
+    {
+     "codigo": "M1",
+     "nome": "Utils",
+     "tipo": "regras",
+     "faz": "Tudo.",
+     "nao_faz": "",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [],
+     "vem": []
+    },
+    {
+     "codigo": "M2",
+     "nome": "Site",
+     "tipo": "ecras",
+     "faz": "Mostra.",
+     "nao_faz": "",
+     "usa": [
+      "M1"
+     ],
+     "ecras": [
+      "E1"
+     ],
+     "vem": []
+    }
+   ],
+   "falta": []
+  }
+ },
+ {
+  "id": "salao-troca",
+  "nome": "Uma coisa de fora que vai ser trocada",
+  "guardado": true,
+  "projecto": "salao_ecras",
+  "pede": {
+   "pedido": "codigo_plano",
+   "passo": "estrutura",
+   "mais": "Avisa-se por mensagem, e o serviço de mensagens vai mudar para o ano."
+  },
+  "verifica": [
+   {
+    "nome": "Nada bate errado.",
+    "campo": "mal",
+    "max": 0
+   },
+   {
+    "nome": "As regras têm um módulo seu.",
+    "campo": "modulos.*.tipo",
+    "diz": "^regras$"
+   },
+   {
+    "nome": "Cada um diz o que não faz.",
+    "campo": "modulos.*.naoFaz",
+    "todos": "\\S"
+   },
+   {
+    "nome": "Poucos.",
+    "campo": "modulos",
+    "max": 8
+   },
+   {
+    "nome": "Sem gavetas de tudo.",
+    "campo": "modulos.*.nome",
+    "nao_diz": "util|helper|manager|comuns? geral"
+   },
+   {
+    "nome": "As mensagens ficam num módulo seu.",
+    "campo": "modulos.*.tipo",
+    "diz": "^fora$"
+   }
+  ],
+  "juiz": [
+   "Trocar o serviço de mensagens muda só um módulo."
+  ],
+  "inteira": true,
+  "boa": {
+   "modulos": [
+    {
+     "codigo": "M1",
+     "nome": "Regras da agenda",
+     "tipo": "regras",
+     "faz": "Diz se uma hora se pode marcar ou desmarcar.",
+     "nao_faz": "Não grava: isso é de Guardar.",
+     "usa": [],
+     "ecras": [],
+     "vem": [
+      "G1",
+      "G2"
+     ]
+    },
+    {
+     "codigo": "M2",
+     "nome": "Marcações",
+     "tipo": "casos",
+     "faz": "Marca e desmarca uma hora.",
+     "nao_faz": "Não mostra nada: isso é do Site.",
+     "usa": [
+      "M1"
+     ],
+     "ecras": [],
+     "vem": [
+      "R1",
+      "R2"
+     ]
+    },
+    {
+     "codigo": "M3",
+     "nome": "Guardar",
+     "tipo": "dados",
+     "faz": "Guarda as marcações.",
+     "nao_faz": "Não decide se a hora está livre.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [],
+     "vem": []
+    },
+    {
+     "codigo": "M4",
+     "nome": "Site",
+     "tipo": "ecras",
+     "faz": "Mostra os ecrãs.",
+     "nao_faz": "Não decide se se pode desmarcar.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [
+      "E1",
+      "E2",
+      "E3"
+     ],
+     "vem": []
+    },
+    {
+     "codigo": "M5",
+     "nome": "Mensagens",
+     "tipo": "fora",
+     "faz": "Fala com o serviço de mensagens.",
+     "nao_faz": "Não decide quem se avisa: isso é de Marcações.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [],
+     "vem": []
+    }
+   ],
+   "falta": []
+  },
+  "ma": {
+   "modulos": [
+    {
+     "codigo": "M1",
+     "nome": "Regras da agenda",
+     "tipo": "regras",
+     "faz": "Diz se uma hora se pode marcar ou desmarcar.",
+     "nao_faz": "Não grava: isso é de Guardar.",
+     "usa": [],
+     "ecras": [],
+     "vem": [
+      "G1",
+      "G2"
+     ]
+    },
+    {
+     "codigo": "M2",
+     "nome": "Marcações",
+     "tipo": "casos",
+     "faz": "Marca e desmarca uma hora.",
+     "nao_faz": "Não mostra nada: isso é do Site.",
+     "usa": [
+      "M1"
+     ],
+     "ecras": [],
+     "vem": [
+      "R1",
+      "R2"
+     ]
+    },
+    {
+     "codigo": "M3",
+     "nome": "Guardar",
+     "tipo": "dados",
+     "faz": "Guarda as marcações.",
+     "nao_faz": "Não decide se a hora está livre.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [],
+     "vem": []
+    },
+    {
+     "codigo": "M4",
+     "nome": "Site",
+     "tipo": "ecras",
+     "faz": "Mostra os ecrãs.",
+     "nao_faz": "Não decide se se pode desmarcar.",
+     "usa": [
+      "M2"
+     ],
+     "ecras": [
+      "E1",
+      "E2",
+      "E3"
+     ],
+     "vem": []
+    }
+   ],
+   "falta": []
+  }
+ }
+]

@@ -60,7 +60,7 @@ function paraDividir(project, { parte = '', primeiro = '' } = {}) {
 /** The pieces a person left on the page, in the shape a task is made from. Throws in words for them. */
 function limpar(pecas) {
   const l = lista(pecas).slice(0, 20).map((x) => ({
-    titulo: texto(x?.titulo, 160), faz: texto(x?.faz, 9000), experimentar: texto(x?.experimentar, 800), serve: texto(x?.serve, 200), tamanho: x?.tamanho === 'normal' ? 'normal' : 'pequena',
+    titulo: texto(x?.titulo, 160), faz: texto(x?.faz, 40000), experimentar: texto(x?.experimentar, 800), serve: texto(x?.serve, 200), tamanho: x?.tamanho === 'normal' ? 'normal' : 'pequena',
     pronto: lista(x?.pronto).map((c) => texto(c, 300)).filter(Boolean).slice(0, 16), requisitos: lista(x?.requisitos).map((r) => texto(r, 80)).filter(Boolean), precisa: lista(x?.precisa).map(Number),
   }));
   if (!l.length) throw new Error('Não ficou nenhuma peça. Deixe pelo menos uma.');

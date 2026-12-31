@@ -38,6 +38,7 @@ const pesquisa = require('./pesquisa');
 const documentos = require('./nova-documentos');
 const cadernos = require('./nova-caderno');
 const motores = require('./motores');
+const codigo = require('./nova-codigo');
 const { PACKS, ligadosDe } = require('./prompt-packs');
 const Caderno = require('../public/nova/caderno');
 const novaPagina = require('./nova-pagina');
@@ -266,6 +267,43 @@ function registerNovaRoutes(app, deps) {
    * «Dividir em peças» (lib/nova-pecas.js): the AI cuts the project, a person changes what they want,
    * and the ones left become tasks in order. `pedir` keeps a draft; `criar` and `largar` end it.
    */
+  /** The page Código: what the project says that weighs on the code, and the requests as they would leave now. */
+  const verCodigo = (project, sub) => ({ fontes: codigo.fontes(project, sub).map(({ id, tipo, nome, texto, nomeTipo, h, caso }) => ({ id, tipo, nome, texto, nomeTipo, h, caso })), pedidos: codigo.pedidosDe(project, sub) });
+  app.get('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, async (req, res) => { try { return res.json(verCodigo(req.loadedProject, String(req.query.sub || ''))); } catch (error) { return falhou(res, error); } });
+  app.post('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
+    try {
+      const { accao, passo } = req.body || {};
+      const sub = String(req.body?.sub || '');
+      if (sub && !nova.ler(req.loadedProject).subs.some((s) => s.id === sub)) return res.status(404).json({ message: 'Esse subprojecto já não existe.' });
+      if (accao === 'enviar') {
+        if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Mandar escrever código é de uma pessoa.' });
+        return res.json(await mudar(req, 'nova_codigo_enviar', (project) => { const ids = codigo.enviar(project, sub, req.body?.chaves, { ...quem(req), agora: new Date().toISOString() }); return { ids, aviso: ids.length === 1 ? 'O pedido está em Trabalho.' : `Os ${ids.length} pedidos estão em Trabalho, por ordem.` }; }));
+      }
+      if (accao !== 'pedir') return res.status(400).json({ message: 'Não sei o que fazer com isso.' });
+      if (typeof runPack !== 'function') return res.status(503).json({ message: 'A IA não está ligada nesta instalação.' });
+      const mais = String(req.body?.mais || '');
+      let project = req.loadedProject;
+      let vieram = 0;
+      let custoUsd = 0;
+      let ultimo = null;
+      let mal = '';
+      const grupos = codigo.perguntas(project, { sub, passo, mais });
+      for (const [i, g] of grupos.entries()) {
+        // Each group reads what the one before it wrote: the interfaces are there before who uses them.
+        const { pack, input } = i ? codigo.perguntas(project, { sub, passo, mais, so: g.modulos, ultimo: i === grupos.length - 1 })[0] : g;
+        const o = await runPack(pack, { projectId: project.id, project, snapshot: project.workspace?.snapshot || null, input, motor: String(req.body?.motor || '') });
+        await recordAiRun({ updateStore, appendActivity }, project.id, req.auth.user.id, { title: novaIA.TITULOS[pack], ...(o.error ? { error: o.error } : { outcome: o }) }).catch(() => null);
+        if (o.error) { if (!vieram) return res.status(o.status || 502).json({ message: o.error, falta: o.falta || '' }); mal = o.error; break; }
+        custoUsd += Number(o.costUsd) || 0;
+        ultimo = o;
+        const r = passo === 'tecnologia' ? { ...o.result, opcoes: await Promise.all(o.result.opcoes.map((x) => codigo.verBibliotecas(x))) } : o.result;
+        await mudar(req, 'nova_codigo_pedir', (alvo) => { vieram += codigo.juntar(alvo, sub, passo, r); project = alvo; return { aviso: '' }; });
+      }
+      const nada = passo === 'ecras' ? 'A IA não encontrou mais nenhum ecrã.' : 'A IA não trouxe nada de novo.';
+      return res.json({ nova: nova.paraQuemVe(project, req.auth.user), aviso: mal ? `Vieram ${vieram}, e depois parou: ${mal}` : vieram ? `${vieram === 1 ? 'Veio uma coisa nova' : `Vieram ${vieram} coisas novas`}. Leia, e mude o que quiser.` : nada, quem: quemFoi(ultimo), custoUsd, runId: ultimo.runId || '' });
+    } catch (error) { return falhou(res, error); }
+  });
+
   app.post('/api/projects/:projectId/nova/pecas', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
     if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Dividir e aceitar as peças é de uma pessoa.' });
     try {

@@ -469,6 +469,13 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Quem responde:** o rápido (DeepInfra) arruma e explica, o Sonnet escreve e responde, o Opus pensa. Muda-se em cada pedido, na mesa de pedido, ao começar o caderno, e por método em Definições, IA, «Que modelo faz o quê». Diz-se sempre quem respondeu e quanto custou. Sem a chave do Claude responde o rápido, e diz-se; se alguém escolheu o Sonnet ou o Opus, não se troca sem dizer.
     - **O modelo e o esforço escolhem-se lado a lado** (31-12-2026), já com o que se sugere para esse género de pedido. Muda-se um sem mexer no outro, o que se mudou fica marcado, e «Voltar ao sugerido» desfaz. O esforço vai de baixo a máximo; o rápido não o tem. Em Definições muda-se o que é sugerido, por género e por método. A escolha anda numa palavra só, «opus:high» (`lerEscolha`).
     - O Sonnet e o Opus pedem uma chave da API do Claude (`sk-ant-api…`), paga por uso. A subscrição que escreve o código não serve aqui.
+37. **A página Código: do sistema ao que se manda escrever,** a pedido do Tulio (31-12-2026). É uma página nova; nenhuma das que já havia mudou nem perdeu nada. (`public/nova/plano-codigo.js`, `pagina-codigo.js`, `codigo.css`, `lib/nova-codigo.js`, `lib/packs-codigo.js`)
+    - **Seis passos, feitos uns dos outros:** ecrãs, estrutura, tecnologia, repositórios, classes e interfaces, pedidos. Cada um tem um desenho em que se toca, uma lista que se muda à mão, o que está por acertar e o que só uma pessoa sabe. «Está certo» vale enquanto esse passo, e os de que ele saiu, não mudarem.
+    - **Cada ecrã, módulo e peça diz de que artefacto vem.** Se uma regra, um requisito ou uma caixa do Caderno mudar depois, a página diz o quê e o que isso toca (`mudados`).
+    - **As setas vão para as regras.** Cada tipo de módulo só pode precisar de alguns outros (`TIPOS_MODULO`), e uma peça só usa o que o seu módulo deixa. O que não cumpre aparece em «A acertar», e a IA é chamada uma vez a corrigir.
+    - **A tecnologia:** a IA põe duas ou três opções lado a lado, uma pessoa escolhe e escreve porquê. O nome de cada biblioteca confere-se no npm, no PyPI ou no pub.dev, com a versão e a licença.
+    - **Os pedidos não são escritos pela IA:** montam-se do plano, sempre da mesma maneira (`pedidos`, `textoPedido`). Dizem de que fazem parte, o que escrever e só isso, o que não escrever, o que já existe, com que se escreve e o que o projecto obriga. Vão para Trabalho por ordem, cada um à espera do anterior.
+    - **Outros repositórios,** só do GitHub: o Claude recebe uma cópia sem histórico em `/ref/<pasta>`, só de leitura. Servem de exemplo, de biblioteca, de partes a aproveitar ou de ferramenta.
 
 ## Por decidir
 

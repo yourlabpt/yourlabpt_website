@@ -1370,7 +1370,7 @@ function registerWorkspaceRoutes(app, deps) {
         const branch = openChange(task)?.branch || changes.branchFor(taskId);
         // A change or an answer continues the same conversation; a new start begins a new one.
         const resume = reason === 'start' ? '' : [...(task?.runs || [])].reverse().find((entry) => entry.mode === 'local' && entry.sessionId)?.sessionId || '';
-        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, repository, branch, resume, port: platformPort(), settings, text: claudeSessions.taskText(project.id, taskId, title, reason, { branch, skills: skillsFor(task) }), system: await claudePrompts.writingStyle(dataDir) });
+        const { position } = runner.enqueue({ projectId: project.id, taskId, userId: actorUserId, referencias: require('./nova-codigo').reposDaTarefa(project, taskId), repository, branch, resume, port: platformPort(), settings, text: claudeSessions.taskText(project.id, taskId, title, reason, { branch, skills: skillsFor(task) }), system: await claudePrompts.writingStyle(dataDir) });
         Object.assign(run, { mode: 'local', settings, ...(position > 1 ? { progress: [{ at: run.at, step: 'na fila do servidor', note: `à espera de ${position - 1}` }] } : {}) });
       } else {
         // The cloud session reads the skills from the repository it clones: bring them to the pinned version

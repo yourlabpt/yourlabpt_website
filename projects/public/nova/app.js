@@ -15,6 +15,7 @@ function endereco() {
   if (S.pid && S.pag === 'Canvas' && S.vista === 'quadro' && S.cq) q.set('ver', S.cq);
   if (S.pid && S.pag === 'Mapa' && S.mod) q.set('ver', S.mod);
   if (S.pid && S.pag === 'Caderno' && S.vista === 'guiado' && CD.f) q.set('ver', CD.f);
+  if (S.pid && S.pag === 'Código' && PCOD.passo) q.set('ver', PCOD.passo);
   if (S.pid && S.pag === 'Plano' && S.vista === 'guiado' && S.pl && S.pl !== 'semana') q.set('ver', S.pl);
   if (S.pid && S.estudio) q.set('estudio', '1');
   return `/projects${q.size ? `?${q}` : ''}`;
@@ -37,6 +38,7 @@ function doEndereco() {
   if (pid !== S.pid) limparProjecto();
   Object.assign(S, { pid, pag: PAGINAS[q.get('pag')] ? q.get('pag') : 'Hoje', sub: q.get('sub') || '', tarefa: q.get('tarefa') || '', pai: q.get('pai') || '', vista: q.get('vista') === 'tudo' ? 'tudo' : q.get('vista') === 'quadro' && PAGINAS[q.get('pag')]?.quadro ? 'quadro' : 'guiado', dq: q.get('pag') === 'Desenho' && ['seq', 'neg'].includes(q.get('ver')) ? q.get('ver') : '', cq: VISTAS_CANVAS.some(([k]) => k === q.get('ver')) ? q.get('ver') : '', pl: ['fases', 'proposta'].includes(q.get('ver')) ? q.get('ver') : '', lente: ['volta', 'pecas', 'codigo', 'corre'].includes(q.get('lente')) ? q.get('lente') : 'apps', lin: '', sel: '', comp: null, reuniao: false, mod: q.get('pag') === 'Mapa' ? q.get('ver') || '' : '' });
   S.estudio = Boolean(pid) && q.get('estudio') === '1';
+  PCOD.passo = q.get('pag') === 'Código' && PK.PASSOS.some((p) => p.id === q.get('ver')) ? q.get('ver') : '';
   CD.f = q.get('pag') === 'Caderno' && KD.folha(q.get('ver')) ? q.get('ver') : '';
   if (q.get('tab')) { const n = NOME_NOVO[`${S.pag}/${q.get('tab')}`]; if (Array.isArray(n)) { [S.pag] = n; S.tab[S.pag] = n[1]; } else S.tab[S.pag] = n || q.get('tab'); }
 }
@@ -223,7 +225,7 @@ function estadoCurto() {
   return aCorrer().length ? 'A IA está a trabalhar' : 'Nada à sua espera';
 }
 /** O que se usa todos os dias está sempre à vista. As outras páginas abrem-se quando são precisas; fechadas, vê-se só aquela em que se está. */
-const DE_SEMPRE = ['Hoje', 'Trabalho', 'Publicar'];
+const DE_SEMPRE = ['Hoje', 'Código', 'Trabalho', 'Publicar'];
 const PAGS = 'nova_paginas2';
 /** No telemóvel, os de todos os dias já estão na barra: «Mais» abre logo os outros. */
 const paginasAbertas = () => { if (S.pagsAbertas === undefined) { try { S.pagsAbertas = localStorage.getItem(PAGS) === '1'; } catch { S.pagsAbertas = false; } } return S.pagsAbertas || Boolean(S.menuAberto); };

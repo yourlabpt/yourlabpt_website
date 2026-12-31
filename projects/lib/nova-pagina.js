@@ -23,6 +23,7 @@ const PAGINAS = {
   Canvas: { le: ['canvas', 'leituras', 'concorrentes', 'regras', 'perguntas'], alvos: ['canvas', 'regras', 'pergunta'] },
   Requisitos: { le: ['canvas', 'regras', 'requisitos', 'jornadas', 'sequencias'], alvos: ['requisitos', 'regras', 'pergunta'] },
   'Ecrãs': { le: ['requisitos', 'jornadas', 'ecras'], alvos: ['ecras', 'pergunta'] },
+  'Código': { le: ['codigo', 'regras', 'requisitos'], alvos: ['pergunta'] },
   // The engineer draws: here the AI compares, asks and explains, and has nothing to write in.
   Desenho: { le: ['desenho', 'estados', 'sequencias', 'regras', 'requisitos'], alvos: [] },
   'Decisões': { le: ['regras', 'decisoes', 'canvas', 'concorrentes'], alvos: ['pergunta'] },
@@ -33,7 +34,7 @@ const PAGINAS = {
   Biblioteca: { le: ['documentos', 'regras'], alvos: ['pergunta'] },
   'Definições': { le: ['casa', 'regras'], alvos: ['casa'] },
 };
-const NOME_LIDO = { caderno: 'o caderno de decisões, com as respostas e as notas', estados: 'os estados por que cada coisa passa', canvas: 'o canvas', leituras: 'o que a leitura de cada aspecto diz que falta', concorrentes: 'o que se provou dos concorrentes', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', sequencias: 'as sequências, quem fala com quem por ordem', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
+const NOME_LIDO = { codigo: 'o plano do código', caderno: 'o caderno de decisões, com as respostas e as notas', estados: 'os estados por que cada coisa passa', canvas: 'o canvas', leituras: 'o que a leitura de cada aspecto diz que falta', concorrentes: 'o que se provou dos concorrentes', regras: 'as regras do negócio', espera: 'as tarefas por acabar', ciclo: 'a meta da semana', fases: 'as fases, e o que a proposta aceite prometeu', perguntas: 'as perguntas em aberto', requisitos: 'os requisitos', jornadas: 'as jornadas', sequencias: 'as sequências, quem fala com quem por ordem', ecras: 'os ecrãs e os comentários', desenho: 'o desenho', decisoes: 'as decisões', versoes: 'as versões publicadas', problemas: 'os problemas e as lições', documentos: 'os títulos dos documentos', casa: 'as regras da casa' };
 
 /** What fits in one request of a page. The caderno has its own limit (public/nova/caderno.js), and the rules go after it. */
 const CABE = Caderno.CABE + 12000;
@@ -66,6 +67,7 @@ function pagina(project, qual, sub = '') {
     perguntas: () => linhas(lista(project.clarificationQuestions).filter((q) => !q.answer), (q) => corta(q.question, 240), 30),
     requisitos: () => linhas([...reqs.map((r) => r.title), ...doRepo], (t) => corta(t, 200), 80),
     jornadas: () => linhas(n.jornadas.filter(aqui), (j) => `${j.titulo}: ${j.passos.join('; ')}`.slice(0, 600), 10),
+    codigo: () => { const c = require('./nova-codigo'); return c.emTexto(project, sub); },
     caderno: () => (n.cadernos[sub] ? lido.texto : ''),
     estados: () => n.estados.filter(aqui).map((e) => `${e.nome}:\n${Estados.paraLinhas(e.passos)}`).join('\n\n').slice(0, 4000),
     sequencias: () => n.sequencias.filter(aqui).slice(0, 8).map((s) => `${s.titulo}${s.comeca ? ` (começa quando ${s.comeca})` : ''}:\n${SQ.palavras(s.desenho)}`.slice(0, 2400)).join('\n\n'),

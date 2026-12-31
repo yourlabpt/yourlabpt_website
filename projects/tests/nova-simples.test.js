@@ -30,10 +30,10 @@ function correrMenu(estado, guardado = {}) {
 describe('o que se vê à primeira', () => {
   it('leu todas as páginas', () => { assert.ok(Object.keys(PAGINAS).length >= 15, Object.keys(PAGINAS).join()); });
   it('no menu ficam só os sítios de todos os dias, e o Mapa não é um deles', () => {
-    assert.deepEqual(correrMenu({ pag: 'Hoje' }).menu, ['Hoje', 'Trabalho', 'Publicar', 'Todas as páginas']);
+    assert.deepEqual(correrMenu({ pag: 'Hoje' }).menu, ['Hoje', 'Código', 'Trabalho', 'Publicar', 'Todas as páginas']);
   });
   it('noutra página, vê-se essa, e não a lista inteira', () => {
-    assert.deepEqual(correrMenu({ pag: 'Mapa' }).menu, ['Hoje', 'Trabalho', 'Publicar', 'Todas as páginas', 'Mapa']);
+    assert.deepEqual(correrMenu({ pag: 'Mapa' }).menu, ['Hoje', 'Código', 'Trabalho', 'Publicar', 'Todas as páginas', 'Mapa']);
   });
   it('aberto, tem todas as páginas, cada uma uma só vez', () => {
     const { menu } = correrMenu({ pag: 'Hoje' }, { nova_paginas2: '1' });

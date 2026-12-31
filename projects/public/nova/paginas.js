@@ -308,6 +308,10 @@ const PAGINAS = {
       Verificações: () => falta('deriva', 'as verificações') + comTexto('As regras das decisões aceites, confirmadas no repositório.', [ac('Nova verificação', novaVerificacao), ac('Verificar agora', verificarDecisoes)], S.d.deriva === undefined ? '<p class="m">Carregue em «Verificar agora».</p>' : linhas([...lista(S.d.deriva?.fitness?.results).map((x, i) => ({ id: `f${i}`, nome: x.title || x.rule || x.message, desc: [x.file || x.path, x.message].filter(Boolean).join(': '), estado: x.level === 'error' ? 'Falhou' : 'Aviso', accoes: [ac('Criar tarefa', async () => { const t = await criarTarefa({ titulo: `Corrigir: ${curto(x.title || x.message, 90)}`, texto: [x.file || x.path, x.message].filter(Boolean).join('\n') }); ir({ pag: 'Trabalho', tarefa: t.id }); })] }))], 'Tudo passa.')),
     },
   },
+  Código: {
+    g: 'Construir', so: true, porque: 'Do que o sistema é até ao que se manda escrever: os ecrãs, a estrutura, a tecnologia, as classes e os pedidos.', fontes: ['projecto', 'nova', 'mockups', 'pasta', 'tarefas'],
+    guiado: guiadoCodigo, tabs: {},
+  },
   Plano: {
     g: 'Construir', porque: 'A ordem do trabalho, em partes que se conseguem acabar.', fontes: ['projecto', 'nova', 'tarefas', 'pasta'],
     guiado: guiadoPlanoInteiro,
