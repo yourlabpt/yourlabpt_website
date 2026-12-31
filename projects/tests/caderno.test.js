@@ -94,6 +94,11 @@ test('each answer goes to the place that owns it, changes it later, and never ma
   assert.equal(p.clarificationQuestions.length, 1);
   assert.match(n.pontos.seguranca.texto, /Mecânico não vê/);
   assert.equal(Caderno.porPassar(cad(p)).length, 0, 'nothing left to pass');
+  // What the plan says and the notebook does not have stays when the phase passes again.
+  p.phases[0].objective = 'A bicicleta entra com um número';
+  marcar(p, id.marco, { marca: 'fica', escolha: ['Registar', 'Orçar'], outro: '3' });
+  assert.deepEqual(passar(p).falhou, []);
+  assert.deepEqual([p.phases[0].objective, p.phases[0].deliverables, p.phases[0].durationWeeks], ['A bicicleta entra com um número', ['Registar', 'Orçar'], 3]);
   // Changed: the same things change.
   marcar(p, id.regra, { marca: 'pode', escolha: ['a dona'], resposta: 'Paga-se ao levantar' }); marcar(p, id.pergunta, { resposta: 'Vinte' }); marcar(p, id.aberta, { escolha: ['Tabela'] }); marcar(p, id.p2, { marca: 'sai' });
   assert.deepEqual(Caderno.porPassar(cad(p)).map((u) => u.estado), ['mudou', 'mudou', 'mudou', 'mudou']);

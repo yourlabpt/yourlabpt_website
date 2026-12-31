@@ -355,7 +355,8 @@ function porUnidade(project, c, u, { sub, fazer, quem, novoRequisito }) {
       if (lista(project.phases).length === 3 && project.phases.every((f) => comercial.faseDeModelo(f.name))) project.phases = [];
       const corpo = { name: x.titulo, objective: x.resposta || x.texto, deliverables: x.escolha.length ? x.escolha : x.opcoes, acceptanceCriteria: x.feito ? [x.feito] : [], durationWeeks: Number(String(x.outro).replace(',', '.').match(/\d+(\.\d+)?/)?.[0]) || 0 };
       const antes = lista(project.phases).find((f) => f.id === foi.id);
-      if (antes) { Object.assign(antes, corpo); return { id: antes.id, tipo: 'fase' }; }
+      // What was written in the plan and the notebook does not have stays: an empty answer is not a change of mind.
+      if (antes) { Object.assign(antes, corpo, { objective: corpo.objective || antes.objective || '', durationWeeks: corpo.durationWeeks || antes.durationWeeks || 0 }); return { id: antes.id, tipo: 'fase' }; }
       const id = novoId('fase');
       project.phases = [...lista(project.phases), { id, status: 'planned', ...corpo }];
       return { id, tipo: 'fase' };
