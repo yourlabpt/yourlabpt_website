@@ -36,7 +36,7 @@ const mesmoSitio = (a, b) => a.length === b.length && a.every((p, i) => p === b[
 function ecrasDoCodigo(indice, textos) {
   const out = [];
   const daqui = new Map(indice.files.map((f, i) => [f.path, i]));
-  const serve = indice.files.filter((f) => !f.test && !/(^|\/)(node_modules|e2e|cypress|tests?|__tests__|stories|emails?|email-templates|examples?|docs?|coverage|fixtures)\//i.test(f.path) && !/\.(stories|test|spec|d)\.\w+$/i.test(f.path));
+  const serve = indice.files.filter((f) => !f.test && !/(^|\/)(node_modules|e2e|cypress|tests?|__tests__|stories|emails?|email-templates|examples?|docs?|coverage|fixtures|boilerplates?)\//i.test(f.path) && !/\.(stories|test|spec|d)\.\w+$/i.test(f.path));
   const por = (x) => { if (!x.ficheiro) return; const k = x.caminho || x.ficheiro; if (!out.some((y) => (y.caminho || y.ficheiro) === k)) out.push(x); };
   const next = temDep(indice, /^next$/); const nuxt = temDep(indice, /^nuxt/); const kit = temDep(indice, /^@sveltejs\/kit$/); const remix = temDep(indice, /^@remix-run\//); const expo = temDep(indice, /^expo-router$/);
   // A page that is a file.
@@ -92,7 +92,7 @@ function ecrasDoCodigo(indice, textos) {
       // The empty page an application starts from shows nothing by itself.
       if (/<div\s+id=["'](root|app|__next|__nuxt|svelte)["']/.test(t) && !/<h1/i.test(t)) continue;
       if (/<(body|main|form|section|h1|extends|block)\b|\{%\s*(extends|block)/i.test(t) && !/^(_|base|layout|partial)/i.test(base(f.path)) && !(out.some((x) => x.caminho) && /^(index|app)\.html$/i.test(base(f.path)) && raizes.has(f.path.split('/')[0]))) por({ ficheiro: f.path });
-    } else if (deEcras >= 0 && VISTA.test(f.path) && !raizes.has(f.path.split('/')[0]) && !/(^|[/_-])(index|utils?|helpers?|types?|styles?|constants?|comum|common|shared)\.\w+$/i.test(f.path) && (pasta.length - deEcras < 3) && (/\.(tsx|jsx|vue|svelte)$/i.test(f.path) || /innerHTML|createElement|<\w+[^>]*>/.test(t))) por({ ficheiro: f.path });
+    } else if (deEcras >= 0 && VISTA.test(f.path) && !raizes.has(f.path.split('/')[0]) && !/(^|[/_-])(index|utils?|helpers?|types?|styles?|constants?|comum|common|shared)\.\w+$/i.test(f.path) && (pasta.length - deEcras < 3) && (/\.(tsx|jsx|vue|svelte)$/i.test(f.path) || /innerHTML|createElement|\.append(Child)?\(|<\w+[^>]*>/.test(t))) por({ ficheiro: f.path });
   }
   return out;
 }
@@ -103,9 +103,9 @@ const unicos = (l, n) => { const ha = new Set(); return l.map((x) => limpo(x).re
 /** What one reads on a screen, and what can be pressed there: the words the code itself shows. */
 function palavrasDe(t) {
   return {
-    titulos: unicos([...t.matchAll(/<(?:h[1-3]|title|Typography|CardTitle|DialogTitle|Text)\b[^>]*>([\s\S]{1,160}?)<\//g)].map((m) => m[1]).concat([...t.matchAll(/\b(?:navigationTitle|Text)\(\s*"([^"\\]{2,60})"/g)].map((m) => m[1])), 6),
-    campos: unicos([...t.matchAll(/\b(?:label|placeholder|aria-label)=\{?["'`]([^"'`]{2,60})["'`]/g)].map((m) => m[1]).concat([...t.matchAll(/<(?:label|FormLabel|InputLabel|Label)\b[^>]*>([\s\S]{1,120}?)<\//g)].map((m) => m[1])), 8),
-    botoes: unicos([...t.matchAll(/<(?:button|\w*Button|IonButton)\b(?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*>([\s\S]{1,200}?)<\/(?:button|\w*Button)>/g)].map((m) => m[1]).concat([...t.matchAll(/<input[^>]*type=["']submit["'][^>]*value=["']([^"']+)/g)].map((m) => m[1]), [...t.matchAll(/\bButton\(\s*"([^"\\]{2,40})"/g)].map((m) => m[1])), 8),
+    titulos: unicos([...t.matchAll(/<(?:h[1-3]|title|Typography|CardTitle|DialogTitle|Text)\b[^>]*>([\s\S]{1,160}?)<\//g)].map((m) => m[1]).concat([...t.matchAll(/\b(?:navigationTitle|Text)\(\s*"([^"\\]{2,60})"/g)].map((m) => m[1]), [...t.matchAll(/\bh[1-3]\(\s*['"`]([^'"`\n]{2,60})['"`]/g), ...t.matchAll(/\b(?:el|h|create\w*)\(\s*['"](?:h[1-3]|legend)['"]\s*,[^,()]*,\s*['"`]([^'"`\n]{2,60})['"`]/g)].map((m) => m[1])), 6),
+    campos: unicos([...t.matchAll(/\b(?:label|placeholder|aria-label)=\{?["'`]([^"'`]{2,60})["'`]/g)].map((m) => m[1]).concat([...t.matchAll(/\b(?:placeholder|rotulo)\s*:\s*['"`]([^'"`\n]{2,60})['"`]/g)].map((m) => m[1]), [...t.matchAll(/<(?:label|FormLabel|InputLabel|Label)\b[^>]*>([\s\S]{1,120}?)<\//g)].map((m) => m[1])), 8),
+    botoes: unicos([...t.matchAll(/<(?:button|\w*Button|IonButton)\b(?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*>([\s\S]{1,200}?)<\/(?:button|\w*Button)>/g)].map((m) => m[1]).concat([...t.matchAll(/<input[^>]*type=["']submit["'][^>]*value=["']([^"']+)/g)].map((m) => m[1]), [...t.matchAll(/\bButton\(\s*"([^"\\]{2,40})"/g)].map((m) => m[1]), [...t.matchAll(/\b[bB]utton\(\s*\{[^{}\n]*?\blabel\s*:\s*['"`]([^'"`\n]{2,40})['"`]/g), ...t.matchAll(/\bel\(\s*['"]button['"]\s*,[^,()]*,\s*['"`]([^'"`\n]{2,40})['"`]/g)].map((m) => m[1])), 8),
     entradas: (t.match(/<(?:input|textarea|select|\w*Input|TextField|Field|FormField)\b/g) || []).length,
     links: [...t.matchAll(/\b(?:href|to|routerLink|action)=\{?\s*["'`]([^"'`]+)["'`]/g), ...t.matchAll(/\b(?:navigate|push|replace|redirect|goto|navigateTo|linkTo)\(\s*(?:\{\s*(?:to|pathname)\s*:\s*)?["'`]([^"'`]+)["'`]/g), ...t.matchAll(/\blocation(?:\.href)?\s*=\s*["'`]([^"'`]+)["'`]/g), ...t.matchAll(/\b(?:to|pathname)\s*:\s*["'`](\/[^"'`]*)["'`]/g)].map((m) => m[1]).filter((v) => !/^(https?:|mailto:|tel:|#|data:|javascript:)/.test(v)),
   };
@@ -128,8 +128,24 @@ const nomeDoEcra = (x, p) => {
   const c = String(x.caminho || '').split('/').filter((q) => q && !/^[:*]/.test(q));
   if (c.length) return humano(`${c.slice(-2).join(' ')}${/\/:[^/]+$/.test(x.caminho) ? ' (um)' : ''}`);
   if (x.caminho === '/') return 'Início';
+  // «ecras/redes/editor.js»: the folder says of what, the file says which.
+  const daPasta = x.ficheiro.match(/(?:^|\/)(?:ecras?|screens?|paginas?|pages|views|vistas)\/([^/]+)\/([^/]+)\.\w+$/i);
+  if (daPasta && !/\.html?$/i.test(x.ficheiro)) return liso(daPasta[1]) === liso(semFim(x.ficheiro)) ? humano(daPasta[1]) : `${humano(daPasta[1])}: ${humano(semFim(x.ficheiro)).toLowerCase()}`;
   return p.titulos[0] && !/^(index|main|page)$/i.test(semFim(x.ficheiro)) ? humano(semFim(x.ficheiro)) : p.titulos[0] || humano(semFim(x.ficheiro));
 };
+
+/**
+ * «Object.assign(rs, { abrirPost, vistaCalendario })»: a file that gives its functions to an object everybody has, instead of
+ * exporting them. name → the file that gives it, when only one does.
+ */
+function partilhadas(indice, textos) {
+  const de = new Map();
+  for (const f of indice.files) { if (f.test) continue; for (const m of (textos.get(f.path) || '').matchAll(/Object\.assign\(\s*[\w.]+\s*,\s*\{([^{}]{3,4000})\}\s*\)/g)) for (const p of m[1].split(',')) { const n = p.trim().split(/\s*:/)[0]; if (/^[A-Za-z_]\w{3,}$/.test(n)) de.set(n, de.has(n) && de.get(n) !== f.path ? '' : f.path); } }
+  for (const [n, f] of de) if (!f) de.delete(n);
+  return de;
+}
+/** The ones a text calls: [name, file]. */
+function chamadas(t, dadas) { const out = new Map(); if (dadas.size) for (const m of t.matchAll(/\.\s*([A-Za-z_]\w{3,})\s*(?=\()/g)) if (dadas.has(m[1])) out.set(m[1], dadas.get(m[1])); return [...out]; }
 
 function lerEcras(indice, textos) {
   const l = ecrasDoCodigo(indice, textos).slice(0, PC.MAX.ecras);
@@ -150,6 +166,9 @@ function lerEcras(indice, textos) {
   const vai = ditos.map((d, i) => [...new Set(d.links.map((v) => alvoDe(v, i)))].filter((k) => k >= 0 && k !== i));
   // On a phone one screen opens another by its name.
   l.forEach((x, i) => { if (!x.caminho && x.simbolo) { const t = textos.get(x.ficheiro) || ''; l.forEach((y, k) => { if (k !== i && y.simbolo && new RegExp(`\\b${y.simbolo}\\b`).test(t) && !vai[i].includes(k)) vai[i].push(k); }); } });
+  // Screens that share one object open each other by calling a function the other one gave it.
+  const dadas = partilhadas(indice, textos);
+  l.forEach((x, i) => { if (x.caminho) return; for (const [n, f] of chamadas(textos.get(x.ficheiro) || '', dadas)) { if (f.split('/')[0] !== x.ficheiro.split('/')[0] || !/^(render|abrir|abre|mostrar|ver|ir|show|open|go|navigate|vista|ecra)/i.test(n)) continue; const k = l.findIndex((y) => y.ficheiro === f); if (k >= 0 && k !== i && !vai[i].includes(k)) vai[i].push(k); } });
   // The menu is in the frame: it leaves from where one starts.
   const quadro = palavrasDe(indice.files.filter((f) => !f.test && VISTA.test(f.path) && (moldura(f.path) || /(^|\/)(layout|_layout|navbar|nav|sidebar|side-?bar|header|menu|nav-?drawer|app|main)\b[^/]*\.\w+$|Nav[A-Z]\w*\.\w+$/i.test(f.path)) && !pagina.has(f.path)).map((f) => textos.get(f.path) || '').join('\n'));
   const inicio = Math.max(0, l.findIndex((x) => x.caminho === '/'));
@@ -194,6 +213,8 @@ function lerModulos(indice, leitura) {
 
 // ---- the pieces of code -----------------------------------------------------------------------------------------
 const MAX_PECAS = 260;
+// What the application wrote while it ran, one folder per customer, and the pages it gives out as models, are not its code.
+const DE_CORRER = /(^|\/)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}|[0-9a-f]{24,})(\/|$)/i;
 const GERADO = /\.(gen|generated|min|pb)\.|(^|\/)(generated|__generated__|migrations?|alembic)\//i;
 const DO_FRAMEWORK = /^(generateMetadata|generateStaticParams|generateViewport|getServerSideProps|getStaticProps|getStaticPaths|middleware|loader|action|meta|links)$/;
 const MAX_JUNTAS = 6; // more than this in one file is one piece, with all of them inside
@@ -201,6 +222,8 @@ const declarada = (t, x) => (t.split('\n').slice(x.l - 1, x.l + 1).join(' '));
 function lerPecas(indice, textos, { modulos, ecras }) {
   const files = indice.files;
   const doModulo = new Map(); for (const m of modulos) for (const p of m.caminhos) doModulo.set(p, m.chave);
+  // A small file with only tables is nobody's part: it is of the folder it is in.
+  for (const x of indice.tables) if (!doModulo.has(x.file)) { const m = modulos.find((y) => y.caminhos.some((p) => pastaDe(p) === pastaDe(x.file))); if (m) doModulo.set(x.file, m.chave); }
   const paginas = new Map(ecras.map((e) => [e.ficheiro, e]));
   // Who uses each symbol from another file: what nobody uses from outside is a detail of its file.
   const usado = new Map();
@@ -229,6 +252,9 @@ function lerPecas(indice, textos, { modulos, ecras }) {
       pagina = nova({ chave: `${f.path}#${s?.n || 'pagina'}`, nome: s?.n || base(f.path), tipo: 'pagina', linha: s?.l || 1, faz: frase(s?.d || f.d), ecra: e.chave, nota: 1000, sy: s });
       if (s) meu(pagina, [s]);
     }
+    // A file that hands its functions to a shared object offers those, and not the one that installs them.
+    const deu = [...new Set([...t.matchAll(/Object\.assign\(\s*[\w.]+\s*,\s*\{([^{}]{3,4000})\}\s*\)/g)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s*:/)[0])))].map((n) => { const x = f.symbols.find((y) => y.n === n && y.k !== 'route'); if (x) return x; const m = /^\w+$/.test(n) && t.match(new RegExp(`\\bfunction\\s+${n}\\s*\\(([^)]*)\\)`)); return m ? { n, a: m[1].replace(/\s+/g, ' ').trim(), k: 'function', l: t.slice(0, m.index).split('\n').length } : null; }).filter(Boolean);
+    if (deu.length > 1) { const p = pagina || nova({ chave: `${f.path}#*`, nome: semFim(f.path), tipo: 'funcao', linha: deu[0].l, faz: frase(f.d), nota: 300 + deu.length, sy: deu }); p.metodos = deu.slice(0, 40).map(ass); if (!p.faz) p.faz = frase(f.d); meu(p, [...topo.filter((x) => x.k !== 'route' && x.k !== 'class'), ...deu]); if (p === pagina) p.sy = null; }
     const rotas = f.symbols.filter((x) => x.k === 'route');
     if (rotas.length) nova({ chave: `${f.path}#:rotas`, nome: `Rotas de ${humano(semFim(f.path).replace(/[-_.]?(rotas?|routes?|router|controllers?|views|urls|api)$/i, '') || base(pastaDe(f.path)) || semFim(f.path)).toLowerCase()}`, tipo: 'rota', linha: rotas[0].l, metodos: rotas.map((x) => ({ assinatura: x.n, faz: frase(x.d) })), faz: frase(f.d), nota: 900, sy: 'rotas' });
     for (const x of topo.filter((y) => y.k === 'class' && !dono.has(`${fi}#${y.n}`))) {
@@ -258,11 +284,17 @@ function lerPecas(indice, textos, { modulos, ecras }) {
     // A file nothing imports by name (a page's script, a tool) is still code somebody has to know about.
     if (!pecas.some((p) => p.fi === fi) && (topo.length || f.lines > 20) && !/\.(html?|css|scss|sql|sh)$/i.test(f.path)) { const l = topo.filter((x) => x.k !== 'route'); meu(nova({ chave: `${f.path}#*`, nome: semFim(f.path), tipo: 'funcao', metodos: l.filter((x) => x.k === 'function').slice(0, 40).map(ass), faz: frase(f.d), nota: 30 + Math.min(20, l.length), sy: l }), l); }
   });
-  for (const x of indice.tables) { const fi = files.findIndex((f) => f.path === x.file); if (fi >= 0 && doModulo.has(x.file) && !dono.has(`${fi}#${x.name}`)) pecas.push({ fi, chave: `${x.file}#tabela:${x.name}`, nome: x.name, tipo: 'tabela', ficheiro: x.file, linha: x.line || 1, metodos: [], faz: x.columns.length ? `Guarda: ${x.columns.slice(0, 14).join(', ')}${x.columns.length > 14 ? '…' : ''}.` : '', nota: 700, modulo: doModulo.get(x.file), sy: null }); }
+  // Five tables made in one place are one piece, with all of them inside.
+  const tabelas = new Map(); // name → piece
+  const porFicheiro = new Map(); for (const x of indice.tables) if (doModulo.has(x.file)) porFicheiro.set(x.file, [...(porFicheiro.get(x.file) || []), x]);
+  for (const [file, l] of porFicheiro) if (l.length > 4) { const p = { fi: files.findIndex((f) => f.path === file), chave: `${file}#:tabelas`, nome: `Tabelas de ${humano(base(pastaDe(file)) || semFim(file)).toLowerCase()}`, tipo: 'tabela', ficheiro: file, linha: l[0].line || 1, metodos: l.slice(0, 40).map((x) => ({ assinatura: `${x.name}(${x.columns.slice(0, 8).join(', ')}${x.columns.length > 8 ? '…' : ''})`, faz: '' })), faz: '', nota: 700, modulo: doModulo.get(file), sy: null }; pecas.push(p); for (const x of l) tabelas.set(x.name.toLowerCase(), p); }
+  for (const x of indice.tables) { const fi = files.findIndex((f) => f.path === x.file); if (tabelas.has(x.name.toLowerCase())) continue; if (fi >= 0 && doModulo.has(x.file) && !dono.has(`${fi}#${x.name}`)) pecas.push({ fi, chave: `${x.file}#tabela:${x.name}`, nome: x.name, tipo: 'tabela', ficheiro: x.file, linha: x.line || 1, metodos: [], faz: x.columns.length ? `Guarda: ${x.columns.slice(0, 14).join(', ')}${x.columns.length > 14 ? '…' : ''}.` : '', nota: 700, modulo: doModulo.get(x.file), sy: null }); if (fi >= 0 && pecas.at(-1)?.nome === x.name) tabelas.set(x.name.toLowerCase(), pecas.at(-1)); }
 
   // Who uses whom, from the words each one mentions.
   const doFicheiro = new Map(); for (const p of pecas) if (p.tipo !== 'teste') { if (!doFicheiro.has(p.fi)) doFicheiro.set(p.fi, []); doFicheiro.get(p.fi).push(p); }
   const de = (fi, n) => dono.get(`${fi}#${n}`);
+  const dadas = partilhadas(indice, textos);
+  const porCaminho = new Map(files.map((f, i) => [f.path, i]));
   for (const p of pecas) {
     const f = files[p.fi]; const usa = new Set();
     const nomes = new Map(); for (const x of f.imports) for (const [aqui, la] of Object.entries(x.names)) nomes.set(aqui, { to: x.to, la });
@@ -277,6 +309,13 @@ function lerPecas(indice, textos, { modulos, ecras }) {
     // A screen that asks an address uses the route that answers it.
     const linhas = seus.length ? seus.map((x) => [x.l, x.e]) : [[0, 1e9]];
     for (const c of lista(f.http)) if (linhas.some(([x, y]) => c.l >= x && c.l <= y)) { const alvo = (doFicheiro.get(c.f) || []).find((q) => q.tipo === 'rota'); if (alvo && alvo !== p) usa.add(alvo); }
+    // What is called through the shared object, and the tables its queries name.
+    if (p.tipo !== 'tabela' && p.tipo !== 'teste') {
+      const t = textos.get(p.ficheiro) || '';
+      const seu = so || !seus.length ? t : (() => { const ls = t.split('\n'); return seus.filter((x) => x.p === undefined || x.k === 'route').map((x) => ls.slice(x.l - 1, x.e).join('\n')).join('\n'); })();
+      for (const [n, f1] of chamadas(seu, dadas)) if (f1 !== p.ficheiro && f1.split('/')[0] === p.ficheiro.split('/')[0]) { const fi = porCaminho.get(f1); const alvo = de(fi, n) || (doFicheiro.get(fi) || [])[0]; if (alvo) usa.add(alvo); }
+      if (tabelas.size) for (const m of seu.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN|TABLE)\s+["'`]?([A-Za-z_]\w*)/g)) { const alvo = tabelas.get(m[1].toLowerCase()); if (alvo && alvo !== p) usa.add(alvo); }
+    }
     p.usaP = usa;
     if (p.cumpreNome) p.cumpreP = pecas.find((q) => q.tipo === 'interface' && q.nome === p.cumpreNome) || null;
   }
@@ -329,7 +368,9 @@ function lerTecnologia(indice, textos, leitura) {
 /** `textos`: the text of each file read (Map). `desenhadas`: the applications already in the drawing (lib/desenho-lido.js). */
 function ler(indice0, textos = new Map(), { desenhadas = [] } = {}) {
   // «Lista.cy.tsx» tries the list, and is not part of it.
-  const indice = { ...indice0, files: indice0.files.map((f) => (/\.(cy|e2e|stories)\.\w+$/i.test(f.path) && !f.test ? { ...f, test: true } : f)) };
+  // The index points at files by their place: one that does not count stays there, empty.
+  const vazio = (f) => ({ path: `.fora/${f.path}`, lines: 0, symbols: [], imports: [], test: true });
+  const indice = { ...indice0, tables: indice0.tables.filter((t) => !DE_CORRER.test(t.file)), files: indice0.files.map((f) => (DE_CORRER.test(f.path) ? vazio(f) : (/\.(cy|e2e|stories)\.\w+$/i.test(f.path) && !f.test ? { ...f, test: true } : f))) };
   const leitura = lerCodigo(indice, { desenhadas });
   const ecras = lerEcras(indice, textos);
   const m = lerModulos(indice, leitura);

@@ -131,6 +131,28 @@ test('a requirement tied by its title stays tied when the repository gives it a 
   assert.deepEqual(PC.mudados(codigo.plano(p), codigo.fontes(p)), []);
 });
 
+test('pages built by functions that share one object: what one reads, who opens whom, and the tables each one asks', () => {
+  const p = projecto();
+  ler(p, {
+    'package.json': JSON.stringify({ dependencies: { express: '4' } }),
+    'web/js/ecras/redes/redes.js': `/** As redes do negócio. */\nexport function instalarRedes(app) {\n  Object.assign(app, { renderRedes, linhaPost });\n  function renderRedes() { app.raiz.append(ui.typography.h1('As suas redes'), ui.button({ label: 'Ver o calendário', onClick: () => app.renderCalendario() })); }\n  function linhaPost(x) { return x; }\n}\n`,
+    'web/js/ecras/redes/calendario.js': `export function instalarCalendario(app) {\n  Object.assign(app, { renderCalendario, semanaDe });\n  function renderCalendario() { app.raiz.append(el('h2', '', 'Calendário'), app.linhaPost(1)); }\n  function semanaDe(d) { return d; }\n}\n`,
+    'web/js/ecras/conta/conta.js': `export function instalarConta(app) {\n  Object.assign(app, { renderConta, sair });\n  function renderConta() { app.raiz.append(ui.typography.h1('A sua conta')); }\n  function sair() { return 1; }\n}\n`,
+    'server/redes/esquema.js': `module.exports = { SCHEMA: \`CREATE TABLE post (id TEXT, texto TEXT);\` };\n`,
+    'server/redes/rotas.js': `module.exports = (app, db) => {\n  app.get('/api/posts', (req, res) => res.json(db.prepare('SELECT * FROM post').all()));\n};\n`,
+    'data/015f0bd9-76a8-4f97-9252-daa77b681780/index.html': '<body><h1>O site de um cliente</h1></body>',
+  });
+  const c = codigo.plano(p);
+  assert.deepEqual(c.ecras.map((e) => e.nome).sort(), ['Conta', 'Redes', 'Redes: calendario']);
+  const r = de(c.ecras, 'Redes');
+  assert.deepEqual([r.mostra, r.accoes, r.vai.map((x) => c.ecras.find((e) => e.id === x).nome)], [['As suas redes'], ['Ver o calendário'], ['Redes: calendario']]);
+  const cal = c.pecas.find((x) => x.ecra === de(c.ecras, 'Redes: calendario').id);
+  assert.deepEqual(cal.metodos.map((m) => m.assinatura), ['renderCalendario()', 'semanaDe(d)']);
+  assert.ok(cal.usa.includes(c.pecas.find((x) => x.ecra === r.id).id), 'chama linhaPost, que é das redes');
+  assert.ok(c.pecas.find((x) => x.tipo === 'rota').usa.includes(de(c.pecas, 'post').id), 'a rota lê a tabela');
+  assert.ok(![...c.modulos.flatMap((m) => m.cod.fontes), ...c.pecas.map((x) => x.ficheiro)].some((x) => /015f0bd9/.test(x)));
+});
+
 test('without a repository, the drawn screens and the parts of the drawing are the start', () => {
   const p = projecto();
   const a = nova.aplicar(p, { op: 'bloco_criar', args: { nome: 'Site da loja', frase: 'Onde se compra', tipo: 'aplicacao' } }, quem);
