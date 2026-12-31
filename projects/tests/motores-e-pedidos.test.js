@@ -30,6 +30,32 @@ test('each kind of work has its model, and a person can change it for one reques
   for (const id of Object.keys(motores.DE)) assert.ok(packs.PACKS[id], id);
 });
 
+test('the effort is suggested with the model, and either is changed without the other', () => {
+  const quem = (o) => { const r = motores.escolher({ ligados: TODOS, ...o }); return [r.motor, r.esforco]; };
+  assert.deepEqual(quem({ pack: 'caderno_ler' }), ['opus', 'high']);
+  assert.deepEqual(quem({ pack: 'caderno_ler', pedido: ':low' }), ['opus', 'low']);
+  assert.deepEqual(quem({ pack: 'caderno_ler', pedido: 'sonnet' }), ['sonnet', 'high']);
+  assert.deepEqual(quem({ pack: 'caderno_ler', pedido: 'sonnet:max' }), ['sonnet', 'max']);
+  assert.deepEqual(quem({ pack: 'caderno_ler', pedido: 'rapido:max' }), ['rapido', '']);
+  assert.deepEqual(quem({ pack: 'caderno_ler', pedido: 'outro:imenso' }), ['opus', 'high']);
+});
+
+test('what is suggested for each kind of request is changed in one place, and goes back', async () => {
+  const d = pasta();
+  let g = await motores.guardar(d, { tipos: { corrigir: 'opus:xhigh', pensar: ':max', nada: 'opus' }, packs: { caderno_corrigir: 'rapido', caderno_folha: ':high' } });
+  assert.deepEqual([g.tipos, g.packs], [{ corrigir: 'opus:xhigh', pensar: ':max' }, { caderno_folha: ':high' }]);
+  const quem = (o) => { const r = motores.escolher({ ligados: TODOS, guardado: g, ...o }); return `${r.motor}:${r.esforco}`; };
+  assert.equal(quem({ pack: 'caderno_corrigir', tipo: 'corrigir' }), 'opus:xhigh');
+  assert.equal(quem({ pack: 'trabalhar_pagina', tipo: 'pensar' }), 'opus:max');
+  assert.equal(quem({ pack: 'trabalhar_pagina', tipo: 'pensar', pedido: 'sonnet:low' }), 'sonnet:low');
+  assert.equal(quem({ pack: 'caderno_folha' }), 'sonnet:high');
+  g = await motores.guardar(d, { tipos: { corrigir: '' } });
+  assert.equal(quem({ pack: 'caderno_corrigir' }), 'sonnet:medium');
+  const v = motores.paraVer(g, TODOS, { caderno_folha: 'Folha', caderno_corrigir: 'Corrigir' });
+  assert.deepEqual(v.metodos.map((x) => [x.id, x.de, x.esforco]), [['caderno_folha', 'sonnet', 'high']]);
+  assert.deepEqual(v.tipos.find((x) => x.id === 'pensar'), { id: 'pensar', nome: 'Pensar a fundo', pagina: '', trabalho: 'Pensar a fundo', de: 'opus', deEsforco: 'high', escolhido: '', esforco: 'max' });
+});
+
 test('without a key for Claude the work goes on and says so; what a person chose is not changed behind their back', () => {
   const so = { deepinfra: true, anthropic: false };
   const r = motores.escolher({ pack: 'caderno_ler', ligados: so });
@@ -42,7 +68,7 @@ test('the choice is kept, goes back to automatic, and a model that is not one is
   await motores.guardar(d, { packs: { caderno_folha: 'opus', explicar: 'nada' }, modelos: { opus: 'claude-opus-9', sonnet: 'gpt' } });
   let g = await motores.ler(d);
   assert.deepEqual([g.packs, g.modelos.opus, g.modelos.sonnet], [{ caderno_folha: 'opus' }, 'claude-opus-9', motores.MOTORES.sonnet.modelo]);
-  await motores.guardar(d, { packs: { caderno_folha: 'auto' } });
+  await motores.guardar(d, { packs: { caderno_folha: '' } });
   g = await motores.ler(d);
   assert.deepEqual(g.packs, {});
   assert.equal(motores.paraVer(g, { deepinfra: true, anthropic: false }, { caderno_ler: 'Ler' }).metodos[0].de, 'opus');
@@ -85,7 +111,8 @@ test('a request goes to the model that was chosen, and the answer says who gave 
   const input = { nome: 'x', texto: 'Um texto com mais de vinte letras para explicar.' };
   assert.equal((await run('explicar', { input })).quem.motor, 'rapido');
   assert.equal((await run('explicar', { input, motor: 'opus' })).quem.nome, 'Opus');
-  assert.deepEqual(vistos.map(([m]) => m), ['rapido', 'opus']);
+  assert.equal((await run('explicar', { input, motor: 'opus:max' })).quem.esforco, 'max');
+  assert.deepEqual(vistos, [['rapido', ''], ['opus', 'low'], ['opus', 'max']]);
 });
 
 test('the words say what kind of answer is wanted, and each page offers only what it can do', () => {
@@ -159,4 +186,17 @@ test('several changes go in together, or none does, and one undo puts everything
   assert.deepEqual(c.tiradas, ['R2']);
   fazer('recuperar', { id: r.anular });
   assert.equal(JSON.stringify(nova.ler(p).cadernos[''].caixas), antes);
+});
+
+test('the pages share one scope: no name is declared twice, or none of them opens', () => {
+  const dir = path.join(__dirname, '..', 'public', 'nova');
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const onde = new Map();
+  for (const [, f] of html.matchAll(/static\/nova\/([\w-]+\.js)/g)) {
+    for (const [, n] of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^(?:const|let|class|(?:async )?function\*?) +([A-Za-z_$][\w$]*)/gm)) {
+      assert.ok(!onde.has(n) || onde.get(n) === f, `${n}: ${onde.get(n)} e ${f}`);
+      onde.set(n, f);
+    }
+  }
+  assert.ok(onde.size > 300);
 });

@@ -96,7 +96,7 @@
       notas: lista(c.notas).map(nota).filter(Boolean).slice(0, MAX.notas),
       riscos: lista(c.riscos).map(risco).filter(Boolean).slice(-MAX.riscos),
       sessoes: lista(c.sessoes).filter((s) => texto(s?.id)).slice(-40).map((s) => ({ id: texto(s.id, 60), em: texto(s.em, 40), ate: texto(s.ate, 40), com: texto(s.com, 200), por: texto(s.por, 80) })),
-      escrever: c.escrever && ['a_fazer', 'pronto', 'parado'].includes(c.escrever.estado) ? { estado: c.escrever.estado, faltam: lista(c.escrever.faltam).filter(folha), agora: folha(c.escrever.agora) ? c.escrever.agora : '', erro: texto(c.escrever.erro), mexeu: texto(c.escrever.mexeu, 40), custoUsd: Math.max(0, Number(c.escrever.custoUsd) || 0), mal: lista(c.escrever.mal).map((x) => texto(x, 200)).slice(0, 20), so: c.escrever.so === 'plano' ? 'plano' : '', motor: texto(c.escrever.motor, 12) } : null,
+      escrever: c.escrever && ['a_fazer', 'pronto', 'parado'].includes(c.escrever.estado) ? { estado: c.escrever.estado, faltam: lista(c.escrever.faltam).filter(folha), agora: folha(c.escrever.agora) ? c.escrever.agora : '', erro: texto(c.escrever.erro), mexeu: texto(c.escrever.mexeu, 40), custoUsd: Math.max(0, Number(c.escrever.custoUsd) || 0), mal: lista(c.escrever.mal).map((x) => texto(x, 200)).slice(0, 20), so: c.escrever.so === 'plano' ? 'plano' : '', motor: texto(c.escrever.motor, 20) } : null,
       leitura: c.leitura?.em ? { em: texto(c.leitura.em, 40), v: Math.round(Number(c.leitura.v) || 0), resumo: texto(c.leitura.resumo, 1200), conversa: linhasDe(c.leitura.conversa, 6, 300) } : null,
     };
   }

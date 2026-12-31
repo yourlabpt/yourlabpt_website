@@ -110,8 +110,8 @@ function registerNovaRoutes(app, deps) {
   app.get('/api/projects/nova-motores', authMiddleware, interno, async (req, res) => { try { return res.json(await verMotores()); } catch (error) { return falhou(res, error); } });
   app.put('/api/projects/nova-motores', authMiddleware, requireRole('super_admin'), async (req, res) => { try { await motores.guardar(dataDir, req.body || {}); return res.json(await verMotores()); } catch (error) { return falhou(res, error); } });
   /** Who answered, for the person who asked: the model, and why it was not the one this kind of work asks for. */
-  const quemFoi = (o) => (o.quem ? { motor: o.quem.motor, nome: o.quem.nome, modelo: o.model || o.quem.modelo, porque: o.quem.porque, emVezDe: o.quem.emVezDe ? motores.MOTORES[o.quem.emVezDe].nome : '' } : null);
-  const pedeCad = (b) => ({ so: b?.so === 'plano' ? 'plano' : '', motor: motores.MOTORES[b?.motor] ? b.motor : '' });
+  const quemFoi = (o) => (o.quem ? { motor: o.quem.motor, nome: o.quem.nome, esforco: motores.ESFORCOS[o.quem.esforco] || '', modelo: o.model || o.quem.modelo, porque: o.quem.porque, emVezDe: o.quem.emVezDe ? motores.MOTORES[o.quem.emVezDe].nome : '' } : null);
+  const pedeCad = (b) => ({ so: b?.so === 'plano' ? 'plano' : '', motor: motores.emEscolha(b?.motor) });
 
   app.get('/api/projects/nova-casa', authMiddleware, interno, async (req, res) => { await lerCasa; return res.json({ casa: nova.verCasa() }); });
   app.put('/api/projects/nova-casa', authMiddleware, requireRole('super_admin'), async (req, res) => {

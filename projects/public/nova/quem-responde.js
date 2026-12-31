@@ -7,20 +7,53 @@
 FONTES.quemFaz = () => api('/nova-motores');
 const NOME_MOTOR = { rapido: 'Rápido', sonnet: 'Sonnet', opus: 'Opus' };
 const motorPronto = (id) => lista(S.d.quemFaz?.motores).find((m) => m.id === id)?.pronto !== false;
-/** Quem responde se ninguém escolher: o do género do pedido, ou o do método, se a chave dele lá estiver. */
-function motorDe({ tipo = '', metodo = '' }) {
+const ESFORCO = [['low', 'Baixo'], ['medium', 'Médio'], ['high', 'Alto'], ['xhigh', 'Muito alto'], ['max', 'Máximo']];
+const nomeEsforco = (k) => ESFORCO.find(([e]) => e === k)?.[1] || '';
+/** A escolha anda numa palavra só, «opus:high»: o que falta é o sugerido (lib/motores.js, lerEscolha). */
+const lerEscolha = (v) => { const [motor = '', esforco = ''] = String(v || '').split(':'); return { motor, esforco }; };
+const emEscolha = (motor, esforco) => `${motor || ''}${esforco && motor !== 'rapido' ? `:${esforco}` : ''}`;
+/** O que a plataforma sugere: o do género do pedido, ou o do método, se a chave dele lá estiver. */
+function sugestao({ tipo = '', metodo = '' }) {
   const q = S.d.quemFaz;
-  if (!q) return '';
-  const m = lista(q.metodos).find((x) => x.id === metodo);
-  const quer = tipo ? lista(q.tipos).find((x) => x.id === tipo)?.motor : m?.escolhido || m?.de;
-  if (!quer) return '';
-  return motorPronto(quer) ? quer : motorPronto('rapido') ? 'rapido' : quer;
+  const x = q && (tipo ? lista(q.tipos).find((y) => y.id === tipo) : lista(q.metodos).find((y) => y.id === metodo));
+  if (!x) return { motor: '', esforco: '' };
+  const quer = x.escolhido || x.de;
+  return { motor: motorPronto(quer) || !motorPronto('rapido') ? quer : 'rapido', esforco: x.esforco || x.deEsforco };
 }
-/** A escolha do modelo, numa lista só. `id`: o do campo; lê-se com `campoDe(id)`. Vazio: a plataforma escolhe. */
+const opcoesQuem = (l, valor) => l.map(([k, n]) => `<option value="${k}" ${k === valor ? 'selected' : ''}>${h(n)}</option>`).join('');
+const opcoesMotor = (sug) => [['', sug ? `${NOME_MOTOR[sug]} (sugerido)` : 'O sugerido'], ...Object.entries(NOME_MOTOR).filter(([k]) => k !== sug).map(([k, n]) => [k, `${n}${motorPronto(k) ? '' : ' (por ligar)'}`])];
+const opcoesEsforco = (sug) => [['', sug ? `Esforço ${nomeEsforco(sug).toLowerCase()} (sugerido)` : 'Esforço sugerido'], ...ESFORCO.filter(([k]) => k !== sug).map(([k, n]) => [k, `Esforço ${n.toLowerCase()}`])];
+/**
+ * Quem responde e quanto pensa, lado a lado, já com o que se sugere. Lê-se com `campoDe(id)`: vazio é o sugerido. O
+ * modelo rápido não tem esforço, e por isso não o mostra.
+ */
 function campoMotor(id, { tipo = '', metodo = '', valor = '' } = {}) {
-  const auto = motorDe({ tipo, metodo });
-  return `<label class="quem-ia"><span class="so-leitor">Que modelo responde</span><select id="${id}" data-motor data-tipo1="${tipo}" data-metodo="${metodo}">${[['', `Automático${auto ? `: ${NOME_MOTOR[auto]}` : ''}`], ...Object.entries(NOME_MOTOR).map(([k, n]) => [k, `${n}${motorPronto(k) ? '' : ', por ligar'}`])].map(([k, n]) => `<option value="${k}" ${k === valor ? 'selected' : ''}>${h(n)}</option>`).join('')}</select></label>`;
+  const sug = sugestao({ tipo, metodo });
+  // Escolher o que já se sugere é não ter escolhido.
+  const v = lerEscolha(valor);
+  const motor = v.motor === sug.motor ? '' : v.motor;
+  const esforco = v.esforco === sug.esforco ? '' : v.esforco;
+  const semEsforco = (motor || sug.motor) === 'rapido';
+  return `<span class="quem-ia" data-quem data-tipo1="${tipo}" data-metodo="${metodo}"><input type="hidden" id="${id}" data-motor value="${h(valor)}"><select data-qual="motor" aria-label="Que modelo responde" class="${motor ? 'mudou' : ''}">${opcoesQuem(opcoesMotor(sug.motor), motor)}</select>${semEsforco ? '' : `<select data-qual="esforco" aria-label="Quanto pensa antes de responder" title="Mais esforço pensa mais, demora mais e custa mais." class="${esforco ? 'mudou' : ''}">${opcoesQuem(opcoesEsforco(sug.esforco), esforco)}</select>`}${motor || esforco ? '<button type="button" class="cd-mais" data-sugerido>Voltar ao sugerido</button>' : ''}</span>`;
 }
+/** Muda a escolha num sítio, escreve-a no campo e avisa quem o ouve, sem perder o foco. */
+function porEscolha(casa, valor, foco = 'motor') {
+  const id = casa.querySelector('[data-motor]').id;
+  casa.outerHTML = campoMotor(id, { tipo: casa.dataset.tipo1, metodo: casa.dataset.metodo, valor });
+  const campo = document.getElementById(id);
+  campo.dispatchEvent(new Event('change', { bubbles: true }));
+  campo.closest('[data-quem]').querySelector(`[data-qual=${foco}]`)?.focus();
+}
+document.addEventListener('change', (ev) => {
+  const casa = ev.target.matches?.('[data-qual]') && ev.target.closest('[data-quem]');
+  if (!casa) return;
+  const antes = lerEscolha(casa.querySelector('[data-motor]').value);
+  porEscolha(casa, ev.target.dataset.qual === 'motor' ? emEscolha(ev.target.value, antes.esforco) : emEscolha(antes.motor, ev.target.value), ev.target.dataset.qual);
+});
+document.addEventListener('click', (ev) => { const el = ev.target.closest?.('[data-sugerido]'); if (el) porEscolha(el.closest('[data-quem]'), ''); });
+/** O mesmo, dentro de uma janela: dois campos, que se juntam com `daJanela(v)`. */
+const camposMotor = (de, valor = '') => { const v = lerEscolha(valor); return [{ id: 'motor', nome: 'Modelo', tipo: 'escolha', valor: v.motor === de.motor ? '' : v.motor, opcoes: opcoesMotor(de.motor) }, { id: 'esforco', nome: 'Esforço (o Rápido não usa)', tipo: 'escolha', valor: v.esforco === de.esforco ? '' : v.esforco, opcoes: opcoesEsforco(de.esforco) }]; };
+const daJanela = (v) => emEscolha(v.motor, v.esforco);
 /** Lê uma vez quem está ligado, e escreve-o no que já está no ecrã, sem mexer no que se está a escrever. */
 function lerQuemFaz() {
   if (S.d.quemFaz !== undefined || falhou('quemFaz') || lerQuemFaz.aLer || ehCliente()) return;
@@ -32,8 +65,8 @@ const ligarClaudeAPI = () => { const p = S.d.modelos?.providers?.anthropic; if (
 /** Por baixo de cada resposta: quem a deu, quanto custou, e o que ficou por ler. */
 function quemRespondeu(r, outraVez = null) {
   if (!r?.quem) return '';
-  const { nome, motor, emVezDe } = r.quem;
-  return `<p class="m quem-foi">Respondeu o ${h(nome === 'Rápido' ? 'modelo rápido' : nome)}${r.custoUsd ? `, por ${dolares(r.custoUsd)}` : ''}.${emVezDe ? ` Este género de pedido é para o ${h(emVezDe)}, que ainda não está ligado.` : ''}</p>${lista(r.fora).length ? `<p class="cd-falta">Não coube tudo. A IA não leu: ${h(r.fora.join('; '))}.</p>` : ''}${emVezDe || (outraVez && motor !== 'opus') ? `<div class="fila junta">${emVezDe && S.user?.role === 'super_admin' ? bt(`Ligar o ${emVezDe}`, ligarClaudeAPI) : ''}${outraVez && motor !== 'opus' && motorPronto('opus') ? bt('Pedir o mesmo ao Opus', outraVez) : ''}</div>` : ''}`;
+  const { nome, motor, emVezDe, esforco } = r.quem;
+  return `<p class="m quem-foi">Respondeu o ${h(nome === 'Rápido' ? 'modelo rápido' : nome)}${esforco ? `, com esforço ${h(esforco.toLowerCase())}` : ''}${r.custoUsd ? `, por ${dolares(r.custoUsd)}` : ''}.${emVezDe ? ` Este género de pedido é para o ${h(emVezDe)}, que ainda não está ligado.` : ''}</p>${lista(r.fora).length ? `<p class="cd-falta">Não coube tudo. A IA não leu: ${h(r.fora.join('; '))}.</p>` : ''}${emVezDe || (outraVez && motor !== 'opus') ? `<div class="fila junta">${emVezDe && S.user?.role === 'super_admin' ? bt(`Ligar o ${emVezDe}`, ligarClaudeAPI) : ''}${outraVez && motor !== 'opus' && motorPronto('opus') ? bt('Pedir o mesmo ao Opus', outraVez) : ''}</div>` : ''}`;
 }
 
 // ---- os géneros, por baixo de onde se escreve ------------------------------------------------------
@@ -43,15 +76,15 @@ function tiposIA(pag, texto = '') {
   const c = cv(pag);
   const t = tipoAgora(pag, texto);
   const um = PedidoIA.TIPOS.find(([k]) => k === t);
-  return `<div class="tipos-ia" data-tipos="${h(pag)}"><div class="cd-ops" role="radiogroup" aria-label="Que resposta quer">${PedidoIA.tiposDe(pag).map(([k, n]) => `<button type="button" class="cd-op" role="radio" data-tipo-ia="${k}" aria-checked="${k === t}">${n}</button>`).join('')}${campoMotor(`mo-${pag.toLowerCase().replace(/[^a-z]/g, '')}`, { tipo: t, valor: c.motor || '' })}</div><p class="m">${h(um[2])}</p></div>`;
+  return `<div class="tipos-ia" data-tipos="${h(pag)}"><div class="cd-ops" role="radiogroup" aria-label="Que resposta quer">${PedidoIA.tiposDe(pag).map(([k, n]) => `<button type="button" class="cd-op" role="radio" data-tipo-ia="${k}" aria-checked="${k === t}">${n}</button>`).join('')}</div>${campoMotor(`mo-${pag.toLowerCase().replace(/[^a-z]/g, '')}`, { tipo: t, valor: c.motor || '' })}<p class="m">${h(um[2])}</p></div>`;
 }
 function pintarTipos() {
   // Onde se escolhe o modelo fora das perguntas, muda só o nome de quem responde sozinho.
-  for (const el of document.querySelectorAll('select[data-motor]')) if (!el.closest('[data-tipos]')) { const antes = el.value; const x = document.createElement('div'); x.innerHTML = campoMotor(el.id, { tipo: el.dataset.tipo1, metodo: el.dataset.metodo }); el.innerHTML = x.querySelector('select').innerHTML; el.value = antes; }
+  for (const el of document.querySelectorAll('[data-quem]')) if (!el.closest('[data-tipos]')) { const x = el.querySelector('[data-motor]'); el.outerHTML = campoMotor(x.id, { tipo: el.dataset.tipo1, metodo: el.dataset.metodo, valor: x.value }); }
   for (const el of document.querySelectorAll('[data-tipos]')) {
-    const foco = el.contains(document.activeElement) ? document.activeElement.dataset.tipoIa || 'motor' : '';
+    const foco = el.contains(document.activeElement) ? document.activeElement.dataset.tipoIa || document.activeElement.dataset.qual || '' : '';
     el.outerHTML = tiposIA(el.dataset.tipos, el.closest('.conversa')?.querySelector('[data-enviar]')?.value || '');
-    if (foco) document.querySelector(foco === 'motor' ? '[data-tipos] [data-motor]' : `[data-tipo-ia="${foco}"]`)?.focus();
+    if (foco) document.querySelector(['motor', 'esforco'].includes(foco) ? `[data-tipos] [data-qual=${foco}]` : `[data-tipo-ia="${foco}"]`)?.focus();
   }
 }
 document.addEventListener('click', (ev) => {
@@ -100,7 +133,8 @@ const quemFazOQue = () => abrirEcra('Que modelo faz o quê', () => {
   if (!q) { lerQuemFaz(); return '<p class="espera">A ler…</p>'; }
   const chefe = S.user?.role === 'super_admin';
   const gravar = async (muda) => { S.d.quemFaz = await api('/nova-motores', { method: 'PUT', body: muda }); avisar('Guardado. Vale a partir do próximo pedido.'); desenhar(); };
-  const mudar1 = (x) => janela(x.nome, [{ id: 'm', nome: 'Que modelo', tipo: 'escolha', valor: x.escolhido || 'auto', opcoes: [['auto', `Automático: ${NOME_MOTOR[x.de]}`], ...Object.entries(NOME_MOTOR)] }], (v) => gravar({ packs: { [x.id]: v.m } }), { texto: 'Em cada pedido pode sempre escolher outro.' });
+  const mudar1 = (x, onde) => janela(x.nome, camposMotor({ motor: x.de, esforco: x.deEsforco }, emEscolha(x.escolhido, x.esforco)), (v) => gravar({ [onde]: { [x.id]: daJanela(v) } }), { texto: 'Passa a ser o sugerido. Em cada pedido pode sempre escolher outro.' });
+  const linha1 = (onde) => (x) => { const m = x.escolhido || x.de; return { id: `${onde}${x.id}`, nome: x.nome, desc: x.escolhido || x.esforco ? 'Escolhido por si.' : '', estado: `${NOME_MOTOR[m]}${m === 'rapido' ? '' : `, ${nomeEsforco(x.esforco || x.deEsforco).toLowerCase()}`}`, accoes: chefe ? [ac('Mudar', () => mudar1(x, onde))] : [] }; };
   const grupos = [...new Set(q.metodos.map((x) => x.trabalho))];
-  return `${cartao(`<h3>Os modelos</h3>${linhas(q.motores.map((m) => ({ id: `mo${m.id}`, nome: `${m.nome}${m.modelo ? ` (${m.modelo})` : ''}`, desc: `${m.quando}${m.preco ? ` ${m.preco.entra} $ por milhão de tokens lidos, ${m.preco.sai} $ escritos.` : ''}`, estado: m.pronto ? 'Ligado' : 'Por ligar', accoes: !chefe ? [] : [ac(m.pronto ? 'A chave' : 'Ligar', ligarClaudeAPI), m.modelo ? ac('Trocar o modelo', () => janela(m.nome, [{ id: 'v', nome: 'O nome do modelo na API do Claude', valor: m.modelo, obrigatorio: true }], (v) => gravar({ modelos: { [m.id]: v.v } }), { texto: 'Quando sair uma versão nova, escreve-se aqui.' })) : null].filter(Boolean) })))}<p class="m">O Sonnet e o Opus pagam-se por uso, com uma chave da API do Claude. É uma conta à parte da subscrição que escreve o código.</p>`)}${grupos.map((g) => cartao(`<h3>${h(g)}</h3>${linhas(q.metodos.filter((x) => x.trabalho === g).map((x) => ({ id: `me${x.id}`, nome: x.nome, desc: x.escolhido ? 'Escolhido por si.' : '', estado: NOME_MOTOR[x.escolhido || x.de], accoes: chefe ? [ac('Mudar', () => mudar1(x))] : [] })))}`)).join('')}`;
+  return `${cartao(`<h3>Os modelos</h3>${linhas(q.motores.map((m) => ({ id: `mo${m.id}`, nome: `${m.nome}${m.modelo ? ` (${m.modelo})` : ''}`, desc: `${m.quando}${m.preco ? ` ${m.preco.entra} $ por milhão de tokens lidos, ${m.preco.sai} $ escritos.` : ''}`, estado: m.pronto ? 'Ligado' : 'Por ligar', accoes: !chefe ? [] : [ac(m.pronto ? 'A chave' : 'Ligar', ligarClaudeAPI), m.modelo ? ac('Trocar o modelo', () => janela(m.nome, [{ id: 'v', nome: 'O nome do modelo na API do Claude', valor: m.modelo, obrigatorio: true }], (v) => gravar({ modelos: { [m.id]: v.v } }), { texto: 'Quando sair uma versão nova, escreve-se aqui.' })) : null].filter(Boolean) })))}<p class="m">O Sonnet e o Opus pagam-se por uso, com uma chave da API do Claude. É uma conta à parte da subscrição que escreve o código.</p>`)}${cartao(`<h3>O que se pede numa página</h3>${linhas(q.tipos.map(linha1('tipos')))}<p class="m">O esforço é quanto o Claude pensa antes de responder. Mais esforço demora mais e custa mais.</p>`)}${grupos.map((g) => cartao(`<h3>${h(g)}</h3>${linhas(q.metodos.filter((x) => x.trabalho === g).map(linha1('packs')))}`)).join('')}`;
 });

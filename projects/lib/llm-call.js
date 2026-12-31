@@ -13,6 +13,8 @@ const motores = require('./motores');
 
 const TIMEOUT_MS = 120000;
 const CLAUDE_TIMEOUT_MS = 6 * 60 * 1000;
+/** With the two highest efforts it can think for much longer (still under what lib/async-jobs.js waits). */
+const CLAUDE_MUITO_MS = 12 * 60 * 1000;
 
 function costOf(model, usage) {
   const seed = llmOptions.SEED_OPTIONS.find((option) => option.model === model);
@@ -63,7 +65,7 @@ async function completeClaude({ dataDir, prompt, maxTokens, timeoutMs, fetchImpl
     headers: { 'Content-Type': 'application/json', ...llmProviderSettings.PROVIDER_DEFS.anthropic.headers(credential.apiKey) },
     // No temperature: these models set their own. `effort` is what says how much to think.
     body: JSON.stringify({ model: modelo, stream: true, max_tokens: maxTokens + (PARA_PENSAR[esforco] || PARA_PENSAR.medium), output_config: { effort: esforco || 'medium' }, messages: [{ role: 'user', content: prompt }] }),
-    signal: AbortSignal.timeout(Math.max(timeoutMs, CLAUDE_TIMEOUT_MS)),
+    signal: AbortSignal.timeout(Math.max(timeoutMs, ['xhigh', 'max'].includes(esforco) ? CLAUDE_MUITO_MS : CLAUDE_TIMEOUT_MS)),
   });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) return { error: `O Claude recusou a chave (${response.status}). Veja-a em Definições, IA.`, status: 409 };

@@ -6,6 +6,7 @@
  *   node projects/scripts/avaliar-ia.js desenhar        one method
  *   node projects/scripts/avaliar-ia.js desenhar base   one version of it
  *   node projects/scripts/avaliar-ia.js desenhar --motor opus   with another model: rapido, sonnet or opus
+ *   node projects/scripts/avaliar-ia.js desenhar --motor opus:max   and another effort: low, medium, high, xhigh or max
  *
  * The scores show up in Definições › IA › Instruções e métodos. PROJECTS_DATA_DIR says where the
  * data is, when it is not projects/data. It changes no version.

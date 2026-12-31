@@ -437,7 +437,7 @@ const postCad = async (accao, mais = {}) => { const r = await api(`${Q()}/nova/c
 const escreverFolhas = (folhas, mais = {}) => postCad('escrever', { folhas, ...(oCaderno()?.escrever ? { so: oCaderno().escrever.so, motor: oCaderno().escrever.motor } : {}), ...mais });
 const SO_CAD = [['', 'O que o plano diz, e à parte as ideias da IA'], ['plano', 'Só o que o plano diz']];
 /** Pedir mais numa folha: o quê, e a quem. */
-const pedirMaisCad = (f) => ler('quemFaz').then(() => janela(`Pedir à IA: ${f.nome}`, [{ id: 'so', nome: 'O que quer', tipo: 'escolha', opcoes: SO_CAD }, { id: 'motor', nome: 'Quem escreve', tipo: 'escolha', opcoes: [['', `Automático${motorDe({ metodo: 'caderno_folha' }) ? `: ${NOME_MOTOR[motorDe({ metodo: 'caderno_folha' })]}` : ''}`], ...Object.entries(NOME_MOTOR)] }], (v) => escreverFolhas([f.id], v), { botao: 'Pedir', texto: 'O que já lá está não muda. O que for ideia dela fica a tracejado, à espera do seu sim.' }));
+const pedirMaisCad = (f) => ler('quemFaz').then(() => janela(`Pedir à IA: ${f.nome}`, [{ id: 'so', nome: 'O que quer', tipo: 'escolha', opcoes: SO_CAD }, ...camposMotor(sugestao({ metodo: 'caderno_folha' }))], (v) => escreverFolhas([f.id], { so: v.so, motor: daJanela(v) }), { botao: 'Pedir', texto: 'O que já lá está não muda. O que for ideia dela fica a tracejado, à espera do seu sim.' }));
 function comecarCad() {
   const docs = doProjecto('documents');
   lerQuemFaz();

@@ -39,40 +39,57 @@ const TIPOS = {
   pensar: { nome: 'Pensar a fundo', trabalho: 'pensar' },
 };
 
+/** How much Claude thinks before it writes (`output_config.effort`). The cheap one has no such thing. */
+const ESFORCOS = { low: 'Baixo', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo' };
+/** Two methods are always one of those kinds: what was chosen for the kind is what counts. */
+const TIPO_DE = { trabalhar_pagina: 'responder', caderno_corrigir: 'corrigir' };
+/**
+ * What a person chose, in one word that goes everywhere the model goes: «opus:high», «opus» (the effort that is
+ * suggested), «:low» (the model that is suggested), or nothing. What is not known counts as not chosen.
+ */
+function lerEscolha(v) {
+  const [m = '', e = ''] = String(v ?? '').split(':');
+  return { motor: Object.hasOwn(MOTORES, m) ? m : '', esforco: Object.hasOwn(ESFORCOS, e) ? e : '' };
+}
+const emEscolha = (v) => { const { motor, esforco } = lerEscolha(v); return esforco ? `${motor}:${esforco}` : motor; };
+
 const limpo = (v, max = 80) => String(v ?? '').trim().slice(0, max);
 function normalizar(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const packs = Object.fromEntries(Object.entries(r.packs || {}).filter(([k, v]) => /^[a-z_]{3,40}$/.test(k) && MOTORES[v]));
+  const escolhas = (o, serve) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => serve(k)).map(([k, v]) => [k, emEscolha(v)]).filter(([, v]) => v));
+  const packs = escolhas(r.packs, (k) => /^[a-z_]{3,40}$/.test(k) && !TIPO_DE[k]);
+  const tipos = escolhas(r.tipos, (k) => Boolean(TIPOS[k]));
   const modelos = Object.fromEntries(['sonnet', 'opus'].map((k) => [k, /^claude-[a-z0-9.-]{3,60}$/.test(limpo(r.modelos?.[k])) ? limpo(r.modelos[k]) : MOTORES[k].modelo]));
-  return { packs, modelos };
+  return { packs, tipos, modelos };
 }
 async function ler(dataDir) {
   try { return normalizar(JSON.parse(await fs.readFile(path.join(dataDir, FILE_NAME), 'utf8'))); } catch (e) { if (e.code === 'ENOENT' || e instanceof SyntaxError) return normalizar({}); throw e; }
 }
 async function guardar(dataDir, muda = {}) {
   const antes = await ler(dataDir);
-  const packs = { ...antes.packs };
-  // «auto» gives the method back to its kind of work.
-  for (const [k, v] of Object.entries(muda.packs || {})) if (v === 'auto') delete packs[k]; else packs[k] = v;
-  const novo = normalizar({ packs, modelos: { ...antes.modelos, ...(muda.modelos || {}) } });
+  // An empty choice gives it back to what the platform suggests.
+  const novo = normalizar({ packs: { ...antes.packs, ...(muda.packs || {}) }, tipos: { ...antes.tipos, ...(muda.tipos || {}) }, modelos: { ...antes.modelos, ...(muda.modelos || {}) } });
   await fs.writeFile(path.join(dataDir, FILE_NAME), `${JSON.stringify(novo, null, 2)}\n`);
   return novo;
 }
 
 /**
- * Who answers. `pedido`: what the person chose for this one ('' or 'auto': nobody chose). `tipo`: the kind asked for
+ * Who answers. `pedido`: what the person chose for this one (see lerEscolha). `tipo`: the kind asked for
  * on a page. `ligados`: which providers have a key. What a person chose is never changed behind their back: without
  * the key it is an error that says what to do.
  */
 function escolher({ pack, tipo = '', pedido = '', guardado = {}, ligados = {} }) {
-  const trabalho = TIPOS[tipo]?.trabalho || trabalhoDe(pack);
-  const { esforco } = TRABALHOS[trabalho];
-  const quer = MOTORES[pedido] ? pedido : '';
-  const da = quer || (!TIPOS[tipo] && MOTORES[guardado.packs?.[pack]] ? guardado.packs[pack] : TRABALHOS[trabalho].motor);
+  const genero = TIPOS[tipo] ? tipo : TIPO_DE[pack] || '';
+  const trabalho = TIPOS[genero]?.trabalho || trabalhoDe(pack);
+  const dito = lerEscolha(pedido);
+  const casa = lerEscolha(genero ? guardado.tipos?.[genero] : guardado.packs?.[pack]);
+  const quer = dito.motor;
+  const da = quer || casa.motor || TRABALHOS[trabalho].motor;
+  const esforco = dito.esforco || casa.esforco || TRABALHOS[trabalho].esforco;
   const m = MOTORES[da];
   const pronto = (id) => ligados[MOTORES[id].fornecedor] !== false;
-  const sai = (id, porque) => ({ motor: id, nome: MOTORES[id].nome, modelo: guardado.modelos?.[id] || MOTORES[id].modelo || '', esforco, trabalho, porque });
-  if (pronto(da)) return sai(da, quer ? 'escolhido por si' : guardado.packs?.[pack] === da && !TIPOS[tipo] ? 'escolhido em Definições' : TRABALHOS[trabalho].nome.toLowerCase());
+  const sai = (id, porque) => ({ motor: id, nome: MOTORES[id].nome, modelo: guardado.modelos?.[id] || MOTORES[id].modelo || '', esforco: MOTORES[id].fornecedor === 'anthropic' ? esforco : '', trabalho, porque });
+  if (pronto(da)) return sai(da, quer ? 'escolhido por si' : casa.motor ? 'escolhido em Definições' : TRABALHOS[trabalho].nome.toLowerCase());
   if (quer) return { erro: m.fornecedor === 'anthropic' ? `Para usar o ${m.nome}, ligue primeiro a chave do Claude em Definições, IA, «Fornecedores e chaves».` : 'Falta a chave da DeepInfra. Adicione-a em Definições, IA.', falta: m.fornecedor };
   const outro = m.fornecedor === 'anthropic' ? 'rapido' : 'sonnet';
   // Neither has a key: the first choice goes on, and the call says which key is missing.
@@ -81,11 +98,14 @@ function escolher({ pack, tipo = '', pedido = '', guardado = {}, ligados = {} })
 }
 /** What Definições shows, and what the pages need to say who will answer. No keys, only whether there is one. */
 function paraVer(guardado, ligados, nomes = {}) {
+  // `de`, `deEsforco`: what is suggested. `escolhido`, `esforco`: what somebody put in its place, or nothing.
+  const um = (trabalho, escolha) => { const e = lerEscolha(escolha); return { trabalho: TRABALHOS[trabalho].nome, de: TRABALHOS[trabalho].motor, deEsforco: TRABALHOS[trabalho].esforco, escolhido: e.motor, esforco: e.esforco }; };
   return {
+    esforcos: Object.entries(ESFORCOS),
     ligados: { rapido: ligados.deepinfra !== false, claude: ligados.anthropic !== false },
     motores: Object.values(MOTORES).map((m) => ({ id: m.id, nome: m.nome, quando: m.quando, modelo: guardado.modelos[m.id] || '', preco: m.preco || null, pronto: ligados[m.fornecedor] !== false })),
-    tipos: Object.entries(TIPOS).map(([id, t]) => ({ id, nome: t.nome, pagina: t.pagina || '', motor: TRABALHOS[t.trabalho].motor })),
-    metodos: Object.entries(nomes).map(([id, nome]) => ({ id, nome, trabalho: TRABALHOS[trabalhoDe(id)].nome, de: TRABALHOS[trabalhoDe(id)].motor, escolhido: guardado.packs[id] || '' })),
+    tipos: Object.entries(TIPOS).map(([id, t]) => ({ id, nome: t.nome, pagina: t.pagina || '', ...um(t.trabalho, guardado.tipos?.[id]) })),
+    metodos: Object.entries(nomes).filter(([id]) => !TIPO_DE[id]).map(([id, nome]) => ({ id, nome, ...um(trabalhoDe(id), guardado.packs[id]) })),
   };
 }
 const custo = (modelo, entra, sai, guardado = {}) => {
@@ -93,4 +113,4 @@ const custo = (modelo, entra, sai, guardado = {}) => {
   return id ? ((Number(entra) || 0) * MOTORES[id].preco.entra + (Number(sai) || 0) * MOTORES[id].preco.sai) / 1e6 : 0;
 };
 
-module.exports = { FILE_NAME, MOTORES, TRABALHOS, TIPOS, DE, trabalhoDe, normalizar, ler, guardar, escolher, custo, paraVer };
+module.exports = { FILE_NAME, MOTORES, TRABALHOS, TIPOS, ESFORCOS, DE, trabalhoDe, lerEscolha, emEscolha, normalizar, ler, guardar, escolher, custo, paraVer };
