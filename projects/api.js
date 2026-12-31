@@ -3694,7 +3694,11 @@ function registerRequirementsPlatform(app, options) {
     project.phases = normalizePhases(project.phases);
     const config = proposalGenerator.buildProposalConfigDefaults(project);
     const paymentPreview = proposalGenerator.computePaymentMilestones(config);
-    return res.json({ config, paymentPreview });
+    // The last one written, so the next starts from it. With amounts: for a person who manages the project, never for a key.
+    const ultima = ensureArray(project.generated).find((item) => item.mode === 'commercial');
+    const pode = ultima && !req.auth.viaAccessKey && projectAccess.canManageProject(req.auth.user, project);
+    const last = pode ? await loadProposalConfigSnapshot(rootBase, ultima, project).catch(() => null) : null;
+    return res.json({ config, paymentPreview, last });
   });
 
   // The amounts of every proposal, for a person who manages the project. Never for an access key: the AI does not work from prices.

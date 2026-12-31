@@ -62,27 +62,43 @@ const comValor = (f, valor) => {
   const todas = f.map((x, i) => ({ ...x, amount: Number(String(valor(i) || '').replace(',', '.')) || 0 }));
   return { phases: todas.filter((x) => x.amount > 0).map((x, i) => ({ ...x, order: i + 1 })), leftOut: todas.filter((x) => !(x.amount > 0)).map((x) => ({ id: x.id, name: x.name })) };
 };
+/** «Nome | valor | explicação», um por linha. Uma linha sem valor não se perde calada: diz-se qual é. */
+const extrasDe = (t) => linhasTexto(t).map((x) => { const [name, valor, note = ''] = x.split('|').map((y) => y.trim()); const amount = Number(String(valor || '').replace(/[€\s]/g, '').replace(',', '.')) || 0; if (!amount) throw new Error(`Falta o valor de «${name}».`); return { name, amount, note }; });
 /** O cliente lê o que ficou de fora, com o nome que a fase tem no plano. */
 const fraseDeFora = (fora) => (fora.length ? [`${fora.length === 1 ? 'Esta fase fica' : 'Estas fases ficam'} para depois, com orçamento próprio: ${fora.map((x) => x.name).join('; ')}`] : []);
 /** As condições, uma por fase, com o que ela já diz. O que se escreve aqui é só o que o plano não sabe: valores e palavras ao cliente. */
 const gerarProposta = async () => {
-  const { config: c } = await api(`${P()}/proposal-config`);
+  const { config: c, last } = await api(`${P()}/proposal-config`);
+  const u = last || {};
   const f = lista(c.phases);
-  const s = c.summary || {};
+  const s = { ...(c.summary || {}), ...Object.fromEntries(Object.entries(u.summary || {}).filter(([, v]) => lista(v).length || (typeof v === 'string' && v))) };
   const ideia = N().ideia || '';
+  const antes = (x) => lista(u.phases).find((y) => y.id === x.id)?.amount || '';
+  const emLinhas = (v) => lista(v).join('\n');
+  const semFora = (v) => lista(v).filter((x) => !/^Est(a fase fica|as fases ficam) para depois, com orçamento próprio/.test(x));
   janela('Fazer a proposta', [
-    ...f.map((x, i) => ({ id: `v${i}`, nome: `Fase ${i + 1}: ${x.name}`, tipo: 'number', valor: x.amount || '', ajuda: `Valor em ${c.currency}, sem IVA. ${x.durationWeeks ? `${conta(x.durationWeeks, 'semana', 'semanas')}, ` : ''}${conta(lista(x.deliverables).length, 'entrega', 'entregas')}.` })),
-    { id: 'businessContext', nome: 'O problema do cliente, nas palavras dele', tipo: 'texto', linhas: 3, valor: s.businessContext || ideia.slice(0, 600), obrigatorio: true }, { id: 'solutionOverview', nome: 'O que vamos fazer por ele', tipo: 'texto', linhas: 3, valor: s.solutionOverview, obrigatorio: true }, { id: 'scopeInPlainLanguage', nome: 'O que está incluído, além das fases', tipo: 'texto', linhas: 2, valor: s.scopeInPlainLanguage },
-    { id: 'initialPercent', nome: 'Quanto paga ao começar (%)', tipo: 'number', valor: c.initialPercent }, { id: 'finalPercent', nome: 'Quanto paga no fim (%)', tipo: 'number', valor: c.finalPercent }, { id: 'validityDays', nome: 'Dias em que a proposta vale', tipo: 'number', valor: c.validityDays }, { id: 'warrantyDays', nome: 'Dias a corrigir erros sem custo', tipo: 'number', valor: c.warrantyDays },
-    { id: 'exclusions', nome: 'O que não está incluído, um por linha', tipo: 'texto', valor: lista(c.exclusions).join('\n') }, { id: 'notes', nome: 'Condições, uma por linha', tipo: 'texto', valor: lista(c.notes).join('\n') },
+    ...f.map((x, i) => ({ id: `v${i}`, nome: `Fase ${i + 1}: ${x.name}`, tipo: 'number', valor: x.amount || antes(x), ajuda: `Valor em ${c.currency}, sem IVA. ${x.durationWeeks ? `${conta(x.durationWeeks, 'semana', 'semanas')}, ` : ''}${conta(lista(x.deliverables).length, 'entrega', 'entregas')}.` })),
+    { id: 'subtitle', nome: 'O projecto, em quatro palavras', valor: u.subtitle && u.subtitle !== 'Proposta comercial' ? u.subtitle : '', ajuda: 'Aparece na capa. Exemplo: A loja na internet.' },
+    { id: 'businessContext', nome: 'O problema do cliente, numa frase', tipo: 'texto', linhas: 2, valor: s.businessContext || ideia.slice(0, 160), obrigatorio: true }, { id: 'solutionOverview', nome: 'O que vamos fazer por ele, numa frase', tipo: 'texto', linhas: 2, valor: s.solutionOverview, obrigatorio: true },
+    { id: 'included', nome: 'O que está incluído no preço, um por linha', tipo: 'texto', linhas: 4, valor: emLinhas(u.included), ajuda: 'Vazio: aparecem os nomes das fases.' },
+    { id: 'exclusions', nome: 'O que não está incluído, um por linha', tipo: 'texto', linhas: 4, valor: emLinhas(semFora(last ? u.exclusions : c.exclusions)) },
+    { id: 'clientSide', nome: 'O que trata o cliente, um por linha', tipo: 'texto', linhas: 3, valor: emLinhas(u.clientSide) },
+    { id: 'extras', nome: 'Pago por inteiro ao começar, um por linha', tipo: 'texto', linhas: 2, valor: lista(u.extras).map((x) => [x.name, x.amount, x.note].filter(Boolean).join(' | ')).join('\n'), ajuda: 'Nome | valor | explicação. Exemplo: Domínio | 15 | um ano' },
+    { id: 'deferPercent', nome: 'Que parte do trabalho não se paga em dinheiro (%)', tipo: 'number', valor: u.deferPercent || '', ajuda: 'Quando recebe outra coisa em troca, como uma parte das vendas. Vazio: paga-se tudo.' },
+    { id: 'deferName', nome: 'O que recebe em troca', valor: u.deferName, ajuda: 'Exemplo: 10 % das vendas, até somar 2 000 €' }, { id: 'deferNote', nome: 'Como funciona essa troca', tipo: 'texto', linhas: 2, valor: u.deferNote },
+    { id: 'monthlyCosts', nome: 'Custos que o cliente paga todos os meses, um por linha', tipo: 'texto', linhas: 4, valor: emLinhas(u.monthlyCosts), ajuda: 'A primeira linha dá os títulos. Exemplo: Por mês | Valor. Depois: Servidor | 20 €' }, { id: 'monthlyNote', nome: 'Como se fizeram essas contas', valor: u.monthlyNote },
+    { id: 'openQuestions', nome: 'O que falta decidir, um por linha', tipo: 'texto', linhas: 3, valor: emLinhas(u.openQuestions), ajuda: 'Pergunta | até quando' },
+    { id: 'initialPercent', nome: 'Quanto paga ao começar (%)', tipo: 'number', valor: u.initialPercent ?? c.initialPercent }, { id: 'finalPercent', nome: 'Quanto paga no fim (%)', tipo: 'number', valor: u.finalPercent ?? c.finalPercent }, { id: 'validityDays', nome: 'Dias em que a proposta vale', tipo: 'number', valor: u.validityDays || c.validityDays }, { id: 'warrantyDays', nome: 'Dias a corrigir erros sem custo', tipo: 'number', valor: u.warrantyDays ?? c.warrantyDays },
+    { id: 'notes', nome: 'Outras condições, uma por linha', tipo: 'texto', valor: emLinhas(last ? u.notes : c.notes) },
   ], async (v) => {
     const { phases, leftOut } = comValor(f, (i) => v[`v${i}`]);
     if (!phases.length) throw new Error('Diga o valor de pelo menos uma fase.');
-    const n = Object.fromEntries(['initialPercent', 'finalPercent', 'validityDays', 'warrantyDays'].map((k) => [k, Number(v[k])]));
+    const n = Object.fromEntries(['initialPercent', 'finalPercent', 'validityDays', 'warrantyDays', 'deferPercent'].map((k) => [k, Number(v[k]) || 0]));
+    const l = Object.fromEntries(['included', 'clientSide', 'monthlyCosts', 'openQuestions', 'notes'].map((k) => [k, linhasTexto(v[k])]));
     esquecer('propostas', 'nova');
-    await pedir(`${P()}/generate`, { method: 'POST', body: { mode: 'commercial', proposalConfig: { ...c, ...n, phases, leftOut, summary: { ...s, businessContext: v.businessContext, solutionOverview: v.solutionOverview, scopeInPlainLanguage: v.scopeInPlainLanguage }, exclusions: [...linhasTexto(v.exclusions), ...fraseDeFora(leftOut)], notes: linhasTexto(v.notes) } } }, 'Proposta pronta. Leia-a antes de a enviar.', 'projecto', 'propostas', 'nova');
+    await pedir(`${P()}/generate`, { method: 'POST', body: { mode: 'commercial', proposalConfig: { ...c, ...n, ...l, phases, leftOut, subtitle: v.subtitle || c.subtitle, extras: extrasDe(v.extras), deferName: v.deferName, deferNote: v.deferNote, monthlyNote: v.monthlyNote, summary: { ...s, goals: [], scopeInPlainLanguage: '', businessContext: v.businessContext, solutionOverview: v.solutionOverview }, exclusions: [...linhasTexto(v.exclusions), ...fraseDeFora(leftOut)] } } }, 'Proposta pronta. Leia-a antes de a enviar.', 'projecto', 'propostas', 'nova');
     if (S.pag === 'Plano') await irPlano('proposta');
-  }, { botao: 'Fazer a proposta', texto: 'O que se entrega em cada fase vem do plano. Aqui só se dizem os valores, e as palavras para o cliente. Uma fase sem valor fica fora desta proposta, e a proposta di-lo.' });
+  }, { botao: 'Fazer a proposta', texto: 'Poucas palavras: são sete páginas, para mostrar ao cliente. Começa pela última que fez. Uma fase sem valor fica fora desta proposta, e a proposta di-lo.' });
 };
 function linhaProposta(g) {
   const p = N().comercial?.propostas?.[g.id];

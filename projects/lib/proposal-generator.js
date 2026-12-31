@@ -3,6 +3,7 @@
  */
 const phaseSync = require('./phase-sync');
 const comercial = require('./nova-comercial');
+const visual = require('./proposta/visual');
 
 function ensureArray(value) {
   return Array.isArray(value) ? value : [];
@@ -22,13 +23,6 @@ function normalizeStringArray(value) {
   return ensureArray(value).map((entry) => String(entry || '').trim()).filter(Boolean);
 }
 
-function escapeHtml(value) {
-  return String(value || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function truncateText(value, max = 4000) {
   const text = String(value || '').trim();
@@ -151,6 +145,19 @@ function buildProposalConfigDefaults(project) {
   };
 }
 
+/** What a short proposal says besides its phases: what is in and out, what else is paid, and what is paid otherwise. */
+const partesNovas = (raw) => ({
+  included: normalizeStringArray(raw?.included).slice(0, 24),
+  clientSide: normalizeStringArray(raw?.clientSide).slice(0, 24),
+  // Paid whole and at the start (a subscription, a licence): outside the phases and outside what is put off.
+  extras: ensureArray(raw?.extras).map((x) => ({ name: textOr(x?.name), amount: Math.max(0, numberOr(x?.amount, 0)), note: textOr(x?.note) })).filter((x) => x.name && x.amount).slice(0, 10),
+  // The part of the work the client does not pay in money, and what is received instead of it.
+  deferPercent: Math.max(0, Math.min(90, numberOr(raw?.deferPercent, 0))),
+  deferName: textOr(raw?.deferName), deferNote: textOr(raw?.deferNote),
+  monthlyCosts: normalizeStringArray(raw?.monthlyCosts).slice(0, 14), monthlyNote: textOr(raw?.monthlyNote),
+  openQuestions: normalizeStringArray(raw?.openQuestions).slice(0, 10),
+});
+
 function normalizeProposalConfig(raw, project) {
   const defaults = buildProposalConfigDefaults(project);
   const phases = ensureArray(raw?.phases).length
@@ -183,6 +190,7 @@ function normalizeProposalConfig(raw, project) {
     customerRequestExcerpt: textOr(raw?.customerRequestExcerpt, defaults.customerRequestExcerpt),
     phases,
     // Phases of the plan this proposal says nothing about, on purpose: priced another time.
+    ...partesNovas(raw),
     leftOut: ensureArray(raw?.leftOut).map((phase) => ({ id: textOr(phase?.id), name: textOr(phase?.name) })).filter((phase) => phase.id || phase.name).slice(0, 40),
     initialPercent: Math.max(0, Math.min(100, numberOr(raw?.initialPercent, defaults.initialPercent))),
     finalPercent: Math.max(0, Math.min(100, numberOr(raw?.finalPercent, defaults.finalPercent))),
@@ -202,6 +210,7 @@ function validateProposalConfig(config) {
   const initial = numberOr(config?.initialPercent, 0);
   const final = numberOr(config?.finalPercent, 0);
   if (initial + final > 100) errors.push('O que se paga ao começar e no fim não pode passar de 100 %.');
+  if (numberOr(config?.deferPercent, 0) > 0 && !textOr(config?.deferName)) errors.push('Diga o que recebe em troca da parte que não se paga em dinheiro.');
   if (initial < 0 || final < 0) errors.push('As percentagens não podem ser negativas.');
   const seen = new Set();
   for (const phase of phases) {
@@ -215,7 +224,12 @@ function validateProposalConfig(config) {
 function computePaymentMilestones(config) {
   const phases = ensureArray(config?.phases);
   const currency = textOr(config?.currency, 'EUR');
-  const total = phases.reduce((sum, p) => sum + numberOr(p.amount, 0), 0);
+  const cent = (n) => Math.round(n * 100) / 100;
+  const work = phases.reduce((sum, p) => sum + numberOr(p.amount, 0), 0);
+  const deferred = cent(work * Math.max(0, Math.min(90, numberOr(config?.deferPercent, 0))) / 100);
+  const extras = cent(ensureArray(config?.extras).reduce((sum, x) => sum + numberOr(x?.amount, 0), 0));
+  // What the payments below split is the work paid in money; the extras come whole with the first one.
+  const total = cent(work - deferred);
   const initialPercent = numberOr(config?.initialPercent, DEFAULT_INITIAL_PERCENT);
   const finalPercent = numberOr(config?.finalPercent, DEFAULT_FINAL_PERCENT);
   const middlePercent = Math.max(0, 100 - initialPercent - finalPercent);
@@ -273,7 +287,12 @@ function computePaymentMilestones(config) {
     milestones[milestones.length - 1].amount = Math.round((milestones[milestones.length - 1].amount + roundingDelta) * 100) / 100;
   }
 
-  return { total, currency, milestones, initialPercent, finalPercent, middlePercent };
+  const geral = cent(total + extras);
+  if (extras) {
+    milestones[0].amount = cent(milestones[0].amount + extras);
+    for (const m of milestones) m.percent = geral ? Math.round((m.amount / geral) * 1000) / 10 : 0;
+  }
+  return { total: geral, currency, milestones, initialPercent, finalPercent, middlePercent, work, deferred, extras, full: cent(work + extras) };
 }
 
 function renderListMarkdown(items, empty = '') {
@@ -309,7 +328,9 @@ function renderProposalMarkdown(project, config) {
   parte('O problema', summary.businessContext);
   parte('O que vamos fazer', summary.solutionOverview);
   parte('O que quer conseguir', renderListMarkdown(summary.goals));
-  parte('O que está incluído', summary.scopeInPlainLanguage);
+  parte('O que está incluído', [renderListMarkdown(config.included), summary.scopeInPlainLanguage].filter(Boolean).join('\n\n'));
+  parte('O que não está incluído', renderListMarkdown(config.exclusions));
+  parte('Fica do lado do cliente', renderListMarkdown(config.clientSide));
   lines.push('## Fases', '');
   for (const phase of config.phases) {
     const x = partesDaFase(phase);
@@ -322,62 +343,23 @@ function renderProposalMarkdown(project, config) {
   }
   lines.push('## Investimento', '', '| Fase | Duração | Valor |', '| --- | --- | ---: |');
   for (const phase of config.phases) lines.push(`| Fase ${phase.order}: ${phase.name} | ${semanas(phase.durationWeeks) || 'A combinar'} | ${formatMoney(phase.amount, payment.currency)} |`);
-  lines.push(`| **Total** | | **${formatMoney(payment.total, payment.currency)}** |`, '', 'Valores sem IVA.', '');
+  for (const x of ensureArray(config.extras)) lines.push(`| ${x.name} | | ${formatMoney(x.amount, payment.currency)} |`);
+  if (payment.deferred) lines.push(`| Em troca de: ${config.deferName} | | −${formatMoney(payment.deferred, payment.currency)} |`);
+  lines.push(`| **Total${payment.deferred ? ' em dinheiro' : ''}** | | **${formatMoney(payment.total, payment.currency)}** |`, '', 'Valores sem IVA.', '');
   lines.push('## Quando se paga', '', '| Pagamento | Quando | Valor | Parte |', '| --- | --- | ---: | ---: |');
   for (const m of payment.milestones) lines.push(`| ${m.label} | ${m.trigger} | ${formatMoney(m.amount, payment.currency)} | ${percentagem(m.percent)} |`);
   lines.push('');
-  parte('O que não está incluído', renderListMarkdown(config.exclusions));
+  parte('O que paga todos os meses', ensureArray(config.monthlyCosts).length > 1 ? [...config.monthlyCosts.flatMap((l, i) => [`| ${visual.partido(l).join(' | ')} |`, ...(i ? [] : [`|${visual.partido(l).map(() => ' --- |').join('')}`])]), '', textOr(config.monthlyNote)].join('\n') : '');
+  parte('Falta decidir', renderListMarkdown(ensureArray(config.openQuestions).map((l) => visual.partido(l).filter(Boolean).join('. '))));
   parte('Condições', renderListMarkdown([`Esta proposta vale ${config.validityDays} dias.`, `Corrigimos erros sem custo durante ${config.warrantyDays} dias depois da entrega.`, ...normalizeStringArray(config.notes)]));
   return { markdown: lines.join('\n'), content: { payment, phases: config.phases } };
 }
 
-const CSS_PROPOSTA = `
-:root{--tinta:#141414;--claro:#5f636b;--verde:#19563b;--pedra:#f3f2ee;--linha:#e4e3de}
-*{box-sizing:border-box}
-body{margin:0;background:var(--pedra);color:var(--tinta);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
-main{max-width:820px;margin:0 auto;padding:40px 20px 72px;display:flex;flex-direction:column;gap:18px}
-h1,h2,h3,p,ul{margin:0}
-header{padding:12px 4px 8px}header p{color:var(--claro)}
-h1{font-size:40px;line-height:1.08;letter-spacing:-.03em;margin:6px 0 10px}
-section{padding:26px;border-radius:20px;background:#fff}
-h2{margin-bottom:14px;font-size:22px;letter-spacing:-.02em}
-h3{font-size:20px;letter-spacing:-.01em}h4{margin:18px 0 6px;font-size:14px;color:var(--claro)}
-ul{padding:0;list-style:none}li{padding:9px 0;border-top:1px solid var(--linha)}li:first-child{border-top:0}
-.fase+.fase{margin-top:28px;padding-top:28px;border-top:1px solid var(--linha)}
-.preco{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--pedra);font-weight:600;font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:12px 12px 12px 0;border-top:1px solid var(--linha);text-align:left;vertical-align:top}tr:first-child>*{border-top:0}th{font-size:14px;color:var(--claro);font-weight:600}
-td.n,th.n{padding-right:0;text-align:right;white-space:nowrap}.total td{font-size:20px;font-weight:700;color:var(--verde)}
-.m{color:var(--claro);font-size:14px}
-.texto{white-space:pre-wrap}
-@media(max-width:600px){h1{font-size:31px}section{padding:20px}table,tbody,tr,td{display:block}thead{display:none}td{padding:2px 0;border:0}td.n{text-align:left}tr{padding:12px 0;border-top:1px solid var(--linha)}tr:first-child{border-top:0}}
-@media print{body{background:#fff}main{padding:0;max-width:none}section{padding:14px 0;border-radius:0}.fase,tr{break-inside:avoid}}`;
-
+/** The slides the client sees (proposta/visual.js), and the same words as text. */
 function renderProposalHtml(project, config) {
   const { markdown, content } = renderProposalMarkdown(project, config);
   const { payment } = content;
-  const summary = config.summary || {};
-  const e = escapeHtml;
-  const dinheiro = (n) => e(formatMoney(n, payment.currency));
-  const pontos = (l) => `<ul>${l.map((x) => `<li>${e(x)}</li>`).join('')}</ul>`;
-  const parte = (titulo, corpo) => (textOr(corpo) ? `<section><h2>${titulo}</h2><p class="texto">${e(corpo)}</p></section>` : '');
-  const fases = config.phases.map((phase) => {
-    const x = partesDaFase(phase);
-    return `<article class="fase"><h3>Fase ${phase.order}: ${e(phase.name)}</h3>${phase.objective ? `<p>${e(phase.objective)}</p>` : ''}
-${x.funcoes.length ? `<h4>O que passa a conseguir</h4>${pontos([...x.funcoes, ...(x.mais ? [`E mais ${x.mais}.`] : [])])}` : ''}${x.entregas.length ? `<h4>O que recebe</h4>${pontos(x.entregas)}` : ''}${x.criterios.length ? `<h4>Fica fechada quando</h4>${pontos(x.criterios)}` : ''}
-<p class="preco"><span>${e(semanas(phase.durationWeeks) || 'Prazo a combinar')}</span><span>${dinheiro(phase.amount)}</span></p></article>`;
-  }).join('');
-  const html = `<!DOCTYPE html>
-<html lang="pt-PT"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${e(config.projectName)}, proposta comercial</title><style>${CSS_PROPOSTA}</style></head>
-<body><main>
-<header><p>${e(subtitulo(config))}</p><h1>${e(config.projectName)}</h1><p>${e(paraQuem(config))}${e(dataPt(config.date))}${config.proposalCode ? `, ${e(config.proposalCode)}` : ''}</p></header>
-${parte('O problema', summary.businessContext)}${parte('O que vamos fazer', summary.solutionOverview)}${normalizeStringArray(summary.goals).length ? `<section><h2>O que quer conseguir</h2>${pontos(normalizeStringArray(summary.goals))}</section>` : ''}${parte('O que está incluído', summary.scopeInPlainLanguage)}
-<section><h2>Fases</h2>${fases}</section>
-<section><h2>Investimento</h2><table><tbody>${config.phases.map((phase) => `<tr><td>Fase ${phase.order}: ${e(phase.name)}</td><td>${e(semanas(phase.durationWeeks))}</td><td class="n">${dinheiro(phase.amount)}</td></tr>`).join('')}<tr class="total"><td>Total</td><td></td><td class="n">${dinheiro(payment.total)}</td></tr></tbody></table><p class="m">Valores sem IVA.</p></section>
-<section><h2>Quando se paga</h2><table><tbody>${payment.milestones.map((m) => `<tr><td><b>${e(m.label)}</b><br><span class="m">${e(m.trigger)}</span></td><td class="n">${e(percentagem(m.percent))}</td><td class="n">${dinheiro(m.amount)}</td></tr>`).join('')}</tbody></table></section>
-${normalizeStringArray(config.exclusions).length ? `<section><h2>O que não está incluído</h2>${pontos(normalizeStringArray(config.exclusions))}</section>` : ''}
-<section><h2>Condições</h2>${pontos([`Esta proposta vale ${config.validityDays} dias.`, `Corrigimos erros sem custo durante ${config.warrantyDays} dias depois da entrega.`, ...normalizeStringArray(config.notes)])}</section>
-</main></body></html>`;
-  return { html, markdown, content, payment };
+  return { html: visual.html({ ...config, subtitle: subtitulo(config) }, payment, { data: dataPt(config.date) }), markdown, content, payment };
 }
 
 async function writeCommercialProposalBundle({ project, config, outputDir, slug }) {

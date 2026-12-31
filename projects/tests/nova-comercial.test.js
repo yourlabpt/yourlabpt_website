@@ -28,7 +28,9 @@ describe('as fases', () => {
 describe('a proposta', () => {
   it('nasce das fases, em palavras do cliente, sem números de requisitos', () => {
     const { html, markdown } = gerador.renderProposalHtml(projecto(), config(projecto()));
-    for (const x of ['Escolher a hora', 'Marcar uma hora', 'Entrega 1', 'Alguém usou', 'Enviar um aviso']) assert.ok(html.includes(x) && markdown.includes(x), x);
+    for (const x of ['Escolher a hora', 'Marcar uma hora', 'Entrega 1', 'Alguém usou', 'Enviar um aviso']) assert.ok(markdown.includes(x), x);
+    // The slides are short: the phases by name, and what each one is for.
+    for (const x of config(projecto()).phases) assert.ok(html.includes(x.name), x.name);
     assert.ok(!/FR-1|NF-1|Responder depressa|V-cycle/.test(html));
   });
   it('o que se enviou não muda quando o plano muda', () => {
@@ -40,7 +42,8 @@ describe('a proposta', () => {
   });
   it('um nome com código não entra como código', () => {
     const p = projecto({ clientName: '<img src=x onerror=alert(1)>' });
-    assert.ok(!gerador.renderProposalHtml(p, config(p)).html.includes('<img'));
+    const { html } = gerador.renderProposalHtml(p, config(p));
+    assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x'));
   });
   it('guarda o que prometeu, e nunca os valores', () => {
     const p = projecto();
@@ -102,6 +105,35 @@ describe('uma proposta só para uma parte do plano', () => {
     assert.deepEqual(ver(p).diferencas, []);
     p.workspace.snapshot.phases.push(F(3, 'Relatórios'));
     assert.deepEqual(ver(p).diferencas.map((x) => x.id.split(':')[0]), ['nova']);
+  });
+});
+
+describe('o que se paga em dinheiro, e o resto', () => {
+  const base = { projectName: 'Horta', phases: [{ id: 'a', name: 'MVP 1 · Semear', amount: 1000, durationWeeks: 2 }, { id: 'b', name: 'Colher', amount: 1000, durationWeeks: 1 }], initialPercent: 35, finalPercent: 30 };
+  const faz = (x) => { const c = gerador.normalizeProposalConfig({ ...base, ...x }, {}); return { c, v: gerador.validateProposalConfig(c), p: gerador.computePaymentMilestones(c), ...gerador.renderProposalHtml({}, c) }; };
+  it('a parte trocada sai do dinheiro, e o que se paga por inteiro entra ao começar', () => {
+    const { p } = faz({ deferPercent: 40, deferName: '10 % das vendas', extras: [{ name: 'Domínio', amount: 15 }] });
+    assert.deepEqual([p.work, p.deferred, p.extras, p.total, p.full], [2000, 800, 15, 1215, 2015]);
+    assert.deepEqual(p.milestones.map((m) => m.amount), [435, 210, 210, 360]);
+    assert.equal(p.milestones.reduce((t, m) => t + m.amount, 0), 1215);
+  });
+  it('sem nada disto, os pagamentos são os de sempre', () => {
+    const { p } = faz({});
+    assert.deepEqual([p.total, p.milestones.map((m) => m.percent)], [2000, [35, 17.5, 17.5, 30]]);
+  });
+  it('uma troca sem dizer pelo quê não passa', () => assert.match(faz({ deferPercent: 40 }).v.errors.join(), /em troca/));
+  it('mostra lado a lado o que está e o que não está no preço, e cada página só existe se tiver o que dizer', () => {
+    const { html, markdown } = faz({ included: ['Agenda'], exclusions: ['Loja'], clientSide: ['Marca'], monthlyCosts: ['Por mês | Valor', 'Servidor | 20 €'], openQuestions: ['Que cor? | Até Maio'] });
+    for (const x of ['Incluído no preço', 'Agenda', 'Não incluído', 'Loja', 'Trata o cliente', 'Marca', 'Servidor', 'Que cor?', 'Até Maio']) assert.ok(html.includes(x), x);
+    assert.ok(markdown.includes('| Servidor | 20 € |'));
+    assert.ok(!html.includes('MVP 1'), 'the plan number goes');
+    assert.equal((html.match(/<section class="slide/g) || []).length, 6);
+    assert.equal((faz({}).html.match(/<section class="slide/g) || []).length, 5);
+  });
+  it('leva as letras e o logótipo dentro, e não vai buscar nada à internet', () => {
+    const { html } = faz({});
+    assert.ok(html.includes('font/woff2;base64,') && html.includes('image/png;base64,'));
+    assert.ok(!/(src|href)="https?:|url\(https?:/.test(html));
   });
 });
 
