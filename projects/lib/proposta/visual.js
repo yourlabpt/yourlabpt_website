@@ -15,7 +15,7 @@ const path = require('path');
 const lista = (v) => (Array.isArray(v) ? v : []);
 const e = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   // A number and what it counts stay on the same line.
-  .replace(/(\d) (€|%)/g, '$1\u00a0$2');
+  .replace(/(\d) (?=€|%|\d{3}(?!\d))/g, '$1\u00a0');
 const lidos = new Map();
 /** A file of this folder as it goes inside the document. Missing, the document still reads. */
 const dentroDe = (nome, tipo) => { if (!lidos.has(nome)) { let v = ''; try { v = `data:${tipo};base64,${fs.readFileSync(path.join(__dirname, nome)).toString('base64')}`; } catch { v = ''; } lidos.set(nome, v); } return lidos.get(nome); };
@@ -34,6 +34,12 @@ const conta = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 const linhas = (l, sinal = '') => `<div class="linhas ${sinal}">${l.map((x) => { const [t, nota] = partido(x); return `<p>${e(t)}${nota ? `<small>${e(nota)}</small>` : ''}</p>`; }).join('')}</div>`;
 const numeros = (l) => `<div class="numeros">${l.map(([valor, diz]) => `<div><strong>${e(valor)}</strong><span>${e(diz)}</span></div>`).join('')}</div>`;
 
+/** What the upkeep costs in a month that earned nothing, a little, and a lot. Null when there is none. */
+const manutencao = (config) => {
+  const [fixo, parte] = [Number(config.maintenanceAmount) || 0, Number(config.maintenancePercent) || 0];
+  if (!fixo) return null;
+  return { fixo, parte, de: config.maintenanceOf || 'do que receber nesse mês', nome: config.maintenanceName || '', exemplos: parte ? [0, 100, 1000].map((r) => [r, Math.round((fixo + (r * parte) / 100) * 100) / 100]) : [] };
+};
 const valorDe = (t) => Number(String(t || '').replace(/[€\s]/g, '').replace(',', '.')) || 0;
 /** «Ecrãs | lógica | o que faz | dados | o que guarda», one line per phase, in the order of the phases. */
 const partes = (config) => { const l = lista(config.parts).map(partido); return l.length ? lista(config.phases).map((_, i) => (l[i] ? { ecras: valorDe(l[i][0]), logica: valorDe(l[i][1]), faz: l[i][2] || '', dados: valorDe(l[i][3]), guarda: l[i][4] || '' } : null)) : []; };
@@ -78,7 +84,7 @@ function slides(config, payment, { data = '' } = {}) {
   const extras = lista(config.extras);
   const cliente = config.clientName && config.clientName !== 'Cliente' ? config.clientName : '';
   const l = [];
-  l.push({ capa: true, tema: 'dark', sobre: ['Proposta', cliente && `Para ${cliente}`, data, config.proposalCode].filter(Boolean).join(' · '), a: config.projectName, b: config.subtitle, corpo: numeros([[m(payment.total), adia || config.deferName ? 'em dinheiro, sem IVA' : 'sem IVA'], config.deadline || semanas ? [config.deadline || conta(semanas, 'semana', 'semanas'), config.deadlineMax ? `a partir do contrato, e ${config.deadlineMax} no máximo` : 'até à entrega final'] : null, [conta(fases.length, 'fase', 'fases'), 'cada uma acaba a funcionar']].filter(Boolean)) });
+  l.push({ capa: true, tema: 'dark', sobre: ['Proposta', cliente && `Para ${cliente}`, data, config.proposalCode].filter(Boolean).join(' · '), a: config.projectName, b: config.subtitle, corpo: numeros([[m(payment.total), config.deferTotal ? `em dinheiro, e mais ${m(config.deferTotal)} depois. Sem IVA` : adia || config.deferName ? 'em dinheiro, sem IVA' : 'sem IVA'], config.deadline || semanas ? [config.deadline || conta(semanas, 'semana', 'semanas'), config.deadlineMax ? `a partir do contrato, e ${config.deadlineMax} no máximo` : 'até à entrega final'] : null, [conta(fases.length, 'fase', 'fases'), 'cada uma acaba a funcionar']].filter(Boolean)) });
   if (s.businessContext || s.solutionOverview) l.push({ tema: 'accent', sobre: 'O que vamos fazer', a: s.businessContext, b: s.solutionOverview, frase: true, corpo: '' });
   const colunas = [['Incluído no preço', lista(config.included).length ? config.included : fases.map((f) => nomeFase(f.name)), 'sim'], ['Não incluído', lista(config.exclusions), 'nao'], ['Trata o cliente', lista(config.clientSide), 'dele']].filter(([, x]) => x.length);
   l.push({ tema: 'light', cheio: true, sobre: 'O que está no preço', a: 'O que recebe.', b: 'E o que fica de fora.', corpo: `<div class="colunas c${colunas.length}">${colunas.map(([t, x, sinal]) => `<section class="${sinal}"><h3>${e(t)}</h3>${linhas(x, sinal)}</section>`).join('')}</div>` });
@@ -102,6 +108,9 @@ function slides(config, payment, { data = '' } = {}) {
   const restante = payment.milestones.slice(1).reduce((n, x) => n + x.amount, 0);
   const entregas = doMeio.map((x, i) => { const f = fases[x.phaseOrder - 1] || {}; ate += Number(f.durationWeeks) || 0; return `<div><i>${String(i + 1).padStart(2, '0')}</i><p>${e(nomeFase(f.name))}<small>${f.durationWeeks ? `semana ${ate}` : ''}</small></p><b${x.amount > media * 1.1 ? ' class="alto"' : ''}>${e(m(x.amount))}</b></div>`; });
   l.push({ tema: 'light', cheio: true, sobre: 'Como se paga', a: pouco ? 'Pouco ao assinar.' : 'Paga ao assinar.', b: ult ? 'Depois, à medida que recebe.' : 'Depois, só o que aceitar.', corpo: `<div class="pagar">${ini?.amount ? `<div class="assinar"><strong>${e(m(ini.amount))}</strong><span>no dia em que assina${extras.length ? `. Inclui ${e(m(payment.extras))}: ${e(extras.map((x) => x.name).join(' e '))}` : ''}</span><em>e ${e(m(restante))} ao longo das entregas, cada uma só depois de a aceitar</em></div>` : ''}<div class="entregas">${entregas.join('')}${ult ? `<div><i>+</i><p>Entrega final<small>quando aceita tudo</small></p><b>${e(m(ult.amount))}</b></div>` : ''}</div></div>${config.deferName ? `<div class="troca"><h3>${e(config.deferName)}</h3><p>${e(config.deferNote || `É em troca dos ${m(payment.deferred)} que não paga em dinheiro.`)}</p></div>` : ''}` });
+  const mes = manutencao(config);
+  if (mes) l.push({ tema: 'accent', cheio: true, sobre: 'Depois do lançamento', a: 'Manutenção.', b: 'Cresce só com o que receber.', corpo: `<div class="pagar"><div class="assinar"><strong>${e(m(mes.fixo))}</strong><span>por mês${config.maintenanceNote ? `. ${e(config.maintenanceNote)}` : ''}</span>${mes.parte ? `<em>mais ${e(String(mes.parte).replace('.', ','))} % ${e(mes.de)}</em>` : ''}</div><div class="entregas uma">${mes.exemplos.map(([r, v]) => `<div><p>${e(r ? `Num mês com ${m(r)}${mes.nome ? ` de ${mes.nome}` : ''}` : `Num mês sem ${mes.nome || 'receber nada'}`)}<small>${r ? `${e(m(mes.fixo))} + ${e(m(v - mes.fixo))}` : 'paga só o valor fixo'}</small></p><b>${e(m(v))}</b></div>`).join('')}</div></div>` });
+  if (lista(config.reviewItems).length) l.push({ tema: 'light', cheio: true, sobre: 'O que acontece a seguir', a: config.reviewTitle || 'Depois do lançamento.', b: 'Decidimos se continua.', corpo: `<div class="caminhos">${config.reviewItems.map(partido).map(([t, nota]) => `<div><h3>${e(t)}</h3><p>${e(nota || '')}</p></div>`).join('')}</div>` });
   const [cab, ...resto] = lista(config.monthlyCosts).map(partido);
   if (cab && resto.length) l.push({ tema: 'dark', sobre: 'Custos de todos os meses', a: 'Fora do preço.', b: 'Pagos a quem vende cada serviço.', corpo: `<table class="mes"><thead><tr>${cab.map((x, i) => `<th class="${i ? 'n' : ''}">${e(x)}</th>`).join('')}</tr></thead><tbody>${resto.map((r) => `<tr class="${/^total/i.test(r[0]) ? 'total' : ''}">${cab.map((_, i) => `<td class="${i ? 'n' : 'forte'}">${e(r[i] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>${config.monthlyNote ? `<p class="nota">${e(config.monthlyNote)}</p>` : ''}` });
   const perguntas = lista(config.openQuestions).map(partido);
@@ -152,6 +161,8 @@ h1 em,h2 em{display:block;font:italic 400 1.06em/1 var(--serif);letter-spacing:-
 .pagar{display:grid;grid-template-columns:300px 1fr;gap:40px;align-items:stretch}.assinar{display:flex;flex-direction:column;justify-content:center;padding:26px 28px;border-radius:24px;background:var(--ink);color:var(--paper)}.assinar strong{font-size:44px;font-weight:500;letter-spacing:-.04em;white-space:nowrap}.assinar span{margin-top:8px;font-size:17px;line-height:1.4;color:#9A9893}
 .assinar em{margin-top:18px;padding-top:14px;border-top:1px solid #2a2a2d;font-style:normal;font-size:16px;line-height:1.4;color:var(--paper)}.entregas b.alto{padding:2px 12px;margin-right:-12px;border-radius:99px;background:var(--lime);color:var(--ink)}
 .entregas{display:grid;grid-template-columns:1fr 1fr;gap:0 36px;align-content:center}.entregas>div{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.entregas i{flex:none;width:28px;font:italic 400 20px/1 var(--serif);color:var(--muted)}.entregas p{flex:1;font-size:17px;font-weight:500}.entregas small{font-weight:400;margin-top:1px}.entregas b{font-size:19px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.entregas.uma{grid-template-columns:1fr}.entregas.uma>div{padding:18px 0}.entregas.uma p{font-size:22px}.entregas.uma small{font-size:16px}.entregas.uma b{font-size:30px;letter-spacing:-.03em}
+.caminhos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.caminhos>div{padding:26px 26px 30px;border:1px solid var(--line);border-radius:24px}.caminhos>div:first-child{background:var(--ink);border-color:var(--ink);color:var(--paper)}.caminhos h3{font-size:24px;font-weight:500;letter-spacing:-.02em;line-height:1.2}.caminhos p{margin-top:12px;font-size:18px;line-height:1.45;color:var(--muted)}.caminhos>div:first-child p{color:#B5B2AB}
 small{display:block;margin-top:3px;font-size:.88em;color:var(--muted)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{padding:10px 0;border-top:1px solid var(--line);text-align:left;font-size:17px;line-height:1.35;vertical-align:baseline}
@@ -188,8 +199,8 @@ body:not(.medir):not(.um-a-um){padding:0 0 92px}
 :is(body:not(.medir):not(.um-a-um)) :is(.fases td){border:0;padding:0}
 :is(body:not(.medir):not(.um-a-um)) :is(.fases .diz){grid-row:2;grid-column:2/-1;margin-top:3px;font-size:15px}
 :is(body:not(.medir):not(.um-a-um)) :is(.fases .q){display:none}
-:is(body:not(.medir):not(.um-a-um)) :is(.perguntas.tres,.pagar,.entregas){grid-template-columns:1fr;gap:0}
-:is(body:not(.medir):not(.um-a-um)) :is(.pagar){gap:18px}
+:is(body:not(.medir):not(.um-a-um)) :is(.perguntas.tres,.pagar,.entregas,.caminhos){grid-template-columns:1fr;gap:0}
+:is(body:not(.medir):not(.um-a-um)) :is(.pagar,.caminhos){gap:18px}
 :is(body:not(.medir):not(.um-a-um)) :is(.entregas b.alto){margin-right:0}
 :is(body:not(.medir):not(.um-a-um)) :is(.modulos){width:auto;height:auto!important;display:grid;gap:10px}
 :is(body:not(.medir):not(.um-a-um)) :is(.modulos svg,.grupo,.dentros thead){display:none}
@@ -236,4 +247,4 @@ function html(config, payment, { data = '' } = {}) {
 <script>${JS}</script></body></html>`;
 }
 
-module.exports = { html, slides, dinheiro, nomeFase, partido, partes, modulos };
+module.exports = { html, slides, dinheiro, nomeFase, partido, partes, modulos, manutencao };

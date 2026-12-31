@@ -153,7 +153,11 @@ const partesNovas = (raw) => ({
   extras: ensureArray(raw?.extras).map((x) => ({ name: textOr(x?.name), amount: Math.max(0, numberOr(x?.amount, 0)), note: textOr(x?.note) })).filter((x) => x.name && x.amount).slice(0, 10),
   // The part of the work the client does not pay in money, and what is received instead of it.
   deferPercent: Math.max(0, Math.min(90, numberOr(raw?.deferPercent, 0))),
-  deferName: textOr(raw?.deferName), deferNote: textOr(raw?.deferNote),
+  deferName: textOr(raw?.deferName), deferNote: textOr(raw?.deferNote), deferTotal: Math.max(0, numberOr(raw?.deferTotal, 0)),
+  // After the launch: so much a month, plus a part of what the product earns; and what is decided some months later.
+  maintenanceAmount: Math.max(0, numberOr(raw?.maintenanceAmount, 0)), maintenancePercent: Math.max(0, Math.min(100, numberOr(raw?.maintenancePercent, 0))),
+  maintenanceNote: textOr(raw?.maintenanceNote), maintenanceOf: textOr(raw?.maintenanceOf), maintenanceName: textOr(raw?.maintenanceName),
+  reviewTitle: textOr(raw?.reviewTitle), reviewItems: normalizeStringArray(raw?.reviewItems).slice(0, 4),
   monthlyCosts: normalizeStringArray(raw?.monthlyCosts).slice(0, 14), monthlyNote: textOr(raw?.monthlyNote),
   openQuestions: normalizeStringArray(raw?.openQuestions).slice(0, 10),
   decided: normalizeStringArray(raw?.decided).slice(0, 10),
@@ -361,6 +365,9 @@ function renderProposalMarkdown(project, config) {
   const mods = visual.modulos(config);
   if (mods.length) parte('Os módulos, e como se ligam', renderListMarkdown(mods.map((x) => `${x.nome}: ${x.faz}${x.liga.length ? `. Liga-se a: ${x.liga.join(', ')}` : ''}`)));
   parte('O que paga todos os meses', ensureArray(config.monthlyCosts).length > 1 ? [...config.monthlyCosts.flatMap((l, i) => [`| ${visual.partido(l).join(' | ')} |`, ...(i ? [] : [`|${visual.partido(l).map(() => ' --- |').join('')}`])]), '', textOr(config.monthlyNote)].join('\n') : '');
+  const mes = visual.manutencao(config);
+  if (mes) parte('Manutenção, depois do lançamento', [`${formatMoney(config.maintenanceAmount, payment.currency)} por mês${config.maintenancePercent ? `, mais ${percentagem(config.maintenancePercent)} ${mes.de}` : ''}. ${textOr(config.maintenanceNote)}`.trim(), ...(mes.exemplos.length ? ['', `| ${mes.nome ? `${mes.nome[0].toUpperCase()}${mes.nome.slice(1)}` : 'Recebeu'} nesse mês | Paga |`, '| ---: | ---: |', ...mes.exemplos.map(([r, v]) => `| ${formatMoney(r, payment.currency)} | ${formatMoney(v, payment.currency)} |`)] : [])].join('\n'));
+  parte(textOr(config.reviewTitle) || 'Depois do lançamento', renderListMarkdown(ensureArray(config.reviewItems).map((l) => visual.partido(l).filter(Boolean).join(': '))));
   parte('Já decidido', renderListMarkdown(config.decided));
   parte('Falta decidir', renderListMarkdown(ensureArray(config.openQuestions).map((l) => visual.partido(l).filter(Boolean).join('. '))));
   parte('Condições', renderListMarkdown([`Esta proposta vale ${config.validityDays} dias.`, `Corrigimos erros sem custo durante ${config.warrantyDays} dias depois da entrega.`, ...normalizeStringArray(config.notes)]));

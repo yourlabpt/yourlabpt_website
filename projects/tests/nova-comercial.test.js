@@ -146,6 +146,12 @@ describe('o que se paga em dinheiro, e o resto', () => {
     assert.equal((html.match(/marker-end="url\(#seta\)"/g) || []).length, 4);
     assert.ok(html.includes('modulo forte') && html.includes('Liga-se a: Colher, Vender') && html.includes('modulo  faixa'));
   });
+  it('a manutenção soma o fixo e a parte do que se recebe', () => {
+    const { html } = faz({ maintenanceAmount: 125, maintenancePercent: 2, maintenanceOf: 'da comissão', maintenanceName: 'comissão', reviewTitle: 'Ao 6.º mês.', reviewItems: ['Se parar | Paga-se o resto'] });
+    const simples = html.replace(/[\u00a0\u202f]/g, ' ');
+    for (const v of ['125 €', '127 €', '145 €', 'mais 2 % da comissão', 'Num mês sem comissão', 'Num mês com 100 € de comissão', 'Paga-se o resto']) assert.ok(simples.includes(v), v);
+    assert.ok(!faz({}).html.includes('Manutenção.'));
+  });
   it('leva as letras e o logótipo dentro, e não vai buscar nada à internet', () => {
     const { html } = faz({});
     assert.ok(html.includes('font/woff2;base64,') && html.includes('image/png;base64,'));
