@@ -79,8 +79,11 @@ function responder(file, bytes, base) {
   // The same for the pictures and the letters a style asks for.
   const nosEstilos = (t) => t.replace(/(url\(\s*["']?)\/(?!\/)/gi, `$1${base}`);
   if (tipo.startsWith('text/css')) return { tipo, corpo: Buffer.from(nosEstilos(bytes.toString('utf8')), 'utf8') };
+  // And for a script that brings another one from the root.
+  const nosModulos = (t) => t.replace(/(\b(?:from|import)\s*\(?\s*["'])\/(?!\/)/g, `$1${base}`);
+  if (tipo.startsWith('text/javascript')) return { tipo, corpo: Buffer.from(nosModulos(bytes.toString('utf8')), 'utf8') };
   if (!tipo.startsWith('text/html')) return { tipo, corpo: bytes };
-  const html = nosEstilos(bytes.toString('utf8').replace(/(\s(?:src|href|action)=["'])\/(?!\/)/gi, `$1${base}`));
+  const html = nosModulos(nosEstilos(bytes.toString('utf8').replace(/(\s(?:src|href|action)=["'])\/(?!\/)/gi, `$1${base}`)));
   return { tipo, corpo: Buffer.from(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (x) => `${x}${MEMORIA}`) : `${MEMORIA}${html}`, 'utf8') };
 }
 

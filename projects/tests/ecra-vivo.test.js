@@ -133,3 +133,32 @@ test('a project is read from the disk once: a late reading does not put the old 
   assert.equal((await layer.readProjectBlob('p')).name, 'depois');
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
+
+test('the files of a commit are asked of the provider once, however many ask at the same time', async () => {
+  const changes = require('../lib/changes');
+  let pedidos = 0;
+  const remoteClient = async () => ({ readBytes: async (o, n, f, ref) => { pedidos += 1; return f === 'falha.js' && pedidos < 3 ? Promise.reject(new Error('rede')) : Buffer.from(`${ref}:${f}`); }, listTree: async () => { pedidos += 1; return ['a.js']; } });
+  const repository = { owner: 'x', name: `r${process.pid}` };
+  const [a, b] = await Promise.all([1, 2].map(() => changes.doCommit({ repository, sha: 's1', file: 'a.js', remoteClient })));
+  assert.equal(String(a), 's1:a.js'); assert.equal(a, b); assert.equal(pedidos, 1);
+  await assert.rejects(changes.doCommit({ repository, sha: 's1', file: 'falha.js', remoteClient }));
+  pedidos = 5;
+  assert.equal(String(await changes.doCommit({ repository, sha: 's1', file: 'falha.js', remoteClient })), 's1:falha.js', 'uma falha não fica guardada');
+  assert.equal(String(await changes.doCommit({ repository, sha: 's2', file: 'a.js', remoteClient })), 's2:a.js');
+  const n = pedidos;
+  await changes.nomesDoCommit({ repository, sha: 's1', remoteClient }); await changes.nomesDoCommit({ repository, sha: 's1', remoteClient });
+  assert.equal(pedidos, n + 1);
+});
+
+test('a page shown inside the platform finds its scripts, its letters and what they bring', () => {
+  const { responder } = require('../lib/ver-app');
+  const js = String(responder('a.js', Buffer.from("import { x } from '/js/ui.js'; const y = import('/z.js'); fetch('/api/a'); import './b.js';"), '/v/1/').corpo);
+  assert.equal(js, "import { x } from '/v/1/js/ui.js'; const y = import('/v/1/z.js'); fetch('/api/a'); import './b.js';");
+  assert.equal(String(responder('a.css', Buffer.from("src:url('/f.woff2')"), '/v/1/').corpo), "src:url('/v/1/f.woff2')");
+  assert.deepEqual(vivo.pedidosDaPagina('web/a/i.html', '<link href="/x.css?v=1"><script src="../b.js"></script><script src="https://fora.pt/c.js"></script>', 'web'), ['web/x.css', 'web/b.js']);
+  // The server's own rule about origins does not stand in the way of these addresses, and of no others.
+  const servidor = fs.readFileSync(path.join(__dirname, '../../server/server.js'), 'utf8');
+  const re = new RegExp(servidor.match(/const VE_APLICACAO = \/(.+)\/;/)[1]);
+  assert.ok(re.test('/api/projects/p1/ver/abc-_1/js/a.js'));
+  for (const x of ['/api/projects/p1/nova', '/api/projects/p1/ver', '/api/projects/auth/me', '/api/projects/p1/verdict/a/b']) assert.ok(!re.test(x), x);
+});

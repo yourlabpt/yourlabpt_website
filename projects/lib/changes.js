@@ -484,6 +484,35 @@ async function bytesAt({ repository, ref, file, remoteClient }) {
   return client ? client.readBytes(repository.owner, repository.name, file, ref) : null;
 }
 
+/**
+ * The files of one commit never change: each is asked of the provider once, and kept while there is room. For whoever
+ * shows an application, that asks for the same thirty files every time a screen is opened. `sha`: a commit, never a branch.
+ */
+const MAX_GUARDADO = 96 * 1024 * 1024;
+const guardados = new Map(); // key → Promise of the bytes; the oldest used leaves first
+let ocupado = 0;
+function doCommit({ repository, sha, file, remoteClient }) {
+  const k = `${repository.owner}/${repository.name}@${sha}:${file}`;
+  const ja = guardados.get(k);
+  if (ja) { guardados.delete(k); guardados.set(k, ja); return ja.vem; }
+  const x = { n: 0, vem: null };
+  x.vem = bytesAt({ repository, ref: sha, file, remoteClient }).then((b) => {
+    x.n = (b?.length || 0) + 200; ocupado += x.n;
+    for (const [k1, y] of guardados) { if (ocupado <= MAX_GUARDADO) break; if (y.n && y !== x) { guardados.delete(k1); ocupado -= y.n; } }
+    return b;
+  }, (e) => { guardados.delete(k); throw e; });
+  guardados.set(k, x);
+  return x.vem;
+}
+const nomesGuardados = new Map();
+function nomesDoCommit({ repository, sha, remoteClient }) {
+  const k = `${repository.owner}/${repository.name}@${sha}`;
+  if (!nomesGuardados.has(k)) {
+    if (nomesGuardados.size > 12) nomesGuardados.delete(nomesGuardados.keys().next().value);
+    nomesGuardados.set(k, nomesAt({ repository, ref: sha, remoteClient }).then((l) => new Set(l)).catch((e) => { nomesGuardados.delete(k); throw e; }));
+  }
+  return nomesGuardados.get(k);
+}
 /** The commit the project is at now, or ''. A working copy is asked after its remote. */
 async function headAt({ repository, remoteClient }) {
   const base = repository.defaultBranch || 'main';
@@ -529,4 +558,4 @@ async function readerFor({ dataDir, repository, change, remoteClient, createLoca
   return createRemoteReader(client, repository, change.branch);
 }
 
-module.exports = { versionOf, withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt, nomesAt, headAt, marcasAt };
+module.exports = { versionOf, withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt, nomesAt, doCommit, nomesDoCommit, headAt, marcasAt };

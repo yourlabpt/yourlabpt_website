@@ -159,12 +159,15 @@ async function sincCod() {
   if (!ligada() || PCOD.aLerCod || z.aVer || !['Código', 'Ecrãs'].includes(S.pag) || document.hidden) return;
   if (z.k !== k) PCOD.sinc = { k, tentadas: new Set() };
   const y = PCOD.sinc;
-  if (Date.now() - (y.em || 0) < 90000) return;
+  // Enquanto o servidor fotografa, vê-se de perto; depois, de minuto e meio em minuto e meio.
+  if (Date.now() - (y.em || 0) < (y.fotografias?.aTirar ? 3500 : 90000)) return;
   Object.assign(y, { aVer: true, em: Date.now() });
   try {
     const r = await api(`${Q()}/nova/codigo`, { method: 'POST', body: { accao: 'sinc', sub: S.sub } });
     if (k !== `${S.pid}/${S.sub}`) return;
     Object.assign(y, r, { erro: '', visto: new Date().toISOString() });
+    for (const e of oPlano().ecras) if (r.fotos?.[e.id]) e.fotos = r.fotos[e.id];
+    if (r.fotografias?.aTirar) setTimeout(sincCod, 4000);
   } catch (e) { y.erro = e.message; } finally { y.aVer = false; }
   const c = oPlano();
   const nunca = !c.lido && !doCodigo1(c).length && [c.ecras, c.modulos, c.pecas].some((l) => l.length);

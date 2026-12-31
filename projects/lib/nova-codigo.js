@@ -252,8 +252,10 @@ function fotosDoRepositorio(c, imagens, agora) {
   }
 }
 /** New pictures of screens, put there by a person or taken here. The one of the same size leaves. → ids of the files to delete */
-function porFotos(project, sub, novas, { agora, nome = '' }) {
-  return mexer(project, sub, (c) => {
+/** `semRev`: taken by the platform itself. It is nobody's change, and must not clash with what a person is saving. */
+function porFotos(project, sub, novas, { agora, nome = '', semRev = false }) {
+  const { rev } = nova.ler(project);
+  const saem1 = mexer(project, sub, (c) => {
     const saem = [];
     for (const f of novas) {
       const e = c.ecras.find((x) => x.id === f.ecra);
@@ -264,6 +266,8 @@ function porFotos(project, sub, novas, { agora, nome = '' }) {
     }
     return saem.filter(Boolean);
   });
+  if (semRev) project.nova.rev = rev;
+  return saem1;
 }
 /** One task: run the application and photograph the screens, with a program that stays and can be run again. */
 function pedirFotos(project, sub, ids, quem) {

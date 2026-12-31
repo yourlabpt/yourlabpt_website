@@ -11,15 +11,60 @@ const nova = require('./nova');
 const codigo = require('./nova-codigo');
 const vivo = require('./ecra-vivo');
 const changes = require('./changes');
+const PC = require('../public/nova/plano-codigo');
 const gitRepositories = require('./git-repositories');
 
-function registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUser, requireProjectEditor, dataDir, remoteClient, mudar, quem, falhou, fotografar = vivo.fotografar }) {
+function registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUser, requireProjectEditor, dataDir, remoteClient, mudar, quem, falhou, updateStore, fotografar = vivo.fotografar }) {
   const base = '/api/projects/:projectId/nova/codigo';
   const ver = [authMiddleware, interno, loadProjectForUser];
   const mexer = [...ver, requireProjectEditor];
   const oEcra = (project, sub, id) => { const e = codigo.plano(project, String(sub || '')).ecras.find((x) => x.id === id); if (!e) { const m = new Error('Esse ecrã já não está no plano.'); m.status = 404; throw m; } return e; };
   const casaDe = (project) => { const a = nova.ler(project).alojamento; return [a.producao, a.teste].find((x) => /^https?:\/\//i.test(x || '')) || ''; };
   const agora = () => new Date().toISOString();
+
+  /** How to photograph a screen that is a page of the repository, from its files; null when it is not one. */
+  async function daPagina(project) {
+    const repository = gitRepositories.normalizeProjectRepository(project.repository);
+    const sha = repository && await changes.headAt({ repository, remoteClient }).catch(() => '');
+    const nomes = sha ? await changes.nomesDoCommit({ repository, sha, remoteClient }).catch(() => new Set()) : new Set();
+    const ler = (file) => changes.doCommit({ repository, sha, file, remoteClient }).catch(() => null);
+    return async (e) => {
+      if (!sha || !/\.html?$/i.test(e.cod?.fic || '')) return null;
+      const html = String(await ler(e.cod.fic) || '');
+      if (!html || vivo.porMontar(html)) return null;
+      const raiz = vivo.raizDaPagina(e.cod.fic, html, (f) => nomes.has(f));
+      return { id: e.id, pagina: raiz ? e.cod.fic.slice(raiz.length + 1) : e.cod.fic, ler: (f) => ler(raiz ? `${raiz}/${f}` : f) };
+    };
+  }
+  /**
+   * The pages of the repository are photographed by themselves, in the background, when they have no picture or their code
+   * changed: whoever opens the page sees them, and does not wait. Once for each reading; without a browser here, it says so.
+   */
+  const aTirar = new Map(); // project/sub → { sha, a, erro }
+  function porEmDia(req, sub) {
+    const project = req.loadedProject;
+    const k = `${project.id}/${sub}`;
+    const c = codigo.plano(project, sub);
+    const antes = aTirar.get(k);
+    const faltam = c.ecras.filter((e) => PC.existe(e) && /\.html?$/i.test(e.cod.fic) && (!e.fotos.length || (PC.fotoDe(e).de === 'pagina' && PC.fotoVelha(e, PC.fotoDe(e)))));
+    if (!faltam.length || !c.lido?.sha || antes?.a || antes?.sha === c.lido.sha) return { aTirar: Boolean(antes?.a), erro: faltam.length ? antes?.erro || '' : '' };
+    const estado = { sha: c.lido.sha, a: true, erro: '' };
+    aTirar.set(k, estado);
+    (async () => {
+      const paginas = await daPagina(project);
+      const l = (await Promise.all(faltam.slice(0, 24).map(paginas))).filter(Boolean);
+      // Four at a time, so that the first ones are seen while the others are taken.
+      for (let i = 0; i < l.length; i += 4) {
+        const { fotos } = await fotografar(l.slice(i, i + 4));
+        const novas = [];
+        for (const f of fotos) novas.push({ id: await vivo.guardar(dataDir, project.id, f.bytes), ecra: f.id, tam: f.tam, de: 'pagina' });
+        let saem = [];
+        await updateStore(async (store) => { const p = store.projects.find((x) => x.id === project.id); if (p) saem = codigo.porFotos(p, sub, novas, { agora: agora(), semRev: true }); });
+        await vivo.apagar(dataDir, project.id, saem);
+      }
+    })().catch((e) => { estado.erro = e.message; }).finally(() => { estado.a = false; });
+    return { aTirar: true, erro: '' };
+  }
 
   app.post(`${base}/site`, ...ver, async (req, res) => {
     try {
@@ -37,7 +82,8 @@ function registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUs
       let bytes = null;
       if (f?.de === 'repositorio' && f.fic.startsWith(`${vivo.PASTA}/`)) {
         const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-        bytes = repository && await changes.bytesAt({ repository, ref: repository.defaultBranch || 'main', file: f.fic, remoteClient });
+        const sha = codigo.plano(req.loadedProject, String(req.query.sub || '')).lido?.sha;
+        bytes = repository && (sha ? await changes.doCommit({ repository, sha, file: f.fic, remoteClient }) : await changes.bytesAt({ repository, ref: repository.defaultBranch || 'main', file: f.fic, remoteClient }));
       } else if (f?.id) bytes = await vivo.ler(dataDir, req.loadedProject.id, f.id);
       const tipo = bytes && vivo.tipoDe(bytes);
       if (!tipo) return res.status(404).json({ message: 'Essa fotografia já não existe.' });
@@ -74,21 +120,13 @@ function registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUs
       const casa = casaDe(req.loadedProject);
       const quer = Array.isArray(req.body?.ecras) ? req.body.ecras : [];
       const c = codigo.plano(req.loadedProject, sub);
-      const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-      const ref = repository?.defaultBranch || 'main';
-      const lidos = new Map(); // the same styles serve many pages
-      const doRepo = (file) => { if (!lidos.has(file)) lidos.set(file, changes.bytesAt({ repository, ref, file, remoteClient }).catch(() => null)); return lidos.get(file); };
-      const nomes1 = repository && new Set(await changes.nomesAt({ repository, ref, remoteClient }).catch(() => []));
       const l = [];
+      const paginas = await daPagina(req.loadedProject);
       for (const e of c.ecras.filter((x) => (quer.length ? quer.includes(x.id) : x.cod && !x.cod.saiu))) {
         if (l.length >= 12) break;
         const url = vivo.enderecoDe(e, casa);
-        if (url) { l.push({ id: e.id, url }); continue; }
-        if (!repository || !/\.html?$/i.test(e.cod?.fic || '')) continue;
-        const html = String(await doRepo(e.cod.fic) || '');
-        if (!html || vivo.porMontar(html)) continue;
-        const raiz = vivo.raizDaPagina(e.cod.fic, html, (f) => nomes1.has(f));
-        l.push({ id: e.id, pagina: raiz ? e.cod.fic.slice(raiz.length + 1) : e.cod.fic, ler: (f) => doRepo(raiz ? `${raiz}/${f}` : f) });
+        const x = url ? { id: e.id, url } : await paginas(e);
+        if (x) l.push(x);
       }
       if (!l.length) throw new Error(casa ? 'Nenhum destes ecrãs diz em que endereço se abre, nem é uma página que se abra sozinha.' : 'Estes ecrãs só se vêem com a aplicação a correr. Diga onde está publicada, ou peça à IA que os fotografe.');
       const { fotos, falharam } = await fotografar(l);
@@ -103,5 +141,6 @@ function registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUs
       return res.json({ ...r, falharam: falharam.map((x) => ({ ...x, nome: nomes.get(x.id) })) });
     } catch (error) { return falhou(res, error); }
   });
+  return { porEmDia };
 }
 module.exports = { registerEcraVivoRoutes };

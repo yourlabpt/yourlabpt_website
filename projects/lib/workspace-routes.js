@@ -2543,19 +2543,26 @@ function registerWorkspaceRoutes(app, deps) {
   async function abrirPagina(project, ficheiro, res) {
     const repository = gitRepositories.normalizeProjectRepository(project.repository);
     if (!repository) return noRepository(res);
-    const ref = repository.defaultBranch || 'main';
-    const bytes = /\.html?$/i.test(ficheiro) && !verApp.FECHADO.test(ficheiro) && !ficheiro.split('/').includes('..') ? await changes.bytesAt({ repository, ref, file: ficheiro, remoteClient }) : null;
+    const sha = await changes.headAt({ repository, remoteClient });
+    if (!sha) return res.status(409).json({ message: 'Não consegui ver em que versão está o repositório. Tente outra vez.' });
+    const ler = (file) => changes.doCommit({ repository, sha, file, remoteClient });
+    const bytes = /\.html?$/i.test(ficheiro) && !verApp.FECHADO.test(ficheiro) && !ficheiro.split('/').includes('..') ? await ler(ficheiro) : null;
     if (!bytes) return res.status(404).json({ message: 'Este ecrã não é uma página que se abra sozinha.' });
     const html = bytes.toString('utf8');
     if (ecraVivo.porMontar(html)) return res.status(409).json({ message: 'Esta página é montada por um programa antes de se ver.' });
-    const nomes = new Set(await changes.nomesAt({ repository, ref, remoteClient }));
+    const nomes = await changes.nomesDoCommit({ repository, sha, remoteClient });
     const raiz = ecraVivo.raizDaPagina(ficheiro, html, (f) => nomes.has(f));
-    return res.json({ url: `${bilheteVer(project, repository, ref, raiz)}${(raiz ? ficheiro.slice(raiz.length + 1) : ficheiro).split('/').map(encodeURIComponent).join('/')}`, semServidor: ecraVivo.pedeServidor(html) });
+    // What the page asks for first is on its way before the browser asks.
+    for (const f of ecraVivo.pedidosDaPagina(ficheiro, html, raiz)) if (nomes.has(f)) ler(f).catch(() => {});
+    return res.json({ url: `${bilheteVer(project, repository, sha, raiz, true)}${(raiz ? ficheiro.slice(raiz.length + 1) : ficheiro).split('/').map(encodeURIComponent).join('/')}`, semServidor: ecraVivo.pedeServidor(html) });
   }
-  function bilheteVer(project, repository, ref, raiz) {
+  /** `fixo`: `ref` is a commit. The same commit has the same address while it lasts, and the browser keeps its files. */
+  function bilheteVer(project, repository, ref, raiz, fixo = false) {
     for (const [k, v] of aVer) if (v.ate < Date.now() || aVer.size > MAX_VER) aVer.delete(k);
+    const ja = fixo && [...aVer].find(([, v]) => v.fixo && v.projectId === project.id && v.ref === ref && v.raiz === raiz && v.ate - Date.now() > VER_MS / 4);
+    if (ja) return `/api/projects/${encodeURIComponent(project.id)}/ver/${ja[0]}/`;
     const bilhete = crypto.randomBytes(24).toString('base64url');
-    aVer.set(bilhete, { projectId: project.id, repository, ref, raiz, ate: Date.now() + VER_MS });
+    aVer.set(bilhete, { projectId: project.id, repository, ref, raiz, fixo, ate: Date.now() + VER_MS });
     return `/api/projects/${encodeURIComponent(project.id)}/ver/${bilhete}/`;
   }
   app.post('/api/projects/:projectId/ver', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
@@ -2652,9 +2659,10 @@ function registerWorkspaceRoutes(app, deps) {
     if (!['GET', 'HEAD'].includes(req.method)) return dizer(405, 'Aqui só se vê a aplicação. Não há um servidor por trás.');
     try {
       const file = verApp.caminhoDe(v.raiz, req.path);
-      const bytes = file ? await changes.bytesAt({ repository: v.repository, ref: v.ref, file, remoteClient }) : null;
+      const bytes = !file ? null : v.fixo ? await changes.doCommit({ repository: v.repository, sha: v.ref, file, remoteClient }) : await changes.bytesAt({ repository: v.repository, ref: v.ref, file, remoteClient });
       if (!bytes) return dizer(404, 'Este ficheiro não existe na aplicação.');
       const { tipo, corpo } = verApp.responder(file, bytes, `/api/projects/${encodeURIComponent(v.projectId)}/ver/${req.params.bilhete}/`);
+      if (v.fixo) res.set('Cache-Control', 'private, max-age=5400');
       return res.set('Content-Type', tipo).send(corpo);
     } catch {
       return dizer(500, 'Não consegui ler o repositório.');

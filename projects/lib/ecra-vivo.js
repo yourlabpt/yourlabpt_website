@@ -145,9 +145,11 @@ function raizDaPagina(ficheiro, html, ha) {
   const pontos = cimas.map((r) => [r, pede.filter((x) => ha(path.posix.join(r, x))).length]);
   return pontos.sort((a, b) => b[1] - a[1])[0][0];
 }
+/** The files of its own that a page names, as they are called in the repository. */
+const pedidosDaPagina = (ficheiro, html, raiz) => [...new Set([...String(html).matchAll(/\s(?:src|href)=["']([^"'?#:]+\.(?:css|m?js|svg|png|jpe?g|webp|woff2?))(?:[?#][^"']*)?["']/gi)].map((m) => (m[1].startsWith('/') ? path.posix.join(raiz, m[1]) : path.posix.join(path.posix.dirname(ficheiro), m[1]))).filter((f) => !f.startsWith('..')))].slice(0, 40);
 /** Does this page do anything without what runs behind it? */
 const pedeServidor = (html) => /fetch\(|\/api\/|type=["']module["']/i.test(String(html));
 /** A page still to be built (Vite and the like) shows nothing. */
 const porMontar = (html) => /<script[^>]+src=["'][^"']+\.(tsx?|jsx|vue|svelte)["']/i.test(html) || /%PUBLIC_URL%|\{%|\{\{|<%/.test(html);
 
-module.exports = { PASTA, TAMANHOS, tipoDe, publico, enderecoDe, deixaMoldura, espreitar, fotografar, guardar, ler, apagar, deQuem, raizDaPagina, pedeServidor, porMontar, FECHADO: verApp.FECHADO };
+module.exports = { PASTA, TAMANHOS, tipoDe, publico, enderecoDe, deixaMoldura, espreitar, fotografar, guardar, ler, apagar, deQuem, raizDaPagina, pedidosDaPagina, pedeServidor, porMontar, FECHADO: verApp.FECHADO };

@@ -274,7 +274,7 @@ function registerNovaRoutes(app, deps) {
    * and the ones left become tasks in order. `pedir` keeps a draft; `criar` and `largar` end it.
    */
   /** The page Código: what the project says that weighs on the code, and the requests as they would leave now. */
-  registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUser, requireProjectEditor, dataDir, remoteClient, mudar, quem, falhou });
+  const ecrasVivos = registerEcraVivoRoutes(app, { updateStore, authMiddleware, interno, loadProjectForUser, requireProjectEditor, dataDir, remoteClient, mudar, quem, falhou });
   const verCodigo = (project, sub) => ({ fontes: codigo.fontes(project, sub).map(({ id, tipo, nome, texto, nomeTipo, h, caso }) => ({ id, tipo, nome, texto, nomeTipo, h, caso })), pedidos: codigo.pedidosDe(project, sub) });
   app.get('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, async (req, res) => { try { const sub = String(req.query.sub || ''); const trocas = codigo.trocasDeNumero(req.loadedProject, sub); const ha = Object.keys(trocas).length > 0; if (ha) { codigo.trocarNumeros(req.loadedProject, sub, trocas); await updateStore(async (store) => { const p = store.projects.find((x) => x.id === req.params.projectId); if (p) codigo.trocarNumeros(p, sub, trocas); }); } return res.json({ ...verCodigo(req.loadedProject, sub), ...(ha ? { trocas } : {}) }); } catch (error) { return falhou(res, error); } });
   app.post('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
@@ -291,7 +291,8 @@ function registerNovaRoutes(app, deps) {
         const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
         const c = codigo.plano(req.loadedProject, sub);
         const { content } = codigo.paraFicheiro(req.loadedProject, sub);
-        return res.json({ sha: repository ? await changes.headAt({ repository, remoteClient }) : '', lido: c.lido?.sha || '', plano: !c.guardado ? 'nunca' : c.guardado.h === PlanoCodigo.marca(content) ? 'igual' : 'mudou' });
+        const fotos = req.auth.viaAccessKey ? { aTirar: false, erro: '' } : ecrasVivos.porEmDia(req, sub);
+        return res.json({ fotos: Object.fromEntries(c.ecras.filter((e) => e.fotos.length).map((e) => [e.id, e.fotos])), fotografias: fotos, sha: repository ? await changes.headAt({ repository, remoteClient }) : '', lido: c.lido?.sha || '', plano: !c.guardado ? 'nunca' : c.guardado.h === PlanoCodigo.marca(content) ? 'igual' : 'mudou' });
       }
       // The plan as a file of the repository. A person asks for it: it is a commit.
       if (accao === 'guardar') {

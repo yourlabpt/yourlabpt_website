@@ -35,7 +35,7 @@ function porMolduras() {
     if (casa.dataset.posto === chave) continue;
     casa.dataset.posto = chave;
     const guardada = EC.url[chave];
-    if (guardada) { casa.replaceChildren(guardada); continue; }
+    if (guardada) { casa.replaceChildren(guardada); casa.classList.toggle('a-abrir', Boolean(guardada.dataset.abre)); continue; }
     const f = document.createElement('iframe');
     f.title = casa.dataset.nome;
     // Um site publicado é outro sítio: precisa do que é dele para funcionar. O resto não tem nada desta plataforma.
@@ -49,7 +49,13 @@ function porMolduras() {
       const [id, it] = chave.split('|');
       return enderecoEcra(todosEcras().find((e) => e.id === id), it);
     };
-    por().then((url) => { f.src = url; EC.url[chave] = f; if (casa.isConnected && casa.dataset.ecra === chave) casa.replaceChildren(f); }).catch((e) => { casa.classList.add('vazia'); casa.innerHTML = `<p class="m">${h(e.dados?.semPagina ? `${e.message} Abra em grande para saber como se experimenta.` : e.message)}</p>`; });
+    // Só há uma moldura por ecrã, mesmo que a página se desenhe outra vez a meio. Até abrir, diz-se que está a abrir.
+    EC.url[chave] = f; f.dataset.abre = '1';
+    const casas = () => [...document.querySelectorAll('[data-ecra]')].filter((x) => x.dataset.ecra === chave);
+    const demora = setTimeout(() => { for (const x of casas()) x.classList.add('demora'); }, 9000);
+    f.onload = () => { if (!f.getAttribute('src')) return; clearTimeout(demora); delete f.dataset.abre; for (const x of casas()) x.classList.remove('a-abrir', 'demora'); };
+    casa.classList.add('a-abrir'); casa.replaceChildren(f);
+    por().then((url) => { f.src = url; }).catch((e) => { clearTimeout(demora); delete EC.url[chave]; for (const x of casas()) { x.classList.remove('a-abrir', 'demora'); x.classList.add('vazia'); x.innerHTML = `<p class="m">${h(e.dados?.semPagina ? `${e.message} Abra em grande para saber como se experimenta.` : e.message)}</p>`; } });
   }
 }
 
@@ -162,8 +168,8 @@ function guiadoEcras() {
   const presos = new Set([...daHoje.values()].filter(Boolean).map((e) => e.id));
   // O que já se fez, ou é o desenho de um ecrã que existe, vê-se nele: aqui ficam os que ainda não têm código.
   const l = hoje.length ? todos.filter((e) => !presos.has(e.id) && !hoje.some((x) => x.id === e.codigo || x.desenho === e.id)) : todos;
-  const x = hoje.find((y) => `cod:${y.id}` === EC.id || (EC.id && (daHoje.get(y.id)?.id === EC.id || y.desenho === EC.id))) || (hoje.length && !l.some((e) => e.id === EC.id) ? hoje.find((y) => daHoje.get(y.id) && !daHoje.get(y.id).aprovado) || hoje[0] : null);
-  const topo = hoje.length ? cartao(`<h3>Os ecrãs de hoje <small>${hoje.length}</small></h3><p class="m">Lidos do código. Toque num, para o ver e desenhar a próxima versão.</p>${galeriaEcras(hoje, { escolhido: x?.id || '', aoTocar: (y) => { Object.assign(EC, { id: `cod:${y.id}`, it: '', muda: '' }); desenhar(); document.querySelector('.ec-dois')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, diz: (y) => h(estadoProposta(y, daHoje.get(y.id)) || (y.muda ? 'vai mudar' : '')) })}${barraFotos(hoje)}`, 'completo')
+  const x = hoje.find((y) => `cod:${y.id}` === EC.id || (EC.id && (daHoje.get(y.id)?.id === EC.id || y.desenho === EC.id))) || (hoje.length && !l.some((e) => e.id === EC.id) ? hoje.find((y) => daHoje.get(y.id) && !daHoje.get(y.id).aprovado) || hoje.find((y) => y.fotos.length) || hoje.find(temPaginaSo) || hoje[0] : null);
+  const topo = hoje.length ? cartao(`<h3>Os ecrãs de hoje <small>${hoje.length}</small></h3><p class="m">Lidos do código. Toque num, para o ver e desenhar a próxima versão.</p>${barraFotos(hoje)}${galeriaEcras(hoje, { escolhido: x?.id || '', aoTocar: (y) => { Object.assign(EC, { id: `cod:${y.id}`, it: '', muda: '' }); desenhar(); document.querySelector('.ec-dois')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, diz: (y) => h(estadoProposta(y, daHoje.get(y.id)) || (y.muda ? 'vai mudar' : '')) })}`, 'completo')
     : ligada() && !oPlano().lido ? cartao(`<div class="fila entre"><p>${PCOD.aLerCod ? '<b>A ler os ecrãs que a aplicação já tem…</b>' : '<b>Esta aplicação já tem código.</b> Os ecrãs dela podem vir para aqui, para desenhar a próxima versão de cada um.'}</p>${PCOD.aLerCod ? '' : bt('Trazer os ecrãs que já existem', () => lerExistenteCod(), 'p')}</div>`) : '';
   const novos = hoje.length ? (l.length ? '' : cartao(`<div class="fila entre"><p><b>Falta um ecrã que ainda não existe?</b> Desenhe-o; aprovado, passa para Código como novo.</p>${bt('Desenhar um ecrã novo', gerarEcra, 's')}</div>`)) : '';
   if (x) { EC.id = `cod:${x.id}`; return topo + umEcraDeHoje(x) + novos + (l.length ? cartao(`<h3>Novos, ainda sem código</h3><div class="w">${l.map((e) => linhaSimples(`<b>${h(e.titulo)}</b>`, 'Abrir', () => { Object.assign(EC, { id: e.id, it: '' }); desenhar(); window.scrollTo(0, 0); }, estadoEcra(e)[0])).join('')}</div><div class="fila">${bt('Desenhar outro', gerarEcra, 's')}</div>`, 'completo') : ''); }

@@ -184,7 +184,10 @@ function isLocalDevOrigin(origin) {
     }
 }
 
-app.use(cors({
+// The application shown inside the platform (projects/lib/ver-app.js) has no origin of its own, on purpose: it asks for its
+// scripts and letters as «null». Those addresses answer with headers of their own, and are read only.
+const VE_APLICACAO = /^\/api\/projects\/[^/]+\/(ver|montra)\/[\w-]+\//;
+const corsDaCasa = cors({
     origin: (origin, callback) => {
         // Allow requests with no Origin header (same-origin, curl, mobile)
         if (!origin || ALLOWED_ORIGINS.includes(origin) || isLocalDevOrigin(origin)) {
@@ -193,7 +196,8 @@ app.use(cors({
             callback(new Error(`CORS: origin ${origin} not allowed`));
         }
     }
-}));
+});
+app.use((req, res, next) => (['GET', 'HEAD'].includes(req.method) && VE_APLICACAO.test(req.path) ? next() : corsDaCasa(req, res, next)));
 app.use(express.json({
     limit: '10mb',
     verify: (req, _res, buffer) => {

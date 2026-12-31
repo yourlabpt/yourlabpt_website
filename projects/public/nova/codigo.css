@@ -62,3 +62,6 @@ button.cg-fonte{display:block;padding:3px 0;border:0;background:none;color:var(-
 .ec-dois{align-items:start}.ec-muda{padding:18px;border:1px solid var(--linha);border-radius:var(--r-peca);background:var(--menu)}.ec-muda p{margin:0 0 10px}.ec-muda .campo{margin-bottom:12px}
 @media (min-width:1100px){.cg-lado{display:grid;grid-template-columns:minmax(300px,410px) minmax(0,1fr);gap:22px;align-items:start;padding-left:46px}.cg-lado dl{padding-left:0}}
 @media (max-width:720px){.cg-falta{flex-wrap:wrap}.cg-passos .cg-ir{margin-left:0}.ev-galeria{display:flex;overflow-x:auto;padding-bottom:8px}.ev-mini{flex:0 0 112px}}
+/* Uma moldura que ainda está a abrir diz-o; branca, parecia partida */
+.ecra.a-abrir{position:relative}.ecra.a-abrir::before{content:'A abrir o ecrã…';position:absolute;inset:0;display:grid;place-items:center;background:#f4f4f1;color:#55555b;z-index:1}.ecra.a-abrir.demora::before{content:'Está a demorar mais do que devia. Pode continuar: abre quando chegar.';padding:24px;text-align:center}
+.ev-nada .fila{justify-content:center}
