@@ -77,6 +77,8 @@ module.exports = function registos(h) {
   }
   const ecra = (e = {}) => ({
     jornada: texto(e.jornada, 60), situacao: texto(e.situacao, 200), serve: texto(e.serve, 200), tarefa: texto(e.tarefa, 80),
+    // The screen of the plan of the code this is the next version of, and when it was passed there, approved.
+    codigo: texto(e.codigo, 60), passou: texto(e.passou, 40),
     notas: lista(e.notas).map((x) => (x && texto(x.id) && texto(x.texto) ? { id: texto(x.id, 60), parte: texto(x.parte, 80), texto: texto(x.texto, 600), quem: texto(x.quem, 80), em: texto(x.em, 40), tratada: x.tratada === true } : null)).filter(Boolean).slice(0, 60),
     prova: e.prova?.em ? { sim: e.prova.sim === true, quem: texto(e.prova.quem, 120), nota: texto(e.prova.nota, 600), versao: texto(e.prova.versao, 120), por: texto(e.prova.por, 80), em: texto(e.prova.em, 40) } : null,
   });
@@ -525,8 +527,27 @@ module.exports = function registos(h) {
       const id = texto(a.id, 120) || erro('Que ecrã?');
       const e = ecraDe(n, id);
       if (a.jornada !== undefined) { if (a.jornada && !n.jornadas.some((j) => j.id === a.jornada)) erro('Jornada não encontrada.'); e.jornada = texto(a.jornada, 60); }
-      for (const k of ['situacao', 'serve', 'tarefa']) if (a[k] !== undefined) e[k] = texto(a[k], 200);
+      for (const k of ['situacao', 'serve', 'tarefa', 'codigo']) if (a[k] !== undefined) e[k] = texto(a[k], 200);
       return { aviso: 'Guardado.' };
+    },
+    /** An approved screen goes to the page Código: what changes in the one that exists, or one more to write. */
+    ecra_para_codigo(n, a, ctx) {
+      const id = texto(a.id, 120) || erro('Que ecrã?');
+      const e = ecraDe(n, id);
+      const c = oCodigo(n, a.sub);
+      const nome = texto(a.nome, 120) || erro('Falta o nome do ecrã.');
+      const mesmo = (x) => x.nome.trim().toLowerCase() === nome.trim().toLowerCase();
+      let x = c.ecras.find((y) => y.id === e.codigo) || c.ecras.find((y) => y.desenho === id) || c.ecras.find(mesmo);
+      if (!x) {
+        if (c.ecras.length >= PlanoCodigo.MAX.ecras) erro('Já não cabem mais ecrãs no plano.');
+        x = PlanoCodigo.FORMAS.ecras({ id: novoId('ecr'), codigo: PlanoCodigo.codigoNovo(c, 'ecras'), nome, faz: texto(a.muda, 480), de: 'pessoa' });
+        c.ecras.push(x);
+      }
+      Object.assign(x, { desenho: id, desenhoFic: texto(a.ficheiro, 300) });
+      if (PlanoCodigo.existe(x)) x.muda = texto(`Passa a ser como o desenho aprovado.${a.muda ? ` ${texto(a.muda, 800)}` : ''}`, 900);
+      e.codigo = x.id; e.passou = ctx.agora;
+      c.v.ecras += 1;
+      return { ecra: x.id, aviso: `Está em Código: ${x.codigo} ${x.nome}.` };
     },
     /** A note on one part of a screen. The next version the AI makes answers the open ones. */
     ecra_comentar(n, a, ctx) {

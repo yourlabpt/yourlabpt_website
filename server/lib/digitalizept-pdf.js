@@ -516,4 +516,4 @@ async function renderContractPdf(html, outPath) {
     return fs.existsSync(outPath) && fs.statSync(outPath).size > 0;
 }
 
-module.exports = { renderContractPdf, renderContractPdfBuffer };
+module.exports = { renderContractPdf, renderContractPdfBuffer, launchWithPuppeteer };

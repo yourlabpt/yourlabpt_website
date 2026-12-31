@@ -39,6 +39,10 @@ const documentos = require('./nova-documentos');
 const cadernos = require('./nova-caderno');
 const motores = require('./motores');
 const codigo = require('./nova-codigo');
+const changes = require('./changes');
+const gitLocal = require('./git-local');
+const ecraVivo = require('./ecra-vivo');
+const { registerEcraVivoRoutes } = require('./ecra-vivo-routes');
 const PlanoCodigo = require('../public/nova/plano-codigo');
 const { jaDesenhado } = require('./desenho-lido');
 const { PACKS, ligadosDe } = require('./prompt-packs');
@@ -109,7 +113,7 @@ function registerNovaRoutes(app, deps) {
   const ficheiroCasa = path.join(dataDir, 'nova-casa.json');
   const lerCasa = fs.readFile(ficheiroCasa, 'utf8').then((t) => nova.definirCasa(JSON.parse(t))).catch(() => null);
   // Which model does what (lib/motores.js): read by the team, changed by who runs the platform.
-  const verMotores = async () => { const [guardado, ligados] = await Promise.all([motores.ler(dataDir), ligadosDe(dataDir)]); return { ...motores.paraVer(guardado, ligados, Object.fromEntries(Object.entries(PACKS).map(([k, p]) => [k, p.label]))) }; };
+  const verMotores = async () => { const [guardado, ligados] = await Promise.all([motores.ler(dataDir), ligadosDe(dataDir)]); return { ...motores.paraVer(guardado, ligados, { ...Object.fromEntries(Object.entries(PACKS).map(([k, p]) => [k, p.label])), desenhar_ecra: 'Desenhar a próxima versão de um ecrã' }) }; };
   app.get('/api/projects/nova-motores', authMiddleware, interno, async (req, res) => { try { return res.json(await verMotores()); } catch (error) { return falhou(res, error); } });
   app.put('/api/projects/nova-motores', authMiddleware, requireRole('super_admin'), async (req, res) => { try { await motores.guardar(dataDir, req.body || {}); return res.json(await verMotores()); } catch (error) { return falhou(res, error); } });
   /** Who answered, for the person who asked: the model, and why it was not the one this kind of work asks for. */
@@ -270,6 +274,7 @@ function registerNovaRoutes(app, deps) {
    * and the ones left become tasks in order. `pedir` keeps a draft; `criar` and `largar` end it.
    */
   /** The page Código: what the project says that weighs on the code, and the requests as they would leave now. */
+  registerEcraVivoRoutes(app, { authMiddleware, interno, loadProjectForUser, requireProjectEditor, dataDir, remoteClient, mudar, quem, falhou });
   const verCodigo = (project, sub) => ({ fontes: codigo.fontes(project, sub).map(({ id, tipo, nome, texto, nomeTipo, h, caso }) => ({ id, tipo, nome, texto, nomeTipo, h, caso })), pedidos: codigo.pedidosDe(project, sub) });
   app.get('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, async (req, res) => { try { const sub = String(req.query.sub || ''); const trocas = codigo.trocasDeNumero(req.loadedProject, sub); const ha = Object.keys(trocas).length > 0; if (ha) { codigo.trocarNumeros(req.loadedProject, sub, trocas); await updateStore(async (store) => { const p = store.projects.find((x) => x.id === req.params.projectId); if (p) codigo.trocarNumeros(p, sub, trocas); }); } return res.json({ ...verCodigo(req.loadedProject, sub), ...(ha ? { trocas } : {}) }); } catch (error) { return falhou(res, error); } });
   app.post('/api/projects/:projectId/nova/codigo', authMiddleware, interno, loadProjectForUser, requireProjectEditor, async (req, res) => {
@@ -281,11 +286,34 @@ function registerNovaRoutes(app, deps) {
         if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Mandar escrever código é de uma pessoa.' });
         return res.json(await mudar(req, 'nova_codigo_enviar', (project) => { const ids = codigo.enviar(project, sub, req.body?.chaves, { ...quem(req), agora: new Date().toISOString() }); return { ids, aviso: ids.length === 1 ? 'O pedido está em Trabalho.' : `Os ${ids.length} pedidos estão em Trabalho, por ordem.` }; }));
       }
+      // Where the repository is now, for the page to know if what it shows is still what is there.
+      if (accao === 'sinc') {
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        const c = codigo.plano(req.loadedProject, sub);
+        const { content } = codigo.paraFicheiro(req.loadedProject, sub);
+        return res.json({ sha: repository ? await changes.headAt({ repository, remoteClient }) : '', lido: c.lido?.sha || '', plano: !c.guardado ? 'nunca' : c.guardado.h === PlanoCodigo.marca(content) ? 'igual' : 'mudou' });
+      }
+      // The plan as a file of the repository. A person asks for it: it is a commit.
+      if (accao === 'guardar') {
+        if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Escrever no repositório é de uma pessoa.' });
+        const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
+        if (!repository) return res.status(409).json({ message: 'Este projecto não tem repositório ligado.' });
+        const f = codigo.paraFicheiro(req.loadedProject, sub);
+        await workspaceIo.writeFiles(dataDir, repository, [f], 'plano do código');
+        return res.json(await mudar(req, 'nova_codigo_guardar', (project) => { codigo.mexer(project, sub, (c) => { c.guardado = { h: PlanoCodigo.marca(f.content), em: new Date().toISOString(), por: quem(req).nome }; }); return { aviso: `O plano está no repositório, em ${f.path}.` }; }));
+      }
+      if (accao === 'pedirFotos') {
+        if (req.auth.viaAccessKey) return res.status(403).json({ message: 'Mandar trabalhar a IA é de uma pessoa.' });
+        return res.json(await mudar(req, 'nova_codigo_enviar', (project) => { const id = codigo.pedirFotos(project, sub, req.body?.ecras, { ...quem(req), agora: new Date().toISOString() }); return { id, aviso: 'O pedido está em Trabalho. Mande começar lá.' }; }));
+      }
       // What the project already has: read from the repository and from the platform, without any AI.
       if (accao === 'ler') {
         const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
-        let indice = null; const textos = new Map();
+        let indice = null; const textos = new Map(); let sha = ''; let imagens = new Map();
         if (repository) {
+          if (gitLocal.isRepo(repository.localPath)) await gitLocal.pull(repository.localPath);
+          // The commit is asked before the files are read: if somebody writes in between, it is read again.
+          [sha, imagens] = await Promise.all([changes.headAt({ repository, remoteClient }).catch(() => ''), changes.marcasAt({ repository, prefix: `${ecraVivo.PASTA}/`, remoteClient }).catch(() => new Map())]);
           const reader = await workspaceSync.pickReader(repository, { remoteClient });
           // One pass over the files serves the index and the reading.
           const guarda = { kind: reader.kind, ref: reader.ref, listTree: (...a) => reader.listTree(...a), readFile: async (p) => { const t = String(await reader.readFile(p)); textos.set(p, t); return t; } };
@@ -293,7 +321,7 @@ function registerNovaRoutes(app, deps) {
           indice = indice.files.some((f) => f.symbols.length || /\.html?$/i.test(f.path)) ? codeNotes.join(indice, await codeNotes.read(dataDir, req.loadedProject.id).catch(() => ({}))) : null;
         }
         let r = null;
-        const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
+        const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, sha, imagens, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
         const muda = [r.novos && `${r.novos} ${r.novos === 1 ? 'coisa nova' : 'coisas novas'}`, r.escritos && `${r.escritos} do plano já ${r.escritos === 1 ? 'está escrita' : 'estão escritas'}`, r.ligadas && `${r.ligadas} ${r.ligadas === 1 ? 'ligação' : 'ligações'} ao que o projecto diz`, r.sairam && `${r.sairam} já não ${r.sairam === 1 ? 'está' : 'estão'} no código`].filter(Boolean);
         return res.json({ ...saiu, comCodigo: Boolean(indice), contas: r, aviso: `${indice ? 'Li o código' : 'Li o que já havia no projecto'}: ${muda.join(', ') || 'nada de novo'}.` });
       }

@@ -76,8 +76,11 @@ function caminhoDe(raiz, pedido) {
 /** `base`: the address of the application's root. A page that says «/estilo.css» means its own, not the platform's. */
 function responder(file, bytes, base) {
   const tipo = TIPOS[path.posix.extname(file).toLowerCase()] || 'application/octet-stream';
+  // The same for the pictures and the letters a style asks for.
+  const nosEstilos = (t) => t.replace(/(url\(\s*["']?)\/(?!\/)/gi, `$1${base}`);
+  if (tipo.startsWith('text/css')) return { tipo, corpo: Buffer.from(nosEstilos(bytes.toString('utf8')), 'utf8') };
   if (!tipo.startsWith('text/html')) return { tipo, corpo: bytes };
-  const html = bytes.toString('utf8').replace(/(\s(?:src|href|action)=["'])\/(?!\/)/gi, `$1${base}`);
+  const html = nosEstilos(bytes.toString('utf8').replace(/(\s(?:src|href|action)=["'])\/(?!\/)/gi, `$1${base}`));
   return { tipo, corpo: Buffer.from(/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (x) => `${x}${MEMORIA}`) : `${MEMORIA}${html}`, 'utf8') };
 }
 

@@ -309,6 +309,16 @@ function createGitProviderClient({ provider, token, apiBaseUrl } = {}) {
       }
     },
 
+    /** The files under a folder, each with the mark git gives to what is in it. */
+    async treeMarks(owner, name, prefix, ref) {
+      try {
+        const gh = providerId === 'github';
+        const raw = gh ? (await request(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/git/trees/${encodeURIComponent(ref)}?recursive=1`))?.tree
+          : await request(`/projects/${encodedProjectPath(owner, name)}/repository/tree?recursive=true&per_page=100&path=${encodeURIComponent(prefix)}&ref=${encodeURIComponent(ref)}`);
+        return new Map((Array.isArray(raw) ? raw : []).filter((x) => x?.type === 'blob' && String(x.path || '').startsWith(prefix)).map((x) => [text(x.path), text(x.sha || x.id)]));
+      } catch (error) { if (/404/.test(error.message)) return new Map(); throw error; }
+    },
+
     async createBranch(owner, name, branch, fromRef = '') {
       if (providerId === 'github') {
         const base = fromRef || (await this.getRepository(owner, name)).defaultBranch;

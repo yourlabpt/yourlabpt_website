@@ -484,6 +484,26 @@ async function bytesAt({ repository, ref, file, remoteClient }) {
   return client ? client.readBytes(repository.owner, repository.name, file, ref) : null;
 }
 
+/** The commit the project is at now, or ''. A working copy is asked after its remote. */
+async function headAt({ repository, remoteClient }) {
+  const base = repository.defaultBranch || 'main';
+  const root = localRoot(repository);
+  if (root) { const ref = await baseRef(root, base, { fetch: true }); const r = await git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]); return (r.ok ? r.out : (await git(root, ['rev-parse', 'HEAD'])).out).trim(); }
+  const client = await clientOf(remoteClient);
+  return client?.branchSha ? client.branchSha(repository.owner, repository.name, base) : '';
+}
+/** The files under a folder and the mark of what each one says: a file with the same mark did not change. */
+async function marcasAt({ repository, prefix, remoteClient }) {
+  const base = repository.defaultBranch || 'main';
+  const root = localRoot(repository);
+  if (root) {
+    const r = await git(root, ['-c', 'core.quotepath=off', 'ls-tree', '-r', await baseRef(root, base), '--', prefix]);
+    return new Map(r.ok ? r.out.split('\n').filter(Boolean).map((l) => { const [a, p] = l.split('\t'); return [p, a.split(' ')[2]]; }) : []);
+  }
+  const client = await clientOf(remoteClient);
+  return client?.treeMarks ? client.treeMarks(repository.owner, repository.name, prefix, base) : new Map();
+}
+
 /** Every file of a branch, by name. */
 async function nomesAt({ repository, ref, remoteClient }) {
   const root = localRoot(repository);
@@ -509,4 +529,4 @@ async function readerFor({ dataDir, repository, change, remoteClient, createLoca
   return createRemoteReader(client, repository, change.branch);
 }
 
-module.exports = { versionOf, withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt, nomesAt };
+module.exports = { versionOf, withRound, between, branchFor, worktreeFor, write, adopt, files, ci, situation, merge, bringUp, kindOf, discard, readerFor, bytesAt, nomesAt, headAt, marcasAt };

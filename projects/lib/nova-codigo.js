@@ -14,6 +14,7 @@ const SQ = require('../public/nova/sequencia');
 const JQ = require('../public/nova/jornada-quadro');
 const mockupSessions = require('./mockup-sessions');
 const codigoLido = require('./codigo-lido');
+const ecraVivo = require('./ecra-vivo');
 
 const lista = (v) => (Array.isArray(v) ? v : []);
 const texto = (v, max = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -217,8 +218,8 @@ function enviar(project, sub, chaves, quem) {
   const todos = pedidosDe(project, sub);
   const vao = todos.filter((t) => !t.tarefa && lista(chaves).includes(t.chave));
   if (!vao.length) erro('Esses pedidos já estão em Trabalho.');
-  const antes = todos.filter((t) => !t.tarefa && t.n < vao.at(-1).n && !vao.includes(t));
-  if (antes.length) erro(`Antes de ${vao.at(-1).codigo} tem de ir ${antes.map((t) => t.codigo).join(', ')}: escreve coisas de que ele precisa.`);
+  // Only what a request needs has to go before it: a change to one screen does not wait for the rest of the plan.
+  for (const t of vao) { const antes = PC.antesDe(c0, todos, t).filter((y) => !y.tarefa && !vao.includes(y)); if (antes.length) erro(`Antes de ${t.codigo} tem de ir ${antes.map((y) => y.codigo).join(', ')}: escreve coisas de que ele precisa.`); }
   const reqs = new Set(lista(project.requirements).map((r) => r.id));
   const deP = new Map(c0.pecas.map((p) => [p.id, p]));
   const { ids } = pecas.criar(project, vao.map((t) => ({ titulo: t.titulo, faz: t.texto, pronto: t.pronto, experimentar: t.experimentar, tamanho: 'normal', requisitos: [...new Set([...t.pecas.map((x) => deP.get(x)), ...t.ecras.map((x) => c0.ecras.find((e) => e.id === x))].flatMap((x) => lista(x?.serve)).map((s) => s.id).filter((x) => x.startsWith('requisito:') && reqs.has(x.slice(10))).map((x) => x.slice(10)))] })), { ...quem, manter: true });
@@ -242,12 +243,60 @@ const DE_FORA = ['pessoa', 'externo', 'sistema'];
 const dentro = (f, p) => f === p || f.startsWith(`${p}/`);
 /** Where a module is in the repository: the folders that were found, or the one a person wrote. */
 const pastasDe = (m) => (m.cod?.fontes?.length ? m.cod.fontes : [m.pasta].filter(Boolean));
+/** The pictures kept in yourlab/ecras/, each on its screen. One that did not change stays as it was. */
+function fotosDoRepositorio(c, imagens, agora) {
+  const donos = new Map([...imagens].filter(([f]) => /\.(png|jpe?g|webp)$/i.test(f)).map(([f, s]) => [f, { ...ecraVivo.deQuem(f, c.ecras), s }]).filter(([, d]) => d.id));
+  for (const e of c.ecras) {
+    const antes = new Map(lista(e.fotos).filter((f) => f.de === 'repositorio').map((f) => [f.fic, f]));
+    e.fotos = [...lista(e.fotos).filter((f) => f.de !== 'repositorio'), ...[...donos].filter(([, d]) => d.id === e.id).map(([fic, d]) => { const a = antes.get(fic); return a && a.s === d.s ? a : { id: '', tam: d.tam, de: 'repositorio', fic, s: d.s, h: e.cod?.h || '', em: agora, por: '' }; })].slice(-6);
+  }
+}
+/** New pictures of screens, put there by a person or taken here. The one of the same size leaves. → ids of the files to delete */
+function porFotos(project, sub, novas, { agora, nome = '' }) {
+  return mexer(project, sub, (c) => {
+    const saem = [];
+    for (const f of novas) {
+      const e = c.ecras.find((x) => x.id === f.ecra);
+      if (!e) { saem.push(f.id); continue; }
+      const iguais = e.fotos.filter((x) => x.de !== 'repositorio' && x.tam === f.tam);
+      saem.push(...iguais.map((x) => x.id));
+      e.fotos = [...e.fotos.filter((x) => !iguais.includes(x)), { id: f.id, tam: f.tam, de: f.de, fic: '', s: '', h: e.cod?.h || '', em: agora, por: nome }];
+    }
+    return saem.filter(Boolean);
+  });
+}
+/** One task: run the application and photograph the screens, with a program that stays and can be run again. */
+function pedirFotos(project, sub, ids, quem) {
+  const c = plano(project, sub);
+  const l = c.ecras.filter((e) => PC.existe(e) && (!lista(ids).length || ids.includes(e.id)));
+  if (!l.length) erro('Ainda não há ecrãs lidos do código.');
+  const faz = [
+    '## O que fazer', 'Pôr a aplicação a correr aqui, com dados de demonstração inventados, e fotografar os ecrãs desta lista como uma pessoa os vê.',
+    'Se o projecto já tiver um programa que fotografa ou percorre os ecrãs (procure «fotograf», «screenshot», «playwright» nos comandos), parta dele. Senão, escreva um em yourlab/ecras/fotografar.mjs, que se corre com um só comando e arranca o que for preciso.',
+    'O navegador está em $CHROME_PATH, e aqui dentro só arranca com --no-sandbox. Use-o com a biblioteca que o projecto já tiver, ou com playwright-core, sem a juntar às dependências da aplicação.',
+    '## Os ficheiros', 'Cada ecrã dá duas imagens em yourlab/ecras/: a do telemóvel (390 de largo), com o código do ecrã por nome, como E1.png; e a do computador (1366 de largo), como E1-computador.png. Só o que se vê ao abrir, sem percorrer a página. Imagens leves: até 300 KB cada uma.',
+    '## Os ecrãs', ...l.map((e) => `${e.codigo} «${e.nome}»${e.caminho ? `, no endereço ${e.caminho}` : ''}${e.cod.fic ? `, escrito em ${e.cod.fic}` : ''}.${e.faz ? ` ${texto(e.faz, 140)}` : ''}`),
+    '## O que não fazer', 'Não mude a aplicação para a fotografar. Não use contas, chaves nem dados de pessoas a sério, e não fale com serviços de fora: finja-os. Entre com a conta de demonstração antes de fotografar: se em vez do ecrã aparecer o de entrar, essa imagem não serve. Se não conseguir chegar a um ecrã, deixe-o sem imagem e diga porquê no fim.',
+  ].join('\n');
+  const { ids: feitas } = pecas.criar(project, [{ titulo: l.length === 1 ? `Fotografar o ecrã ${l[0].nome}` : `Fotografar os ${l.length} ecrãs, como estão hoje`, faz, pronto: ['Há em yourlab/ecras/ uma imagem de telemóvel e uma de computador de cada ecrã a que se conseguiu chegar.', 'O programa que as tira corre outra vez com um só comando, escrito no cimo dele.', 'Está escrito que ecrãs ficaram de fora, e porquê.', 'Nada na aplicação mudou.'], experimentar: 'Abra três das imagens e confirme que são os ecrãs que dizem ser.', tamanho: 'normal', requisitos: [] }], { ...quem, manter: true });
+  if (sub) nova.aplicar(project, { op: 'etiquetar', args: { ids: feitas, sub } }, quem);
+  return feitas[0];
+}
+/** The plan as a file of the repository, for whoever writes code without the platform. */
+const FICHEIRO_PLANO = 'yourlab/codigo.md';
+function paraFicheiro(project, sub = '') {
+  const s = nova.ler(project).subs.find((x) => x.id === sub);
+  const c = plano(project, sub);
+  const muda = PC.porEscrever(c).map(({ x, muda: m }) => `${x.codigo} ${x.nome}: ${m ? x.muda : 'por escrever'}`);
+  return { path: s ? FICHEIRO_PLANO.replace('.md', `-${codigoLido.idDe(s.nome)}.md`) : FICHEIRO_PLANO, content: `# O plano do código${s ? `: ${s.nome}` : ''}\n\nEscrito pela plataforma, na página Código. Mude-o lá: aqui volta a ser escrito por cima.\n\n${muda.length ? `Ainda não está no código:\n${muda.join('\n')}\n\n` : ''}${emTexto(project, sub)}\n` };
+}
+
 /**
  * Everything the project already has, into the plan: the code (when there is a repository), the screens that are drawn,
  * and the parts of the drawing. `indice` and `textos` come from the repository; without them only the platform is read.
  * Ties are made where something says so: the same folder, a requirement that names the function, a screen with the same name.
  */
-function lerExistente(project, sub, { indice = null, textos = new Map(), desenhadas = [], quem }) {
+function lerExistente(project, sub, { indice = null, textos = new Map(), desenhadas = [], sha = '', imagens = new Map(), quem }) {
   const n0 = nova.ler(project);
   const blocos = n0.blocos.filter((x) => !sub || x.sub === sub);
   let lido = null;
@@ -274,8 +323,11 @@ function lerExistente(project, sub, { indice = null, textos = new Map(), desenha
     // What already had ties keeps the ones it has: somebody may have taken one away.
     const antes = new Set([...c.ecras, ...c.modulos, ...c.pecas].filter((x) => x.serve.length).map((x) => x.id));
     // What was asked and is finished is closed: if it is in the code it is found below, and if it is not it can be asked again.
-    for (const x of c.feitos) if (!x.fechado && tarefas.get(x.tarefa)?.status === 'completed') { x.fechado = true; for (const p of c.pecas) if (x.pecas.includes(p.id) && p.cod) { p.muda = ''; const e = c.ecras.find((k) => k.id === p.ecra); if (e && p.tipo === 'pagina') e.muda = ''; } }
+    for (const x of c.feitos) if (!x.fechado && tarefas.get(x.tarefa)?.status === 'completed') { x.fechado = true; for (const p of c.pecas) if (x.pecas.includes(p.id) && p.cod) { p.muda = ''; const e = c.ecras.find((k) => k.id === p.ecra); if (e && p.tipo === 'pagina') e.muda = ''; } const y = x.chave.startsWith('x:') && [...c.ecras, ...c.modulos].find((k) => k.id === x.chave.slice(2)); if (y?.cod) y.muda = ''; }
     const r = lido ? codigoLido.juntarLido(c, lido, { em: quem.agora, por: quem.nome }) : { novos: 0, escritos: 0, sairam: 0 };
+    if (c.lido && sha) c.lido.sha = sha;
+    if (lido) for (const e of c.ecras) if (PC.existe(e) && textos.has(e.cod.fic)) e.cod.h = PC.marca(textos.get(e.cod.fic));
+    fotosDoRepositorio(c, imagens, quem.agora);
     const vezes = c.v.ecras + c.v.estrutura;
     // The screens somebody drew.
     for (const e of ecrasDesenhados(project)) {
@@ -420,4 +472,4 @@ function trocarNumeros(project, sub, trocas) {
   project.nova = nova.normalizar(n);
 }
 
-module.exports = { trocasDeNumero, trocarNumeros, ecrasDesenhados, lerExistente, porPerceber, juntarPercebido, fontes, comRefs, plano, mexer, perguntas, juntar, verBibliotecas, pedidosDe, enviar, reposDaTarefa, sistemaDe, emTexto };
+module.exports = { porFotos, pedirFotos, paraFicheiro, trocasDeNumero, trocarNumeros, ecrasDesenhados, lerExistente, porPerceber, juntarPercebido, fontes, comRefs, plano, mexer, perguntas, juntar, verBibliotecas, pedidosDe, enviar, reposDaTarefa, sistemaDe, emTexto };

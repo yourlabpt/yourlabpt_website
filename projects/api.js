@@ -56,7 +56,7 @@ const { registerEpicRoutes } = require('./lib/epic-routes');
 const { registerNovaRoutes } = require('./lib/nova-routes');
 const ears = require('./lib/ears');
 const { createMockupRunner } = require('./lib/mockup-runner');
-const { createPackRunner } = require('./lib/prompt-packs');
+const { createPackRunner, ligadosDe } = require('./lib/prompt-packs');
 const { registerOrchestrationRoutes } = require('./lib/orchestration-routes');
 const { createDriver } = require('./lib/orchestration-driver');
 
@@ -582,7 +582,7 @@ function registerRequirementsPlatform(app, options) {
       requirementsInDb: useDb,
       requirementCount: requirements.length,
     });
-    await originalWriteProjectBlob(disk);
+    await originalWriteProjectBlob(disk, { naMemoria: false });
     if (typeof sqliteStore.saveEngineeringProjection === 'function') {
       try {
         sqliteStore.saveEngineeringProjection(
@@ -594,12 +594,10 @@ function registerRequirementsPlatform(app, options) {
         console.warn(`Engineering shadow projection falhou (${full.id}):`, error.message);
       }
     }
-    storeLayer.loadedProjects.set(project.id, {
-      ...full,
-      requirements,
-      storageHybrid: disk.storageHybrid,
-      requirementsInDb: disk.requirementsInDb,
-    });
+    // One project, one object in memory. A copy made here was older than what had been saved while this one was being
+    // written, and took its place: the first change after a restart could disappear.
+    Object.assign(full, { requirements, storageHybrid: disk.storageHybrid, requirementsInDb: disk.requirementsInDb });
+    if (!storeLayer.loadedProjects.has(project.id)) storeLayer.loadedProjects.set(project.id, full);
   }
 
   storeLayer.writeProjectBlob = async function writeProjectBlobHybrid(project) {
@@ -752,6 +750,9 @@ function registerRequirementsPlatform(app, options) {
     projectPayload.clearSanitizeCache();
   }
 
+  /** What opening a project tidies is written in the same queue as everything else. Nobody waits for it: whoever opens may already be in the queue. */
+  const guardarDepois = (project) => { withStoreLock(() => persistProjectHybrid(project)).catch((error) => console.error(`Nao consegui guardar ${project.id}:`, error.message)); };
+
   async function ensureProjectLoaded(projectId) {
     const project = await storeLayer.ensureProjectLoaded(projectId);
     if (!project) return null;
@@ -764,14 +765,12 @@ function registerRequirementsPlatform(app, options) {
 
     if (deliveryOs.ensureIdeaVisionFromDiscovery(project)) {
       project.updatedAt = new Date().toISOString();
-      await persistProjectHybrid(project);
+      guardarDepois(project);
     }
 
     if (!project._blobsCompacted) {
       const externalized = await blobStore.externalizeProjectBlobs(project, dataDir, writeJson);
-      if (externalized) {
-        await persistProjectHybrid(project);
-      }
+      if (externalized) guardarDepois(project);
       project._blobsCompacted = true;
     }
     return project;
@@ -4119,7 +4118,7 @@ function registerRequirementsPlatform(app, options) {
     readJson,
     writeJson,
     // The generator is a seam: the default calls DeepInfra directly, a host can supply its own.
-    startMockupRun: options.mockupRunner || createMockupRunner({ dataDir, projectOf: ensureProjectLoaded }),
+    startMockupRun: options.mockupRunner || createMockupRunner({ dataDir, projectOf: ensureProjectLoaded, ligados: () => ligadosDe(dataDir) }),
   });
 
   const packRunner = options.packRunner || createPackRunner({ dataDir, remember: aiCases.remember, projectOf: ensureProjectLoaded, capOf: async (projectId) => (await ensureProjectLoaded(projectId).catch(() => null))?.aiMonthlyCapUsd || 0 });

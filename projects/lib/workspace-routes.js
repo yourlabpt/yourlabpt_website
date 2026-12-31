@@ -46,6 +46,7 @@ const juntar = require('./packs-juntar');
 const novaIA = require('./nova-ia');
 const pecas = require('./nova-pecas');
 const verApp = require('./ver-app');
+const ecraVivo = require('./ecra-vivo');
 const Construcao = require('../public/nova/construcao');
 const escolhas = require('./escolhas');
 const { fazerZip } = require('./zip');
@@ -2538,6 +2539,19 @@ function registerWorkspaceRoutes(app, deps) {
     }
     return res.json({ url: bilheteVer(project, repository, ref, raiz) });
   }
+  /** One page of the repository, opened on its own: how a screen looks, with no server behind it. */
+  async function abrirPagina(project, ficheiro, res) {
+    const repository = gitRepositories.normalizeProjectRepository(project.repository);
+    if (!repository) return noRepository(res);
+    const ref = repository.defaultBranch || 'main';
+    const bytes = /\.html?$/i.test(ficheiro) && !verApp.FECHADO.test(ficheiro) && !ficheiro.split('/').includes('..') ? await changes.bytesAt({ repository, ref, file: ficheiro, remoteClient }) : null;
+    if (!bytes) return res.status(404).json({ message: 'Este ecrã não é uma página que se abra sozinha.' });
+    const html = bytes.toString('utf8');
+    if (ecraVivo.porMontar(html)) return res.status(409).json({ message: 'Esta página é montada por um programa antes de se ver.' });
+    const nomes = new Set(await changes.nomesAt({ repository, ref, remoteClient }));
+    const raiz = ecraVivo.raizDaPagina(ficheiro, html, (f) => nomes.has(f));
+    return res.json({ url: `${bilheteVer(project, repository, ref, raiz)}${(raiz ? ficheiro.slice(raiz.length + 1) : ficheiro).split('/').map(encodeURIComponent).join('/')}`, semServidor: ecraVivo.pedeServidor(html) });
+  }
   function bilheteVer(project, repository, ref, raiz) {
     for (const [k, v] of aVer) if (v.ate < Date.now() || aVer.size > MAX_VER) aVer.delete(k);
     const bilhete = crypto.randomBytes(24).toString('base64url');
@@ -2546,6 +2560,7 @@ function registerWorkspaceRoutes(app, deps) {
   }
   app.post('/api/projects/:projectId/ver', authMiddleware, requireRole('super_admin', 'partner'), loadProjectForUser, async (req, res) => {
     try {
+      if (req.body?.ficheiro) return await abrirPagina(req.loadedProject, String(req.body.ficheiro), res);
       const id = String(req.body?.tarefa || '');
       const task = id ? workItems.findWorkItem(req.loadedProject, id) : null;
       if (id && task?.change?.status !== 'open') return res.status(409).json({ message: 'Esta tarefa não tem uma mudança aberta.' });

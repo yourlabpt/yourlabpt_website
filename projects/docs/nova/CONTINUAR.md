@@ -60,6 +60,7 @@ Ramo: `nova-plataforma`. A nova abre em `/projects` (e em `/projects/nova`). A a
 | `projects/public/nova/conversa.js`, `projects/lib/nova-pagina.js` | «Trabalhar com a IA nesta página»: a conversa, e o que a IA lê e pode mudar em cada uma |
 | `projects/public/nova/plano-codigo.js` | O plano do código: os seis passos, o que cada coisa pode precisar, o que falta, o que mudou, e o texto de cada pedido. Puro, também no servidor e nos testes |
 | `projects/public/nova/pagina-codigo.js`, `codigo.css` | A página Código. (`codigo.js` é outra coisa: o leitor do código que já existe, no nível 4 do Desenho) |
+| `projects/public/nova/ecra-vivo.js`, `projects/lib/ecra-vivo.js`, `projects/lib/ecra-vivo-routes.js` | O ecrã de hoje: ao vivo, a página do repositório ou uma fotografia. Usa-se em Código e em Ecrãs |
 | `projects/lib/codigo-lido.js` | Do código que existe para o plano da página Código: ecrãs, módulos, tecnologia e classes, e juntar uma leitura nova à de antes. Puro, sem rede nem IA |
 | `projects/lib/nova-codigo.js`, `packs-codigo.js` | O que o projecto diz que pesa no código, os quatro métodos da IA, juntar o que trazem, conferir bibliotecas, mandar pedidos para Trabalho, e os repositórios que o Claude recebe para ler |
 | `projects/public/nova/pedido-ia.js`, `quem-responde.js` | Os géneros de pedido, a escolha do modelo, a lista de mudanças ao caderno, e «Que modelo faz o quê» |
@@ -159,6 +160,7 @@ REQ_PLATFORM_SUPER_ADMIN_EMAIL=eu@example.com REQ_PLATFORM_SUPER_ADMIN_PASSWORD=
 - [x] A mesa de pedido: a frase, o projecto para ligar e desligar, o pedido inteiro ao lado, e diagramas em que cada caixa diz de onde veio (30-12-2026). Ensaiada com uma IA a fingir; os exames dos dois métodos (`perceber_pedido`, `desenhar_diagrama`) ainda não correram com a chave a sério
 - [x] As sequências na largura toda, e o modo estúdio em todas as páginas (30-12-2026). Visto de 1366 a 2560 px, no telemóvel e no tema escuro
 - [x] O Caderno copia o plano inteiro, corrige-se no cartão, e escolhe-se entre o rápido, o Sonnet e o Opus (30-12-2026). Ensaiado com uma IA a fingir. **Falta:** correr os exames com a chave do Claude (`node projects/scripts/avaliar-ia.js caderno_corrigir --motor sonnet`, e também `caderno_folha` e `trabalhar_pagina`), e ler PDF e Word digitalizados, que ainda não dão texto
+- [x] Ecrã de hoje, próxima versão, e Código a par do repositório (31-12-2026). **Falta:** ver a imagem do Claude com o Chromium (`projects/runner/Dockerfile`) a montar-se no servidor, e pedir-lhe as primeiras fotografias.
 - [x] Página Código: ecrãs, estrutura, tecnologia, repositórios, classes e pedidos (31-12-2026). Ensaiada com uma IA a fingir. **Falta:** correr os exames `codigo_*` com a chave do Claude, e um primeiro pedido escrito a sério com um repositório em `/ref`.
 - [ ] Os exames com a chave verdadeira: `node projects/scripts/avaliar-ia.js`, e afinar os métodos que passem menos casos
 - [ ] As opções com pesquisa verdadeira, e uma revisão com uma mudança verdadeira

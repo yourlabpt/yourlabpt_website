@@ -6,7 +6,7 @@
  */
 /* eslint-disable no-unused-vars, no-undef */
 const EC = { id: '', it: '', jornada: null, modo: 'proposta', tele: true, url: {}, agora: null };
-const doEcra = (id) => N().ecras?.[id] || { jornada: '', situacao: '', serve: '', tarefa: '', notas: [], prova: null };
+const doEcra = (id) => N().ecras?.[id] || { jornada: '', situacao: '', serve: '', tarefa: '', codigo: '', passou: '', notas: [], prova: null };
 /** Todos, numa só lista: os que se desenham aqui, e os que já estão no repositório. */
 function todosEcras() {
   const daqui = lista(S.d.mockups).filter((m) => aqui(subDe(m.id)) && m.status !== 'discarded').map((m) => {
@@ -38,9 +38,12 @@ function porMolduras() {
     if (guardada) { casa.replaceChildren(guardada); continue; }
     const f = document.createElement('iframe');
     f.title = casa.dataset.nome;
-    f.setAttribute('sandbox', /^(app|tarefa|vista):/.test(chave) ? 'allow-scripts allow-forms allow-modals' : '');
+    // Um site publicado é outro sítio: precisa do que é dele para funcionar. O resto não tem nada desta plataforma.
+    f.setAttribute('sandbox', /^(app|tarefa|vista|pagina):/.test(chave) ? 'allow-scripts allow-forms allow-modals' : chave.startsWith('site:') ? 'allow-scripts allow-forms allow-modals allow-same-origin' : '');
+    if (chave.startsWith('site:')) f.referrerPolicy = 'no-referrer';
     const por = async () => {
       if (casa.dataset.url) return casa.dataset.url;
+      if (chave.startsWith('pagina:')) return (await api(`${Q()}/ver`, { method: 'POST', body: { ficheiro: chave.slice(7).split('|')[0] } })).url;
       if (chave.startsWith('app:')) return (await api(`${Q()}/ver`, { method: 'POST', body: {} })).url;
       if (chave.startsWith('tarefa:')) return (await api(`${Q()}/ver`, { method: 'POST', body: { tarefa: chave.slice(7).split('|')[0] } })).url;
       const [id, it] = chave.split('|');
@@ -77,10 +80,10 @@ const desenharEcra = (antes = {}) => janela(antes.titulo ? `Outra situação de 
 }, { botao: 'Desenhar', rascunho: antes.titulo ? '' : `ecra:${S.pid}`, texto: 'É só para ver. Não é código, e nada muda na aplicação.' });
 const gerarEcra = () => desenharEcra();
 
-const versaoNova = (e) => async (texto) => {
+const versaoNova = (e, motor) => async (texto) => {
   avisar('A IA está a desenhar a versão nova. Demora um a três minutos.');
   const abertas = e.notas.filter((x) => !x.tratada);
-  await api(M({ id: e.id }, 'iterate'), { method: 'POST', body: { requestText: [...abertas.map((x) => `${x.parte ? `Em «${x.parte}»: ` : ''}${x.texto}`), texto].filter(Boolean).join('\n') } });
+  await api(M({ id: e.id }, 'iterate'), { method: 'POST', body: { requestText: [...abertas.map((x) => `${x.parte ? `Em «${x.parte}»: ` : ''}${x.texto}`), texto].filter(Boolean).join('\n'), ...(motor === undefined ? {} : { motor }) } });
   if (abertas.length) await mudar('ecra_tratadas', { id: e.id, notas: abertas.map((x) => x.id) }, { calado: true, quieto: true });
   EC.it = '';
   esquecer('mockups', 'historico');
@@ -94,16 +97,79 @@ const aprovarEcra = (e, it, mostrado) => janela(mostrado ? 'Quem o percebeu sozi
   if (mostrado) await mudar('ecra_percebeu', { id: e.id, sim: true, quem: v.quem, nota: v.nota, versao: it }, { calado: true, quieto: true });
   const r = await api(M({ id: e.id }, 'verdict'), { method: 'POST', body: { iterationId: it, verdict: 'approved' } });
   esquecer('mockups', 'pasta', 'historico');
+  const c = await passarACodigo(e, r.writtenTo || '');
   await carregar();
-  avisar(r.writtenTo ? `Aprovado, e escrito em ${r.writtenTo}.` : 'Aprovado. Quando houver repositório, passa a estar lá.');
+  avisar(`Aprovado. ${c.aviso}`, ['Pedir que se faça', () => fazerEcra(c.ecra)]);
 }, { botao: 'Aprovar', texto: mostrado ? '' : 'Fica escrito que ninguém o experimentou. Mostrá-lo a uma pessoa demora cinco minutos.' });
 const naoPercebeu = (e, it) => janela('Onde é que a pessoa parou?', [{ id: 'quem', nome: 'Quem experimentou?', padrao: '' }, { id: 'nota', nome: 'O que tentou fazer, e o que esperava ver', tipo: 'texto', linhas: 3, padrao: '', obrigatorio: true }], (v) => mudar('ecra_percebeu', { id: e.id, sim: false, versao: it, ...v }), { botao: 'Guardar nos comentários' });
+/** O aprovado passa para a página Código: o que muda no ecrã que existe, ou um ecrã novo por escrever. */
+const passarACodigo = (e, ficheiro = e.ficheiro || '') => mudar('ecra_para_codigo', { sub: S.sub, id: e.id, nome: e.titulo, ficheiro, muda: [...new Set([...e.its.map((x) => x.requestText), ...e.notas.filter((x) => x.tratada).map((x) => x.texto)].map((x) => String(x || '').replace(/\s+/g, ' ').trim()).filter(Boolean))].join(' Depois: ') || e.m?.promptText || '' }, { calado: true, quieto: true });
+const fazerEcra = async (id) => { Object.assign(PCOD, { passo: 'ecras', sel: id, filtro: '', acha: '', mais: '' }); await ir({ pag: 'Código' }); return pedidoCod('ecras', oPlano().ecras.find((x) => x.id === id)); };
 /** Do ecrã aprovado ao código: o pedido já vai com o ecrã e com o que ele cumpre. */
 const construirEcra = (e) => { S.ecraPedido = e.id; return pedirAlgo({ para: 'produto', texto: `Construir o ecrã aprovado «${e.titulo}»${e.ficheiro ? `, que está em ${e.ficheiro}` : ''}.${e.serve ? ` Tem de cumprir: ${e.serve}.` : ''}` }); };
 
+// ---- o ecrã de hoje, e a próxima versão ---------------------------------------------------------------------------
+/** O que se está a desenhar para um ecrã que existe. Depois de feito e lido do código, deixa de ser a próxima versão. */
+const proximaDe = (x, l = todosEcras()) => l.filter((e) => !e.repo && (e.codigo === x.id || x.desenho === e.id) && !(e.passou && !x.muda) && !(e.aprovado && !e.passou && !e.codigo)).at(0) || null;
+const estadoProposta = (x, e) => (!e ? '' : e.aprovado ? (e.passou ? 'aprovada, por fazer' : 'aprovada') : e.vazio ? 'por desenhar' : veredicto(e.its.at(-1)) === 'changes' ? 'a mudar' : 'falta o seu sim');
+async function desenharProxima(x) {
+  const texto = campoDe('ec-muda').trim();
+  if (texto.length < 6) throw new Error('Escreva primeiro o que quer que mude neste ecrã.');
+  const motor = campoDe('ec-motor');
+  EC.aDesenhar = x.id; desenhar();
+  avisar('A IA está a desenhar a próxima versão, a partir do ecrã de hoje. Demora um a três minutos…');
+  try {
+    const r = await api(`${Q()}/mockups`, { method: 'POST', body: { title: x.nome, promptText: texto } });
+    const m = r.session || r;
+    const req = x.serve.find((s) => s.id.startsWith('requisito:'));
+    await mudar('ecra_ligar', { id: m.id, codigo: x.id, serve: req ? todosRequisitos().find((q) => `requisito:${q.id}` === req.id || req.id.endsWith(`/${q.id}`))?.title || '' : '' }, { calado: true, quieto: true });
+    if (S.sub) await mudar('etiquetar', { ids: [m.id], sub: S.sub }, { calado: true, quieto: true });
+    await api(M({ id: m.id }, 'iterate'), { method: 'POST', body: { requestText: texto, motor } });
+    EC.muda = ''; EC.it = '';
+  } finally { EC.aDesenhar = ''; esquecer('mockups', 'historico'); await carregar(); }
+  avisar('Está desenhada. Compare com o ecrã de hoje.');
+}
+const cartaoComentarios = (e, abertas) => cartao(`<div class="fila entre"><h3>Comentários no ecrã</h3>${bt('Comentar', () => comentarEcra(e))}</div>${e.notas.length ? `<div class="w">${[...abertas, ...e.notas.filter((x) => x.tratada)].map((x) => `<div class="r"><span>${x.parte ? `<b>${h(x.parte)}.</b> ` : ''}${h(x.texto)}<br><span class="m">${h(x.quem)}, ${quandoHora(x.em)}</span></span><span class="lado ${x.tratada ? 'm' : 'e av'}">${x.tratada ? 'Tratado' : 'Aberto'}</span></div>`).join('')}</div>` : '<p class="m">Diga o que mudava, parte a parte. Vai tudo junto com a próxima versão.</p>'}${e.vazio || (e.aprovado && !abertas.length) ? '' : `<div class="fila">${bt(abertas.length ? `Pedir uma versão com ${abertas.length === 1 ? 'este comentário' : `estes ${abertas.length} comentários`}` : 'Pedir outra versão', () => (abertas.length ? versaoNova(e)('') : janela('O que tem de mudar?', [{ id: 't', nome: 'Numa frase', tipo: 'texto', padrao: '', obrigatorio: true }], (v) => { setTimeout(() => correr(() => versaoNova(e)(v.t)), 0); }, { botao: 'Pedir' })), 's')}</div>`}`, 'completo');
+const cartaoSim = (e, it) => cartao(`<h2>A pessoa percebeu sem eu explicar?</h2><p>Mostre o ecrã a alguém que não o viu nascer. Peça-lhe que faça uma coisa, e não ajude.</p>${e.prova && !e.prova.sim ? `<p class="m">Da última vez parou: ${h(e.prova.nota)}</p>` : ''}<div class="fila">${bt('Percebeu, aprovar', () => aprovarEcra(e, it.id, true), 'p')}${bt('Não percebeu', () => naoPercebeu(e, it.id), 's')}${bt('Deitar fora', descartarEcra(e), 'k perigo')}</div>${elo('Aprovar sem o mostrar a ninguém', () => aprovarEcra(e, it.id, false))}<p class="m">Aprovada, passa para Código, para ser feita. Aprovar não muda a aplicação.</p>`, 'foco');
+/** O aprovado: já está em Código, ou falta passá-lo. */
+function cartaoAprovado(e, x = null) {
+  const y = x || oPlano().ecras.find((z) => z.id === e.codigo);
+  const prova = e.prova?.sim ? `${h(maiuscula(e.prova.quem))} percebeu-o sem ajuda, ${quandoHora(e.prova.em)}.` : 'Ninguém de fora o experimentou ainda.';
+  const onde = e.ficheiro ? ` Está em ${h(e.ficheiro)}, e é o que a IA lê.` : '';
+  return cartao(`<h2>${e.passou && y ? `Aprovado, e em Código como ${h(y.codigo)}` : 'Aprovado'}</h2><p>${prova}${onde}</p><div class="fila">${e.passou && y ? bt('Pedir que se faça', () => fazerEcra(y.id), 'p') : bt('Passar para Código', async () => { const r = await passarACodigo(e); await carregar(); avisar(r.aviso, ['Pedir que se faça', () => fazerEcra(r.ecra)]); }, 'p')}${bt('Ainda quero mudar', () => comentarEcra(e), 's')}</div>`, 'verde');
+}
+function umEcraDeHoje(x) {
+  const e = proximaDe(x);
+  const it = e && (e.its.find((y) => y.id === EC.it) || e.its.at(-1));
+  const abertas = e ? e.notas.filter((y) => !y.tratada) : [];
+  setTimeout(porMolduras, 0);
+  lerQuemFaz();
+  const pedir1 = EC.aDesenhar === x.id ? '<p class="espera" role="status"><b>A IA está a desenhar…</b> Pode ir a outra página: o desenho fica aqui.</p>'
+    : `<div class="ec-muda"><p><b>O que quer que mude?</b> A IA parte do ecrã de hoje, e muda só o que disser. Vê-se antes de haver código.</p><label class="campo"><span class="so-leitor">O que quer que mude</span><textarea id="ec-muda" rows="4" placeholder="Exemplo: pôr o próximo cliente em cima, e o resto do dia por baixo">${h(EC.muda || '')}</textarea></label><div class="fila">${bt('Desenhar a próxima versão', () => desenharProxima(x), 'p')}${campoMotor('ec-motor', { metodo: 'desenhar_ecra', valor: '' })}</div></div>`;
+  const direita = !e || e.vazio ? pedir1 : `<div class="ecra ${EV.tam === 'tele' ? 'tele' : ''}" data-ecra="${h(`${e.id}|${it.id}`)}" data-nome="${h(`${x.nome}, próxima versão`)}"><p class="m">A abrir…</p></div>${e.its.length > 1 ? `<div class="fila junta">${e.its.map((y, i) => bt(`Versão ${i + 1}`, () => { EC.it = y.id; desenhar(); }, 'k', `aria-pressed="${y.id === it.id}"`)).join('')}</div>` : ''}`;
+  return cartao(`<div class="fila entre"><h2>${h(x.nome)} <small class="cg-tipo ${corTipo[x.tipo]}">${h(PK.nomeDe(PK.TIPOS_ECRA, x.tipo))}</small></h2>${bt(`Abrir em Código, ${x.codigo}`, abrirNoPlano({ passo: 'ecras', id: x.id, sub: S.sub }))}</div>${x.faz ? `<p>${h(x.faz)}</p>` : ''}
+<div class="lados dois ec-dois"><figure><figcaption><b>Hoje, na aplicação</b></figcaption>${verEcraHoje(x)}</figure><figure><figcaption><b>Próxima versão</b>${e && !e.vazio ? `<span class="e ${e.aprovado ? 'ok' : 'av'}">${h(maiuscula(estadoProposta(x, e)))}</span>` : ''}</figcaption>${direita}</figure></div>`, 'completo em-foco')
+    + (e && !e.vazio ? cartaoComentarios(e, abertas) + (e.aprovado ? cartaoAprovado(e, x) : cartaoSim(e, it)) + cartaoFio(`ecra:${e.id}`) : '');
+}
+document.addEventListener('input', (ev) => { if (ev.target.id === 'ec-muda') EC.muda = ev.target.value; });
+
 function guiadoEcras() {
-  const l = todosEcras();
+  const todos = todosEcras();
   if (porLer('mockups')) return '<p class="espera">A ler os ecrãs…</p>';
+  setTimeout(sincCod, 0);
+  const hoje = ecrasDeHoje();
+  const daHoje = new Map(hoje.map((x) => [x.id, proximaDe(x, todos)]));
+  const presos = new Set([...daHoje.values()].filter(Boolean).map((e) => e.id));
+  // O que já se fez, ou é o desenho de um ecrã que existe, vê-se nele: aqui ficam os que ainda não têm código.
+  const l = hoje.length ? todos.filter((e) => !presos.has(e.id) && !hoje.some((x) => x.id === e.codigo || x.desenho === e.id)) : todos;
+  const x = hoje.find((y) => `cod:${y.id}` === EC.id || (EC.id && (daHoje.get(y.id)?.id === EC.id || y.desenho === EC.id))) || (hoje.length && !l.some((e) => e.id === EC.id) ? hoje.find((y) => daHoje.get(y.id) && !daHoje.get(y.id).aprovado) || hoje[0] : null);
+  const topo = hoje.length ? cartao(`<h3>Os ecrãs de hoje <small>${hoje.length}</small></h3><p class="m">Lidos do código. Toque num, para o ver e desenhar a próxima versão.</p>${galeriaEcras(hoje, { escolhido: x?.id || '', aoTocar: (y) => { Object.assign(EC, { id: `cod:${y.id}`, it: '', muda: '' }); desenhar(); document.querySelector('.ec-dois')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, diz: (y) => h(estadoProposta(y, daHoje.get(y.id)) || (y.muda ? 'vai mudar' : '')) })}${barraFotos(hoje)}`, 'completo')
+    : ligada() && !oPlano().lido ? cartao(`<div class="fila entre"><p>${PCOD.aLerCod ? '<b>A ler os ecrãs que a aplicação já tem…</b>' : '<b>Esta aplicação já tem código.</b> Os ecrãs dela podem vir para aqui, para desenhar a próxima versão de cada um.'}</p>${PCOD.aLerCod ? '' : bt('Trazer os ecrãs que já existem', () => lerExistenteCod(), 'p')}</div>`) : '';
+  const novos = hoje.length ? (l.length ? '' : cartao(`<div class="fila entre"><p><b>Falta um ecrã que ainda não existe?</b> Desenhe-o; aprovado, passa para Código como novo.</p>${bt('Desenhar um ecrã novo', gerarEcra, 's')}</div>`)) : '';
+  if (x) { EC.id = `cod:${x.id}`; return topo + umEcraDeHoje(x) + novos + (l.length ? cartao(`<h3>Novos, ainda sem código</h3><div class="w">${l.map((e) => linhaSimples(`<b>${h(e.titulo)}</b>`, 'Abrir', () => { Object.assign(EC, { id: e.id, it: '' }); desenhar(); window.scrollTo(0, 0); }, estadoEcra(e)[0])).join('')}</div><div class="fila">${bt('Desenhar outro', gerarEcra, 's')}</div>`, 'completo') : ''); }
+  return topo + ecrasPorFazer(l);
+}
+function ecrasPorFazer(l) {
   const jornadas1 = jornadasUnicas();
   if (!l.length) {
     // Por onde começar: o que as pessoas fazem, passo a passo; senão, o que o negócio pede.
@@ -134,10 +200,10 @@ ${e.vazio ? '<p>Este ecrã ainda não tem nenhuma versão.</p>' : `${temApp ? `<
 <div class="fila junta">${bt('Abrir em tamanho real', async () => { const w = window.open('', '_blank'); const url = await enderecoEcra(e, it?.id); if (w) { w.opener = null; w.location = url; } else window.location.href = url; })}${e.repo ? bt('Editar o ficheiro', () => abrirFicheiro(e.ficheiro, e.titulo)) : ''}</div>`}
 <p class="m">${e.serve ? `<b>Cumpre:</b> «${h(e.serve)}» ` : ''}${elo(e.serve ? 'Mudar' : 'Dizer o que cumpre, e em que jornada está', () => ligarEcra(e))}</p>`, 'completo em-foco')
     + cartaoFio(`ecra:${e.id}`)
-    + (e.repo ? '' : cartao(`<div class="fila entre"><h3>Comentários no ecrã</h3>${bt('Comentar', () => comentarEcra(e))}</div>${e.notas.length ? `<div class="w">${[...abertas, ...e.notas.filter((x) => x.tratada)].map((x) => `<div class="r"><span>${x.parte ? `<b>${h(x.parte)}.</b> ` : ''}${h(x.texto)}<br><span class="m">${h(x.quem)}, ${quandoHora(x.em)}</span></span><span class="lado ${x.tratada ? 'm' : 'e av'}">${x.tratada ? 'Tratado' : 'Aberto'}</span></div>`).join('')}</div>` : '<p class="m">Diga o que mudava, parte a parte. Vai tudo junto com a próxima versão.</p>'}${e.vazio || (e.aprovado && !abertas.length) ? '' : `<div class="fila">${bt(abertas.length ? `Pedir uma versão com ${abertas.length === 1 ? 'este comentário' : `estes ${abertas.length} comentários`}` : 'Pedir outra versão', () => (abertas.length ? versaoNova(e)('') : janela('O que tem de mudar?', [{ id: 't', nome: 'Numa frase', tipo: 'texto', padrao: '', obrigatorio: true }], (v) => { setTimeout(() => correr(() => versaoNova(e)(v.t)), 0); }, { botao: 'Pedir' })), 's')}</div>`}`, 'completo'))
-    + (e.repo ? '' : e.aprovado ? cartao(`<h2>Aprovado. Já se pode construir</h2><p>${e.prova?.sim ? `${h(maiuscula(e.prova.quem))} percebeu-o sem ajuda, ${quandoHora(e.prova.em)}.` : 'Ninguém de fora o experimentou ainda.'}${e.ficheiro ? ` Está em ${h(e.ficheiro)}, e é o que a IA lê.` : ''}</p><div class="fila">${e.tarefa && lista(S.d.tarefas).some((t) => t.id === e.tarefa) ? bt('Abrir a mudança que o constrói', () => ir({ pag: 'Trabalho', tarefa: e.tarefa }), 'p') : bt('Pedir que se construa', () => construirEcra(e), 'p')}${bt('Ainda quero mudar', () => comentarEcra(e), 's')}</div>`, 'verde')
+    + (e.repo ? '' : cartaoComentarios(e, abertas))
+    + (e.repo ? '' : e.aprovado && !lista(S.d.tarefas).some((t) => t.id === e.tarefa) ? cartaoAprovado(e) : e.aprovado ? cartao(`<h2>Aprovado. Já se pode construir</h2><p>${e.prova?.sim ? `${h(maiuscula(e.prova.quem))} percebeu-o sem ajuda, ${quandoHora(e.prova.em)}.` : 'Ninguém de fora o experimentou ainda.'}${e.ficheiro ? ` Está em ${h(e.ficheiro)}, e é o que a IA lê.` : ''}</p><div class="fila">${e.tarefa && lista(S.d.tarefas).some((t) => t.id === e.tarefa) ? bt('Abrir a mudança que o constrói', () => ir({ pag: 'Trabalho', tarefa: e.tarefa }), 'p') : bt('Pedir que se construa', () => construirEcra(e), 'p')}${bt('Ainda quero mudar', () => comentarEcra(e), 's')}</div>`, 'verde')
       : e.vazio ? cartao(`<div class="fila">${bt('Desenhar agora', () => versaoNova(e)(e.m?.promptText || ''), 'p')}${bt('Deitar fora', descartarEcra(e), 'k perigo')}</div>`)
-        : cartao(`<h2>A pessoa percebeu sem eu explicar?</h2><p>Mostre o ecrã a alguém que não o viu nascer. Peça-lhe que faça uma coisa, e não ajude.</p>${e.prova && !e.prova.sim ? `<p class="m">Da última vez parou: ${h(e.prova.nota)}</p>` : ''}<div class="fila">${bt('Percebeu, aprovar', () => aprovarEcra(e, it.id, true), 'p')}${bt('Não percebeu', () => naoPercebeu(e, it.id), 's')}${bt('Deitar fora', descartarEcra(e), 'k perigo')}</div>${elo('Aprovar sem o mostrar a ninguém', () => aprovarEcra(e, it.id, false))}<p class="m">Só depois de aprovado se escreve código. Aprovar não muda a aplicação.</p>`, 'foco'));
+        : cartaoSim(e, it));
 }
 const descartarEcra = (e) => () => confirmar(`Deitar fora «${curto(e.titulo, 60)}»?`, 'Sai desta página. O que já está no repositório não muda.', async () => { const it = e.its.at(-1); if (it) await api(M({ id: e.id }, 'verdict'), { method: 'POST', body: { iterationId: it.id, verdict: 'discarded' } }); EC.id = ''; esquecer('mockups'); await carregar(); avisar('Deitado fora.'); }, 'Deitar fora');
 const ligarEcra = (e) => janela(e.titulo, [{ id: 'serve', nome: 'O que cumpre?', tipo: 'escolha', valor: e.serve, opcoes: [['', 'Ainda não sei'], ...todosRequisitos().filter((r) => !['test_case', 'out_of_scope'].includes(r.type)).map((r) => [r.title, curto(r.title, 90)])] }, { id: 'jornada', nome: 'Em que jornada está?', tipo: 'escolha', valor: e.jornada, opcoes: [['', 'Em nenhuma'], ...N().jornadas.map((j) => [j.id, j.titulo])] }, { id: 'situacao', nome: 'Em que situação?', valor: e.situacao, padrao: '', ajuda: 'Vazio: quando corre tudo bem.' }], (v) => { EC.jornada = null; return mudar('ecra_ligar', { id: e.id, ...v }, { calado: true }); });

@@ -169,10 +169,18 @@ function createSplitStoreLayer({
     if (recovered.length) console.log(`Projectos recuperados para o indice: ${recovered.join(', ')}`);
   }
 
-  async function readProjectBlob(projectId) {
-    if (loadedProjects.has(projectId)) {
-      return loadedProjects.get(projectId);
-    }
+  /**
+   * One reading of the disk at a time for each project. Two requests that arrive before it is in memory used to read it
+   * twice: the slower one put its copy over the first, and with it over whatever had been saved in between.
+   */
+  const reading = new Map();
+  function readProjectBlob(projectId) {
+    if (loadedProjects.has(projectId)) return Promise.resolve(loadedProjects.get(projectId));
+    if (!reading.has(projectId)) reading.set(projectId, readProjectFromDisk(projectId).finally(() => reading.delete(projectId)));
+    return reading.get(projectId);
+  }
+
+  async function readProjectFromDisk(projectId) {
     const filePath = path.join(projectsDir, projectFileName(projectId));
     if (await fileExists(filePath)) {
       const project = await readJson(filePath);
@@ -189,12 +197,13 @@ function createSplitStoreLayer({
     return null;
   }
 
-  async function writeProjectBlob(project) {
+  /** `naMemoria: false`: what is written is a shape for the disk, and the project in memory stays the one it is. */
+  async function writeProjectBlob(project, { naMemoria = true } = {}) {
     if (!project?.id) return;
     await fs.mkdir(projectsDir, { recursive: true });
     const filePath = path.join(projectsDir, projectFileName(project.id));
     await writeJson(filePath, project, { compact: true });
-    loadedProjects.set(project.id, project);
+    if (naMemoria) loadedProjects.set(project.id, project);
 
     const idx = await loadIndex();
     const entry = buildIndexEntry(project);

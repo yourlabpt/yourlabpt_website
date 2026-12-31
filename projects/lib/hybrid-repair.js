@@ -150,10 +150,7 @@ async function repairProjectRequirements({
     if (storeLayer.writeProjectBlob) {
       await storeLayer.writeProjectBlob(disk);
     }
-    storeLayer.loadedProjects?.set(project.id, {
-      ...project,
-      requirements: recovered.requirements,
-    });
+    storeLayer.loadedProjects?.set(project.id, Object.assign(project, { requirements: recovered.requirements }));
   }
 
   return {

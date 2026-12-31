@@ -10,6 +10,7 @@ const workspaceIo = require('./workspace-io');
 const crypto = require('crypto');
 const mockupSessions = require('./mockup-sessions');
 const secretBox = require('./secret-box');
+const nova = require('./nova');
 
 /**
  * A browser cannot put an Authorization header on an `<iframe src>`, and this app
@@ -136,6 +137,28 @@ function registerMockupRoutes(app, deps) {
   });
 
   /**
+   * When this is the next version of a screen that exists: what the code of that screen says today, for the drawing to
+   * start from it. Its page and its styles, up to what a model reads with care.
+   */
+  async function ecraDeHoje(project, sessionId) {
+    const n = nova.ler(project);
+    const id = n.ecras[sessionId]?.codigo;
+    const e = id && Object.values(n.codigos).flatMap((c) => c.ecras).find((x) => x.id === id);
+    if (!e?.cod?.fic || e.cod.saiu) return null;
+    const repository = workspaceIo.repositoryOf(project);
+    const ler = (f) => workspaceIo.readFile(dataDir, repository, f).catch(() => '');
+    const codigo = String(await ler(e.cod.fic) || '');
+    if (!codigo.trim()) return null;
+    const pasta = e.cod.fic.split('/').slice(0, -1).join('/');
+    const estilos = [];
+    for (const m of [...codigo.matchAll(/(?:href|from|import)\s*=?\s*\(?["']([^"']+\.css)[^"']*["']/gi)].slice(0, 3)) {
+      const f = m[1].startsWith('/') ? m[1].slice(1) : require('path').posix.normalize(`${pasta}/${m[1]}`);
+      if (!f.startsWith('..')) estilos.push(String(await ler(f) || ''));
+    }
+    return { nome: e.nome, faz: e.faz, mostra: e.mostra, accoes: e.accoes, ficheiro: e.cod.fic, codigo: codigo.slice(0, 26000), estilos: estilos.join('\n').slice(0, 14000) };
+  }
+
+  /**
    * One turn of the loop.
    *
    * Dispatched directly rather than through the Execução driver: `decideNext` never sees
@@ -156,7 +179,8 @@ function registerMockupRoutes(app, deps) {
       let previousHtml = previousId
         ? await mockupSessions.loadIterationHtml(blobDeps, project.id, previousId)
         : '';
-      if (!previousId) {
+      const deHoje = previousId ? null : await ecraDeHoje(project, session.id);
+      if (!previousId && !deHoje) {
         const existing = await workspaceIo.readFile(dataDir, workspaceIo.repositoryOf(project), workspaceIo.MOCKUP_ENTRY).catch(() => '');
         if (existing.trim()) { previousHtml = existing; seededFrom = workspaceIo.MOCKUP_ENTRY; }
       }
@@ -166,6 +190,8 @@ function registerMockupRoutes(app, deps) {
         session,
         requestText: String(req.body?.requestText || ''),
         previousHtml,
+        deHoje,
+        motor: typeof req.body?.motor === 'string' ? req.body.motor : null,
         actorUserId: req.auth?.user?.id || '',
       });
       if (produced?.error) return res.status(produced.status || 502).json({ message: produced.error });

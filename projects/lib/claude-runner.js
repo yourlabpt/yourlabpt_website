@@ -18,7 +18,8 @@ const secretBox = require('./secret-box');
 const yourlabSkills = require('./yourlab-skills');
 
 const FILE_NAME = 'claude-runner.secret.json';
-const IMAGE = 'yourlab/claude-runner';
+// The number goes up when the Dockerfile changes: a server that has the old one builds the new one.
+const IMAGE = 'yourlab/claude-runner:2';
 const IMAGE_DIR = path.join(__dirname, '..', 'runner');
 const MCP_NAME = 'yourlab-sessao';
 const LIMITS = { memory: '1500m', cpus: '2', minutes: 30, turns: 80 };
