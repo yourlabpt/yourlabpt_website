@@ -30,6 +30,10 @@ const PRIMEIRAS = ['valor', 'problema', 'promessa', 'essencial', 'parceiros', 'f
 const frase1 = (t) => (String(t || '').replace(/\s+/g, ' ').trim().match(/^.*?[.!?»](?=\s|$)/) || [String(t || '').trim()])[0];
 const bilhete = (title, x = {}) => ({ title, why: '', facts: [], decision: '', open: '', ...x });
 
+/** As escolhas de engenharia que os requisitos já dizem: a tecnologia numa caixa, e o resto na das grandes escolhas. */
+const escolhasDaCasa = (id) => todosRequisitos().filter((r) => !['test_case', 'out_of_scope'].includes(r.type) && etiquetaReq(r).grupo === 'engenharia' && (etiquetaReq(r).id === 'tecnologia') === (id === 'tech'));
+const bilheteDaEscolha = (r) => bilhete(r.title, { decision: r.shall || r.statement || '', why: r.rationale || '', facts: [nomeServe(rotuloDe(r.chave).serve) && `Serve: ${nomeServe(rotuloDe(r.chave).serve)}`].filter(Boolean), open: r.status === 'draft' ? 'Rascunho, por aprovar.' : '', accao: ['Abrir o requisito', async () => { fecharCaixa(); await ir({ pag: 'Requisitos' }); R1.vista = 'req'; R1.chave = r.chave; desenhar(); }] });
+
 function doQuadro(id) {
   const n = N();
   const raiz = S.sub ? n.blocos.find((b) => b.sub === S.sub) : null;
@@ -74,9 +78,14 @@ function doQuadro(id) {
     for (const d of lista(n.abertas).filter((x) => aqui(x.sub))) cards.push(bilhete(d.titulo, { facts: d.opcoes.map((o) => `${o.nome}. ${o.ganha || ''}`.trim()), open: 'Falta decidir.', accao: ['Decidir', () => ir({ pag: 'Decisões', vista: 'guiado' })] }));
     const ad = n.adiadas.filter((d) => aqui(d.sub));
     if (ad.length) cards.push(bilhete('Adiadas de propósito', { why: 'Cada uma espera pelo sinal que a acorda.', facts: ad.map((d) => `${d.titulo}: ${d.sinal}`), accao: ['Ver as adiadas', () => ir({ pag: 'Decisões', tab: 'Adiadas' })] }));
+    const feitas = escolhasDaCasa(id);
+    cards.unshift(...feitas.map(bilheteDaEscolha));
+    const porDecidir = lista(n.abertas).filter((x) => aqui(x.sub));
+    say = [porDecidir.length && `${porDecidir.length} por decidir: ${porDecidir.map((d) => String(d.titulo).replace(/^que ferramenta para:\s*/i, '').replace(/\?$/, '')).join('; ')}.`, feitas.length && `${conta(feitas.length, 'escolha feita', 'escolhas feitas')}: ${feitas.map((r) => r.title).join('; ')}.`].filter(Boolean).join(' ');
   }
   if (id === 'strategy') { const c = cicloAgora(); if (c) { say = `Agora: ${c.meta}`; cards.push(bilhete(`Ciclo ${c.numero}`, { decision: c.meta, facts: [c.ate && `Até ${c.ate}.`, conta(c.tarefas.length, 'tarefa', 'tarefas')].filter(Boolean), accao: ['Abrir o Plano', () => ir({ pag: 'Plano' })] })); } }
   if (id === 'tech' || id === 'deploy') { const a = n.alojamento || {}; if (a.sitio) { say = `Corre em ${a.sitio}.`; cards.push(bilhete('Onde corre', { decision: a.sitio, why: a.motivo, facts: [a.custo && `Custa ${a.custo} por mês.`].filter(Boolean), accao: ['Mudar', mudarAlojamento] })); } }
+  if (id === 'tech') { const l = escolhasDaCasa(id); if (l.length) { say = [say, `${l.map((r) => r.title).join('; ')}.`].filter(Boolean).join(' '); cards.push(...l.map(bilheteDaEscolha)); } }
   if (id === 'risk') {
     const rs = doProjecto('risks').map(textoDe).filter(Boolean);
     const ps = n.problemas.filter((p) => p.estado === 'aberto' && aqui(p.sub));
