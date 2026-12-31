@@ -518,5 +518,8 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Um ficheiro serve para tudo.** Lê-se no telemóvel, mostra-se em ecrã inteiro («Apresentar»: setas, toque ou clique) e guarda-se em PDF, uma página A4 deitada por ecrã. O que não couber numa página encolhe até caber.
     - **O preço diz o que inclui.** Três colunas: incluído, não incluído, e o que trata o cliente. Os custos de todos os meses têm página própria, e diz-se que estão fora do preço.
     - **Pode haver uma parte que não se paga em dinheiro,** em troca de outra coisa, e coisas pagas por inteiro ao começar. As contas dos pagamentos seguem as duas (`computePaymentMilestones`).
+    - **Por dentro.** Se se disserem, há mais três páginas: a parte principal e o que faz; os valores de cada fase em ecrãs, lógica e base de dados (a soma tem de dar o valor da fase, ou a proposta não se faz); e os módulos desenhados, com uma seta por ligação.
+    - **Paga ao assinar, e depois só o que aceita.** Com 0 % para o fim, não há pagamento final. A página dos pagamentos diz cada valor e quando, e destaca os maiores.
+    - **Prazo com meta e máximo,** o que já está decidido, e uma sugestão que se diz e não se exige.
     - **A proposta seguinte começa pela última,** com os mesmos valores e textos. O texto completo, com requisitos e entregas, continua em «Descarregar em texto».
     - Na plataforma, o documento corre numa origem só dele: mostra-se e imprime-se, e não lê nada da plataforma.

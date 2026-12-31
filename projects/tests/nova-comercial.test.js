@@ -130,6 +130,22 @@ describe('o que se paga em dinheiro, e o resto', () => {
     assert.equal((html.match(/<section class="slide/g) || []).length, 6);
     assert.equal((faz({}).html.match(/<section class="slide/g) || []).length, 5);
   });
+  it('sem nada para o fim, paga-se ao assinar e depois só cada entrega aceite', () => {
+    const { p, html } = faz({ finalPercent: 0 });
+    assert.deepEqual(p.milestones.map((m) => [m.key, m.amount]), [['initial', 700], ['phase_1', 650], ['phase_2', 650]]);
+    assert.ok(html.includes('Depois, só o que aceitar.') && !html.includes('Entrega final'));
+  });
+  it('os valores por dentro de cada fase têm de dar o valor dela', () => {
+    const certo = ['100 | 600 | Regar sozinha | 300 | Plantas', '1000 | 0 | | 0 |'];
+    assert.equal(faz({ parts: certo }).v.valid, true);
+    assert.ok(faz({ parts: certo }).html.includes('Regar sozinha'));
+    assert.match(faz({ parts: ['100 | 600 | x | 200 | y', certo[1]] }).v.errors.join(), /Por dentro de «MVP 1 · Semear», os valores somam 900, e a fase custa 1000/);
+  });
+  it('desenha os módulos, com uma seta por ligação, e no telemóvel diz a que se liga', () => {
+    const { html } = faz({ modules: ['Terra | Semear | a | Regar', 'Terra | *Regar | b | Colher; Vender', 'Casa | Vender | c', 'Casa | Colher | d | Vender', 'Dados | Base | todos guardam aqui'] });
+    assert.equal((html.match(/marker-end="url\(#seta\)"/g) || []).length, 4);
+    assert.ok(html.includes('modulo forte') && html.includes('Liga-se a: Colher, Vender') && html.includes('modulo  faixa'));
+  });
   it('leva as letras e o logótipo dentro, e não vai buscar nada à internet', () => {
     const { html } = faz({});
     assert.ok(html.includes('font/woff2;base64,') && html.includes('image/png;base64,'));

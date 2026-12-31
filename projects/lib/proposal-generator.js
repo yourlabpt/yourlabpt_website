@@ -156,6 +156,13 @@ const partesNovas = (raw) => ({
   deferName: textOr(raw?.deferName), deferNote: textOr(raw?.deferNote),
   monthlyCosts: normalizeStringArray(raw?.monthlyCosts).slice(0, 14), monthlyNote: textOr(raw?.monthlyNote),
   openQuestions: normalizeStringArray(raw?.openQuestions).slice(0, 10),
+  decided: normalizeStringArray(raw?.decided).slice(0, 10),
+  // The part the client buys for: {what it is, what it does}. And how it is made: each phase by dentro, and the modules.
+  highlight: textOr(raw?.highlight), highlightItems: normalizeStringArray(raw?.highlightItems).slice(0, 9),
+  parts: normalizeStringArray(raw?.parts).slice(0, 40), modules: normalizeStringArray(raw?.modules).slice(0, 24),
+  deadline: textOr(raw?.deadline), deadlineMax: textOr(raw?.deadlineMax),
+  // Said, and asked of nobody.
+  suggestion: textOr(raw?.suggestion),
 });
 
 function normalizeProposalConfig(raw, project) {
@@ -211,6 +218,11 @@ function validateProposalConfig(config) {
   const final = numberOr(config?.finalPercent, 0);
   if (initial + final > 100) errors.push('O que se paga ao começar e no fim não pode passar de 100 %.');
   if (numberOr(config?.deferPercent, 0) > 0 && !textOr(config?.deferName)) errors.push('Diga o que recebe em troca da parte que não se paga em dinheiro.');
+  for (const [i, x] of visual.partes(config).entries()) {
+    const fase = phases[i];
+    const certo = fase && Math.round(numberOr(fase.amount, 0) * (100 - numberOr(config?.deferPercent, 0))) / 100;
+    if (x && Math.abs(x.ecras + x.logica + x.dados - certo) > 0.01) errors.push(`Por dentro de «${fase.name}», os valores somam ${x.ecras + x.logica + x.dados}, e a fase custa ${certo}.`);
+  }
   if (initial < 0 || final < 0) errors.push('As percentagens não podem ser negativas.');
   const seen = new Set();
   for (const phase of phases) {
@@ -273,13 +285,8 @@ function computePaymentMilestones(config) {
     });
   });
 
-  milestones.push({
-    key: 'final',
-    label: 'No fim',
-    trigger: 'Com a entrega final aceite',
-    percent: finalPercent,
-    amount: finalAmount,
-  });
+  // «Paid only by what is accepted»: with nothing left for the end, there is no payment at the end.
+  if (finalPercent > 0) milestones.push({ key: 'final', label: 'No fim', trigger: 'Com a entrega final aceite', percent: finalPercent, amount: finalAmount });
 
   const milestoneTotal = milestones.reduce((sum, m) => sum + numberOr(m.amount, 0), 0);
   const roundingDelta = Math.round((total - milestoneTotal) * 100) / 100;
@@ -349,7 +356,12 @@ function renderProposalMarkdown(project, config) {
   lines.push('## Quando se paga', '', '| Pagamento | Quando | Valor | Parte |', '| --- | --- | ---: | ---: |');
   for (const m of payment.milestones) lines.push(`| ${m.label} | ${m.trigger} | ${formatMoney(m.amount, payment.currency)} | ${percentagem(m.percent)} |`);
   lines.push('');
+  const porDentro = visual.partes(config);
+  if (porDentro.some(Boolean)) parte('Por dentro de cada fase', ['| Fase | Ecrãs | Lógica | Base de dados |', '| --- | ---: | --- | --- |', ...porDentro.map((x, i) => (x ? `| ${config.phases[i].name} | ${formatMoney(x.ecras, payment.currency)} | ${formatMoney(x.logica, payment.currency)}. ${x.faz} | ${formatMoney(x.dados, payment.currency)}. ${x.guarda} |` : '')).filter(Boolean)].join('\n'));
+  const mods = visual.modulos(config);
+  if (mods.length) parte('Os módulos, e como se ligam', renderListMarkdown(mods.map((x) => `${x.nome}: ${x.faz}${x.liga.length ? `. Liga-se a: ${x.liga.join(', ')}` : ''}`)));
   parte('O que paga todos os meses', ensureArray(config.monthlyCosts).length > 1 ? [...config.monthlyCosts.flatMap((l, i) => [`| ${visual.partido(l).join(' | ')} |`, ...(i ? [] : [`|${visual.partido(l).map(() => ' --- |').join('')}`])]), '', textOr(config.monthlyNote)].join('\n') : '');
+  parte('Já decidido', renderListMarkdown(config.decided));
   parte('Falta decidir', renderListMarkdown(ensureArray(config.openQuestions).map((l) => visual.partido(l).filter(Boolean).join('. '))));
   parte('Condições', renderListMarkdown([`Esta proposta vale ${config.validityDays} dias.`, `Corrigimos erros sem custo durante ${config.warrantyDays} dias depois da entrega.`, ...normalizeStringArray(config.notes)]));
   return { markdown: lines.join('\n'), content: { payment, phases: config.phases } };
