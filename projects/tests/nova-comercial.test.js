@@ -81,6 +81,30 @@ describe('os pagamentos', () => {
   });
 });
 
+describe('uma proposta só para uma parte do plano', () => {
+  const { normalizeProposalConfig, computePaymentMilestones } = require('../lib/proposal-generator');
+  const c = {};
+  const fonte = require('fs').readFileSync(require('path').join(__dirname, '../public/nova/fases.js'), 'utf8');
+  require('vm').runInNewContext(`${fonte.slice(fonte.indexOf('const comValor'), fonte.indexOf('/** As condições, uma por fase'))}\nthis.comValor = comValor; this.frase = fraseDeFora;`, c);
+  it('as fases sem valor ficam de fora, e as outras contam-se de um em diante', () => {
+    const r = JSON.parse(JSON.stringify(c.comValor([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], (i) => ['', '1250,50', '0'][i])));
+    assert.deepEqual(r.phases, [{ id: 'b', name: 'B', amount: 1250.5, order: 1 }]);
+    assert.deepEqual(r.leftOut, [{ id: 'a', name: 'A' }, { id: 'c', name: 'C' }]);
+    assert.match(c.frase(r.leftOut)[0], /Estas fases ficam para depois.*A; C$/);
+    assert.equal(c.frase([]).length, 0);
+  });
+  it('o que se deixou de fora de propósito não conta como diferença, e uma fase nova conta', () => {
+    const p = projecto();
+    const todas = config(p);
+    const parte = normalizeProposalConfig({ ...todas, phases: todas.phases.slice(0, 1), leftOut: todas.phases.slice(1).map((f) => ({ id: f.id, name: f.name })) }, p);
+    nova.registarProposta(p, 'g1', { ...parte, payment: computePaymentMilestones(parte) });
+    pessoa(p, 'proposta_estado', { id: 'g1', estado: 'aceite' });
+    assert.deepEqual(ver(p).diferencas, []);
+    p.workspace.snapshot.phases.push(F(3, 'Relatórios'));
+    assert.deepEqual(ver(p).diferencas.map((x) => x.id.split(':')[0]), ['nova']);
+  });
+});
+
 describe('o que vai com uma tarefa', () => {
   it('leva a fase e o que o cliente aceitou, sem dinheiro, mesmo sem desenho', () => {
     const p = projecto({ workItems: [{ id: 't1', title: 'Aviso', linkedRequirementIds: ['R9'] }, { id: 't2', title: 'Outra' }] });

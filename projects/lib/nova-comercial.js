@@ -64,6 +64,7 @@ function normalizar(c) {
     propostas: Object.fromEntries(Object.entries(c?.propostas || {}).filter(([k, p]) => texto(k) && p).slice(-40).map(([k, p]) => [texto(k, 80), {
       estado: ESTADOS.includes(p.estado) ? p.estado : 'rascunho', feita: texto(p.feita, 40), em: texto(p.em, 40), por: texto(p.por, 80), nota: texto(p.nota, 600),
       fases: lista(p.fases).slice(0, 40).map((f) => ({ chave: texto(f.chave, 160), nome: texto(f.nome, 160), semanas: Math.max(0, Number(f.semanas) || 0), entregas: lista(f.entregas).map((x) => texto(x)).filter(Boolean).slice(0, 30) })),
+      deFora: lista(p.deFora).slice(0, 40).map((f) => ({ chave: texto(f?.chave, 160), nome: texto(f?.nome, 160) })).filter((f) => f.chave || f.nome),
       marcos: lista(p.marcos).slice(0, 44).map((m) => ({ id: texto(m.id, 40), nome: texto(m.nome, 200), quando: texto(m.quando, 200), fase: texto(m.fase, 160), estado: ['pedido', 'recebido'].includes(m.estado) ? m.estado : '', em: texto(m.em, 40), por: texto(m.por, 80) })),
     }])),
   };
@@ -75,6 +76,7 @@ function daConfig(config, agora) {
   return {
     estado: 'rascunho', feita: agora, em: agora, por: '', nota: '',
     fases: fases.map((f) => ({ chave: f.id, nome: f.name, semanas: f.durationWeeks, entregas: lista(f.deliverables) })),
+    deFora: lista(config?.leftOut).map((f) => ({ chave: f.id, nome: f.name })),
     marcos: lista(config?.payment?.milestones).map((m) => ({ id: m.key, nome: m.label, quando: m.trigger, fase: m.phaseOrder ? fases[m.phaseOrder - 1]?.id || '' : '', estado: '' })),
   };
 }
@@ -111,6 +113,8 @@ function diferencas(comercial, fases) {
     const falta = f.entregas.filter((x) => !tem.has(semAcento(x)));
     if (falta.length) l.push({ id: `ent:${f.chave}`, fase: agora.nome, chave: agora.chave, proposta: `Promete: ${falta.join('; ')}.`, plano: agora.entregas.length ? `Diz: ${agora.entregas.join('; ')}.` : 'Não diz o que se entrega.' });
   }
+  // Left out of the proposal on purpose: the client was told, so it is not a difference.
+  for (const x of lista(p.deFora)) { const f = acharFase(fases, x.chave, x.nome); if (f) usadas.add(f.chave); }
   for (const f of fases) if (!usadas.has(f.chave)) l.push({ id: `nova:${f.chave}`, fase: f.nome, chave: f.chave, proposta: 'Não fala desta fase.', plano: `Tem a fase «${f.nome}».` });
   return l;
 }

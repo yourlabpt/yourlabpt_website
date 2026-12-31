@@ -182,6 +182,8 @@ function normalizeProposalConfig(raw, project) {
     },
     customerRequestExcerpt: textOr(raw?.customerRequestExcerpt, defaults.customerRequestExcerpt),
     phases,
+    // Phases of the plan this proposal says nothing about, on purpose: priced another time.
+    leftOut: ensureArray(raw?.leftOut).map((phase) => ({ id: textOr(phase?.id), name: textOr(phase?.name) })).filter((phase) => phase.id || phase.name).slice(0, 40),
     initialPercent: Math.max(0, Math.min(100, numberOr(raw?.initialPercent, defaults.initialPercent))),
     finalPercent: Math.max(0, Math.min(100, numberOr(raw?.finalPercent, defaults.finalPercent))),
     validityDays: numberOr(raw?.validityDays, defaults.validityDays),

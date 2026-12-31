@@ -53,7 +53,8 @@ async function separarTexto(corpo, titulo) {
     + itens.map((x) => cartao(`<p class="m">${h(PARA_ONDE[x.onde] || x.onde)}</p><h3>${h(x.titulo)}</h3><p>«${h(x.citacao)}»</p>${x.feito ? estado(`${x.feito}, feito`) : `<div class="fila">${bt('Juntar', juntar(x), 's')}${bt('Ignorar', () => { itens.splice(itens.indexOf(x), 1); desenhar(); })}</div>`}`)).join(''));
 }
 const importarTexto = (so = '') => () => janela('Importar de um texto', [{ id: 'texto', nome: 'Cole o texto', padrao: '', tipo: 'texto', linhas: 12, obrigatorio: true }], async (v) => { await separarTexto({ texto: v.texto, so }, 'O que o texto diz'); }, { botao: 'Separar', texto: 'A IA separa o texto em partes. Aceita-as uma a uma.' });
-const gravarProjecto = (corpo, aviso = '') => pedir(P(), { method: 'PATCH', body: corpo }, aviso, 'projecto');
+// O plano lê as fases da vista da plataforma, e não só do projecto: relêem-se as duas.
+const gravarProjecto = (corpo, aviso = '') => pedir(P(), { method: 'PATCH', body: corpo }, aviso, 'projecto', 'nova');
 
 const UM_RASCUNHO = {
   jornadas: { titulo: 'Jornadas, em rascunho', nome: (x) => `${x.quem}: ${x.titulo}`, corpo: (x) => `${faixa(x)}${x.falha ? `<p class="m">${h(x.falha)}</p>` : ''}`, juntar: (x) => mudar('jornada_guardar', { ...x, sub: S.sub }, { calado: true }) },

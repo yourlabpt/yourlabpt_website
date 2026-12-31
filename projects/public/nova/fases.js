@@ -57,6 +57,13 @@ const NOME_PROPOSTA = { rascunho: ['Por enviar', ''], enviada: ['Enviada', 'av']
 const dinheiro = (n, moeda = 'EUR') => { try { return new Intl.NumberFormat('pt-PT', { style: 'currency', currency: moeda }).format(Number(n) || 0); } catch { return `${n} ${moeda}`; } };
 const propostasFeitas = () => lista(S.d.propostas?.proposals);
 const porEstado1 = (id, estado) => async () => { await mudar('proposta_estado', { id, estado }); };
+/** As fases com valor entram na proposta, por ordem; as outras ficam para outra vez, e sabe-se quais. */
+const comValor = (f, valor) => {
+  const todas = f.map((x, i) => ({ ...x, amount: Number(String(valor(i) || '').replace(',', '.')) || 0 }));
+  return { phases: todas.filter((x) => x.amount > 0).map((x, i) => ({ ...x, order: i + 1 })), leftOut: todas.filter((x) => !(x.amount > 0)).map((x) => ({ id: x.id, name: x.name })) };
+};
+/** O cliente lê o que ficou de fora, com o nome que a fase tem no plano. */
+const fraseDeFora = (fora) => (fora.length ? [`${fora.length === 1 ? 'Esta fase fica' : 'Estas fases ficam'} para depois, com orçamento próprio: ${fora.map((x) => x.name).join('; ')}`] : []);
 /** As condições, uma por fase, com o que ela já diz. O que se escreve aqui é só o que o plano não sabe: valores e palavras ao cliente. */
 const gerarProposta = async () => {
   const { config: c } = await api(`${P()}/proposal-config`);
@@ -69,14 +76,13 @@ const gerarProposta = async () => {
     { id: 'initialPercent', nome: 'Quanto paga ao começar (%)', tipo: 'number', valor: c.initialPercent }, { id: 'finalPercent', nome: 'Quanto paga no fim (%)', tipo: 'number', valor: c.finalPercent }, { id: 'validityDays', nome: 'Dias em que a proposta vale', tipo: 'number', valor: c.validityDays }, { id: 'warrantyDays', nome: 'Dias a corrigir erros sem custo', tipo: 'number', valor: c.warrantyDays },
     { id: 'exclusions', nome: 'O que não está incluído, um por linha', tipo: 'texto', valor: lista(c.exclusions).join('\n') }, { id: 'notes', nome: 'Condições, uma por linha', tipo: 'texto', valor: lista(c.notes).join('\n') },
   ], async (v) => {
-    const phases = f.map((x, i) => ({ ...x, order: i + 1, amount: Number(String(v[`v${i}`] || '').replace(',', '.')) || 0 }));
-    const sem = phases.find((x) => !x.amount);
-    if (sem) throw new Error(`Falta o valor de «${sem.name}».`);
+    const { phases, leftOut } = comValor(f, (i) => v[`v${i}`]);
+    if (!phases.length) throw new Error('Diga o valor de pelo menos uma fase.');
     const n = Object.fromEntries(['initialPercent', 'finalPercent', 'validityDays', 'warrantyDays'].map((k) => [k, Number(v[k])]));
     esquecer('propostas', 'nova');
-    await pedir(`${P()}/generate`, { method: 'POST', body: { mode: 'commercial', proposalConfig: { ...c, ...n, phases, summary: { ...s, businessContext: v.businessContext, solutionOverview: v.solutionOverview, scopeInPlainLanguage: v.scopeInPlainLanguage }, exclusions: linhasTexto(v.exclusions), notes: linhasTexto(v.notes) } } }, 'Proposta pronta. Leia-a antes de a enviar.', 'projecto', 'propostas', 'nova');
+    await pedir(`${P()}/generate`, { method: 'POST', body: { mode: 'commercial', proposalConfig: { ...c, ...n, phases, leftOut, summary: { ...s, businessContext: v.businessContext, solutionOverview: v.solutionOverview, scopeInPlainLanguage: v.scopeInPlainLanguage }, exclusions: [...linhasTexto(v.exclusions), ...fraseDeFora(leftOut)], notes: linhasTexto(v.notes) } } }, 'Proposta pronta. Leia-a antes de a enviar.', 'projecto', 'propostas', 'nova');
     if (S.pag === 'Plano') await irPlano('proposta');
-  }, { botao: 'Fazer a proposta', texto: 'O que se entrega em cada fase vem do plano. Aqui só se dizem os valores, e as palavras para o cliente.' });
+  }, { botao: 'Fazer a proposta', texto: 'O que se entrega em cada fase vem do plano. Aqui só se dizem os valores, e as palavras para o cliente. Uma fase sem valor fica fora desta proposta, e a proposta di-lo.' });
 };
 function linhaProposta(g) {
   const p = N().comercial?.propostas?.[g.id];

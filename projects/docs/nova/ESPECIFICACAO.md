@@ -510,3 +510,4 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
 - A equipa do dono pode ver as conversas dos clientes finais?
 - Pessoas diferentes por subprojecto, ou só por projecto?
 - Criar o repositório sozinho ao criar um projecto? Hoje pergunta se já existe, e há um botão para criar.
+42. **Uma proposta pode ser só de uma parte do plano,** a pedido do Tulio (31-12-2026). Em «Fazer a proposta», uma fase sem valor fica de fora. A proposta diz ao cliente quais ficaram para depois, com orçamento próprio. Quando ele aceita, essas fases não aparecem como diferenças entre o plano e a proposta; uma fase escrita depois aparece. Mudar uma fase em Plano, Fases mostra logo o que se mudou.
