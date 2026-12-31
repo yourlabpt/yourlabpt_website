@@ -18,6 +18,8 @@ function lerPlanoCod() {
   const outro = PCOD.chave && !PCOD.chave.startsWith(`${S.pid}/${S.sub}/`);
   if (outro) Object.assign(PCOD, { dados: null, sel: '', erro: '', r: null, vao: null });
   api(`${Q()}/nova/codigo?sub=${encodeURIComponent(S.sub)}`).then((d) => {
+    // A área chama-se aqui como em Requisitos.
+    for (const f of d.fontes) if (f.tipo === 'area') f.nome = nomeCapacidade(f.id.slice(5));
     PCOD.dados = d; PCOD.chave = k;
     if (d.trocas) { const c = oPlano(); for (const x of [...c.ecras, ...c.modulos, ...c.pecas]) for (const s of x.serve) if (d.trocas[s.id]) s.id = d.trocas[s.id]; }
     // O que estava escolhido já foi, ou já não existe: propõe-se o seguinte.
@@ -58,17 +60,19 @@ function pedirCod(passo, ha) {
   lerQuemFaz();
   const c = oPlano();
   // Quando tudo já tem código, pede-se uma mudança por palavras: sem elas não há nada a planear.
-  const soMudar = passo === 'pecas' && ha && c.modulos.every((m) => c.pecas.some((p) => p.modulo === m.id));
-  const [primeira, outra, diz] = soMudar ? ['', 'Planear esta mudança', 'Diz que classes entram, e o que muda nas que já existem. Depois vê o pedido inteiro.'] : DIZ_COD[passo];
+  const soMudar = passo === 'pecas' && ha && Boolean(c.lido);
+  // Um sistema a correr não tem «ecrãs que faltam»: tem o que se quer juntar. Sem o dizer, a IA inventa outro nome para o que já há.
+  const soJuntar = Boolean(c.lido) && ha && ['ecras', 'estrutura'].includes(passo);
+  const [primeira, outra, diz] = soJuntar ? ['', 'Pensar no que falta', passo === 'ecras' ? 'Diz que ecrãs entram para isso. Os que já existem não se repetem.' : 'Diz que módulos entram para isso. Os que já existem não se repetem.'] : soMudar ? ['', 'Planear esta mudança', 'Diz que classes entram, e o que muda nas que já existem. Depois vê o pedido inteiro.'] : DIZ_COD[passo];
   if (PCOD.aPensar) return cartao(`<p class="espera" role="status"><b>${PCOD.aPensar === passo ? 'A IA está a ler o projecto…' : 'A IA está noutro passo…'}</b> Pode demorar dois ou três minutos. Pode ir a outra página: o que ela trouxer fica aqui.</p>`);
   const mudar1 = c.lido && ha;
-  const dentro = `<div class="fila cg-pedir">${bt(ha ? outra : primeira, () => { if (soMudar && !campoDe('cg-mais').trim()) throw new Error('Escreva primeiro o que quer mudar ou juntar.'); return pedirPassoCod(passo); }, ha ? 's' : 'p')}${campoMotor('cg-motor', { metodo: METODO_COD[passo], valor: PCOD.motor })}</div><p class="m">${diz}</p>`;
+  const dentro = `<div class="fila cg-pedir">${bt(ha ? outra : primeira, () => { if ((soMudar || soJuntar) && !campoDe('cg-mais').trim()) throw new Error('Escreva primeiro o que quer mudar ou juntar.'); return pedirPassoCod(passo); }, ha ? 's' : 'p')}${campoMotor('cg-motor', { metodo: METODO_COD[passo], valor: PCOD.motor })}</div><p class="m">${diz}</p>`;
   const escreve = `<label class="campo"><span class="so-leitor">O que quer</span><textarea id="cg-mais" rows="2" placeholder="${{ ecras: 'Exemplo: o dono só usa o telemóvel', estrutura: 'Exemplo: os pagamentos vão ser trocados no próximo ano', tecnologia: 'Exemplo: quero manter tudo em TypeScript', pecas: soMudar ? 'Exemplo: quem paga recebe um recibo por email' : 'Exemplo: em Reservas falta cancelar' }[passo]}">${h(PCOD.mais)}</textarea></label>`;
   const fecha = `${PCOD.erro ? `<div class="alerta" role="alert"><p>${h(PCOD.erro)}</p>${/chave/i.test(PCOD.erro) ? bt('Ligar a IA', () => ir({ pag: 'Definições', tab: 'IA' })) : ''}</div>` : ''}${PCOD.r ? quemRespondeu(PCOD.r) : ''}`;
   if (soMudar) return cartao(`<h3>O que quer mudar ou juntar?</h3>${escreve}${dentro}${fecha}`);
-  const corpo = `${dentro}<details ${PCOD.mais || PCOD.erro ? 'open' : ''}><summary>Dizer o que quero</summary>${escreve}</details>${fecha}`;
+  const corpo = soJuntar ? `${escreve}${dentro}${fecha}` : `${dentro}<details ${PCOD.mais || PCOD.erro ? 'open' : ''}><summary>Dizer o que quero</summary>${escreve}</details>${fecha}`;
   // Num projecto que já existe, o que se vê primeiro é o que lá está.
-  return mudar1 && !PCOD.r && !PCOD.erro && !PCOD.mais ? cartao(`<details><summary>${{ ecras: 'Procurar com a IA ecrãs que faltam', estrutura: 'Procurar com a IA módulos que faltam', tecnologia: 'Comparar com outras tecnologias', pecas: 'Pedir à IA as peças dos módulos que faltam' }[passo]}</summary>${corpo}</details>`, 'junto') : cartao(corpo);
+  return mudar1 && !PCOD.r && !PCOD.erro && !PCOD.mais ? cartao(`<details><summary>${{ ecras: 'Juntar uma coisa nova, com a IA', estrutura: 'Juntar uma coisa nova, com a IA', tecnologia: 'Comparar com outras tecnologias', pecas: 'Pedir à IA as peças dos módulos que faltam' }[passo]}</summary>${corpo}</details>`, 'junto') : cartao(corpo);
 }
 
 // ---- o que já existe: lê-se, diz-se o que faz, e liga-se ---------------------------------------------------------------
@@ -90,7 +94,7 @@ async function lerExistenteCod(calado = false) {
   if (pid === S.pid) { esquecer('historico'); if (S.pag === 'Código' && !aEscrever()) desenhar(); }
 }
 /** De uns poucos de cada vez, até não haver mais ou alguém parar: o que já disse fica. */
-async function perceberCod() {
+async function perceberCod(outraVez = false) {
   const { pid, sub } = S;
   const motor = campoDe('cg-motor-ler');
   const p = { parar: false, faltam: PCOD.faltam, ditos: 0, custo: 0 };
@@ -99,7 +103,7 @@ async function perceberCod() {
   let salta = [];
   try {
     for (let i = 0; i < 30 && !p.parar; i += 1) {
-      const r = await api(`${Q()}/nova/codigo`, { method: 'POST', body: { accao: 'perceber', sub, motor, salta } });
+      const r = await api(`${Q()}/nova/codigo`, { method: 'POST', body: { accao: 'perceber', sub, motor, salta, outraVez } });
       if (pid !== S.pid) return;
       if (r.nada) break;
       S.d.nova = r.nova;
@@ -116,7 +120,7 @@ async function perceberCod() {
 }
 const QUAL_COD = { ecras: 'ecras', estrutura: 'modulos', pecas: 'pecas' };
 const sairamCod = (c, passo) => lista(c[QUAL_COD[passo]]).filter((x) => x.cod?.saiu);
-const porLigarCod = (c) => { const ha = new Set([...c.ecras, ...c.modulos, ...c.pecas].flatMap((x) => x.serve.map((s) => s.id))); return fontesCod().filter((f) => !ha.has(f.id) && ['requisito', 'regra', 'jornada', 'ecra', 'bloco'].includes(f.tipo)).length; };
+const porLigarCod = (c) => PK.porLigar(c, fontesCod()).length;
 function barraExistente(c) {
   const l = c.lido;
   const repo = Boolean(ligada());
@@ -124,8 +128,11 @@ function barraExistente(c) {
   const mal = PCOD.erroLer ? `<div class="alerta" role="alert"><p>${h(PCOD.erroLer)}</p></div>` : '';
   if (!l && !doCodigo1(c).length && c.feitos.length && repo) return cartao(`<div class="fila entre"><p><b>Este plano já mandou escrever código.</b> Leia-o, para ver o que já existe.</p>${bt('Ler o código', () => lerExistenteCod(), 'p')}</div>${mal}`);
   if (!l && !doCodigo1(c).length) return temDeOnde() || mal ? cartao(`<div class="fila entre"><p><b>${repo ? 'Este projecto já tem um repositório.' : 'Este projecto já tem ecrãs ou um desenho.'}</b> Pode partir do que lá está.</p>${bt(repo ? 'Ler o código que já existe' : 'Trazer para aqui', () => lerExistenteCod(), 'p')}</div>${mal}`) : '';
-  const falta = PK.porPerceber(c);
-  const n = falta.modulos.length + falta.ecras.length + falta.pecas.length;
+  const quantos = (f) => f.modulos.length + f.ecras.length + f.pecas.length;
+  const porVer = quantos(PK.porPerceber(c));
+  // A IA já viu tudo, e há coisas que não soube dizer: pode tentar-se outra vez, com outro modelo.
+  const outraVez = !porVer;
+  const n = porVer || quantos(PK.porPerceber(c, { outraVez: true }));
   PCOD.faltam = n;
   const v = PCOD.percebe;
   const soltos = [...c.ecras, ...c.modulos].filter((x) => PK.existe(x) && !x.serve.length).length;
@@ -135,7 +142,7 @@ function barraExistente(c) {
   lerQuemFaz();
   return cartao(`<div class="fila entre"><p><b>Do código que já existe:</b> ${conta(conta1('ecras'), 'ecrã', 'ecrãs')}, ${conta(conta1('modulos'), 'módulo', 'módulos')} e ${conta(conta1('pecas'), 'peça', 'peças')}${l ? `, lidos ${quando(l.em)}` : ''}.</p>${repo ? bt('Ler outra vez', () => lerExistenteCod(), prontas ? 'p' : 'k') : ''}</div>${prontas ? `<p>${prontas === 1 ? 'Um pedido deste plano já está feito' : `${prontas} pedidos deste plano já estão feitos`}. Leia outra vez, para o que se escreveu passar a contar como código que existe.</p>` : ''}
 ${v ? `<p class="espera" role="status"><b>A IA está a ler o código…</b> ${v.ditos ? `${conta(v.ditos, 'explicada', 'explicadas')}, faltam ${v.faltam}.` : `São ${v.faltam}.`} O que já disse fica.</p><div class="fila">${bt('Parar aqui', () => { v.parar = true; avisar('Acaba este grupo, e pára.'); })}</div>`
-    : n ? `<details class="cg-explicar" ${doCodigo1(c).some((x) => x.cod.visto) ? '' : PCOD.passo === 'ecras' ? 'open' : ''}><summary>Explicar com a IA o que falta (${n})</summary><div class="fila cg-pedir">${bt('Explicar', perceberCod, 's')}${campoMotor('cg-motor-ler', { metodo: 'codigo_ler', valor: '' })}</div><p class="m">Diz o que faz cada um, e liga-o à regra ou ao requisito que cumpre.${soltos ? ` ${soltos === 1 ? 'Um ecrã ou módulo ainda não está ligado' : `${soltos} ecrãs e módulos ainda não estão ligados`} a nada do projecto.` : ''}</p></details>` : ''}
+    : n ? `<details class="cg-explicar" ${doCodigo1(c).some((x) => x.cod.visto) ? '' : PCOD.passo === 'ecras' ? 'open' : ''}><summary>${outraVez ? `Ficaram ${n} por explicar ou por ligar` : `Explicar com a IA o que falta (${n})`}</summary><div class="fila cg-pedir">${bt(outraVez ? 'Tentar outra vez' : 'Explicar', () => perceberCod(outraVez), 's')}${campoMotor('cg-motor-ler', { metodo: 'codigo_ler', valor: '' })}</div><p class="m">Diz o que faz cada um em português simples, e liga-o à regra ou ao requisito que cumpre.${outraVez ? ' Com o Sonnet ou o Opus sai melhor do que com o rápido.' : ''}${soltos ? ` ${soltos === 1 ? 'Um ecrã ou módulo ainda não está ligado' : `${soltos} ecrãs e módulos ainda não estão ligados`} a nada do projecto.` : ''}</p></details>` : ''}
 ${mal}${l && (l.dificuldades.length || l.pecasFora) ? `<details><summary>O que vai custar a mudar</summary>${pts(l.dificuldades)}${l.pecasFora ? `<p class="m">Há mais ${l.pecasFora} peças pequenas que não estão aqui: ficaram as mais usadas. Todas se lêem no Desenho, nível Código.</p>` : ''}${l.testesSoltos ? `<p class="m">${conta(l.testesSoltos, 'ficheiro de testes experimenta', 'ficheiros de testes experimentam')} a aplicação inteira, e não uma peça.</p>` : ''}</details>` : ''}`, 'cg-lido');
 }
 /** Abre o código de uma peça, para o ler. */
@@ -151,17 +158,21 @@ async function verNoCodigo(path, linha = 0) {
 /** O que o projecto pede e ainda não está ligado a nada, com um palpite pelo nome. A pessoa confirma, e ligam-se todos de uma vez. */
 function ligarTudoCod() {
   const c = oPlano();
-  const servidos = new Set([...c.ecras, ...c.modulos, ...c.pecas].flatMap((x) => x.serve.map((s) => s.id)));
-  const l = fontesCod().filter((f) => !servidos.has(f.id) && ['requisito', 'regra', 'jornada', 'ecra', 'bloco'].includes(f.tipo));
+  const l = PK.porLigar(c, fontesCod());
   if (!l.length) throw new Error('O que o projecto pede já está todo ligado.');
   const alvos = [...c.ecras, ...c.modulos];
   const raiz = (t) => Fio.raizes(t);
-  const palpite = (f) => { const a = raiz(`${f.nome} ${f.texto}`); const n = alvos.map((x) => { const b = raiz(`${x.nome} ${x.faz} ${(x.mostra || []).join(' ')} ${(x.accoes || []).join(' ')}`); const doNome = raiz(x.nome); return [x, a.filter((r) => b.includes(r)).length + a.filter((r) => doNome.includes(r)).length * 2]; }).sort((p, q) => q[1] - p[1])[0]; return n?.[1] >= 2 ? n[0].id : ''; };
+  // Uma palavra que está em todo o lado não aproxima ninguém: vale o que é raro, e mais ainda se estiver no nome.
+  const palavras = alvos.map((x) => { const nome = new Set(raiz(x.nome)); return { x, nome, tudo: new Set([...nome, ...raiz(`${x.faz} ${(x.mostra || []).join(' ')} ${(x.accoes || []).join(' ')}`)]) }; });
+  const emQuantos = new Map(); for (const p of palavras) for (const r of p.tudo) emQuantos.set(r, (emQuantos.get(r) || 0) + 1);
+  const peso = (r) => Math.log((alvos.length + 1) / (emQuantos.get(r) || alvos.length));
+  const palpite = (f) => { const a = raiz(f.nome); const n = palavras.map((p) => [p.x, a.reduce((s, r) => s + (p.tudo.has(r) ? peso(r) * (p.nome.has(r) ? 2.5 : 1) : 0), 0) / Math.sqrt(1 + p.tudo.size / 30)]).sort((p, q) => q[1] - p[1]); return n[0]?.[1] >= 2.6 && n[0][1] > (n[1]?.[1] || 0) * 1.15 ? n[0][0].id : ''; };
   const vez = l.slice(0, 14);
-  janela('Ligar o que o projecto pede ao que o faz', vez.map((f, i) => ({ id: `f${i}`, nome: `${f.nomeTipo}: ${curto(f.nome, 90)}`, tipo: 'escolha', valor: palpite(f), opcoes: [['', 'Não ligar agora'], ...alvos.map((x) => [x.id, `${x.codigo} ${x.nome}`])] })), (v) => { const pares = vez.map((f, i) => ({ fonte: f.id, h: f.h, id: v[`f${i}`] })).filter((x) => x.id); if (!pares.length) throw new Error('Não escolheu nenhuma ligação.'); return mudarCod('codigo_ligar', { pares }); }, { botao: 'Ligar', texto: `O que já vem escolhido é um palpite pelas palavras: confirme-o.${l.length > vez.length ? ` São ${l.length}; aqui estão as primeiras ${vez.length}.` : ''}` });
+  janela('Ligar o que o projecto pede ao que o faz', vez.map((f, i) => ({ id: `f${i}`, nome: `${f.nomeTipo}: ${curto(f.nome, 90)}`, tipo: 'escolha', valor: palpite(f), opcoes: [['', 'Não ligar agora'], ...alvos.map((x) => [x.id, `${x.codigo} ${x.nome}`])] })), (v) => { const pares = vez.map((f, i) => ({ fonte: f.id, h: f.h, id: v[`f${i}`] })).filter((x) => x.id); if (!pares.length) throw new Error('Não escolheu nenhuma ligação.'); return mudarCod('codigo_ligar', { pares }); }, { botao: 'Ligar', texto: `O que já vem escolhido é um palpite pelas palavras: confirme-o. Vazio, é porque não me pareceu nenhum.${l.length > vez.length ? ` São ${l.length}; aqui estão as primeiras ${vez.length}.` : ''}` });
 }
 /** Dizer de que artefactos vem, sem passar pela janela inteira. */
 const ligarCod = (qual, x) => janela(`Ligar ${x.codigo} ${x.nome}`, [{ id: 'serve', nome: 'O que no projecto pede isto, ou o obriga?', tipo: 'varios', valor: x.serve.map((s) => s.id), opcoes: fontesCod().map((f) => [f.id, `${f.nomeTipo}: ${curto(f.nome, 120)}`]) }], (v) => { const de = new Map(fontesCod().map((f) => [f.id, f.h])); const h0 = new Map(x.serve.map((s) => [s.id, s.h])); return mudarCod('codigo_guardar', { qual, id: x.id, campos: { serve: v.serve.map((id) => ({ id, h: h0.get(id) || de.get(id) || '' })) } }, true); }, { botao: 'Ligar' });
+const juntarCod = (qual, x) => janela(`${x.nome} já existe`, [{ id: 'em', nome: 'Qual é, no código?', tipo: 'escolha', valor: '', opcoes: [['', 'Escolha'], ...oPlano()[qual].filter(PK.existe).map((y) => [y.id, `${y.codigo} ${y.nome}`])] }], async (v) => { if (!v.em) throw new Error('Escolha qual é.'); PCOD.sel = v.em; return mudarCod('codigo_juntar', { qual, id: x.id, em: v.em }); }, { botao: 'É este', texto: 'O que estava ligado a este passa para o que já existe, e este sai.' });
 const mudaCod = (qual, x) => janela(`O que mudar em ${x.nome}`, [{ id: 'muda', nome: 'O que tem de passar a fazer?', tipo: 'texto', linhas: 4, padrao: '', valor: x.muda, ajuda: 'Só o que muda. O resto fica como está. Vazio: não se muda nada.' }], (v) => mudarCod('codigo_guardar', { qual, id: x.id, campos: { muda: v.muda } }, true), { texto: 'Entra num pedido, com quem já depende disto.' });
 /** Um requisito para o que já está feito e ninguém tinha escrito. Quando se guardar, fica ligado. */
 async function requisitoDe(qual, x) {
@@ -183,15 +194,23 @@ async function porNoDesenho(m) {
   await mudarCod('codigo_guardar', { qual: 'modulos', id: m.id, campos: { serve: [...m.serve, { id: `bloco:${r.id}`, h: '' }] } }, true);
   avisar(`«${m.nome}» está no Desenho.`);
 }
+const semClassesCod = (c) => { const l = [...c.ecras, ...c.modulos].filter((x) => !x.cod); return l.length ? `${l.slice(0, 5).map((x) => `${h(x.codigo)} «${h(x.nome)}»`).join(', ')}${l.length > 5 ? ` e mais ${l.length - 5}` : ''} ${l.length > 1 ? 'estão' : 'está'} no plano, mas ainda não se disse que classes ${l.length > 1 ? 'os fazem' : 'o fazem'}. Diga-o em Classes e interfaces.` : c.lido ? 'Tudo o que está no plano já está no código.' : ''; };
 const estadoCod = (x) => (x.cod?.saiu ? '<small class="cg-tipo av">já não está no código</small>' : x.muda ? '<small class="cg-tipo av">vai mudar</small>' : PK.existe(x) ? '' : oPlano().lido ? '<small class="cg-tipo novo">por escrever</small>' : '');
+/** As peças do plano que estão num ficheiro, a começar pela que tem este nome, e o ecrã que elas mostram. */
+function pecasDoFicheiro(path, nome = '') {
+  const l = Object.entries(N().codigos || {}).flatMap(([sub, c]) => c.pecas.filter((p) => PK.existe(p) && p.ficheiro === path).map((p) => ({ ...p, sub, passo: 'pecas', ecraDele: c.ecras.find((e) => e.id === p.ecra) })));
+  const minhas = l.filter((p) => p.nome === nome || p.metodos.some((m) => m.assinatura.split('(')[0] === nome));
+  return (minhas.length ? minhas : l).slice(0, 4).flatMap((p) => [p, ...(p.ecraDele ? [{ ...p.ecraDele, sub: p.sub, passo: 'ecras' }] : [])]);
+}
+const abrirNoPlano = (x) => async () => { Object.assign(PCOD, { passo: x.passo, sel: x.id, filtro: x.passo === 'pecas' ? x.modulo || '' : '', acha: '' }); await ir({ pag: 'Código', sub: x.sub }); document.getElementById(`cg-${x.id}`)?.scrollIntoView({ block: 'center' }); };
+const eloPecaCod = (x) => `<button type="button" class="mp-elo cod" ${faz(abrirNoPlano(x))}>${h(x.codigo)} ${h(curto(x.nome, 60))}</button>`;
 /** O que uma página de um artefacto diz do código: que ecrãs, módulos e classes vieram dele. */
 function noPlanoDoCodigo(id) {
   const l = PK.ligadas(N().codigos, id);
   const t = id.startsWith('tarefa:') && Object.entries(N().codigos || {}).flatMap(([sub, c]) => c.feitos.filter((f) => `tarefa:${f.tarefa}` === id).flatMap((f) => f.pecas.map((p) => c.pecas.find((x) => x.id === p)).filter(Boolean).map((p) => ({ sub, passo: 'pecas', id: p.id, codigo: p.codigo, nome: p.nome }))));
   const todos = [...l, ...(t || [])];
   if (!todos.length) return '';
-  const abre = (x) => async () => { Object.assign(PCOD, { passo: x.passo, sel: x.id, filtro: '', acha: '' }); await ir({ pag: 'Código', sub: x.sub }); document.getElementById(`cg-${x.id}`)?.scrollIntoView({ block: 'center' }); };
-  return `<dt>No plano do código</dt><dd>${todos.slice(0, 8).map((x) => `<button type="button" class="mp-elo cod" ${faz(abre(x))}>${h(x.codigo)} ${h(curto(x.nome, 60))}</button>`).join('')}${todos.length > 8 ? `<span class="m">e mais ${todos.length - 8}</span>` : ''}</dd>`;
+  return `<dt>No plano do código</dt><dd>${todos.slice(0, 8).map(eloPecaCod).join('')}${todos.length > 8 ? `<span class="m">e mais ${todos.length - 8}</span>` : ''}</dd>`;
 }
 
 // ---- o desenho -------------------------------------------------------------------------------------------------------
@@ -201,8 +220,8 @@ function svgCod(l, setas, tipos, rotulo, atributo = 'data-cg') {
   if (!l.length) return '';
   const c0 = oPlano();
   // Muitos módulos juntos: por género, e as setas de um de cada vez.
-  const porTipo = tipos === PK.TIPOS_MODULO && l.length > 11;
-  const c = porTipo ? PK.cenaPorTipo(l, setas) : PK.cena(l, setas);
+  const porTipo = tipos === PK.TIPOS_MODULO ? l.length > 11 : tipos === PK.TIPOS_ECRA && l.length > 14;
+  const c = porTipo ? PK.cenaPorTipo(l, setas, tipos === PK.TIPOS_ECRA ? { grupos: tipos } : {}) : PK.cena(l, setas);
   const [id, defs] = pontaSvg();
   const perto = PCOD.sel ? new Set([PCOD.sel, ...setas.filter((s) => s.de === PCOD.sel || s.para === PCOD.sel).flatMap((s) => [s.de, s.para])]) : null;
   return `<div class="cd-desenho" data-vivo><svg class="ng cg-svg ${porTipo ? 'por-tipo' : ''}" style="min-width:${Math.round(Math.min(c.largura, Math.max(c.largura * 0.62, 320)))}px" width="${c.largura}" viewBox="0 0 ${c.largura} ${c.altura}" role="group" aria-label="${h(rotulo)}">${defs}${lista(c.titulos).map((t) => `<text class="cg-col" x="${t.x}" y="16">${h(t.nome)}</text>`).join('')}${c.fios.map((s) => `<path class="fio ${s.volta ? 'desvio' : ''} ${s.cumpre ? 'cumpre' : ''} ${PCOD.sel && s.de !== PCOD.sel && s.para !== PCOD.sel ? 'longe' : ''} ${PCOD.sel && s.para === PCOD.sel ? 'vem' : ''}" d="${s.d}" marker-end="url(#${id})"></path>`).join('')}${c.caixas.map((x) => { const t = partirT(x.nome, porTipo ? 27 : 24, porTipo ? 1 : 2); return `<g class="${corTipo[x.tipo] || ''} ${x.tipo === 'interface' ? 'promessa' : ''} ${c0.lido && !PK.existe(x) ? 'porfazer' : ''} ${x.muda ? 'muda' : ''} ${PCOD.sel === x.id ? 'escolhido' : ''} ${perto && !perto.has(x.id) ? 'longe' : ''}" role="button" tabindex="0" ${atributo}="${h(x.id)}" aria-label="${h(`${x.codigo} ${x.nome}`)}"><title>${h(x.faz)}</title><rect x="${x.x}" y="${x.y}" width="${c.w}" height="${c.h}" rx="10"></rect><text class="dito" x="${x.x + 12}" y="${x.y + 17}">${h(x.codigo)}${porTipo ? '' : ` · ${h(PK.nomeDe(tipos, x.tipo))}`}</text>${linhasSvg(t, x.x + 12, x.y + (t.length > 1 ? 33 : 38), 'nome', 'start', 16)}</g>`; }).join('')}</svg></div>`;
@@ -225,13 +244,21 @@ const cgNomes = (l, ids) => ids.map((x) => l.find((y) => y.id === x)).filter(Boo
 /** Abre o artefacto de onde a coisa vem, na página dele. */
 const abrirFonte = (f) => async () => {
   if (f.tipo === 'caixa') return ir({ pag: 'Caderno' });
+  if (f.tipo === 'area') { await ir({ pag: 'Requisitos' }); R1.vista = 'req'; R1.area = f.id.slice(5); return desenhar(); }
   if (['sequencia', 'estado', 'dados'].includes(f.tipo)) return ir({ pag: 'Desenho' });
   await ler('pasta', 'mockups');
   return abrirNo(f.id)();
 };
-const veioDe = (x) => (x.serve.length ? `<dt>Vem de</dt><dd>${x.serve.map((s) => { const f = fontesCod().find((y) => y.id === s.id); return f ? `<button type="button" class="cg-fonte ${s.h && s.h !== f.h ? 'mudou' : ''}" ${faz(abrirFonte(f))}><small>${h(f.nomeTipo)}</small> ${h(curto(f.nome, 130))}</button>` : PCOD.dados ? '<span class="cg-fonte mudou">Uma coisa que já não está no projecto</span>' : ''; }).join('')}</dd>` : `<dt>Vem de</dt><dd class="m">${PK.existe(x) ? 'Está feito, e ainda ninguém disse que regra ou requisito cumpre.' : 'Nada no projecto o pede: é uma ideia de quem planeou.'}</dd>`);
+const veioDe = (x) => (x.serve.length ? `<dt>Vem de</dt><dd>${x.serve.slice(0, PCOD.todas === x.id ? 99 : 8).map((s) => { const f = fontesCod().find((y) => y.id === s.id); return f ? `<button type="button" class="cg-fonte ${s.h && s.h !== f.h ? 'mudou' : ''}" ${faz(abrirFonte(f))}><small>${h(f.nomeTipo)}</small> ${h(curto(f.nome, 130))}</button>` : PCOD.dados ? '<span class="cg-fonte mudou">Uma coisa que já não está no projecto</span>' : ''; }).join('')}${x.serve.length > 8 && PCOD.todas !== x.id ? `<button type="button" class="cg-fonte" ${faz(() => { PCOD.todas = x.id; desenhar(); })}>e mais ${x.serve.length - 8}</button>` : ''}</dd>` : `<dt>Vem de</dt><dd class="m">${PK.existe(x) ? 'Está feito, e ainda ninguém disse que regra ou requisito cumpre.' : 'Nada no projecto o pede: é uma ideia de quem planeou.'}</dd>`);
+/** O que lhe vem do módulo em que está: não se diz que é dele, diz-se de quem é. */
+function peloModulo(c, qual, x) {
+  const m = qual === 'modulos' ? null : c.modulos.find((y) => (qual === 'pecas' ? y.id === x.modulo : y.ecras.includes(x.id)));
+  const l = m ? m.serve.filter((s) => !x.serve.some((y) => y.id === s.id)).map((s) => fontesCod().find((f) => f.id === s.id)).filter((f) => f && f.tipo !== 'decisao') : [];
+  return l.length ? `<dt>Pelo módulo</dt><dd>${l.slice(0, 4).map((f) => `<button type="button" class="cg-fonte" ${faz(abrirFonte(f))}><small>${h(f.nomeTipo)}</small> ${h(curto(f.nome, 100))}</button>`).join('')}</dd>` : '';
+}
 const dds = (l) => l.filter(([, v]) => v && v.length).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-const pts = (l) => (l.length ? `<ul>${l.map((x) => `<li>${h(x)}</li>`).join('')}</ul>` : '');
+/** Várias coisas curtas são etiquetas; frases são linhas, separadas por um traço. Nunca pontos de lista. */
+const pts = (l) => (!l.length ? '' : l.every((x) => x.length < 42) ? `<div class="cg-etiquetas">${l.map((x) => `<span>${h(x)}</span>`).join('')}</div>` : `<div class="cg-linhas">${l.map((x) => `<p>${h(x)}</p>`).join('')}</div>`);
 /** As peças que um ecrã põe a trabalhar: a página, o que ela chama, e as rotas que lhe respondem. */
 function doEcraCod(c, id) {
   const de = new Map(c.pecas.map((p) => [p.id, p]));
@@ -248,7 +275,7 @@ const CORPO_COD = {
 const TIPOS_COD = { ecras: PK.TIPOS_ECRA, modulos: PK.TIPOS_MODULO, pecas: PK.TIPOS_PECA };
 function linhaCod(c, qual, x) {
   const aberta = PCOD.sel === x.id;
-  return `<div class="cg-l ${aberta ? 'aberta' : ''} ${x.serve.length ? '' : 'solta'}" id="cg-${h(x.id)}"><button type="button" class="cg-topo" data-cg="${h(x.id)}" aria-expanded="${aberta}"><b class="cod">${h(x.codigo)}</b><span><b>${h(x.nome)}</b> <small class="cg-tipo ${corTipo[x.tipo]}">${h(PK.nomeDe(TIPOS_COD[qual], x.tipo))}</small>${estadoCod(x)}<span class="m">${h(x.faz) || (PK.existe(x) ? 'Ainda ninguém disse o que faz.' : '')}</span></span></button>${aberta ? `<dl>${CORPO_COD[qual](c, x)}${veioDe(x)}</dl><div class="fila junta">${bt('Mudar', () => editarCod(qual, x), 's')}${bt('Ligar', () => ligarCod(qual, x), x.serve.length ? 'k' : 's')}${PK.existe(x) && qual !== 'modulos' ? bt('Pedir uma mudança', () => mudaCod(qual, x)) : ''}${qual === 'ecras' && PK.existe(x) ? bt('Ver o código', () => verNoCodigo(x.cod.fic)) : ''}${qual === 'modulos' && !x.serve.some((s) => s.id.startsWith('bloco:')) ? bt('Pôr no Desenho', () => porNoDesenho(x)) : ''}${qual !== 'pecas' && !x.serve.some((s) => s.id.startsWith('requisito:')) ? bt('Escrever o requisito', () => requisitoDe(qual, x)) : ''}${qual === 'ecras' && !x.desenho ? bt('Desenhar este ecrã', () => desenharEcra({ novo: true, titulo1: x.nome, texto: [x.faz, x.mostra.length && `Mostra: ${x.mostra.join('; ')}.`, x.accoes.length && `Faz-se nele: ${x.accoes.join('; ')}.`].filter(Boolean).join('\n') })) : ''}${bt('Apagar', () => { PCOD.sel = ''; return mudarCod('codigo_apagar', { qual, ids: [x.id] }); })}</div>` : ''}</div>`;
+  return `<div class="cg-l ${aberta ? 'aberta' : ''} ${x.serve.length ? '' : 'solta'}" id="cg-${h(x.id)}"><button type="button" class="cg-topo" data-cg="${h(x.id)}" aria-expanded="${aberta}"><b class="cod">${h(x.codigo)}</b><span><b>${h(x.nome)}</b> <small class="cg-tipo ${corTipo[x.tipo]}">${h(PK.nomeDe(TIPOS_COD[qual], x.tipo))}</small>${estadoCod(x)}<span class="m">${h(x.faz) || (PK.existe(x) ? 'Ainda ninguém disse o que faz.' : '')}</span></span></button>${aberta ? `<dl>${CORPO_COD[qual](c, x)}${veioDe(x)}${peloModulo(c, qual, x)}</dl><div class="fila junta">${bt('Mudar', () => editarCod(qual, x), 's')}${bt('Ligar', () => ligarCod(qual, x), x.serve.length ? 'k' : 's')}${PK.existe(x) && qual !== 'modulos' ? bt('Pedir uma mudança', () => mudaCod(qual, x)) : ''}${qual === 'ecras' && PK.existe(x) ? bt('Ver o código', () => verNoCodigo(x.cod.fic)) : ''}${qual === 'modulos' && !x.serve.some((s) => s.id.startsWith('bloco:')) ? bt('Pôr no Desenho', () => porNoDesenho(x)) : ''}${qual !== 'pecas' && !x.serve.some((s) => s.id.startsWith('requisito:')) ? bt('Escrever o requisito', () => requisitoDe(qual, x)) : ''}${qual === 'ecras' && !x.desenho ? bt('Desenhar este ecrã', () => desenharEcra({ novo: true, titulo1: x.nome, texto: [x.faz, x.mostra.length && `Mostra: ${x.mostra.join('; ')}.`, x.accoes.length && `Faz-se nele: ${x.accoes.join('; ')}.`].filter(Boolean).join('\n') })) : ''}${qual !== 'pecas' && !x.cod && c[qual].some(PK.existe) ? bt('É um que já existe', () => juntarCod(qual, x)) : ''}${bt('Apagar', () => { PCOD.sel = ''; return mudarCod('codigo_apagar', { qual, ids: [x.id] }); })}</div>` : ''}</div>`;
 }
 const escolhas1 = (l, x) => l.filter((y) => y.id !== x?.id).map((y) => [y.id, `${y.codigo || ''} ${y.nome}`.trim()]);
 function editarCod(qual, x = null, antes = {}) {
@@ -281,7 +308,7 @@ const PASSO_VE = {
   ecras(c) {
     if (!c.ecras.length) return '';
     const quem = [...new Set(c.ecras.map((e) => e.quem || ''))];
-    return cartao(`<h3>Por onde se anda</h3>${svgCod(c.ecras, c.ecras.flatMap((e) => e.vai.map((x) => ({ de: e.id, para: x }))), PK.TIPOS_ECRA, 'Os ecrãs, e para onde se vai de cada um')}`, 'em-foco')
+    return cartao(`<h3>Por onde se anda</h3>${svgCod(c.ecras, c.ecras.flatMap((e) => e.vai.map((x) => ({ de: e.id, para: x }))), PK.TIPOS_ECRA, 'Os ecrãs, e para onde se vai de cada um')}${c.ecras.length > 14 ? '<p class="m">Toque num ecrã: a verde, para onde se vai dele; a azul, de onde se chega.</p>' : ''}`, 'em-foco')
       + cartao(quem.map((q) => grupoCod(q || 'Sem dizer de quem', c.ecras.filter((e) => (e.quem || '') === q), c, 'ecras')).join(''));
   },
   estrutura(c) {
@@ -307,7 +334,7 @@ const PASSO_VE = {
     const m = c.modulos.find((x) => x.id === PCOD.filtro);
     if (q) { const achei = c.pecas.filter((p) => `${p.codigo} ${p.nome} ${p.ficheiro} ${p.faz} ${p.metodos.map((x) => x.assinatura).join(' ')}`.toLowerCase().includes(q)); return cartao(`${procura}<p class="m">${achei.length ? conta(achei.length, 'peça', 'peças') : 'Nada com essas palavras.'}</p>${achei.slice(0, 60).map((p) => linhaCod(c, 'pecas', p)).join('')}`); }
     // Muitas peças não se lêem num desenho só: escolhe-se primeiro o módulo.
-    if (!m && c.pecas.length > 36) return cartao(`${procura}<h3>De que módulo?</h3><p class="m">São ${c.pecas.length} peças. Escolha um módulo, no desenho ou na lista.</p>${svgCod(c.modulos, c.modulos.flatMap((x) => x.usa.map((y) => ({ de: x.id, para: y }))), PK.TIPOS_MODULO, 'Os módulos. Toque num para ver as suas peças', 'data-cgm')}<div class="cg-mods">${[...PK.porOrdem(c.modulos), { id: '', codigo: '', nome: 'Sem módulo' }].map((x) => [x, c.pecas.filter((p) => p.modulo === x.id).length]).filter(([, n]) => n).map(([x, n]) => (x.id ? `<button type="button" class="cod-ia" data-cgm="${h(x.id)}">${h(x.codigo)} ${h(x.nome)} <small>${n}</small></button>` : '')).join('')}</div>${grupoCod('Sem módulo', c.pecas.filter((p) => !p.modulo), c, 'pecas')}`, 'em-foco');
+    if (!m && c.pecas.length > 36) return cartao(`${procura}<h3>De que módulo?</h3><p class="m">São ${c.pecas.length} peças. Escolha um módulo, no desenho ou na lista.</p>${svgCod(c.modulos, c.modulos.flatMap((x) => x.usa.map((y) => ({ de: x.id, para: y }))), PK.TIPOS_MODULO, 'Os módulos. Toque num para ver as suas peças', 'data-cgm')}<div class="cg-mods">${[...PK.porOrdem(c.modulos), { id: '', codigo: '', nome: 'Sem módulo' }].map((x) => [x, c.pecas.filter((p) => p.modulo === x.id).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([x, n]) => (x.id ? `<button type="button" class="cod-ia" data-cgm="${h(x.id)}">${h(x.codigo)} ${h(x.nome)} <small>${n}</small></button>` : '')).join('')}</div>${grupoCod('Sem módulo', c.pecas.filter((p) => !p.modulo), c, 'pecas')}`, 'em-foco');
     const dela = c.pecas.filter((p) => !m || p.modulo === m.id);
     // À volta do módulo: quem o usa e de quem precisa. Com muita gente, só os que falam com a peça escolhida.
     const viz = m ? c.pecas.filter((p) => p.modulo !== m.id && p.tipo !== 'teste' && dela.some((y) => PK.precisa(y).includes(p.id) || PK.precisa(p).includes(y.id))) : [];
@@ -321,7 +348,7 @@ const PASSO_VE = {
   pedidos(c) {
     const l = lista(PCOD.dados?.pedidos);
     if (!PCOD.dados) return '<p class="espera">A contar…</p>';
-    if (!l.length) return cartao(`<p><b>Não há nada para escrever.</b> ${c.lido ? 'Tudo o que está no plano já está no código.' : ''}</p><p class="m">Para mudar uma coisa que já existe, abra-a em Ecrãs ou em Classes e interfaces, e carregue em «Pedir uma mudança». Para uma coisa nova, junte o ecrã ou a classe.</p><div class="fila">${bt('Ir aos ecrãs', () => irPasso('ecras'), 's')}${bt('Ir às classes e interfaces', () => irPasso('pecas'), 's')}</div>`);
+    if (!l.length) return cartao(`<p><b>Não há nada para escrever.</b> ${semClassesCod(c)}</p><p class="m">Para mudar uma coisa que já existe, abra-a em Ecrãs ou em Classes e interfaces, e carregue em «Pedir uma mudança». Para uma coisa nova, junte o ecrã ou a classe.</p><div class="fila">${bt('Ir aos ecrãs', () => irPasso('ecras'), 's')}${bt('Ir às classes e interfaces', () => irPasso('pecas'), 's')}</div>`);
     const porIr = l.filter((t) => !t.tarefa);
     if (!PCOD.vao) PCOD.vao = new Set(porIr.slice(0, 1).map((t) => t.chave));
     const vao = porIr.filter((t) => PCOD.vao.has(t.chave));
@@ -333,7 +360,7 @@ ${porIr.length ? `<div class="fila">${bt(vao.length ? `Pôr ${conta(vao.length, 
   },
 };
 /** Os títulos e as listas do pedido, para se ler. O que se envia é o texto, tal e qual. */
-const textoCod = (t) => t.split('\n').map((l) => (l.startsWith('## ') ? `<h4>${h(l.slice(3))}</h4>` : `<p class="${/^ {2}/.test(l) ? 'dentro1' : ''}">${h(l.trim())}</p>`)).join('');
+const textoCod = (t) => t.split('\n').map((l) => (l.startsWith('## ') ? `<h4>${h(l.slice(3))}</h4>` : l.trim() ? `<p class="${/^ {2}/.test(l) ? 'dentro1' : ''}">${h(l.trim().replace(/^[-·•]\s+/, ''))}</p>` : '')).join('');
 const estadoTarefa1 = (t) => (t.status === 'completed' ? 'Feito' : t.status === 'waiting_review' ? 'Para rever' : t.forClaude ? 'A IA tem-no' : 'Por começar');
 async function enviarCod(vao) {
   const c = oPlano();
@@ -399,7 +426,7 @@ ${avisoMudados(c)}
 ${mudou.length && ha ? `<div class="alerta calma"><p><b>${mudou.map(nomeP).join(' e ')} ${mudou.length > 1 || /s$/.test(nomeP(mudou[0])) ? 'mudaram' : 'mudou'} depois disto.</b> Veja se ainda está certo${METODO_COD[p.id] ? ', ou peça à IA o que falta' : ''}.</p></div>` : ''}
 ${pedirCod(p.id, ha)}
 ${p.id === 'pedidos' && !c.pecas.length ? cartao(`<p>Os pedidos saem das classes e interfaces. Ainda não há nenhuma.</p>${bt('Ir às classes e interfaces', () => irPasso('pecas'), 'p')}`) : ''}
-${mal.length && p.id !== 'pedidos' ? cartao(`<h3>A acertar</h3><ul class="cg-mal">${mal.map((x) => `<li>${h(x)}</li>`).join('')}</ul>${sairamCod(c, p.id).length ? `<div class="fila">${bt(`Apagar os que saíram (${sairamCod(c, p.id).length})`, () => mudarCod('codigo_apagar', { qual: QUAL_COD[p.id], ids: sairamCod(c, p.id).map((x) => x.id) }), 's')}</div>` : ''}${['ecras', 'estrutura'].includes(p.id) && porLigarCod(c) ? `<div class="fila">${bt(`Ligar o que o projecto pede (${porLigarCod(c)})`, ligarTudoCod, 's')}</div>` : ''}`) : ''}
+${mal.length && p.id !== 'pedidos' ? cartao(`<h3>A acertar</h3><div class="cg-linhas cg-mal">${mal.map((x) => `<p>${h(x)}</p>`).join('')}</div>${sairamCod(c, p.id).length ? `<div class="fila">${bt(`Apagar os que saíram (${sairamCod(c, p.id).length})`, () => mudarCod('codigo_apagar', { qual: QUAL_COD[p.id], ids: sairamCod(c, p.id).map((x) => x.id) }), 's')}</div>` : ''}${['ecras', 'estrutura'].includes(p.id) && PK.propostos(c, QUAL_COD[p.id]).length ? `<div class="fila">${bt(`Tirar o que a IA propôs (${PK.propostos(c, QUAL_COD[p.id]).length})`, () => mudarCod('codigo_apagar', { qual: QUAL_COD[p.id], ids: PK.propostos(c, QUAL_COD[p.id]).map((x) => x.id) }), 's')}</div>` : ''}${['ecras', 'estrutura'].includes(p.id) && porLigarCod(c) ? `<div class="fila">${bt(`Ligar o que o projecto pede (${porLigarCod(c)})`, ligarTudoCod, 's')}</div>` : ''}`) : ''}
 ${duvidas.length ? cartao(`<h3>Só uma pessoa sabe</h3>${duvidas.map((q) => `<div class="fila entre cg-duvida"><p>${h(q)}</p>${bt('Guardar para perguntar', async () => { await api(`${P()}/questions`, { method: 'POST', body: { question: q, context: `Código, ${p.nome}`, status: 'open' } }); esquecer('projecto'); avisar('Está em Canvas, Perguntas.'); await carregar(); })}</div>`).join('')}`) : ''}
 ${PASSO_VE[p.id](c)}
 ${(ha || p.id === 'repositorios') && p.id !== 'pedidos' ? `<div class="fila cg-fim">${est === 'certo' ? `<p class="ok"><b>Disse que está certo.</b></p>${bt('Afinal não', () => mudarCod('codigo_certo', { passo: p.id, sim: false }, true))}` : bt(`Está certo, seguir para ${seguinte.nome}`, async () => { await mudarCod('codigo_certo', { passo: p.id }, true); await irPasso(seguinte.id); window.scrollTo(0, 0); }, 'p')}${est === 'certo' ? bt(`Ir para ${seguinte.nome}`, () => irPasso(seguinte.id), 'p') : ''}</div>` : ''}`;

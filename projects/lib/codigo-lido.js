@@ -21,7 +21,9 @@ const pastaDe = (p) => String(p).split('/').slice(0, -1).join('/');
 const semFim = (p) => base(p).replace(/(\.(test|spec|page|component))?\.[a-z]+$/i, '');
 const liso = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const novoId = (p) => `${p}_${crypto.randomUUID().slice(0, 8)}`;
-const frase = (t) => { const s = String(t || '').replace(/\s+/g, ' ').replace(/@\w+.*$/, '').trim(); if (/eslint|copyright|license|prettier|ts-(ignore|expect)|coding: ?utf|^!/i.test(s)) return ''; const m = s.match(/^.{8,300}?[.!?](?=\s|$)/); return (m ? m[0] : s).slice(0, 300); };
+/** Dates, plans and tasks in a comment tell its story, and not what the code does. */
+const semHistoria = (t) => String(t || '').replace(/\((?:[^()]*\b(?:PLAN|TODO|T\d+|decidido|decided|fase|phase|replaces|§)[^()]*|\d{4}-\d\d-\d\d[^()]*)\)/gi, '').replace(/^\s*(cortad[oa]|movid[oa]|moved|extracted|split) (de|from|out)\b.*$/i, '');
+const frase = (t) => { const s = semHistoria(t).replace(/\s+/g, ' ').replace(/ ([.,:;])/g, '$1').replace(/@\w+.*$/, '').trim(); if (/eslint|copyright|license|prettier|ts-(ignore|expect)|coding: ?utf|^!/i.test(s)) return ''; const m = s.match(/^.{8,300}?[.!?](?=\s|$)/); return (m ? m[0] : s).slice(0, 300); };
 
 // ---- the screens ---------------------------------------------------------------------------------------------
 const VISTA = /\.(tsx|jsx|vue|svelte|js|ts|html?)$/i;
@@ -200,7 +202,7 @@ function lerModulos(indice, leitura) {
   const out = [];
   for (const a of leitura.aplicacoes) {
     const l = a.partes.length ? a.partes.map((p) => ({ p, chave: `${a.id}/${p.id}` })) : [{ p: { ...a, tipo: 'modulo', rotas: [], tabelas: [] }, chave: a.id }];
-    for (const { p, chave } of l) out.push({ chave, app: a.id, nome: p.nome, appNome: a.nome, tipo: tipoDoModulo(a, p, p.caminhos.map((x) => daqui.get(x)).filter(Boolean)), faz: p.frase || frase(p.comentario), fontes: p.fontes, caminhos: p.caminhos, n: p.nFicheiros, linhas: p.linhas, rotas: lista(p.rotas).length, tabelas: lista(p.tabelas) });
+    for (const { p, chave } of l) out.push({ chave, app: a.id, nome: p.nome, appNome: a.nome, tipo: tipoDoModulo(a, p, p.caminhos.map((x) => daqui.get(x)).filter(Boolean)), faz: p.frase || frase(p.comentario), dito: !p.frase, fontes: p.fontes, caminhos: p.caminhos, n: p.nFicheiros, linhas: p.linhas, rotas: lista(p.rotas).length, tabelas: lista(p.tabelas) });
   }
   const vezes = new Map(); for (const m of out) vezes.set(liso(m.nome), (vezes.get(liso(m.nome)) || 0) + 1);
   for (const m of out) if (vezes.get(liso(m.nome)) > 1 && m.nome !== m.appNome) m.nome = `${m.nome} (${m.appNome})`;
@@ -397,11 +399,11 @@ function juntarLido(c, lido, { em = '', por = '' } = {}) {
       if (!y) { y = c[qual].find((z) => !z.cod && !tomados.has(z.id) && igual(z, x)); if (y) r.escritos += 1; }
       if (!y) { if (c[qual].length >= PC.MAX[qual]) continue; y = { id: novoId(qual.slice(0, 3)), codigo: PC.codigoNovo(c, qual), nome: x.nome, tipo: x.tipo, faz: x.faz, de: 'codigo', serve: [] }; c[qual].push(y); r.novos += 1; }
       if (!y.faz) y.faz = x.faz;
-      y.cod = { chave: x.chave, visto: y.cod?.visto === true, ...forma(x) };
+      y.cod = { chave: x.chave, visto: y.cod?.visto === true, dito: x.dito !== false && Boolean(x.faz) && y.faz === x.faz, ...forma(x) };
       tomados.add(y.id); mapa.set(x.chave, y.id);
     }
     // What left the code leaves the plan too, unless somebody said something about it: then it is a person who decides.
-    c[qual] = c[qual].filter((y) => { if (!y.cod || tomados.has(y.id)) return true; if (!y.cod.saiu) r.sairam += 1; y.cod.saiu = true; return y.de !== 'codigo' || y.serve.length > 0 || Boolean(y.muda) || Boolean(y.naoFaz); });
+    c[qual] = c[qual].filter((y) => { if (!y.cod || tomados.has(y.id)) return true; if (!y.cod.saiu) r.sairam += 1; y.cod.saiu = true; return y.de !== 'codigo' || y.serve.some((s) => !s.auto) || Boolean(y.muda) || Boolean(y.naoFaz); });
   };
   const semEspaco = (t) => liso(t).replace(/ /g, '');
   entra('ecras', lido.ecras, { igual: (z, x) => (z.caminho && z.caminho === x.caminho) || semEspaco(z.nome) === semEspaco(x.nome), forma: (x) => ({ fic: x.ficheiro }) });
@@ -430,4 +432,4 @@ function juntarLido(c, lido, { em = '', por = '' } = {}) {
   return r;
 }
 
-module.exports = { ler, juntarLido, ecrasDoCodigo, lerEcras, palavrasDe, idDe };
+module.exports = { ler, juntarLido, ecrasDoCodigo, lerEcras, palavrasDe, idDe, humano };

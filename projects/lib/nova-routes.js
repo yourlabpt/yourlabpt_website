@@ -294,7 +294,7 @@ function registerNovaRoutes(app, deps) {
         }
         let r = null;
         const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
-        const muda = [r.novos && `${r.novos} ${r.novos === 1 ? 'coisa nova' : 'coisas novas'}`, r.escritos && `${r.escritos} do plano já ${r.escritos === 1 ? 'está escrita' : 'estão escritas'}`, r.sairam && `${r.sairam} já não ${r.sairam === 1 ? 'está' : 'estão'} no código`].filter(Boolean);
+        const muda = [r.novos && `${r.novos} ${r.novos === 1 ? 'coisa nova' : 'coisas novas'}`, r.escritos && `${r.escritos} do plano já ${r.escritos === 1 ? 'está escrita' : 'estão escritas'}`, r.ligadas && `${r.ligadas} ${r.ligadas === 1 ? 'ligação' : 'ligações'} ao que o projecto diz`, r.sairam && `${r.sairam} já não ${r.sairam === 1 ? 'está' : 'estão'} no código`].filter(Boolean);
         return res.json({ ...saiu, comCodigo: Boolean(indice), contas: r, aviso: `${indice ? 'Li o código' : 'Li o que já havia no projecto'}: ${muda.join(', ') || 'nada de novo'}.` });
       }
       // The AI says what the code does and which line of the project it keeps, a few at a time; the page asks until nothing is left.
@@ -303,14 +303,14 @@ function registerNovaRoutes(app, deps) {
         const repository = gitRepositories.normalizeProjectRepository(req.loadedProject.repository);
         const reader = repository ? await workspaceSync.pickReader(repository, { remoteClient }) : null;
         const salta = (Array.isArray(req.body?.salta) ? req.body.salta : []).map(String).slice(0, 700);
-        const g = await codigo.porPerceber(req.loadedProject, sub, (p) => (reader && codeOutline.INDEXED.test(p) ? reader.readFile(p) : ''), { salta });
+        const g = await codigo.porPerceber(req.loadedProject, sub, (p) => (reader && codeOutline.INDEXED.test(p) ? reader.readFile(p) : ''), { salta, outraVez: req.body?.outraVez === true });
         if (!g) return res.json({ nada: true, faltam: 0 });
         const o = await runPack(g.pack, { projectId: req.loadedProject.id, project: req.loadedProject, snapshot: req.loadedProject.workspace?.snapshot || null, input: g.input, motor: String(req.body?.motor || '') });
         await recordAiRun({ updateStore, appendActivity }, req.loadedProject.id, req.auth.user.id, { title: novaIA.TITULOS[g.pack], ...(o.error ? { error: o.error } : { outcome: o }) }).catch(() => null);
         if (o.error) return res.status(o.status || 502).json({ message: o.error, falta: o.falta || '' });
         let n = 0; let faltam = 0;
         const passou = [...salta, ...g.ids];
-        const saiu = await mudar(req, 'nova_codigo_perceber', (project) => { n = codigo.juntarPercebido(project, sub, g.qual, o.result, g.ids); const f = PlanoCodigo.porPerceber(codigo.plano(project, sub)); const vistos = new Set(passou); faltam = [...f.modulos, ...f.ecras, ...f.pecas].filter((x) => !vistos.has(x.id)).length; return { aviso: '' }; });
+        const saiu = await mudar(req, 'nova_codigo_perceber', (project) => { n = codigo.juntarPercebido(project, sub, g.qual, o.result, g.ids); const f = PlanoCodigo.porPerceber(codigo.plano(project, sub), { outraVez: req.body?.outraVez === true }); const vistos = new Set(passou); faltam = [...f.modulos, ...f.ecras, ...f.pecas].filter((x) => !vistos.has(x.id)).length; return { aviso: '' }; });
         return res.json({ ...saiu, ditos: n, faltam, passou, quem: quemFoi(o), custoUsd: o.costUsd || 0, runId: o.runId || '' });
       }
       if (accao !== 'pedir') return res.status(400).json({ message: 'Não sei o que fazer com isso.' });

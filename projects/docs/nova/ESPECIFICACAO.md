@@ -479,8 +479,11 @@ O da aplicação DIGITU, com as peças do iOS, a pedido do Tulio (29-12-2026). A
     - **Parte do que já existe** (31-12-2026). Num projecto com repositório, ecrãs ou desenho, a página enche-se à primeira vez que se abre, sem gastar IA (`lib/codigo-lido.js`): os endereços a que o código responde e o que neles se lê, os módulos, a tecnologia em uso com as versões, as classes, interfaces e rotas com as assinaturas, e quem usa quem, do botão à rota que lhe responde. Só factos: o que ninguém escreveu fica por dizer.
     - **«Explicar com a IA»** lê as linhas de cada coisa e diz o que faz, o que não faz e que requisito ou regra cumpre (`codigo_ler`). Enche só o que estava vazio, uns poucos de cada vez, e não volta a perguntar pelo que já viu.
     - **Ler outra vez** muda os factos e nunca as frases nem as ligações. O que se planeou e já lá está passa a existir. O que saiu do código sai do plano, a não ser que alguém tenha dito alguma coisa dele.
+    - **As ligações que a leitura faz** refazem-se em cada leitura; as de uma pessoa nunca se mexem. Um ecrã liga-se aos requisitos que nomeiam os endereços que ele chama; um módulo, à sua parte do Desenho e à sua área de requisitos, que vale por todos os requisitos dela.
+    - **Num sistema que já corre não se pergunta «o que falta»:** diz-se o que se quer juntar. O que a IA propôs e não está no código tira-se de uma vez, ou diz-se que é outro nome para uma coisa que já existe (`codigo_juntar`).
     - **O que existe não se manda escrever.** «Pedir uma mudança», ou dizer o que se quer por palavras, põe no pedido só o que muda, e quem já depende disso.
     - **Tudo se liga:** à mão numa coisa, várias de uma vez com um palpite pelo nome, ou escrevendo o requisito que faltava. De um ecrã vai-se às classes, da classe ao código, ao módulo e ao requisito, e as páginas dos requisitos, dos ecrãs, do Desenho e das tarefas dizem que código é o seu (`ligadas`).
+38. **Sem pontos de lista,** a pedido do Tulio (31-12-2026). Várias coisas curtas são etiquetas; frases são linhas separadas por um traço. As listas numeradas ficam, porque a ordem conta. (`nova.css`, `pts` em `pagina-codigo.js`)
 
 ## Por decidir
 

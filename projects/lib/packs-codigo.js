@@ -105,7 +105,7 @@ const codigoLer = {
   ...comum, label: 'Perceber o código que já existe', skill: '_packs/codigo-ler', maxTokens: 9000,
   describe: { slice: 'O que o projecto diz, com uma referência por linha.', change: 'O que se encontrou no código: as pastas, as palavras dos ecrãs, ou as linhas de cada peça.' },
   inputError: ({ input }) => (lista(input?.itens).length ? '' : 'Não há nada por explicar.'),
-  change: ({ input }) => `${{ modulos: 'Módulos', ecras: 'Ecrãs', pecas: 'Peças de código' }[input.qual]} que já existem, por explicar:\n\n${lista(input.itens).map((x) => `### ${x.codigo} ${x.nome} (${x.tipo})${x.faz ? `\nJá se sabe que faz: ${x.faz}` : ''}\n${x.factos}`).join('\n\n')}`,
+  change: ({ input }) => `${{ modulos: 'Módulos', ecras: 'Ecrãs', pecas: 'Peças de código' }[input.qual]} que já existem, por explicar:\n\n${lista(input.itens).map((x) => `### ${x.codigo} ${x.nome} (${x.tipo})${x.faz ? `\n${x.dito ? 'O comentário que está no código' : 'Já se sabe que faz'}: ${x.faz}` : ''}\n${x.factos}`).join('\n\n')}`,
   contract: ({ input } = {}) => `Responda APENAS com este JSON, sem texto antes ou depois:\n{"itens":[{"codigo":"<o código dado>",${input?.qual === 'pecas' ? '' : '"nome":"<como lhe chama quem usa o sistema, até cinco palavras>",'}"faz":"<o que faz, numa frase>"${input?.qual === 'ecras' ? ',"quem":"<quem o usa; vazio se não se percebe>"' : ',"nao_faz":"<o que parece dele, e o código mostra que é de outro; vazio se não se percebe>"'},"vem":["<referência da linha do projecto que isto cumpre>"]}]}\nUm por cada um dos que recebeu, pela mesma ordem. Se o código não chega para saber o que faz, deixe «faz» vazio.`,
   validate(answer, { input }) {
     const de = new Map(lista(input.itens).map((x) => [x.codigo, x]));
@@ -113,13 +113,13 @@ const codigoLer = {
     const ha = new Set();
     const l = [];
     for (const x of raw) {
-      const eu = de.get(linha(x?.codigo, 12));
+      const eu = de.get(String(x?.codigo || '').match(/[A-Z]\d{1,3}/)?.[0] || '');
       if (!eu || ha.has(eu.id)) continue;
       ha.add(eu.id);
       const y = { id: eu.id, codigo: eu.codigo, nome: linha(x.nome, 80), faz: linha(x.faz, 400), naoFaz: linha(x.nao_faz, 300), quem: linha(x.quem, 80), serve: fontesDe(input, x.vem) };
       if (y.faz || y.serve.length) l.push(y);
     }
-    return { result: { itens: l, summary: `${l.length} explicados.` }, dropped: raw.filter((x) => !de.has(linha(x?.codigo, 12))).length };
+    return { result: { itens: l, vistos: [...ha], summary: `${l.length} explicados.` }, dropped: raw.filter((x) => !de.has(String(x?.codigo || '').match(/[A-Z]\d{1,3}/)?.[0] || '')).length };
   },
 };
 

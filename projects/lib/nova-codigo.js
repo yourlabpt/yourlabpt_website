@@ -21,7 +21,7 @@ const erro = (m) => { throw new Error(m); };
 const novoId = (p) => `${p}_${crypto.randomUUID().slice(0, 8)}`;
 
 // ---- what the plan is made from ------------------------------------------------------------------------------
-const NOMES = { razao: ['P', 'Porque se faz'], regra: ['G', 'Regra do negócio'], jornada: ['J', 'Jornada'], requisito: ['R', 'Requisito'], caixa: ['X', 'Do caderno de decisões'], ecra: ['S', 'Ecrã já desenhado'], bloco: ['B', 'Parte do Desenho'], estado: ['T', 'Por que estados passa'], dados: ['T', 'O que se guarda'], sequencia: ['Q', 'Sequência'], decisao: ['D', 'Decisão tomada'] };
+const NOMES = { razao: ['P', 'Porque se faz'], regra: ['G', 'Regra do negócio'], jornada: ['J', 'Jornada'], area: ['A', 'Área de requisitos'], requisito: ['R', 'Requisito'], caixa: ['X', 'Do caderno de decisões'], ecra: ['S', 'Ecrã já desenhado'], bloco: ['B', 'Parte do Desenho'], estado: ['T', 'Por que estados passa'], dados: ['T', 'O que se guarda'], sequencia: ['Q', 'Sequência'], decisao: ['D', 'Decisão tomada'] };
 const LUGAR = Object.keys(NOMES);
 /** The screens already drawn on the page Ecrãs: the ones being drawn there, and the ones kept in the repository. */
 function ecrasDesenhados(project) {
@@ -46,13 +46,18 @@ function fontes(project, sub = '') {
   const aqui = (x) => !sub || !x?.sub || x.sub === sub;
   const deSub = (id) => !sub || !n.etiquetas[id] || n.etiquetas[id] === sub;
   const f = novaFio.doProjecto(project);
-  const tipoReq = new Map([...lista(project.requirements).map((r) => [r.id, r]), ...lista(project.requirements).map((r) => [r.title, r])]);
+  // A test has the title of the requirement it tries: by name, only a requirement answers.
+  const tipoReq = new Map([...lista(project.requirements).filter((r) => !['test_case', 'out_of_scope'].includes(r.type)).map((r) => [r.title, r]), ...lista(project.requirements).map((r) => [r.id, r])]);
   for (const no of f.nos.values()) {
     if (!['razao', 'regra', 'requisito', 'bloco', 'decisao'].includes(no.tipo) || (no.fora && n.blocos.find((b) => b.id === no.ref)?.tipo === 'pessoa') || !deSub(no.ref)) continue;
-    const r = no.tipo === 'requisito' ? tipoReq.get(no.ref) || tipoReq.get(no.nome) : null;
+    const r = no.tipo === 'requisito' ? tipoReq.get(no.ref) || tipoReq.get(String(no.ref).split('/').pop()) || tipoReq.get(no.nome) : null;
     if (r && ['test_case', 'out_of_scope'].includes(r.type)) continue;
     por(no.tipo, no.ref, no.nome, no.frase, no.tipo === 'requisito' && (!r || r.type === 'functional') ? { caso: true } : {});
   }
+  // An area of requirements is the other name of a module: thirty requirements are tied in one go, and not one by one.
+  const titulos = lista(project.workspace?.snapshot?.requirements).map((a) => a.title);
+  const nomeDaArea = (a) => (a.title && titulos.filter((t) => t === a.title).length === 1 ? a.title : codigoLido.humano(a.capability));
+  for (const a of lista(project.workspace?.snapshot?.requirements)) { const l = lista(a.requirements).filter((r) => !['test_case', 'out_of_scope'].includes(r.type)); if (l.length > 1) por('area', a.capability, nomeDaArea(a), l.slice(0, 40).map((r) => r.title).join('; '), { n: l.length }); }
   for (const e of ecrasDesenhados(project).filter((x) => deSub(x.id))) por('ecra', e.id, e.nome, e.texto);
   for (const j of n.jornadas.filter(aqui)) por('jornada', j.id, `${j.titulo}${j.quem ? `, de ${j.quem}` : ''}`, JQ.resumo(j));
   for (const e of n.estados.filter(aqui)) por('estado', e.id, e.nome, Estados.paraLinhas(e.passos).split('\n').join('; '));
@@ -259,8 +264,13 @@ function lerExistente(project, sub, { indice = null, textos = new Map(), desenha
   const tarefas = new Map(workItems.getWorkItems(project).map((t) => [t.id, t]));
   const f = novaFio.doProjecto(project, { indice });
   const marca = new Map(fontes(project, sub).map((x) => [x.id, x.h]));
-  const liga = (y, ids) => { const ha = new Set(y.serve.map((s) => s.id)); for (const id of ids) if (marca.has(id) && !ha.has(id) && y.serve.length < 24) { ha.add(id); y.serve.push({ id, h: marca.get(id) }); } };
+  // The ties found by reading are found again each time; with the mark they had, so that a change since then is still told.
+  const eram = new Map();
+  const liga = (y, ids) => { const ha = new Set(y.serve.map((s) => s.id)); for (const id of ids) if (marca.has(id) && !ha.has(id) && y.serve.length < 60) { ha.add(id); y.serve.push({ id, h: eram.get(`${y.id}|${id}`) || marca.get(id), auto: true }); } };
   return mexer(project, sub, (c) => {
+    const quantas = () => [...c.ecras, ...c.modulos, ...c.pecas].reduce((n, x) => n + x.serve.length, 0);
+    const havia = quantas();
+    for (const x of [...c.ecras, ...c.modulos, ...c.pecas]) { for (const s of x.serve) if (s.auto) eram.set(`${x.id}|${s.id}`, s.h); x.serve = x.serve.filter((s) => !s.auto); }
     // What already had ties keeps the ones it has: somebody may have taken one away.
     const antes = new Set([...c.ecras, ...c.modulos, ...c.pecas].filter((x) => x.serve.length).map((x) => x.id));
     // What was asked and is finished is closed: if it is in the code it is found below, and if it is not it can be asked again.
@@ -271,16 +281,30 @@ function lerExistente(project, sub, { indice = null, textos = new Map(), desenha
     for (const e of ecrasDesenhados(project)) {
       if (sub && n0.etiquetas[e.id] !== sub) continue;
       let y = c.ecras.find((x) => x.desenho === e.id) || c.ecras.find((x) => !x.desenho && liso(x.nome) === liso(e.nome));
-      if (!y) { if (c.ecras.length >= PC.MAX.ecras) break; y = PC.FORMAS.ecras({ id: novoId('ecr'), codigo: PC.codigoNovo(c, 'ecras'), nome: e.nome, faz: texto(e.texto, 300), de: 'pessoa' }); c.ecras.push(y); r.novos += 1; c.v.ecras += 1; }
+      if (!y) { if (c.ecras.length >= PC.MAX.ecras) break; y = PC.FORMAS.ecras({ id: novoId('ecr'), codigo: PC.codigoNovo(c, 'ecras'), nome: e.nome, de: 'pessoa' }); c.ecras.push(y); r.novos += 1; c.v.ecras += 1; }
       y.desenho = e.id;
+      // What somebody asked the drawing to be is not what the screen does.
+      if (y.faz && e.texto && y.faz === texto(e.texto, 300)) y.faz = '';
       if (!antes.has(y.id)) liga(y, [`ecra:${e.id}`, `requisito:${e.serve}`, `jornada:${e.jornada}`]);
     }
     // The parts of the drawing: the ones with code are the modules that were just found; the others are still to write.
     const comPecas = new Set(blocos.map((b) => b.pai).filter(Boolean));
     const doBloco = new Map();
-    for (const b of blocos.filter((x) => !comPecas.has(x.id) && x.tipo !== 'pessoa')) {
+    const folhas = blocos.filter((x) => !comPecas.has(x.id) && x.tipo !== 'pessoa');
+    // Of all the parts of the drawing that touch a module, one is that module: the one with the same folder or the same name,
+    // and not the one that only has a file in there (the tables of every module belong to the database too).
+    const parecenca = (m, b) => {
+      const meus = pastasDe(m);
+      let n = liso(m.nome) === liso(b.nome) ? 60 : 0;
+      for (const p of meus) n += Math.max(0, ...b.ficheiros.map((q) => (p === q ? 40 : dentro(p, q) ? 12 + q.length / 10 : dentro(q, p) ? 1 : 0)));
+      return n;
+    };
+    const melhor = new Map(c.modulos.filter((m) => m.cod && !m.cod.saiu).map((m) => [m.id, folhas.map((b) => [b, parecenca(m, b)]).sort((x, y) => y[1] - x[1])[0]]).filter(([, x]) => x && x[1] >= 10).map(([id, x]) => [id, x[0]]));
+    const errada = new Set(); // modules that were tied to the wrong part by an earlier reading
+    for (const m of c.modulos) { const b = melhor.get(m.id); const tem = m.serve.filter((s) => s.id.startsWith('bloco:')); if (b && tem.length === 1 && tem[0].id !== `bloco:${b.id}`) { const antigo = folhas.find((x) => `bloco:${x.id}` === tem[0].id); if (!antigo || parecenca(m, antigo) < parecenca(m, b)) { m.serve = m.serve.filter((s) => s !== tem[0]); errada.add(m.id); } } }
+    for (const b of folhas) {
       let l = c.modulos.filter((m) => m.serve.some((s) => s.id === `bloco:${b.id}`));
-      if (!l.length && b.ficheiros.length) l = c.modulos.filter((m) => pastasDe(m).some((p) => b.ficheiros.some((q) => dentro(p, q) || dentro(q, p))));
+      l = [...new Set([...l, ...c.modulos.filter((m) => melhor.get(m.id) === b)])];
       if (!l.length) l = c.modulos.filter((m) => liso(m.nome) === liso(b.nome));
       if (!l.length && !(lido && (b.ficheiros.length || DE_FORA.includes(b.tipo))) && c.modulos.length < PC.MAX.modulos) {
         const t = `${b.tipo} ${b.nome}`;
@@ -293,8 +317,9 @@ function lerExistente(project, sub, { indice = null, textos = new Map(), desenha
         if (!m.faz) m.faz = b.frase;
         // The same part, in the drawing and here: that is a fact, whatever else somebody tied.
         if (!m.serve.some((s) => s.id.startsWith('bloco:'))) liga(m, [`bloco:${b.id}`]);
-        if (antes.has(m.id)) continue;
-        if (x) for (const t of ['regra', 'requisito', 'jornada', 'decisao', 'razao']) liga(m, x.itens[t].filter((k) => k.de !== 'talvez').map((k) => k.id));
+        if (antes.has(m.id) && !errada.has(m.id)) { if (x && !m.serve.some((s) => s.id.startsWith('area:'))) liga(m, lista(x.areas)); continue; }
+        if (x) liga(m, lista(x.areas));
+        if (x) for (const t of ['regra', ...(x.areas?.length ? [] : ['requisito']), 'jornada', 'decisao', 'razao']) liga(m, x.itens[t].filter((k) => k.de !== 'talvez').map((k) => k.id));
       }
     }
     for (const g of n0.ligacoes) for (const a of doBloco.get(g.de) || []) for (const b of doBloco.get(g.para) || []) if (a !== b && !a.cod && !a.usa.includes(b.id)) a.usa.push(b.id);
@@ -303,25 +328,39 @@ function lerExistente(project, sub, { indice = null, textos = new Map(), desenha
       const numeros = new Map([...f.nos.values()].filter((x) => x.tipo === 'requisito').map((x) => [String(x.ref).split('/').pop(), x.id]));
       const citam = new Map(indice.files.filter((x) => lista(x.cites).length).map((x) => [x.path, x.cites.map(([k]) => numeros.get(k)).filter(Boolean)]));
       for (const p of c.pecas) if (PC.existe(p) && !antes.has(p.id)) liga(p, [...[p.nome, ...lista(p.metodos).map((m) => m.assinatura.split('(')[0])].flatMap((k) => f.doCodigo(p.ficheiro, k).requisitos.map((x) => x.id)), ...lista(citam.get(p.ficheiro))]);
+      // A screen keeps the requirements that name the addresses it calls: its own file, and the ones made only for it.
+      const lugar = new Map(indice.files.map((x, i) => [x.path, i]));
+      const deQuantos = new Map(); for (const e of c.ecras) for (const x of lista(indice.files[lugar.get(e.cod?.fic)]?.imports)) deQuantos.set(x.to, (deQuantos.get(x.to) || 0) + 1);
+      for (const e of c.ecras) {
+        const eu = indice.files[lugar.get(e.cod?.fic)];
+        if (!eu || e.serve.some((s) => /^(requisito|area):/.test(s.id))) continue;
+        const seus = [eu, ...lista(eu.imports).filter((x) => deQuantos.get(x.to) === 1 && !indice.files[x.to]?.test).map((x) => indice.files[x.to])];
+        const vezes1 = new Map();
+        for (const x of seus) for (const h1 of lista(x.http)) { const f1 = indice.files[h1.f]; for (const q of f.doCodigo(f1.path, f1.symbols[h1.t]?.n || '').requisitos) vezes1.set(q.id, (vezes1.get(q.id) || 0) + 1); }
+        liga(e, [...vezes1].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([id]) => id));
+      }
       for (const e of c.ecras) if (!antes.has(e.id)) liga(e, c.pecas.filter((p) => p.ecra === e.id).flatMap((p) => p.serve.map((s) => s.id)));
     }
     if (c.v.ecras + c.v.estrutura !== vezes) for (const k of ['estrutura', 'tecnologia', 'pecas']) PC.marcarBase(c, k);
-    return { ...r, ecras: c.ecras.length, modulos: c.modulos.length, pecas: c.pecas.length };
+    return { ...r, ligadas: Math.max(0, quantas() - havia), ecras: c.ecras.length, modulos: c.modulos.length, pecas: c.pecas.length };
   });
 }
 
 const POR_LER = { modulos: 24, ecras: 30, pecas: 34 };
 /** The next things nobody has explained yet, as the AI reads them. `ficheiro(caminho)`: its text, or ''. null when there is nothing left. */
-async function porPerceber(project, sub, ficheiro, { salta = [] } = {}) {
+async function porPerceber(project, sub, ficheiro, { salta = [], outraVez = false } = {}) {
   const c = plano(project, sub);
-  const falta = PC.porPerceber(c);
+  const falta = PC.porPerceber(c, { outraVez });
   const fora = new Set(salta);
   const qual = ['modulos', 'ecras', 'pecas'].find((k) => falta[k].some((x) => !fora.has(x.id)));
   if (!qual) return null;
   // The pieces most things depend on come first: if a person stops, the important ones are said.
   const peso = new Map(); for (const p of c.pecas) for (const x of PC.precisa(p)) peso.set(x, (peso.get(x) || 0) + 1);
   const l = falta[qual].filter((x) => !fora.has(x.id)).sort((a, b) => (peso.get(b.id) || 0) - (peso.get(a.id) || 0)).slice(0, POR_LER[qual]);
-  const { fontes: fs, fora: naoCoube } = comRefs(fontes(project, sub));
+  // The areas stand for their requirements: a short list is read with more care than a long one.
+  const todas = fontes(project, sub);
+  const comArea = new Set(todas.filter((x) => x.tipo === 'area').map((x) => x.id.slice(5)));
+  const { fontes: fs, fora: naoCoube } = comRefs(todas.filter((x) => !(x.tipo === 'requisito' && comArea.has(x.id.slice(10, x.id.lastIndexOf('/')))) && !['bloco', 'decisao'].includes(x.tipo)));
   const nomes = (ids, k) => ids.map((x) => c[k].find((y) => y.id === x)?.nome).filter(Boolean);
   const trecho = async (p) => { const t = String(await Promise.resolve(ficheiro(p.ficheiro)).catch(() => '') || '').split('\n'); const de = Math.max(0, (p.cod?.l || 1) - 1); return t.slice(de, de + 45).join('\n').slice(0, 1500); };
   const factos = {
@@ -333,25 +372,27 @@ async function porPerceber(project, sub, ficheiro, { salta = [] } = {}) {
     ecras: (e) => [e.caminho && `Endereço: ${e.caminho}`, e.mostra.length && `Lê-se: ${e.mostra.join('; ')}`, e.accoes.length && `Botões: ${e.accoes.join('; ')}`, e.vai.length && `Vai para: ${nomes(e.vai, 'ecras').join(', ')}`, `Ficheiro: ${e.cod.fic}`],
     pecas: async (p) => [`Ficheiro: ${p.ficheiro}`, await trecho(p)],
   }[qual];
-  const itens = await Promise.all(l.map(async (x) => ({ id: x.id, codigo: x.codigo, nome: x.nome, tipo: x.tipo, faz: x.faz, factos: (await factos(x)).filter(Boolean).join('\n') })));
+  const itens = await Promise.all(l.map(async (x) => ({ id: x.id, codigo: x.codigo, nome: x.nome, tipo: x.tipo, faz: x.faz, dito: Boolean(x.cod?.dito) || PC.porTraduzir(x.faz), factos: (await factos(x)).filter(Boolean).join('\n') })));
   return { qual, ids: l.map((x) => x.id), pack: 'codigo_ler', input: { sub, sistema: sistemaDe(project, sub), fontes: fs, fora: naoCoube, qual, itens } };
 }
 /** Only what was empty is filled: a comment in the code, or a person, said it better. */
 function juntarPercebido(project, sub, qual, result, vistos = []) {
   return mexer(project, sub, (c) => {
     let n = 0;
-    for (const x of c[qual]) if (x.cod && vistos.includes(x.id)) x.cod.visto = true;
+    const respondeu = new Set(lista(result.vistos).length ? result.vistos : result.itens.map((x) => x.id));
+    for (const x of c[qual]) if (x.cod && vistos.includes(x.id) && respondeu.has(x.id)) x.cod.visto = true;
     const retrato = (x) => JSON.stringify([x.faz, x.naoFaz, x.serve.length, x.nome, x.quem]);
     for (const r of result.itens) {
       const x = c[qual].find((y) => y.id === r.id);
       if (!x) continue;
       const era = retrato(x);
-      if (!x.faz) x.faz = r.faz;
+      // A comment in the code is for who writes it. What the AI read there, in plain words, is better; a person's words stay.
+      if (r.faz && (!x.faz || x.cod?.dito || PC.porTraduzir(x.faz))) { x.faz = r.faz; if (x.cod) x.cod.dito = false; }
       if (qual !== 'ecras' && !x.naoFaz) x.naoFaz = r.naoFaz;
       // A folder's name is not what people call it; a class keeps the name it has in the code.
       if (qual !== 'pecas' && r.nome && x.de === 'codigo') x.nome = r.nome;
       if (qual === 'ecras' && !x.quem) x.quem = r.quem;
-      if (!x.serve.length) x.serve = r.serve;
+      if (!x.serve.some((s) => !s.id.startsWith('bloco:'))) x.serve = [...x.serve, ...r.serve.filter((s) => !x.serve.some((y) => y.id === s.id))];
       if (era !== retrato(x)) n += 1;
     }
     if (n) { c.v[PC.PASSO_DE[qual]] += 1; for (const k of ['estrutura', 'tecnologia', 'pecas']) PC.marcarBase(c, k); }

@@ -53,9 +53,9 @@
 
   // ---- o que se guarda ------------------------------------------------------------------------------------
   /** `h`: a marca do que o artefacto dizia quando se planeou. Se mudou, a coisa está por rever. */
-  const serve = (v) => { const ha = new Set(); return lista(v).map((x) => (typeof x === 'string' ? { id: x, h: '' } : { id: texto(x?.id, 160), h: texto(x?.h, 12) })).filter((x) => x.id && !ha.has(x.id) && ha.add(x.id)).slice(0, 24); };
+  const serve = (v) => { const ha = new Set(); return lista(v).map((x) => (typeof x === 'string' ? { id: x, h: '' } : { id: texto(x?.id, 160), h: texto(x?.h, 12), ...(x?.auto ? { auto: true } : {}) })).filter((x) => x.id && !ha.has(x.id) && ha.add(x.id)).slice(0, 60); };
   /** Onde está no código, quando já lá está: o ficheiro ou as pastas, a linha, e se entretanto saiu. */
-  const cod = (v) => (v && typeof v === 'object' && texto(v.chave) ? { chave: texto(v.chave, 300), fic: texto(v.fic, 300), l: Math.max(0, Math.round(Number(v.l) || 0)), fontes: [...new Set(lista(v.fontes).map((p) => texto(p, 300)).filter(Boolean))].slice(0, 40), n: Math.max(0, Math.round(Number(v.n) || 0)), linhas: Math.max(0, Math.round(Number(v.linhas) || 0)), saiu: v.saiu === true, visto: v.visto === true } : null);
+  const cod = (v) => (v && typeof v === 'object' && texto(v.chave) ? { chave: texto(v.chave, 300), fic: texto(v.fic, 300), l: Math.max(0, Math.round(Number(v.l) || 0)), fontes: [...new Set(lista(v.fontes).map((p) => texto(p, 300)).filter(Boolean))].slice(0, 40), n: Math.max(0, Math.round(Number(v.n) || 0)), linhas: Math.max(0, Math.round(Number(v.linhas) || 0)), saiu: v.saiu === true, visto: v.visto === true, dito: v.dito === true } : null);
   const base = (x) => ({ id: texto(x.id, 60), codigo: /^[A-Z]\d{1,3}$/.test(x.codigo) ? x.codigo : '', nome: linha(x.nome, 120) || 'Sem nome', faz: linha(x.faz, 500), serve: serve(x.serve), de: ['ia', 'codigo'].includes(x.de) ? x.de : 'pessoa', cod: cod(x.cod), muda: linha(x.muda, 900) });
   const ids = (v, n = 40) => [...new Set(lista(v).map((x) => texto(x, 60)).filter(Boolean))].slice(0, n);
   const FORMAS = {
@@ -126,9 +126,18 @@
   const nome = (x) => `${x.codigo ? `${x.codigo} ` : ''}«${x.nome}»`;
   const junta = (l, n = 5) => `${l.slice(0, n).map(nome).join(', ')}${l.length > n ? ` e mais ${l.length - n}` : ''}`;
   /** O que não bate certo num passo. `fontes`: o que o projecto diz, para saber o que ainda não tem ecrã. */
+  /** O que o projecto pede e nada daqui cumpre. Um requisito está cumprido quando alguém cumpre a área dele. */
+  function porLigar(c, fontes) {
+    const ha = new Set([...c.ecras, ...c.modulos, ...c.pecas].flatMap((x) => x.serve.map((s) => s.id)));
+    return fontes.filter((x) => (x.caso || ['regra', 'jornada', 'area', 'ecra'].includes(x.tipo)) && !ha.has(x.id) && !(x.tipo === 'requisito' && x.id.includes('/') && ha.has(`area:${x.id.slice(10, x.id.lastIndexOf('/'))}`)));
+  }
+  /** Num sistema que já existe, o que a IA propôs e não está lá: pode ser o que falta, ou outro nome para o que já há. */
+  const propostos = (c, qual) => (c.lido ? c[qual].filter((x) => x.de === 'ia' && !x.cod && !c.pecas.some((p) => p.modulo === x.id || p.ecra === x.id)) : []);
   function faltas(c, passo, fontes = []) {
     const f = [];
     const sairam = lista(c[{ ecras: 'ecras', estrutura: 'modulos', pecas: 'pecas' }[passo]]).filter((x) => x.cod?.saiu);
+    const props = passo === 'pecas' || !['ecras', 'estrutura'].includes(passo) ? [] : propostos(c, passo === 'ecras' ? 'ecras' : 'modulos');
+    if (props.length) f.push(`A IA propôs, e não está no código: ${junta(props, 8)}. Se é outro nome para uma coisa que já existe, abra-a e diga qual. Se não é preciso, tire-a.`);
     if (sairam.length) f.push(`Já não ${sairam.length > 1 ? 'estão' : 'está'} no código: ${junta(sairam)}. Não se mandam escrever outra vez. Apague-os, ou corrija onde estão.`);
     if (passo === 'ecras') {
       if (!c.ecras.length) return ['Ainda não há ecrãs.'];
@@ -142,9 +151,8 @@
       const ideias = semOrigem.filter((e) => !existe(e));
       if (feitosJa.length) f.push(`Já ${feitosJa.length > 1 ? 'existem, e ainda não se disse' : 'existe, e ainda não se disse'} o que os pede: ${junta(feitosJa)}.`);
       if (ideias.length) f.push(`Nada no projecto pede ${junta(ideias)}. Ligue-o ao que o pede, ou tire-o.`);
-      const servidos = new Set(c.ecras.flatMap((e) => e.serve.map((s) => s.id)));
-      const casos = fontes.filter((x) => x.caso && !servidos.has(x.id));
-      if (casos.length) f.push(`${casos.length === 1 ? 'Há uma coisa que as pessoas fazem e ainda não está ligada a nenhum' : `Há ${casos.length} coisas que as pessoas fazem e ainda não estão ligadas a nenhum`} ecrã: ${casos.slice(0, 5).map((x) => `«${x.nome}»`).join(', ')}${casos.length > 5 ? ` e mais ${casos.length - 5}` : ''}.`);
+      const casos = porLigar(c, fontes);
+      if (casos.length) f.push(`${casos.length === 1 ? 'Há uma coisa que o projecto pede e ainda não está ligada a' : `Há ${casos.length} coisas que o projecto pede e ainda não estão ligadas a`} nada daqui: ${casos.slice(0, 5).map((x) => `«${x.nome}»`).join(', ')}${casos.length > 5 ? ` e mais ${casos.length - 5}` : ''}.`);
     }
     if (passo === 'estrutura') {
       if (!c.modulos.length) return ['Ainda não há módulos.'];
@@ -180,7 +188,7 @@
       if (!c.pecas.length) return ['Ainda não há peças de código.'];
       const de = new Map(c.pecas.map((p) => [p.id, p]));
       const mod = new Map(c.modulos.map((m) => [m.id, m]));
-      const semM = c.modulos.filter((m) => !c.pecas.some((p) => p.modulo === m.id));
+      const semM = c.modulos.filter((m) => !existe(m) && !c.pecas.some((p) => p.modulo === m.id));
       if (semM.length) f.push(`Ainda sem peças: ${junta(semM)}.`);
       const semE = c.ecras.filter((e) => !c.pecas.some((p) => p.ecra === e.id));
       if (semE.length) f.push(`Nenhuma página mostra ${junta(semE)}.`);
@@ -212,7 +220,7 @@
 
   // ---- o que mudou no projecto depois de se planear ---------------------------------------------------------------
   const marca = (t) => { let x = 5381; for (const ch of String(t)) x = ((x * 33) ^ ch.codePointAt(0)) >>> 0; return x.toString(36); };
-  const marcaDe = (f) => marca(`${f.nome}|${f.texto || ''}`);
+  const marcaDe = (f) => f.h || marca(`${f.nome}|${f.texto || ''}`);
   /** Cada artefacto que mudou, ou desapareceu, com o que no plano se fez a partir dele. */
   function mudados(c, fontes) {
     const de = new Map(fontes.map((f) => [f.id, f]));
@@ -229,12 +237,17 @@
   /** O que no plano, em qualquer subprojecto, vem de um artefacto: para as outras páginas dizerem que código é o seu. */
   function ligadas(codigos, id) {
     const out = [];
-    for (const [sub, c] of Object.entries(codigos || {})) for (const [qual, passo] of [['ecras', 'ecras'], ['modulos', 'estrutura'], ['pecas', 'pecas']]) for (const x of lista(c[qual])) if (x.serve.some((s) => s.id === id) || (qual === 'ecras' && x.desenho && `ecra:${x.desenho}` === id)) out.push({ sub, passo, qual, id: x.id, codigo: x.codigo, nome: x.nome });
+    // Um requisito é também da área em que está escrito, e o módulo que a cumpre é dele.
+    const area = id.startsWith('requisito:') && id.includes('/') ? `area:${id.slice(10, id.lastIndexOf('/'))}` : '';
+    for (const [sub, c] of Object.entries(codigos || {})) for (const [qual, passo] of [['ecras', 'ecras'], ['modulos', 'estrutura'], ['pecas', 'pecas']]) for (const x of lista(c[qual])) if (x.serve.some((s) => s.id === id || (area && s.id === area)) || (qual === 'ecras' && x.desenho && `ecra:${x.desenho}` === id)) out.push({ sub, passo, qual, id: x.id, codigo: x.codigo, nome: x.nome });
     return out;
   }
   /** O que há por dizer do que já existe: sem frase, ou sem nada no projecto que o peça. */
   /** O que a IA já viu, e não soube dizer, fica para uma pessoa: não se volta a pagar por ele. */
-  const porPerceber = (c) => ({ modulos: c.modulos.filter((x) => existe(x) && !x.cod.visto && (!x.faz || !x.naoFaz || !x.serve.length)), ecras: c.ecras.filter((x) => existe(x) && !x.cod.visto && (!x.faz || !x.serve.length)), pecas: c.pecas.filter((x) => existe(x) && !x.cod.visto && x.tipo !== 'teste' && !x.faz) });
+  const porTraduzir = (t) => (String(t || '').match(/\b(the|and|with|from|this|for|of|its|when|every|which|to)\b/gi) || []).length >= 2 && !/\b(que|para|uma?|dos?|das?|não)\b/i.test(t);
+  const semNada = (x) => !x.serve.some((s) => !s.id.startsWith('bloco:'));
+  const falta1 = { modulos: (x) => !x.faz || x.cod.dito || porTraduzir(x.faz) || semNada(x), ecras: (x) => !x.faz || porTraduzir(x.faz) || semNada(x), pecas: (x) => x.tipo !== 'teste' && (!x.faz || porTraduzir(x.faz)) };
+  const porPerceber = (c, { outraVez = false } = {}) => Object.fromEntries(Object.entries(falta1).map(([k, f]) => [k, c[k].filter((x) => existe(x) && (outraVez || !x.cod.visto) && f(x))]));
   /** O que muda numa peça chama muitas vezes uma nova, pelo nome: tem de vir depois dela. */
   function ligarMuda(c) { for (const p of c.pecas) if (existe(p) && p.muda) for (const q of c.pecas) if (!existe(q) && q.id !== p.id && q.nome.length > 3 && !p.usa.includes(q.id) && new RegExp(`(^|[^\\w])${q.nome.replace(/[^\w]/g, '\\$&')}([^\\w]|$)`).test(p.muda)) p.usa.push(q.id); }
 
@@ -453,13 +466,13 @@
    * Muitos módulos: uma coluna por género, de fora para dentro, e cada um sempre no mesmo sítio. As setas todas juntas
    * não se lêem; quem desenha mostra as de um de cada vez.
    */
-  function cenaPorTipo(nos, setas, { w = 178, h = 50, vaoX = 62, vaoY = 12 } = {}) {
+  function cenaPorTipo(nos, setas, { grupos = null, w = 178, h = 50, vaoX = 62, vaoY = 12 } = {}) {
     const lugar = new Map();
     let x = 8;
     let alto = 0;
     const titulos = [];
     const MAX = 10;
-    for (const [k, n] of [['arranque', 'Arranque'], ['ecras', 'Ecrãs'], ['casos', 'Casos de uso'], ['regras', 'Regras'], ['dados', 'Dados'], ['fora', 'Ligações a fora'], ['comum', 'Comum']]) {
+    for (const [k, n] of grupos || [['arranque', 'Arranque'], ['ecras', 'Ecrãs'], ['casos', 'Casos de uso'], ['regras', 'Regras'], ['dados', 'Dados'], ['fora', 'Ligações a fora'], ['comum', 'Comum']]) {
       const l = nos.filter((y) => y.tipo === k);
       if (!l.length) continue;
       titulos.push({ nome: n, x });
@@ -475,5 +488,5 @@
     return { caixas: [...lugar.values()].map(({ x: cx, y, no }) => ({ ...no, x: cx, y })), fios, titulos, w, h, largura: x - vaoX + 56, altura: alto };
   }
 
-  return { cenaPorTipo, PASSOS, TIPOS_ECRA, TIPOS_MODULO, TIPOS_PECA, USOS, LETRA, MAX, FORMAS, PASSO_DE, DE_QUEM, MAX_POR_PEDIDO, nomeDe, normalizar, vazio, opcao, codigoNovo, escolhida, existe, ligarMuda, mudaDe, ligadas, porPerceber, porOrdem, voltas, precisa, faltas, mudouAntes, marcarBase, cheio, estado, marcaDe, mudados, pedidos, ecrasPorOrdem, pastaDoRepo, textoPedido, prontoQuando, experimentar, cena };
+  return { cenaPorTipo, PASSOS, TIPOS_ECRA, TIPOS_MODULO, TIPOS_PECA, USOS, LETRA, MAX, FORMAS, PASSO_DE, DE_QUEM, MAX_POR_PEDIDO, nomeDe, normalizar, vazio, opcao, codigoNovo, escolhida, existe, ligarMuda, mudaDe, ligadas, porPerceber, porTraduzir, porOrdem, voltas, precisa, faltas, mudouAntes, marcarBase, cheio, estado, porLigar, propostos, marcaDe, mudados, pedidos, ecrasPorOrdem, pastaDoRepo, textoPedido, prontoQuando, experimentar, cena };
 }));

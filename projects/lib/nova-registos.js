@@ -318,6 +318,20 @@ module.exports = function registos(h) {
       }
       return { aviso: conta ? `${conta === 1 ? 'Uma ligação feita' : `${conta} ligações feitas`}.` : 'Já estavam ligados.' };
     },
+    /** «É um que já existe»: o que se planeou era outro nome para uma coisa que o código já tem. As ligações passam para ela. */
+    codigo_juntar(n, a, ctx) {
+      const qual = ['ecras', 'modulos'].includes(a.qual) ? a.qual : erro('Não sei o que é isso.');
+      const c = oCodigo(n, a.sub);
+      const x = achar(c[qual], a.id, 'Isto');
+      const y = achar(c[qual], a.em, 'O que já existe');
+      if (x === y) erro('São a mesma coisa.');
+      const lixo = paraLixo(n, 'codigo', `${x.codigo} ${x.nome}`, { antes: JSON.parse(JSON.stringify({ ecras: c.ecras, modulos: c.modulos, pecas: c.pecas, repos: c.repos })), saem: [x.id], qual }, ctx, { codigo: texto(a.sub) });
+      for (const s of x.serve) if (!y.serve.some((z) => z.id === s.id) && y.serve.length < 60) y.serve.push(s);
+      if (qual === 'ecras' && !y.desenho) y.desenho = x.desenho;
+      for (const k of ['ecras', 'modulos', 'pecas']) for (const z of c[k]) { for (const campo of ['vai', 'usa', 'ecras']) if (Array.isArray(z[campo]) && z[campo].includes(x.id)) z[campo] = [...new Set(z[campo].map((v) => (v === x.id ? y.id : v)))].filter((v) => v !== z.id); if (z.modulo === x.id) z.modulo = y.id; if (z.ecra === x.id) z.ecra = y.id; }
+      c[qual] = c[qual].filter((z) => z !== x);
+      return { id: y.id, aviso: `${x.nome} passou a ser ${y.codigo} ${y.nome}.`, anular: lixo.id };
+    },
     codigo_como(n, a) {
       const c = oCodigo(n, a.sub);
       if (a.ordem !== undefined) c.ordem = a.ordem === 'modulo' ? 'modulo' : 'ecra';

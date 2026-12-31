@@ -153,6 +153,38 @@ test('pages built by functions that share one object: what one reads, who opens 
   assert.ok(![...c.modulos.flatMap((m) => m.cod.fontes), ...c.pecas.map((x) => x.ficheiro)].some((x) => /015f0bd9/.test(x)));
 });
 
+test('a test with the title of its requirement does not hide it, and a screen gets the requirements of the addresses it calls', () => {
+  const p = projecto({ requirements: [{ id: 'FR-1', title: 'Comprar', type: 'functional', shall: 'x', source: 'openspec' }, { id: 'TC-1', title: 'Comprar', type: 'test_case', source: 'openspec' }], workspace: { snapshot: { requirements: [{ capability: 'loja', title: 'Loja', requirements: [{ id: 'FR-1', title: 'Comprar', type: 'functional', shall: 'gravar em `POST /api/encomendas`', scenarios: [] }, { id: 'FR-2', title: 'Devolver', type: 'functional', shall: 'aceitar', scenarios: [] }] }] } } });
+  assert.ok(codigo.fontes(p).some((x) => x.id === 'requisito:loja/FR-1' && x.caso));
+  ler(p);
+  const c = codigo.plano(p);
+  assert.deepEqual(de(c.ecras, 'Produto').serve.map((s) => [s.id, s.auto]), [['requisito:loja/FR-1', true]]);
+  assert.deepEqual(PC.porLigar(c, codigo.fontes(p)).map((x) => x.id), ['area:loja', 'requisito:loja/FR-2']);
+  nova.aplicar(p, { op: 'codigo_ligar', args: { pares: [{ id: c.modulos[0].id, fonte: 'area:loja' }] } }, quem);
+  assert.deepEqual(PC.porLigar(codigo.plano(p), codigo.fontes(p)), [], 'quem cumpre a área cumpre os requisitos dela');
+  assert.ok(PC.ligadas(nova.ler(p).codigos, 'requisito:loja/FR-2').some((x) => x.id === c.modulos[0].id));
+});
+
+test('a module is tied to its own part of the drawing, and not to the one that only has a file in there', () => {
+  const p = projecto();
+  const bloco = (nome, ficheiros) => nova.aplicar(p, { op: 'bloco_criar', args: { nome, tipo: 'aplicacao', ficheiros } }, quem).id;
+  bloco('Base de dados', ['server/encomendas/guarda.ts']); const certo = bloco('Encomendas', ['server']);
+  ler(p);
+  const m = codigo.plano(p).modulos.find((x) => x.cod?.fontes.some((f) => f.startsWith('server')));
+  assert.deepEqual(m.serve.filter((s) => s.id.startsWith('bloco:')).map((s) => s.id), [`bloco:${certo}`]);
+});
+
+test('what the AI proposed can be another name for what exists: the ties go to it, and «Anular» brings it back', () => {
+  const p = projecto(); ler(p);
+  const c = codigo.plano(p); const [a] = c.modulos;
+  const n = nova.aplicar(p, { op: 'codigo_guardar', args: { qual: 'modulos', campos: { nome: 'Vendas', tipo: 'casos', serve: [{ id: 'requisito:r2', h: '' }] } } }, quem);
+  const r = nova.aplicar(p, { op: 'codigo_juntar', args: { qual: 'modulos', id: n.id, em: a.id } }, quem);
+  assert.ok(codigo.plano(p).modulos.find((x) => x.id === a.id).serve.some((s) => s.id === 'requisito:r2'));
+  assert.ok(!codigo.plano(p).modulos.some((x) => x.id === n.id));
+  nova.aplicar(p, { op: 'recuperar', args: { id: r.anular } }, quem);
+  assert.ok(codigo.plano(p).modulos.some((x) => x.id === n.id));
+});
+
 test('without a repository, the drawn screens and the parts of the drawing are the start', () => {
   const p = projecto();
   const a = nova.aplicar(p, { op: 'bloco_criar', args: { nome: 'Site da loja', frase: 'Onde se compra', tipo: 'aplicacao' } }, quem);
@@ -183,7 +215,7 @@ test('the AI is asked only for what nobody said, gets the lines of the code, and
     if (!g) break;
     vistos.push(g.qual); salta = [...salta, ...g.ids];
     if (g.qual === 'pecas') { assert.ok(g.input.itens.every((x) => x.nome !== 'encomendar'), 'já tem comentário'); assert.match(g.input.itens.find((x) => x.nome === 'Produto').factos, /fetch\("\/api\/encomendas"/); }
-    codigo.juntarPercebido(p, '', g.qual, { itens: g.input.itens.slice(0, 1).map((x) => ({ id: x.id, nome: 'Outro nome', faz: 'Faz isto.', naoFaz: '', quem: 'Cliente', serve: [] })) }, g.ids);
+    codigo.juntarPercebido(p, '', g.qual, { itens: g.input.itens.slice(0, 1).map((x) => ({ id: x.id, nome: 'Outro nome', faz: 'Faz isto.', naoFaz: '', quem: 'Cliente', serve: [] })), vistos: g.ids }, g.ids);
   }
   assert.deepEqual(vistos, ['modulos', 'ecras', 'pecas']);
   const c = codigo.plano(p);

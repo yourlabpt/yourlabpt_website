@@ -48,7 +48,7 @@ function investigar(id = '') {
 const pontaDe = (m) => m.areas[0] || m.blocos[0];
 
 // ---- abrir uma coisa, para ler --------------------------------------------------------------
-const partido = (t) => String(t || '').split(/\n{2,}|\n(?=\s*(?:[-*]|\d+\.)\s)/).map((x) => semMarcas(x)).filter(Boolean).map((x) => `<p>${h(x.replace(/^[-*]\s+/, '• '))}</p>`).join('');
+const partido = (t) => String(t || '').split(/\n{2,}|\n(?=\s*(?:[-*]|\d+\.)\s)/).map((x) => semMarcas(x)).filter(Boolean).map((x) => `<p>${h(x.replace(/^[-*]\s+/, ''))}</p>`).join('');
 const verRazao = (no) => abrirEcra(no.nome, () => {
   const i = S.sub ? -1 : seguidas().findIndex((q) => q.id === no.ref);
   return cartao(`<p class="m">Uma razão do negócio</p><div class="mp-texto">${partido(no.frase)}</div><div class="fila">${bt('Mudar no Canvas', async () => { await ir({ pag: 'Canvas', sub: '', vista: 'guiado' }); if (i >= 0) { S.qn = i; desenhar(); } }, 's')}</div>`, 'foco') + cartaoFio(no.id);
@@ -83,7 +83,8 @@ async function verFuncao(path, s) {
     if (!f) return '<p class="espera">A abrir o código…</p>';
     const x = f.symbols[s];
     const serve = fioDoCodigo(path, x?.n);
-    return cartao(`<p class="m">${h(x ? maiuscula(TIPO_CODIGO[x.k] || 'função') : 'Ficheiro')}, em ${h(path)}</p><p class="frase1">${h((x || f).d || 'Ainda ninguém disse o que faz.')}</p>${quemDisse(x || f)}${serve}${x ? vizinhos(f, x, (onde, k) => () => (k >= 0 ? verFuncao(onde, k) : irFuncao(onde))) : ''}<div class="fila">${bt('Abrir no ficheiro inteiro', () => irFuncao(path, s), 's')}</div>`, 'foco') + cartao(`<h3>O código</h3>${x ? linhasDoCodigo(f, x) : ''}`, 'completo');
+    const nele = pecasDoFicheiro(path, x?.n);
+    return cartao(`<p class="m">${h(x ? maiuscula(TIPO_CODIGO[x.k] || 'função') : 'Ficheiro')}, em ${h(path)}</p><p class="frase1">${h((x || f).d || nele[0]?.faz || 'Ainda ninguém disse o que faz.')}</p>${quemDisse(x || f)}${serve}${nele.length ? `<dl class="mp-fio"><dt>No plano do código</dt><dd>${nele.map((p) => eloPecaCod(p)).join('')}</dd></dl>` : ''}${x ? vizinhos(f, x, (onde, k) => () => (k >= 0 ? verFuncao(onde, k) : irFuncao(onde))) : ''}<div class="fila">${bt('Abrir no ficheiro inteiro', () => irFuncao(path, s), 's')}</div>`, 'foco') + cartao(`<h3>O código</h3>${x ? linhasDoCodigo(f, x) : ''}`, 'completo');
   });
   if (antes) S.ecra.antes = antes;
   const eu = S.ecra;
