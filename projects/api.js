@@ -4112,6 +4112,7 @@ function registerRequirementsPlatform(app, options) {
   });
 
   registerMockupRoutes(app, {
+    upload,
     authMiddleware,
     loadProjectForUser,
     requireProjectEditor,

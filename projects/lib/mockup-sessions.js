@@ -70,9 +70,16 @@ function normalizeIteration(raw = {}) {
     changedLines: Math.max(0, Number(src.changedLines) || 0),
     costUsd: Math.max(0, Number(src.costUsd) || 0),
     llmOptionId: text(src.llmOptionId),
+    // 'trazido': a person brought the page already made. It runs as it came, and the AI never redraws it.
+    ...(src.origem === 'trazido' ? { origem: 'trazido', ficheiro: text(src.ficheiro) } : {}),
     createdAt: text(src.createdAt),
   };
 }
+
+/** A page that came ready made. What it may do when shown is decided in mockup-routes. */
+const foiTrazido = (iteration) => iteration?.origem === 'trazido';
+/** Versions of a page somebody makes elsewhere cost nothing here: the limit only keeps the list readable. */
+const MAX_TRAZIDAS = 60;
 
 function normalizeSession(raw = {}) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -186,7 +193,8 @@ function addIteration(project, sessionId, iteration = {}, previousHtml = '', now
   const html = String(iteration.html || '');
   if (!html.trim()) throw new Error('O agente devolveu um mockup vazio.');
 
-  const diff = workSnapshot.promptDiff(previousHtml, html);
+  const trazido = iteration.origem === 'trazido';
+  const diff = trazido ? '' : workSnapshot.promptDiff(previousHtml, html);
   const changedLines = String(diff || '')
     .split('\n')
     .filter((line) => line.startsWith('+') || line.startsWith('-'))
@@ -199,6 +207,7 @@ function addIteration(project, sessionId, iteration = {}, previousHtml = '', now
     changedLines: session.iterations.length ? changedLines : 0,
     costUsd: iteration.costUsd,
     llmOptionId: iteration.llmOptionId || session.llmOptionId,
+    ...(trazido ? { origem: 'trazido', ficheiro: iteration.ficheiro } : {}),
     createdAt: nowIso,
   });
 
@@ -233,19 +242,24 @@ function blobKeyFor(iterationId) {
   return text(iterationId);
 }
 
-async function saveIterationHtml(deps, projectId, iterationId, html) {
+async function saveIterationHtml(deps, projectId, iterationId, html, { trazido = false } = {}) {
   return blobStore.saveBlob(
     deps.dataDir, projectId, blobStore.KIND.MOCKUP, blobKeyFor(iterationId),
-    { html: String(html || ''), savedAt: new Date().toISOString() },
+    { html: String(html || ''), ...(trazido ? { trazido: true } : {}), savedAt: new Date().toISOString() },
     deps.writeJson,
   );
 }
 
-async function loadIterationHtml(deps, projectId, iterationId) {
+/** The page, and whether a person brought it. The mark is kept with the page, because the one who shows it has only the ticket. */
+async function loadIteration(deps, projectId, iterationId) {
   const blob = await blobStore.loadBlob(
     deps.dataDir, projectId, blobStore.KIND.MOCKUP, blobKeyFor(iterationId), deps.readJson,
   );
-  return typeof blob?.html === 'string' ? blob.html : '';
+  return { html: typeof blob?.html === 'string' ? blob.html : '', trazido: blob?.trazido === true };
+}
+
+async function loadIterationHtml(deps, projectId, iterationId) {
+  return (await loadIteration(deps, projectId, iterationId)).html;
 }
 
 /**
@@ -258,6 +272,7 @@ function sessionView(session) {
   if (!session) return null;
   const latest = session.iterations[session.iterations.length - 1] || null;
   const settled = Boolean(latest)
+    && !foiTrazido(latest)
     && session.iterations.length > 1
     && latest.changedLines <= SETTLED_DIFF_LINES;
   return {
@@ -273,6 +288,9 @@ function sessionView(session) {
 }
 
 module.exports = {
+  MAX_TRAZIDAS,
+  foiTrazido,
+  loadIteration,
   DEFAULT_MAX_COST_USD,
   DEFAULT_MAX_ITERATIONS,
   SETTLED_DIFF_LINES,

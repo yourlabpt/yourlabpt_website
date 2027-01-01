@@ -308,7 +308,8 @@ ${mudanca ? '' : rodape(S.pag === 'Plano' && S.pl === 'proposta' && !tudo ? 'Pro
  * princípio sempre que sai da página, e perdia-se o que alguém estava a experimentar. O que se abriu continua aberto.
  */
 function acertarPagina(a, b) {
-  if (a.dataset?.ecra && a.dataset.ecra === b.dataset?.ecra) return;
+  // A moldura fica como está, e só muda de tamanho.
+  if (a.dataset?.ecra && a.dataset.ecra === b.dataset?.ecra) { for (const c of ['tele', 'alto']) a.classList.toggle(c, b.classList.contains(c)); return; }
   for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.tagName === 'DETAILS')) a.removeAttribute(name);
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value && !(name === 'open' && a.tagName === 'DETAILS')) a.setAttribute(name, value);
   const tem = (x) => x.nodeType === 1 && (x.matches('[data-ecra]') || x.querySelector('[data-ecra]'));

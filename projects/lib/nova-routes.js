@@ -324,7 +324,7 @@ function registerNovaRoutes(app, deps) {
         }
         // The words on the drawn screens, in the version of now: what one presses there is part of the paths.
         const desenhos = new Map();
-        for (const s of codigo.ecrasDesenhados(req.loadedProject)) { const html = s.iteracao ? await mockupSessions.loadIterationHtml({ dataDir, readJson: async (p) => JSON.parse(await fs.readFile(p, 'utf8')) }, req.loadedProject.id, s.iteracao).catch(() => '') : textos.get(s.ficheiro) || ''; if (html) desenhos.set(s.id, { html, versao: s.iteracao || s.ficheiro }); }
+        for (const s of codigo.ecrasDesenhados(req.loadedProject)) { const html = s.iteracao ? await mockupSessions.loadIterationHtml({ dataDir, readJson: async (p) => JSON.parse(await fs.readFile(p, 'utf8')) }, req.loadedProject.id, s.iteracao).catch(() => '') : textos.get(s.ficheiro) || ''; if (html) desenhos.set(s.id, { html: html.replace(/<script\b[\s\S]*?<\/script>/gi, ''), versao: s.iteracao || s.ficheiro }); }
         let r = null;
         const saiu = await mudar(req, 'nova_codigo_ler', (project) => { r = codigo.lerExistente(project, sub, { indice, textos, desenhadas: jaDesenhado(project.workspace?.snapshot || {}).aplicacoes, sha, imagens, desenhos, quem: { ...quem(req), agora: new Date().toISOString() } }); return { aviso: '' }; });
         const muda = [r.novos && `${r.novos} ${r.novos === 1 ? 'coisa nova' : 'coisas novas'}`, r.escritos && `${r.escritos} do plano já ${r.escritos === 1 ? 'está escrita' : 'estão escritas'}`, r.ligadas && `${r.ligadas} ${r.ligadas === 1 ? 'ligação' : 'ligações'} ao que o projecto diz`, r.sairam && `${r.sairam} já não ${r.sairam === 1 ? 'está' : 'estão'} no código`].filter(Boolean);

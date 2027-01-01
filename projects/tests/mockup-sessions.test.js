@@ -279,3 +279,88 @@ describe('reading a screen out of a model response', () => {
     assert.match(prompt, /Põe o botão em cima/);
   });
 });
+
+describe('um ecrã trazido já feito', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const express = require('../../server/node_modules/express');
+  const multer = require('../../server/node_modules/multer');
+  const { registerMockupRoutes, lerTrazido, RENDER_TRAZIDO } = require('../lib/mockup-routes');
+  const PAGINA = '<!doctype html><html><head><title>Loja &amp; ecrãs</title></head><body><button>Ir</button><script>document.title = "x"</script></body></html>';
+
+  async function servidor(t) {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trazido-'));
+    const store = { projects: [project()] };
+    const app = express();
+    app.use(express.json());
+    let ia = 0;
+    registerMockupRoutes(app, {
+      upload: multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } }),
+      authMiddleware: (req, res, next) => { req.auth = { user: { id: 'u1' } }; next(); },
+      loadProjectForUser: (req, res, next) => { [req.loadedProject] = store.projects; next(); },
+      requireProjectEditor: (req, res, next) => next(),
+      updateStore: async (fn) => fn(store),
+      appendActivity: () => {},
+      nowIso: () => new Date().toISOString(),
+      dataDir,
+      readJson: async (p) => JSON.parse(fs.readFileSync(p, 'utf8')),
+      writeJson: async (p, d) => fs.writeFileSync(p, JSON.stringify(d)),
+      startMockupRun: async () => { ia += 1; return { html: SCREEN, costUsd: 0.01 }; },
+    });
+    const s = await new Promise((ok) => { const x = app.listen(0, () => ok(x)); });
+    t.after(() => { s.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+    const base = `http://127.0.0.1:${s.address().port}/api/projects/prj_1/mockups`;
+    const trazer = async (html, mais = {}, nome = 'ecrãs.html') => { const f = new FormData(); for (const [k, v] of Object.entries(mais)) f.append(k, v); if (html !== null) f.append('ficheiro', new Blob([html], { type: 'text/html' }), nome); const r = await fetch(`${base}/trazer`, { method: 'POST', body: f }); return { estado: r.status, ...(await r.json()) }; };
+    const mandar = async (c, corpo = {}) => { const r = await fetch(`${base}/${c}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }); return { estado: r.status, ...(await r.json()) }; };
+    const ver = async (id, it) => { const { ticket } = await mandar(`${id}/${it}/ticket`); return fetch(`${base}/${id}/${it}/render?t=${encodeURIComponent(ticket)}`); };
+    return { trazer, mandar, ver, ias: () => ia };
+  }
+
+  it('entra como está, e mostra-se a funcionar', async (t) => {
+    const { trazer, ver, ias } = await servidor(t);
+    const { session } = await trazer(PAGINA);
+    assert.deepEqual([session.title, session.iterations[0].origem, session.iterations[0].ficheiro, session.spentUsd], ['Loja & ecrãs', 'trazido', 'ecrãs.html', 0]);
+    const r = await ver(session.id, session.latestIterationId);
+    assert.equal(await r.text(), PAGINA);
+    assert.equal(r.headers.get('content-security-policy'), RENDER_TRAZIDO['Content-Security-Policy']);
+    assert.equal(ias(), 0);
+  });
+
+  it('não tem nada da plataforma, e não fala com mais ninguém', () => {
+    const csp = RENDER_TRAZIDO['Content-Security-Policy'];
+    assert.match(csp, /^sandbox allow-scripts/);
+    assert.ok(!/allow-same-origin|allow-popups|allow-top-navigation|https?:|\*/.test(csp), csp);
+    for (const x of ["default-src 'none'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'self'"]) assert.ok(csp.includes(x), x);
+  });
+
+  it('o que a IA desenha continua sem guiões', async (t) => {
+    const { mandar, ver } = await servidor(t);
+    const { session } = await mandar('', { promptText: 'Um ecrã para marcar mesas.' });
+    const r = await mandar(`${session.id}/iterate`, { origem: 'trazido' });
+    const p = await ver(session.id, r.session.latestIterationId);
+    assert.equal(p.headers.get('content-security-policy'), RENDER_HEADERS['Content-Security-Policy']);
+  });
+
+  it('a IA não o redesenha, e a versão seguinte pede outro sim', async (t) => {
+    const { trazer, mandar, ias } = await servidor(t);
+    const { session } = await trazer(PAGINA, { title: 'Entrada' });
+    const nao = await mandar(`${session.id}/iterate`, { requestText: 'maior' });
+    assert.deepEqual([nao.estado, ias()], [409, 0]);
+    await mandar(`${session.id}/verdict`, { iterationId: session.latestIterationId, verdict: 'approved' });
+    const dois = (await trazer(PAGINA, { ecra: session.id })).session;
+    assert.deepEqual([dois.id, dois.title, dois.iterations.length, dois.status, dois.settled], [session.id, 'Entrada', 2, 'iterating', false]);
+  });
+
+  it('diz porque não entra, e o que não vai abrir', async (t) => {
+    const { trazer } = await servidor(t);
+    assert.match((await trazer(null)).message, /Escolha o ficheiro/);
+    assert.match((await trazer('%PDF-1.4', {}, 'a.html')).message, /não é uma página HTML/);
+    assert.match((await trazer(`<html>${'x'.repeat(70000)}</html>`)).message, /grande demais/);
+    assert.match((await trazer(PAGINA, { ecra: 'mock_nada' })).message, /já não existe/);
+    const ler = (h) => lerTrazido({ buffer: Buffer.from(h) }).fora;
+    assert.equal(ler('<html><script src="https://x.pt/a.js"></script></html>'), true);
+    assert.equal(ler('<html><link rel="stylesheet" href="a.css"></html>'), true);
+    assert.equal(ler('<html><img src="data:image/png;base64,AA"><script>const a = \'<img src="b.png">\'</script></html>'), false);
+  });
+});

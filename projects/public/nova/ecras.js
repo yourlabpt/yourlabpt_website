@@ -5,7 +5,7 @@
  * em yourlab/mockup/, no repositório, e é ele que a IA lê quando constrói.
  */
 /* eslint-disable no-unused-vars, no-undef */
-const EC = { id: '', it: '', jornada: null, modo: 'proposta', tele: true, url: {}, agora: null };
+const EC = { id: '', it: '', jornada: null, modo: 'proposta', tele: null, url: {}, agora: null };
 const doEcra = (id) => N().ecras?.[id] || { jornada: '', situacao: '', serve: '', tarefa: '', codigo: '', passou: '', notas: [], prova: null };
 /** Todos, numa só lista: os que se desenham aqui, e os que já estão no repositório. */
 function todosEcras() {
@@ -18,6 +18,8 @@ function todosEcras() {
   const doRepo1 = lista(foto().mockup?.screens).filter((x) => !escritos.has(`yourlab/mockup/${x.file}`)).map((x) => ({ id: `repo:${x.file}`, titulo: x.title || x.file, ficheiro: `yourlab/mockup/${x.file}`, repo: x.file, aprovado: true, its: [], ...doEcra(`repo:${x.file}`) }));
   return [...daqui, ...doRepo1];
 }
+/** Veio já feito: corre como o fizeram, e a IA não o redesenha. */
+const trazido = (it) => it?.origem === 'trazido';
 const ecrasPorVer = () => todosEcras().filter((e) => !e.repo && !e.vazio && !e.aprovado && veredicto(e.its.at(-1)) !== 'changes');
 const estadoEcra = (e) => (e.repo ? ['No repositório', 'ok'] : e.aprovado ? ['Aprovado', 'ok'] : e.vazio ? ['Por desenhar', ''] : e.notas.some((x) => !x.tratada) ? [`${conta(e.notas.filter((x) => !x.tratada).length, 'comentário aberto', 'comentários abertos')}`, 'av'] : ['Falta o seu sim', 'av']);
 const abrirEcraNo = async (id) => { Object.assign(EC, { id, it: '' }); await ir({ pag: 'Ecrãs', vista: 'guiado' }); };
@@ -39,7 +41,8 @@ function porMolduras() {
     const f = document.createElement('iframe');
     f.title = casa.dataset.nome;
     // Um site publicado é outro sítio: precisa do que é dele para funcionar. O resto não tem nada desta plataforma.
-    f.setAttribute('sandbox', /^(app|tarefa|vista|pagina):/.test(chave) ? 'allow-scripts allow-forms allow-modals' : chave.startsWith('site:') ? 'allow-scripts allow-forms allow-modals allow-same-origin' : '');
+    const feito = trazido(lista(S.d.mockups).find((m) => m.id === chave.split('|')[0])?.iterations?.find((x) => x.id === chave.split('|')[1]));
+    f.setAttribute('sandbox', feito || /^(app|tarefa|vista|pagina):/.test(chave) ? 'allow-scripts allow-forms allow-modals' : chave.startsWith('site:') ? 'allow-scripts allow-forms allow-modals allow-same-origin' : '');
     if (chave.startsWith('site:')) f.referrerPolicy = 'no-referrer';
     const por = async () => {
       if (casa.dataset.url) return casa.dataset.url;
@@ -85,6 +88,25 @@ const desenharEcra = (antes = {}) => janela(antes.titulo ? `Outra situação de 
   avisar(jeitos.length > 1 ? 'Estão os dois prontos. Compare-os e fique com um.' : 'Ecrã pronto. Experimente-o.');
 }, { botao: 'Desenhar', rascunho: antes.titulo ? '' : `ecra:${S.pid}`, texto: 'É só para ver. Não é código, e nada muda na aplicação.' });
 const gerarEcra = () => desenharEcra();
+/** Um ecrã feito noutro lado entra como está, e experimenta-se aqui. Com `e`, é a versão seguinte de um que já cá está. */
+const trazerEcra = (e = null) => janela(e ? `Outra versão de «${curto(e.titulo, 60)}»` : 'Trazer ecrãs já feitos', [
+  { id: 'ficheiro', nome: 'A página', tipo: 'ficheiro', obrigatorio: true, ajuda: 'Um ficheiro .html com tudo lá dentro: o aspecto, as imagens e os botões a funcionar.' },
+  ...(e ? [] : [{ id: 'title', nome: 'Que nome lhe damos?', tipo: 'text', valor: '', ajuda: 'Vazio: fica o nome que a página já tem.' }]),
+], async (v) => {
+  const f = new FormData();
+  if (e) f.append('ecra', e.id); else f.append('title', v.title || '');
+  f.append('ficheiro', v.ficheiro);
+  const r = await api(`${Q()}/mockups/trazer`, { method: 'POST', body: f });
+  const abertas = e ? e.notas.filter((x) => !x.tratada) : [];
+  if (abertas.length) await mudar('ecra_tratadas', { id: e.id, notas: abertas.map((x) => x.id) }, { calado: true, quieto: true });
+  if (!e && EC.jornada) await mudar('ecra_ligar', { id: r.session.id, jornada: EC.jornada }, { calado: true, quieto: true });
+  if (!e && S.sub) await mudar('etiquetar', { ids: [r.session.id], sub: S.sub }, { calado: true, quieto: true });
+  esquecer('mockups', 'historico');
+  document.getElementById('janela').close();
+  await ler('mockups');
+  await abrirEcraNo(r.session.id);
+  avisar(r.aviso);
+}, { botao: 'Trazer', texto: 'Entra como está. A IA não lhe mexe, e nada muda na aplicação.' });
 
 const versaoNova = (e, motor) => async (texto) => {
   avisar('A IA está a desenhar a versão nova. Demora um a três minutos.');
@@ -135,7 +157,7 @@ async function desenharProxima(x) {
   } finally { EC.aDesenhar = ''; esquecer('mockups', 'historico'); await carregar(); }
   avisar('Está desenhada. Compare com o ecrã de hoje.');
 }
-const cartaoComentarios = (e, abertas) => cartao(`<div class="fila entre"><h3>Comentários no ecrã</h3>${bt('Comentar', () => comentarEcra(e))}</div>${e.notas.length ? `<div class="w">${[...abertas, ...e.notas.filter((x) => x.tratada)].map((x) => `<div class="r"><span>${x.parte ? `<b>${h(x.parte)}.</b> ` : ''}${h(x.texto)}<br><span class="m">${h(x.quem)}, ${quandoHora(x.em)}</span></span><span class="lado ${x.tratada ? 'm' : 'e av'}">${x.tratada ? 'Tratado' : 'Aberto'}</span></div>`).join('')}</div>` : '<p class="m">Diga o que mudava, parte a parte. Vai tudo junto com a próxima versão.</p>'}${e.vazio || (e.aprovado && !abertas.length) ? '' : `<div class="fila">${bt(abertas.length ? `Pedir uma versão com ${abertas.length === 1 ? 'este comentário' : `estes ${abertas.length} comentários`}` : 'Pedir outra versão', () => (abertas.length ? versaoNova(e)('') : janela('O que tem de mudar?', [{ id: 't', nome: 'Numa frase', tipo: 'texto', padrao: '', obrigatorio: true }], (v) => { setTimeout(() => correr(() => versaoNova(e)(v.t)), 0); }, { botao: 'Pedir' })), 's')}</div>`}`, 'completo');
+const cartaoComentarios = (e, abertas) => cartao(`<div class="fila entre"><h3>Comentários no ecrã</h3>${bt('Comentar', () => comentarEcra(e))}</div>${e.notas.length ? `<div class="w">${[...abertas, ...e.notas.filter((x) => x.tratada)].map((x) => `<div class="r"><span>${x.parte ? `<b>${h(x.parte)}.</b> ` : ''}${h(x.texto)}<br><span class="m">${h(x.quem)}, ${quandoHora(x.em)}</span></span><span class="lado ${x.tratada ? 'm' : 'e av'}">${x.tratada ? 'Tratado' : 'Aberto'}</span></div>`).join('')}</div>` : '<p class="m">Diga o que mudava, parte a parte. Vai tudo junto com a próxima versão.</p>'}${trazido(e.its.at(-1)) ? `<div class="fila">${bt('Trazer outra versão', () => trazerEcra(e), 's')}</div>` : e.vazio || (e.aprovado && !abertas.length) ? '' : `<div class="fila">${bt(abertas.length ? `Pedir uma versão com ${abertas.length === 1 ? 'este comentário' : `estes ${abertas.length} comentários`}` : 'Pedir outra versão', () => (abertas.length ? versaoNova(e)('') : janela('O que tem de mudar?', [{ id: 't', nome: 'Numa frase', tipo: 'texto', padrao: '', obrigatorio: true }], (v) => { setTimeout(() => correr(() => versaoNova(e)(v.t)), 0); }, { botao: 'Pedir' })), 's')}</div>`}`, 'completo');
 const cartaoSim = (e, it) => cartao(`<h2>A pessoa percebeu sem eu explicar?</h2><p>Mostre o ecrã a alguém que não o viu nascer. Peça-lhe que faça uma coisa, e não ajude.</p>${e.prova && !e.prova.sim ? `<p class="m">Da última vez parou: ${h(e.prova.nota)}</p>` : ''}<div class="fila">${bt('Percebeu, aprovar', () => aprovarEcra(e, it.id, true), 'p')}${bt('Não percebeu', () => naoPercebeu(e, it.id), 's')}${bt('Deitar fora', descartarEcra(e), 'k perigo')}</div>${elo('Aprovar sem o mostrar a ninguém', () => aprovarEcra(e, it.id, false))}<p class="m">Aprovada, passa para Código, para ser feita. Aprovar não muda a aplicação.</p>`, 'foco');
 /** O aprovado: já está em Código, ou falta passá-lo. */
 function cartaoAprovado(e, x = null) {
@@ -171,8 +193,8 @@ function guiadoEcras() {
   const x = hoje.find((y) => `cod:${y.id}` === EC.id || (EC.id && (daHoje.get(y.id)?.id === EC.id || y.desenho === EC.id))) || (hoje.length && !l.some((e) => e.id === EC.id) ? hoje.find((y) => daHoje.get(y.id) && !daHoje.get(y.id).aprovado) || hoje.find((y) => y.fotos.length) || hoje.find(temPaginaSo) || hoje[0] : null);
   const topo = hoje.length ? cartao(`<h3>Os ecrãs de hoje <small>${hoje.length}</small></h3><p class="m">Lidos do código. Toque num, para o ver e desenhar a próxima versão.</p>${barraFotos(hoje)}${galeriaEcras(hoje, { escolhido: x?.id || '', aoTocar: (y) => { Object.assign(EC, { id: `cod:${y.id}`, it: '', muda: '' }); desenhar(); document.querySelector('.ec-dois')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, diz: (y) => h(estadoProposta(y, daHoje.get(y.id)) || (y.muda ? 'vai mudar' : '')) })}`, 'completo')
     : ligada() && !oPlano().lido ? cartao(`<div class="fila entre"><p>${PCOD.aLerCod ? '<b>A ler os ecrãs que a aplicação já tem…</b>' : '<b>Esta aplicação já tem código.</b> Os ecrãs dela podem vir para aqui, para desenhar a próxima versão de cada um.'}</p>${PCOD.aLerCod ? '' : bt('Trazer os ecrãs que já existem', () => lerExistenteCod(), 'p')}</div>`) : '';
-  const novos = hoje.length ? (l.length ? '' : cartao(`<div class="fila entre"><p><b>Falta um ecrã que ainda não existe?</b> Desenhe-o; aprovado, passa para Código como novo.</p>${bt('Desenhar um ecrã novo', gerarEcra, 's')}</div>`)) : '';
-  if (x) { EC.id = `cod:${x.id}`; return topo + umEcraDeHoje(x) + novos + (l.length ? cartao(`<h3>Novos, ainda sem código</h3><div class="w">${l.map((e) => linhaSimples(`<b>${h(e.titulo)}</b>`, 'Abrir', () => { Object.assign(EC, { id: e.id, it: '' }); desenhar(); window.scrollTo(0, 0); }, estadoEcra(e)[0])).join('')}</div><div class="fila">${bt('Desenhar outro', gerarEcra, 's')}</div>`, 'completo') : ''); }
+  const novos = hoje.length ? (l.length ? '' : cartao(`<div class="fila entre"><p><b>Falta um ecrã que ainda não existe?</b> Desenhe-o; aprovado, passa para Código como novo.</p><span class="fila junta">${bt('Desenhar um ecrã novo', gerarEcra, 's')}${bt('Trazer já feito', () => trazerEcra(), 'k')}</span></div>`)) : '';
+  if (x) { EC.id = `cod:${x.id}`; return topo + umEcraDeHoje(x) + novos + (l.length ? cartao(`<h3>Novos, ainda sem código</h3><div class="w">${l.map((e) => linhaSimples(`<b>${h(e.titulo)}</b>`, 'Abrir', () => { Object.assign(EC, { id: e.id, it: '' }); desenhar(); window.scrollTo(0, 0); }, estadoEcra(e)[0])).join('')}</div><div class="fila">${bt('Desenhar outro', gerarEcra, 's')}${bt('Trazer já feito', () => trazerEcra(), 'k')}</div>`, 'completo') : ''); }
   return topo + ecrasPorFazer(l);
 }
 function ecrasPorFazer(l) {
@@ -182,7 +204,7 @@ function ecrasPorFazer(l) {
     const deReq = todosRequisitos().filter((r) => deNegocio(r) && r.type === 'functional').slice(0, 6).map((r) => [r.title, 'Um requisito', { serve: r.title }]);
     const deJor = jornadas1.slice(0, 6).map((x) => [x.titulo, `Uma jornada${x.quem ? ` de ${x.quem}` : ''}`, { jornada: x.id }]);
     const inicio = deJor.length ? deJor : deReq;
-    return falta('mockups', 'os ecrãs') + cartao(`<h2>Ainda não há ecrãs</h2><p>Mudar um desenho custa minutos. Mudar código custa dias. Desenhe primeiro o ecrã que mais pessoas vão usar.</p><div class="fila">${bt('Desenhar o primeiro ecrã', gerarEcra, 'p')}${jornadas1.length ? '' : bt('Escrever primeiro uma jornada', () => { R1.vista = 'jor'; return ir({ pag: 'Requisitos' }); }, 's')}</div>`, 'foco')
+    return falta('mockups', 'os ecrãs') + cartao(`<h2>Ainda não há ecrãs</h2><p>Mudar um desenho custa minutos. Mudar código custa dias. Desenhe primeiro o ecrã que mais pessoas vão usar.</p><div class="fila">${bt('Desenhar o primeiro ecrã', gerarEcra, 'p')}${bt('Trazer ecrãs já feitos', () => trazerEcra(), 's')}${jornadas1.length ? '' : bt('Escrever primeiro uma jornada', () => { R1.vista = 'jor'; return ir({ pag: 'Requisitos' }); }, 's')}</div>`, 'foco')
       + (inicio.length ? cartao(`<h3>Por onde começar</h3><div class="w">${inicio.map(([t, d1, antes]) => linhaSimples(`<b>${h(curto(semMarcas(t), 120))}</b>`, 'Desenhar', () => desenharEcra({ ...antes, novo: true, titulo1: curto(semMarcas(t), 80) }), d1)).join('')}</div>`, 'junto') : '');
   }
   const e = l.find((x) => x.id === EC.id) || ecrasPorVer()[0] || l[0];
@@ -196,12 +218,14 @@ function ecrasPorFazer(l) {
   setTimeout(porMolduras, 0);
   const abertas = e.notas.filter((x) => !x.tratada);
   const j = jornadas1.find((x) => x.id === naJornada);
-  const moldura = (chave, nome) => `<div class="ecra ${EC.tele ? 'tele' : ''}" data-ecra="${h(chave)}" data-nome="${h(nome)}"><p class="m">A abrir…</p></div>`;
+  const veio = trazido(it);
+  const tele = EC.tele ?? !veio;
+  const moldura = (chave, nome) => `<div class="ecra ${tele ? 'tele' : ''} ${veio ? 'alto' : ''}" data-ecra="${h(chave)}" data-nome="${h(nome)}"><p class="m">A abrir…</p></div>`;
   const chaveE = e.repo ? `${e.id}|` : `${e.id}|${it?.id}`;
   return cartao(`<div class="fila entre"><h3>${j ? h(j.titulo) : 'Ecrãs que ainda não estão numa jornada'}</h3>${jornadas1.length ? `<label class="so-leitor" for="ec-jn">Jornada</label><select id="ec-jn" class="curta" data-m="jornada-ecras">${[['', 'Sem jornada'], ...jornadas1.map((x) => [x.id, x.titulo])].map(([k, t]) => `<option value="${h(k)}" ${k === naJornada ? 'selected' : ''}>${h(curto(t, 60))}</option>`).join('')}</select>` : ''}</div>
-<ol class="tira" aria-label="Os ecrãs, pela ordem em que se vêem">${faixa1.map((x, i) => { const [t, c] = estadoEcra(x); return `<li><button type="button" aria-pressed="${x.id === e.id}" ${faz(() => { Object.assign(EC, { id: x.id, it: '', jornada: x.jornada }); desenhar(); })}><b>${i + 1}. ${h(curto(x.titulo, 60))}</b>${x.situacao ? `<span class="m">${h(x.situacao)}</span>` : ''}<span class="e ${c}">${h(t)}</span></button></li>`; }).join('')}<li>${bt('Desenhar outro', gerarEcra, 's')}</li></ol>`, 'completo')
-    + cartao(`<div class="fila entre"><h2>${h(e.titulo)}</h2><div class="vistas" role="group" aria-label="Tamanho">${[[true, 'Telemóvel'], [false, 'Computador']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${EC.tele === k}" ${faz(() => { EC.tele = k; desenhar(); })}>${t}</button>`).join('')}</div></div>
-${irmas.length > 1 || !e.repo ? `<div class="fila junta"><span class="m">Situação</span>${irmas.map((x) => bt(x.situacao || 'Corre tudo bem', () => { Object.assign(EC, { id: x.id, it: '' }); desenhar(); }, 'k', `aria-pressed="${x.id === e.id}"`)).join('')}${e.repo ? '' : elo('Ver outra situação', () => desenharEcra({ ...e, texto: e.m?.promptText }))}</div>` : ''}
+<ol class="tira" aria-label="Os ecrãs, pela ordem em que se vêem">${faixa1.map((x, i) => { const [t, c] = estadoEcra(x); return `<li><button type="button" aria-pressed="${x.id === e.id}" ${faz(() => { Object.assign(EC, { id: x.id, it: '', jornada: x.jornada }); desenhar(); })}><b>${i + 1}. ${h(curto(x.titulo, 60))}</b>${x.situacao ? `<span class="m">${h(x.situacao)}</span>` : ''}<span class="e ${c}">${h(t)}</span></button></li>`; }).join('')}<li>${bt('Desenhar outro', gerarEcra, 's')}</li><li>${bt('Trazer já feito', () => trazerEcra(), 's')}</li></ol>`, 'completo')
+    + cartao(`<div class="fila entre"><h2>${h(e.titulo)}</h2><div class="vistas" role="group" aria-label="Tamanho">${[[true, 'Telemóvel'], [false, 'Computador']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${tele === k}" ${faz(() => { EC.tele = k; desenhar(); })}>${t}</button>`).join('')}</div></div>
+${irmas.length > 1 || !(e.repo || veio) ? `<div class="fila junta"><span class="m">Situação</span>${irmas.map((x) => bt(x.situacao || 'Corre tudo bem', () => { Object.assign(EC, { id: x.id, it: '' }); desenhar(); }, 'k', `aria-pressed="${x.id === e.id}"`)).join('')}${e.repo || veio ? '' : elo('Ver outra situação', () => desenharEcra({ ...e, texto: e.m?.promptText }))}</div>` : ''}
 ${e.vazio ? '<p>Este ecrã ainda não tem nenhuma versão.</p>' : `${temApp ? `<div class="abas" role="group" aria-label="O que comparar">${[['lados', 'Lado a lado'], ['agora', 'Como está'], ['proposta', 'Proposta']].map(([k, t]) => `<button type="button" class="t" aria-pressed="${modo === k}" ${faz(() => { EC.modo = k; desenhar(); })}>${t}</button>`).join('')}</div>` : ''}<div class="lados ${modo === 'lados' ? 'dois' : ''}">${modo === 'proposta' ? '' : `<figure><figcaption><b>A aplicação, como está no projecto</b></figcaption>${moldura(`app:${S.d.projecto?.updatedAt || ''}`, 'A aplicação como está')}</figure>`}${modo === 'agora' ? '' : `<figure><figcaption><b>${e.repo ? 'Escrito no repositório' : e.aprovado ? 'Aprovado' : 'Proposta'}</b>${e.its.length > 1 ? `<span class="fila junta">${e.its.map((x, i) => bt(`Versão ${i + 1}`, () => { EC.it = x.id; desenhar(); }, 'k', `aria-pressed="${x.id === it.id}"`)).join('')}</span>` : ''}</figcaption>${moldura(chaveE, e.titulo)}</figure>`}</div>
 <div class="fila junta">${bt('Abrir em tamanho real', async () => { const w = window.open('', '_blank'); const url = await enderecoEcra(e, it?.id); if (w) { w.opener = null; w.location = url; } else window.location.href = url; })}${e.repo ? bt('Editar o ficheiro', () => abrirFicheiro(e.ficheiro, e.titulo)) : ''}</div>`}
 <p class="m">${e.serve ? `<b>Cumpre:</b> «${h(e.serve)}» ` : ''}${elo(e.serve ? 'Mudar' : 'Dizer o que cumpre, e em que jornada está', () => ligarEcra(e))}</p>`, 'completo em-foco')
